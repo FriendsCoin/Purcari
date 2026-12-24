@@ -18,6 +18,8 @@ export interface Layout {
   position: Float32Array;
   color: Float32Array;
   size: Float32Array;
+  /** Columns turn: for each grain the x and z it circles and how fast, rad/s, or 0. */
+  axis?: Float32Array;
 }
 
 export interface LayoutContext {
@@ -62,6 +64,14 @@ const put = (l: Layout, i: number, x: number, y: number, z: number) => {
   l.position[i * 3 + 1] = y;
   l.position[i * 3 + 2] = z;
 };
+
+/** Turns grain `i` about an upright axis, as the shader does. */
+export function turnAbout(p: Float32Array | number[], i: number, x: number, z: number, by: number) {
+  const [a, b] = [p[i * 3] - x, p[i * 3 + 2] - z];
+  const [c, s] = [Math.cos(by), Math.sin(by)];
+  p[i * 3] = x + a * c - b * s;
+  p[i * 3 + 2] = z + a * s + b * c;
+}
 
 // ------------------------------------------------------------------ prologue
 
@@ -143,13 +153,16 @@ export function layoutStations(ctx: LayoutContext): Layout {
   const { projection, stations } = archive;
   const out = start(ctx, 0.36);
   const max = Math.max(...stations.map(s => s.total));
+  const rnd = mulberry32(2025);
   const seen = new Int32Array(stations.length);
+  out.axis = new Float32Array(archive.count * 3);
   for (let i = 0; i < archive.count; i += 1) {
     const s = stations[archive.st[i]];
     const [x, z] = projection.project(s.lat, s.lng);
     const j = seen[archive.st[i]]++;
-    const a = j * 2.39996;
-    const r = 0.5 + 0.5 * ((j * 0.7548) % 1);
+    out.axis.set([x, z, archive.st[i] % 2 ? 0.16 : -0.16], i * 3);
+    const a = j * 2.39996 + rnd() * 0.8;
+    const r = (0.4 + 0.6 * Math.sqrt(rnd())) * (1 - 0.3 * (j / Math.max(s.total, 1)) ** 2);
     put(
       out,
       i,
@@ -322,12 +335,17 @@ export const ISLETS: Array<[x: number, z: number, r: number]> = [
   [33, 4.5, 3.6],
 ];
 
+/** Records of a species that were heard, which is what a singer is made of. */
+export const heardOf = (s: Species) => s.count - s.camera;
+export const singerHeight = (s: Species) => 0.5 + heardOf(s) * CHOIR_STEP;
+
 export function layoutChoir(ctx: LayoutContext): Layout {
   const { archive } = ctx;
   const out = start(ctx, 0.5);
   const rnd = mulberry32(7717);
   const { seats } = choirSeats(archive);
   const seen = new Int32Array(archive.species.length);
+  out.axis = new Float32Array(archive.count * 3);
   for (let i = 0; i < archive.count; i += 1) {
     const seat = seats.get(archive.sp[i]);
     if (!seat || archive.src[i] === 1) {
@@ -341,9 +359,17 @@ export function layoutChoir(ctx: LayoutContext): Layout {
       continue;
     }
     const j = seen[archive.sp[i]]++;
-    const a = j * 2.39996;
-    const r = 0.16 + 0.055 * Math.sqrt(j);
+    // Birds circling up a thermal: narrow at the water, widest halfway, thinning out
+    // at the top. The height is still the count.
+    const many = heardOf(seat.species);
+    const u = (j + 0.5) / Math.max(many, 1);
+    const full = 0.28 + 1.05 * Math.min(1, Math.sqrt(many / 130));
+    const a = j * 2.39996 + rnd() * 0.5;
+    const r =
+      0.12 + full * Math.sin(Math.PI * (0.1 + 0.82 * u)) ** 0.8 * (0.45 + 0.55 * Math.sqrt(rnd()));
     put(out, i, seat.x + Math.cos(a) * r, 0.5 + j * CHOIR_STEP, seat.z + Math.sin(a) * r);
+    const way = seat.section % 2 ? 1 : -1;
+    out.axis.set([seat.x, seat.z, way * (0.36 + 0.2 / (0.4 + full))], i * 3);
   }
   return out;
 }

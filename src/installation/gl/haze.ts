@@ -51,6 +51,32 @@ export const MIST = /* glsl */ `
   }
 `;
 
+/**
+ * How much air there is in front of a point of the valley. Distance thins it out
+ * evenly; the night's mist lies in the low ground, so hills stand out of it and the
+ * river runs under it. Both places in valley units, `far` as the haze counts it.
+ * Needs MIST before it.
+ */
+export const AERIAL = /* glsl */ `
+  uniform float uPool, uFar;
+  float aerial(vec3 at, vec3 eye, float far){
+    float thin = 1.0 - exp(-pow(far / 330.0, 1.9));
+    const float H = 1.35;
+    float rise = eye.y - at.y;
+    float between = H * (exp(-max(at.y, 0.0) / H) - exp(-max(eye.y, 0.0) / H)) / (abs(rise) < 0.01 ? 0.01 : rise);
+    vec2 p = at.xz * 0.055 + vec2(uDrift * 0.012, uDrift * 0.005);
+    float bank = mistNoise(p) * 0.55 + mistNoise(p * 2.3 + 5.0) * 0.3 + mistNoise(p * 5.1 + 9.0) * 0.15;
+    // Banks with clear lanes between them, and no deeper for being further off.
+    float pool = uPool * far / (1.0 + far * 0.006) * between * 1.15 * smoothstep(0.38, 0.8, bank);
+    return 1.0 - (1.0 - thin) * exp(-pool);
+  }
+  /** Its colour: the haze of that quarter, burning where the sun is behind it. */
+  vec3 litAir(vec3 look){
+    float s = max(dot(normalize(look), uSun), 0.0);
+    return haze(look) * 1.04 + uGlow * (pow(s, 7.0) * 0.3 + pow(s, 60.0) * 0.35) * smoothstep(-0.03, 0.03, uSun.y);
+  }
+`;
+
 /** Shared clock for the mist; the sky moves it. */
 export const drift = { value: 0 };
 /** Offset and scale of the valley, so its mist keeps its shape at any size. */
@@ -60,6 +86,11 @@ export const air = { value: 1 };
 /** How far the valley's edges have gone into the mist; the model has a cut edge instead. */
 export const bound = { value: 1 };
 
+/** Mist lying in the low ground, 0–1. */
+export const pool = { value: 0 };
+/** 1 while the country beyond the valley is there; without it the edge is mist. */
+export const beyond = { value: 0 };
+
 export const hazeUniforms = (world: World) => ({
   uHorizon: { value: world.sky.horizon },
   uGlow: { value: world.sky.glow },
@@ -68,6 +99,8 @@ export const hazeUniforms = (world: World) => ({
   uStand: stand,
   uAir: air,
   uBound: bound,
+  uPool: pool,
+  uFar: beyond,
 });
 
 /** Puts distance between the eye and a stock lit material, as the ground has it. */
@@ -96,7 +129,7 @@ export function hazed<M extends Material>(
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec3 vHazed;\n${HAZE}\n${more?.fragment ?? ''}`
+        `#include <common>\nvarying vec3 vHazed;\n${HAZE}\n${MIST}\n${AERIAL}\n${more?.fragment ?? ''}`
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -106,7 +139,8 @@ export function hazed<M extends Material>(
         '#include <fog_fragment>',
         /* glsl */ `
         vec3 look = vHazed - cameraPosition;
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, haze(look), smoothstep(70.0, 190.0, length(look) * uAir) * 0.72);`
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, litAir(look), aerial(
+          (vHazed - uStand.xyz) / uStand.w, (cameraPosition - uStand.xyz) / uStand.w, length(look) * uAir));`
       );
   };
   return material;

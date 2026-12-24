@@ -44,7 +44,7 @@ export function routeOf(stage: Stage, from: Act | null, to: Act): Route {
 }
 
 /** Radius that takes in the whole valley, corners and all. */
-export const ALL = 80;
+export const ALL = 150;
 /** Deep enough for the highest hill to be gone. */
 const DEEP = 6;
 

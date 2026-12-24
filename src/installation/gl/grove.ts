@@ -22,7 +22,7 @@ import sheetUrl from '../assets/trees.webp';
 import normalUrl from '../assets/trees-normal.webp';
 import type { World } from '../world';
 import { COVER, coverUniforms } from './clouds';
-import { HAZE, MIST, hazeUniforms } from './haze';
+import { AERIAL, HAZE, MIST, hazeUniforms } from './haze';
 
 /** Cells on the sheet, by what they are for. */
 export const KIND = {
@@ -159,6 +159,7 @@ export class Grove {
         uniform float uShaded;
         ${HAZE}
         ${MIST}
+        ${AERIAL}
         ${COVER}
         varying vec2 vUv, vPlot;
         varying vec3 vTint, vW, vRight, vUp, vOut;
@@ -185,10 +186,13 @@ export class Grove {
           float sunny = mix(1.0, shade(vPlot), uShaded);
           vec3 light = uLight * uPower * sunny * (lam * lam * 1.9 + rim) + (uMid * 0.7 + uHorizon * 0.3) * uAmbient * (0.68 + 0.32 * n.y) * 3.3;
           vec3 c = t.rgb * vTint * light * mix(0.7, 1.0, smoothstep(0.0, 0.4, vRise));
-          c = mix(c, haze(look), smoothstep(uFogRange.x, uFogRange.y, d * uAir) * uFogRange.z);
+          if (uShaded > 0.5) {
+            vec3 at = (vW - uStand.xyz) / uStand.w;
+            c = mix(c, litAir(look), aerial(at, (cameraPosition - uStand.xyz) / uStand.w, d * uAir));
+          } else c = mix(c, haze(look), smoothstep(uFogRange.x, uFogRange.y, d * uAir) * uFogRange.z);
           // The model ends here; its trees dissolve with the ground they stand on.
           vec2 q = abs(vPlot) / uHalf;
-          float edge = smoothstep(0.74, 0.985, max(q.x, q.y)) * uBound;
+          float edge = smoothstep(0.74, 0.985, max(q.x, q.y)) * uBound * (1.0 - uFar);
           if (edge > 0.0) c = mix(c, mist(look), edge);
           gl_FragColor = vec4(c, a);
         }`,

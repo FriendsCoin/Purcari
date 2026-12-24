@@ -24,7 +24,7 @@ npm run build:standalone # one self-contained HTML file, no server needed
 ```
 
 `build:standalone` writes `dist-standalone/purcari-living-archive.html`, about
-10 MB with code, fonts, data and images inlined. It opens from `file://`
+11 MB with code, fonts, data and images inlined. It opens from `file://`
 and makes no network requests, which is what you want on a gallery machine. For
 unattended use add `?kiosk` to skip the entrance; `?q=low` or `?q=min` lowers the
 rendering quality.
@@ -34,11 +34,11 @@ rendering quality.
 |     | Scene           | Hour        | What the records become                                                                                                                                           |
 | --- | --------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | Живой архив     | 21:03       | A flock over the château and its pond; the photographed animals watch from the grass                                                                              |
-| 2   | Долина          | 06:12       | A flock lifting from each station's true coordinate, over the real valley                                                                                         |
+| 2   | Долина          | 06:12       | Sunrise over the Dniester; a flock lifts from each station's true coordinate                                                                                      |
 | 3   | Станции         | 20:48       | One column per station, height proportional to what it recorded                                                                                                   |
 | 4   | Сутки           | sweeps 24 h | A model of the valley inside a ring of the sky of 4 August; the sun rides the hand and lights it. Voices inside the ring, cameras outside                         |
 | 5   | Лето            | night       | A tower woven one turn a day for 80 days, each in the colours of its own sky and swelling where the records crowd (log scale), beside the real phases of the moon |
-| 6   | Хор             | night       | 115 bird species seated on a lake by kind of voice, the animals listening from the reeds                                                                          |
+| 6   | Хор             | night       | 115 bird species circling on a lake by kind of voice, the animals listening from the reeds                                                                        |
 | 7   | Редкие и мнимые | night       | Rank abundance; suspect identifications exist only in the reflection                                                                                              |
 | 8   | Мера            | 05:06       | Four wine glasses filled to the Shannon index of four E1C sites; only Purcari's holds records, in layers by species                                               |
 
@@ -77,7 +77,8 @@ the result contradicts itself.
 ### The place
 
 `npm run landscape` bakes `public/landscape.json` and the satellite image. It is
-manual because it goes to the network; its results are committed.
+manual because it goes to the network; its results are committed. `npm run horizon`
+does the same, coarser, for the twenty kilometres around it.
 
 - Ground colour: [Sentinel-2 cloudless 2016](https://s2maps.eu) by EOX IT Services
   GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0
@@ -127,6 +128,7 @@ fifteen WebAudio patches tuned per species in `audio.ts`. The piece says so.
 | `←` `→`, wheel, `1`–`8` | Change scene                                             |
 | Drag the ring of sky    | Turn the day, in «Сутки»                                 |
 | Point at a turn         | Read that day in «Лето»; click to hear it                |
+| Sweep over the choir    | Conduct it in «Хор»: singers answer, louder higher up    |
 | Click a glass           | It rings in «Мера», lower the fuller it is               |
 | `D`                     | Ledger: tables, filters by kind and hour, species search |
 | `S`                     | Sound                                                    |
@@ -137,7 +139,7 @@ fifteen WebAudio patches tuned per species in `audio.ts`. The piece says so.
 
 `src/installation/`: `acts.ts` is the score, `layouts.ts` places the records,
 `world.ts` turns the hour into light, `gl/baked.ts` unpacks the baked estate,
-`gl/grove.ts` plants the valley, `gl/Lake.tsx` is the night the last four scenes
+`gl/grove.ts` plants the valley, `gl/horizon.ts` is the country beyond it, `gl/Lake.tsx` is the night the last four scenes
 share, `gl/glass.ts` traces light through the wine glasses, `gl/routes.ts` flies the
 camera between scenes, `gl/touch.ts` finds what a finger lands on, `relief.ts` shapes
 the tower, the rest of `gl/` renders and `ui/` is the page around it. Built on `three` through `@react-three/fiber`.

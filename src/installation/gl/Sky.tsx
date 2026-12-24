@@ -74,7 +74,8 @@ function buildDome(world: World) {
           c = mix(c, uZenith, smoothstep(0.14, 0.75, h));
           float s = max(dot(d, uSun), 0.0);
           float up = smoothstep(-0.03, 0.02, uSun.y);
-          c += uGlow * (pow(s, 3200.0) * 4.0 + pow(s, 40.0) * 0.3) * up;
+          c += uGlow * (pow(s, 1400.0) * 1.3 + pow(s, 60.0) * 0.28 + pow(s, 9.0) * 0.1) * up;
+          float disc = smoothstep(0.99992, 0.99996, s) * up * (1.0 - uAloft);
           if (uAloft < 0.99) {
             // High cloud, combed by wind and lit from underneath by a sun near the ground.
             vec2 q = d.xz / (h + 0.13);
@@ -87,7 +88,10 @@ function buildDome(world: World) {
             float low = 1.0 - smoothstep(0.05, 0.5, uSun.y);
             vec3 lit = mix(uMid * 0.85 + uHorizon * 0.3, uGlow * 1.35 + uHorizon * 0.5, toward * low);
             c = mix(c, lit, a * mix(0.85, 0.42, uStars));
+            // High cloud veils the sun; it does not paint over it.
+            disc *= 1.0 - 0.45 * a;
           }
+          c = mix(c, uGlow / max(uGlow.r, 0.001) * vec3(1.0, 1.25, 1.3) * 7.0, disc);
           // Floating acts have no ground: the night closes underneath as well.
           // Whatever the hour it keeps the depth of late dusk, and daylight arrives
           // only as a tint, because the grains have to outshine it.
@@ -154,17 +158,20 @@ function buildStars() {
       uAloft: { value: 0 },
       uTime: { value: 0 },
       uPx: { value: 1 },
+      uMirror: { value: 0 },
     },
     vertexShader: /* glsl */ `
       attribute float aMag;
-      uniform float uNight, uAloft, uTime, uPx;
+      uniform float uNight, uAloft, uTime, uPx, uMirror;
       varying float vA;
       void main(){
         float y = normalize(position).y;
         float clear = mix(smoothstep(0.02, 0.34, y), 1.0, uAloft);
         vA = uNight * clear * min(aMag, 1.0) * (0.78 + 0.22 * sin(uTime * (0.6 + aMag) + position.x));
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = (1.0 + aMag * 1.25) * uPx;
+        // Water breaks a star up into almost nothing.
+        vA *= 1.0 - 0.8 * uMirror;
+        gl_PointSize = (1.0 + aMag * 1.25) * uPx * (1.0 - 0.4 * uMirror);
       }`,
     fragmentShader: /* glsl */ `
       varying float vA;
@@ -198,6 +205,9 @@ export function Sky({ world, gain }: { world: World; gain: React.MutableRefObjec
   );
 
   useFrame(({ camera, gl }) => {
+    stars.onBeforeRender = (_r, _s, eye) => {
+      (stars.material as ShaderMaterial).uniforms.uMirror.value = eye === camera ? 0 : 1;
+    };
     dome.position.copy(camera.position);
     stars.position.copy(camera.position);
     const u = dome.material.uniforms;

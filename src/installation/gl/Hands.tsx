@@ -9,13 +9,13 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Vector3, type Vector4 } from 'three';
 import type { Act } from '../acts';
 import type { Archive } from '../data';
-import { SITE_X, type Layout } from '../layouts';
+import { SITE_X, choirSeats, singerHeight, turnAbout, type Layout } from '../layouts';
 import { snoise } from '../noise';
 import type { World } from '../world';
 import type { Handle } from './Director';
 import type { FieldControls } from './ParticleField';
 import { drop } from './ripples';
-import { dayAt, dialAt, glassAt, onRing, type Ray } from './touch';
+import { dayAt, dialAt, glassAt, onRing, singerAt, type Ray, type Stand } from './touch';
 
 export interface Hover {
   index: number;
@@ -40,6 +40,8 @@ interface Props {
   onTurn: (minute: number | null) => void;
   onKnock: (glass: number) => void;
   onDay: (day: number) => void;
+  /** The hand has come to a singer, this high up its column, 0–1. */
+  onConduct: (species: number, high: number) => void;
 }
 
 export function Hands(props: Props) {
@@ -50,6 +52,13 @@ export function Hands(props: Props) {
   const water = useRef(new Vector3()).current;
   const v = useRef(new Vector3()).current;
   const places = useMemo(() => archive.sites.map(s => SITE_X[s.site] ?? 0), [archive]);
+  const stands = useMemo(
+    () =>
+      [...choirSeats(archive).seats.values()].map(
+        ({ species, x, z }): Stand => ({ species: species.id, x, z, height: singerHeight(species) })
+      ),
+    [archive]
+  );
   const ray = useRef<Ray>({ from: new Vector3(), along: new Vector3() }).current;
   const latest = useRef(props);
   latest.current = props;
@@ -95,6 +104,12 @@ export function Hands(props: Props) {
       const z = layout.position[i * 3 + 2];
       const k = drift * (1 - archive.src[i] * act.creature);
       v.set(x, y, z);
+      const rate = layout.axis?.[i * 3 + 2] ?? 0;
+      if (layout.axis && rate !== 0) {
+        const spot = [x, y, z];
+        turnAbout(spot, 0, layout.axis[i * 3], layout.axis[i * 3 + 1], c.spin * rate);
+        v.fromArray(spot);
+      }
       if (k > 0.3) {
         const a = x * 0.034 + t * 0.05,
           b = y * 0.034 + t * 0.02,
@@ -143,12 +158,37 @@ export function Hands(props: Props) {
       el.setPointerCapture(e.pointerId);
       latest.current.onTouch();
     };
+    /** The hand over the choir. A quick sweep still finds everyone it passed. */
+    let singer = -1;
+    const conduct = (from: { x: number; y: number }, to: { x: number; y: number }) => {
+      const { baton } = controls.current;
+      const steps = Math.min(10, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 14)) || 1;
+      let found = false;
+      for (let k = 1; k <= steps; k += 1) {
+        const x = from.x + ((to.x - from.x) * k) / steps;
+        const y = from.y + ((to.y - from.y) * k) / steps;
+        const hit = singerAt(see.current(x, y), stands);
+        found = hit !== null;
+        if (!hit) singer = -1;
+        else {
+          baton.set(hit.stand.x, hit.high * hit.stand.height, hit.stand.z, 1);
+          if (hit.stand.species !== singer) latest.current.onConduct(hit.stand.species, hit.high);
+          singer = hit.stand.species;
+        }
+      }
+      if (!found) baton.w = 0;
+    };
     const move = (e: PointerEvent) => {
       const p = local(e);
+      const before = at.current ?? p;
+      if (latest.current.act.key === 'choir' && !down && progress.current >= 1) conduct(before, p);
+      else controls.current.baton.w = 0;
       at.current = { ...p, type: e.pointerType };
       pointer.current.x = (p.x / el.clientWidth) * 2 - 1;
       pointer.current.y = 1 - (p.y / el.clientHeight) * 2;
-      controls.current.pointerStrength = 2.4;
+      controls.current.gaze.set(pointer.current.x, pointer.current.y);
+      // Round the tower the flock takes the hand for a falcon.
+      controls.current.pointerStrength = latest.current.act.key === 'estate' ? 4.6 : 2.4;
       if (!down) return;
       const dx = p.x - down.x;
       const dy = p.y - down.y;
@@ -184,6 +224,15 @@ export function Hands(props: Props) {
           const glass = glassAt(see.current(p.x, p.y), places);
           if (glass >= 0) now.onKnock(glass);
         }
+        if (now.act.key === 'choir') {
+          const { baton } = controls.current;
+          const who = singerAt(see.current(p.x, p.y), stands, 3);
+          if (who) {
+            baton.set(who.stand.x, who.high * who.stand.height, who.stand.z, 1);
+            now.onConduct(who.stand.species, 1);
+          }
+          if (e.pointerType !== 'mouse') globalThis.setTimeout(() => (baton.w = 0), 700);
+        }
         if (hit < 0 && now.act.key === 'season') {
           const day = dayAt(see.current(p.x, p.y), archive.meta.days);
           if (day >= 0) now.onDay(day);
@@ -197,6 +246,7 @@ export function Hands(props: Props) {
     const leave = () => {
       at.current = null;
       controls.current.pointerStrength = 0;
+      controls.current.baton.w = 0;
     };
     el.addEventListener('pointerdown', press);
     el.addEventListener('pointermove', move, { passive: true });
@@ -210,7 +260,7 @@ export function Hands(props: Props) {
       el.removeEventListener('pointercancel', release);
       el.removeEventListener('pointerleave', leave);
     };
-  }, [gl, handle, pointer, controls, progress, archive, places]);
+  }, [gl, handle, pointer, controls, progress, archive, places, stands]);
 
   useFrame(() => {
     const now = performance.now();

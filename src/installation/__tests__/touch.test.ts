@@ -2,8 +2,20 @@ import { Vector3 } from 'three';
 import payload from '../../../public/installation.json';
 import landscape from '../../../public/landscape.json';
 import { widen, type Landscape, type Payload } from '../data';
-import { dayAt, dialAt, glassAt, onRing, type Ray } from '../gl/touch';
-import { DIAL, SEASON, hourAngle, makeContext, layoutSeason, seasonY } from '../layouts';
+import { dayAt, dialAt, glassAt, onRing, singerAt, type Ray, type Stand } from '../gl/touch';
+import {
+  DIAL,
+  SEASON,
+  choirSeats,
+  heardOf,
+  hourAngle,
+  layoutChoir,
+  layoutSeason,
+  makeContext,
+  seasonY,
+  singerHeight,
+  turnAbout,
+} from '../layouts';
 import { reliefOf } from '../relief';
 
 const archive = widen(payload as unknown as Payload, landscape as unknown as Landscape);
@@ -47,6 +59,55 @@ describe('touch', () => {
       expect(Math.abs(dayAt(ray(eye, at), days) - day)).toBeLessThanOrEqual(1);
     }
     expect(dayAt(ray(eye, new Vector3(0, 90, 0)), days)).toBe(-1);
+  });
+});
+
+describe('choir', () => {
+  const { seats } = choirSeats(archive);
+  const stands = [...seats.values()].map(
+    ({ species, x, z }): Stand => ({ species: species.id, x, z, height: singerHeight(species) })
+  );
+  const eye = new Vector3(0, 16, 46);
+
+  it('hands the baton to the singer under it, louder the higher', () => {
+    const loud = stands.filter(s => s.height > 5);
+    expect(loud.length).toBeGreaterThan(3);
+    for (const s of loud) {
+      const top = singerAt(ray(eye, new Vector3(s.x, s.height * 0.9, s.z)), stands);
+      expect(top?.stand.species).toBe(s.species);
+      expect(top?.high).toBeCloseTo(0.9, 1);
+    }
+    expect(singerAt(ray(eye, new Vector3(0, 60, -20)), stands)).toBeNull();
+    expect(singerAt(ray(eye, new Vector3(0, 8, 90)), stands)).toBeNull();
+  });
+
+  // The column's shape is free; how tall it is, is the number of records.
+  it('keeps each column as tall as its count and off its neighbours', () => {
+    const { position, axis } = layoutChoir(makeContext(archive));
+    const top = new Map<number, number>();
+    for (let i = 0; i < archive.count; i += 1) {
+      if (archive.src[i] === 1) continue;
+      const seat = seats.get(archive.sp[i]);
+      if (!seat || !axis) throw new Error('a bird without a seat');
+      expect([axis[i * 3], axis[i * 3 + 1]]).toEqual([Math.fround(seat.x), Math.fround(seat.z)]);
+      expect(axis[i * 3 + 2]).not.toBe(0);
+      const r = Math.hypot(position[i * 3] - seat.x, position[i * 3 + 2] - seat.z);
+      expect(r).toBeLessThan(1.7);
+      top.set(archive.sp[i], Math.max(top.get(archive.sp[i]) ?? 0, position[i * 3 + 1]));
+    }
+    for (const { species } of seats.values()) {
+      if (heardOf(species) > 0)
+        expect(top.get(species.id)).toBeCloseTo(singerHeight(species) - 0.05, 3);
+    }
+  });
+
+  it('turns a grain about its column and nothing else', () => {
+    const p = [9, 9, 9, 5, 2, 3];
+    turnAbout(p, 1, 4, 3, Math.PI / 2);
+    expect(p.slice(0, 3)).toEqual([9, 9, 9]);
+    expect(p[3]).toBeCloseTo(4);
+    expect(p[4]).toBe(2);
+    expect(p[5]).toBeCloseTo(4);
   });
 });
 

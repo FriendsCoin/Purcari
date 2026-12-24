@@ -7,6 +7,8 @@ import type { ActKey } from './acts';
 import { clock, dateOf, formatDate, nf, plural, type Archive } from './data';
 import {
   CHOIR_STEP,
+  heardOf,
+  singerHeight,
   COLUMN_HEIGHT,
   DIAL,
   SEASON,
@@ -58,7 +60,6 @@ const GENITIVE: Record<string, string> = { июнь: 'июня', июль: 'ию
 const IN_MONTH: Record<string, string> = { июнь: 'июне', август: 'августе' };
 
 /** The choir is made of voices only; a pheasant's portraits do not sing. */
-const heard = (s: { count: number; camera: number }) => s.count - s.camera;
 
 /** A name without the adjective every field guide starts with. */
 const short = (ru: string) => {
@@ -227,16 +228,16 @@ function choir(a: Archive): Label[] {
     };
   });
   const loud = [...seats.values()]
-    .sort((x, y) => heard(y.species) - heard(x.species))
+    .sort((x, y) => heardOf(y.species) - heardOf(x.species))
     .slice(0, 12)
     .map(
       (s, i): Label => ({
         id: `sp${s.species.id}`,
-        at: [s.x, s.y + 0.9 + heard(s.species) * CHOIR_STEP, s.z],
+        at: [s.x, s.y + 0.9 + heardOf(s.species) * CHOIR_STEP, s.z],
         // Only the three loudest stand clear of the small flocks around them.
         lifts: i < 3 ? [0, 20, 40, 60, 80, 100] : [20, 40, 60, 80, 100],
         text: short(s.species.ru),
-        note: nf.format(heard(s.species)),
+        note: nf.format(heardOf(s.species)),
         species: s.species.id,
       })
     );
@@ -331,11 +332,11 @@ export function bodiesFor(a: Archive, act: ActKey): Body[] {
   }
   if (act === 'choir') {
     return [...choirSeats(a).seats.values()]
-      .filter(s => heard(s.species) > 12)
+      .filter(s => heardOf(s.species) > 12)
       .map(s => ({
         foot: [s.x, s.y + 0.3, s.z],
-        height: 0.4 + heard(s.species) * CHOIR_STEP,
-        girth: 0.7,
+        height: singerHeight(s.species),
+        girth: 1,
       }));
   }
   if (act === 'tail') {

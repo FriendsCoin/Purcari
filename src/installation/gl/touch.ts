@@ -58,6 +58,35 @@ export function glassAt(ray: Ray, places: number[]): number {
   return best;
 }
 
+/** A singer on the water: who, where, and how tall a column. */
+export interface Stand {
+  species: number;
+  x: number;
+  z: number;
+  height: number;
+}
+
+/** The singer the ray passes closest to, within reach, and how high up it passes, 0–1. */
+export function singerAt({ from, along }: Ray, stands: Stand[], reach = 2.1) {
+  const flat = Math.hypot(along.x, along.z);
+  if (flat < 1e-6) return null;
+  let best: { stand: Stand; high: number } | null = null;
+  let near = reach;
+  for (const stand of stands) {
+    const x = stand.x - from.x;
+    const z = stand.z - from.z;
+    const t = (x * along.x + z * along.z) / (flat * flat);
+    if (t <= 0) continue;
+    const y = from.y + along.y * t;
+    const past = Math.max(-1 - y, y - stand.height - 1, 0);
+    const d = Math.hypot((x * along.z - z * along.x) / flat, past);
+    if (d >= near) continue;
+    near = d;
+    best = { stand, high: Math.min(1, Math.max(0, y / stand.height)) };
+  }
+  return best;
+}
+
 /** Day of the survey under the ray, or −1. The thread climbs a day for every turn. */
 export function dayAt(ray: Ray, days: number): number {
   const hit = cylinder(ray, 0, SEASON.radius + 1.4, SEASON.base, SEASON.base + SEASON.height);

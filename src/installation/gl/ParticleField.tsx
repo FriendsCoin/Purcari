@@ -23,7 +23,7 @@ import {
   Vector4,
 } from 'three';
 import type { Archive } from '../data';
-import { MODEL, type Layout } from '../layouts';
+import { MODEL, turnAbout, type Layout } from '../layouts';
 import type { World } from '../world';
 import { sizeToTarget } from './points';
 import { PARTICLE_FRAGMENT, PARTICLE_VERTEX } from './particleShader';
@@ -49,8 +49,14 @@ export interface FieldControls {
   ghosts: boolean;
   /** Recently sung records: (index, world time). */
   sung: Vector2[];
-  /** Species singing as one: (id, world time). */
-  chant: Vector2;
+  /** Species singing as one, the latest few: (id, world time). */
+  chant: Vector2[];
+  /** The hand among the singers: where, and whether it is there. */
+  baton: Vector4;
+  /** The pointer on the screen, −1…1. */
+  gaze: Vector2;
+  /** Seconds the columns of this act have been turning. */
+  spin: number;
   /** Slope of the wine in Purcari's glass, and where that glass is: x, bottom, level, shown. */
   tilt: Vector2;
   bowl: Vector4;
@@ -80,6 +86,8 @@ interface Props {
   via: Vector3;
   /** Written with morph progress, 0–1. */
   progress: React.MutableRefObject<number>;
+  /** A visitor asked for less movement. */
+  calm: boolean;
 }
 
 /** Share of the journey spent overhead. Mirrors `aloft()` in the shader. */
@@ -104,9 +112,11 @@ export function ParticleField({
   route,
   via,
   progress,
+  calm,
 }: Props) {
   const n = archive.count;
   const camera = useThree(s => s.camera);
+  const size = useThree(s => s.size);
 
   const field = useMemo(() => {
     const seed = new Float32Array(n);
@@ -128,6 +138,7 @@ export function ParticleField({
       colorTo: Float32Array.from(layout.color),
       sizeFrom: Float32Array.from(layout.size),
       sizeTo: Float32Array.from(layout.size),
+      axis: new Float32Array(n * 3),
       seed,
       scatter,
     };
@@ -138,6 +149,7 @@ export function ParticleField({
     add('aSizeFrom', buffers.sizeFrom, 1);
     add('aSizeTo', buffers.sizeTo, 1);
     add('aScatter', scatter, 3);
+    add('aAxis', buffers.axis, 3);
     // Packed: WebGL guarantees only sixteen attributes.
     const when = new Float32Array(n * 2);
     const who = new Float32Array(n * 4);
@@ -186,17 +198,22 @@ export function ParticleField({
         uTilt: { value: controls.current.tilt },
         uBowl: { value: controls.current.bowl },
         uDayPoint: { value: -1 },
+        uSpin: { value: 0 },
+        uWhirl: { value: 0 },
+        uAspect: { value: 1.6 },
+        uBaton: { value: new Vector4() },
+        uGaze: { value: new Vector3() },
       },
     });
     const points = new Points(g, material);
     points.frustumCulled = false;
     points.renderOrder = 10;
     sizeToTarget(points, material.uniforms.uScale);
-    const size = points.onBeforeRender;
+    const fit = points.onBeforeRender;
     points.onBeforeRender = (...call) => {
       // Water draws the scene through a camera of its own.
       material.uniforms.uMirror.value = call[2] === camera ? 0 : 1;
-      size.apply(points, call);
+      fit.apply(points, call);
     };
     return { points, material, geometry: g, buffers };
     // The field outlives every act; layouts are written into it below.
@@ -215,6 +232,16 @@ export function ParticleField({
 
   useLayoutEffect(() => {
     const b = field.buffers;
+    // They leave from where their column has turned to.
+    for (let i = 0; i < n; i += 1) {
+      const rate = b.axis[i * 3 + 2];
+      if (rate !== 0)
+        turnAbout(b.to, i, b.axis[i * 3], b.axis[i * 3 + 1], controls.current.spin * rate);
+    }
+    controls.current.spin = 0;
+    field.material.uniforms.uWhirl.value = 0;
+    if (layout.axis) b.axis.set(layout.axis);
+    else b.axis.fill(0);
     const { m: t, arc: bow, crossing: high } = flight.current;
     const sky = via.toArray();
     for (let i = 0; i < n; i += 1) {
@@ -234,7 +261,15 @@ export function ParticleField({
     b.sizeTo.set(layout.size);
     if (route === 'shrink') shrink(b.from, b.sizeFrom);
     if (route === 'unfurl') shrink(b.to, b.sizeTo);
-    for (const name of ['position', 'aTo', 'aColorFrom', 'aColorTo', 'aSizeFrom', 'aSizeTo']) {
+    for (const name of [
+      'position',
+      'aTo',
+      'aColorFrom',
+      'aColorTo',
+      'aSizeFrom',
+      'aSizeTo',
+      'aAxis',
+    ]) {
       field.geometry.getAttribute(name).needsUpdate = true;
     }
     flight.current = {
@@ -295,6 +330,24 @@ export function ParticleField({
     u.uKind.value = c.kind;
     u.uPicked.value = c.picked;
     u.uSweep.value = c.sweep;
+    const still = calm ? 0.25 : 1;
+    u.uWhirl.value += ((f.t >= 1 ? 1 : 0) - u.uWhirl.value) * ease(1.2);
+    c.spin += Math.min(delta, 0.1) * u.uWhirl.value * still;
+    u.uSpin.value = c.spin;
+    const hand = u.uBaton.value as Vector4;
+    // It appears where it is, and only then follows.
+    const follow = hand.w < 0.05 ? 1 : ease(9);
+    hand.x += (c.baton.x - hand.x) * follow;
+    hand.y += (c.baton.y - hand.y) * follow;
+    hand.z += (c.baton.z - hand.z) * follow;
+    hand.w += (c.baton.w - hand.w) * ease(c.baton.w > hand.w ? 5 : 1.4);
+    const gaze = u.uGaze.value as Vector3;
+    const here = c.pointerStrength > 0 ? 1 : 0;
+    const turn = gaze.z < 0.05 ? 1 : ease(4.5);
+    gaze.x += (c.gaze.x - gaze.x) * turn;
+    gaze.y += (c.gaze.y - gaze.y) * turn;
+    gaze.z += (here - gaze.z) * ease(2.2);
+    u.uAspect.value = size.width / size.height;
     // They sink once the row has settled, so a visitor sees them go.
     const gone = c.ghosts && f.t >= 1 ? 1 : 0;
     u.uGhosts.value += (gone - u.uGhosts.value) * ease(gone ? 0.9 : 4);

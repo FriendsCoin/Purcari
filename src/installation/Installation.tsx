@@ -201,7 +201,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     drift: ACTS[0].drift,
     ghosts: false,
     sung: Array.from({ length: 8 }, () => new Vector2(-1, -99)),
-    chant: new Vector2(-1, -99),
+    chant: Array.from({ length: 6 }, () => new Vector2(-1, -99)),
+    baton: new Vector4(),
+    gaze: new Vector2(),
+    spin: 0,
     tilt: new Vector2(),
     bowl: new Vector4(),
     knock: -1,
@@ -237,6 +240,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
 
   const seats = useMemo(() => choirSeats(archive).seats, [archive]);
   const slot = useRef(0);
+  const choirSlot = useRef(0);
   const sing = useCallback(
     (i: number, near = 0.6, delay = 0) => {
       const s = controls.current.sung;
@@ -251,12 +255,13 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   );
   const chant = useCallback(
     (species: number, near = 0.9) => {
-      controls.current.chant.set(species, world.time);
-      const s = scape.current;
-      s?.sing(archive.species[species], 0, near);
+      const voices = controls.current.chant;
+      const mine = voices.find(v => v.x === species) ?? voices[choirSlot.current++ % voices.length];
+      mine.set(species, world.time);
       // On the lake a voice is also a ring on the water, where its singer stands.
       const at = ACTS[live.current.index].key;
       const seat = at === 'choir' ? seats.get(species) : undefined;
+      scape.current?.sing(archive.species[species], (seat?.x ?? 0) / 30, near);
       if (seat) drop(ripples.current, seat.x, seat.z, world.time, 1.2);
       else if (at === 'tail') drop(ripples.current, 0, tailZ(archive, species), world.time, 1.2);
     },
@@ -311,6 +316,21 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       if (archive.species[species].voice !== 'none') chant(species);
     },
     [archive, chant]
+  );
+
+  /** When a visitor last led the choir; until a while after, it does not lead itself. */
+  const conducted = useRef(-Infinity);
+  const conduct = useCallback(
+    (species: number, high: number) => {
+      const s = live.current;
+      if (s.held >= 0 && s.held !== species) return;
+      conducted.current = performance.now();
+      const last = controls.current.chant.find(v => v.x === species);
+      if (last && world.time - last.y < 0.35) return;
+      // The higher the hand, the louder.
+      chant(species, 0.3 + 0.7 * high);
+    },
+    [chant, world]
   );
 
   const knock = useCallback(
@@ -507,6 +527,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           const m = world.hour * 60;
           const near = between(m - 40, m + 40);
           some(near, 1).forEach(i => sing(i, 0.25 + Math.random() * 0.7));
+        } else if (key === 'choir' && now - conducted.current < 5000) {
+          due = 0.4;
         } else if (key === 'choir' && s.held < 0) {
           const section = sections[Math.floor(world.time / 4.5) % sections.length];
           due = 0.75 + Math.random() * 0.5;
@@ -650,6 +672,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           route={calm && flight.current.route === 'sky' ? 'orbit' : flight.current.route}
           via={via}
           progress={progress}
+          calm={calm}
         />
         <Labels
           labels={labels}
@@ -675,6 +698,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           }}
           onKnock={knock}
           onDay={playDay}
+          onConduct={conduct}
           onHover={setHover}
           onPick={i => {
             setRecord(i);

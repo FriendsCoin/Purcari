@@ -58,12 +58,16 @@ export const PARTICLE_VERTEX = /* glsl */ `
 attribute vec3 aTo, aColorFrom, aColorTo, aScatter;
 attribute float aSizeFrom, aSizeTo;
 attribute vec2 aWhen;
-attribute vec3 aTag;
+attribute vec3 aTag, aAxis;
 attribute vec4 aWho;
 
 uniform float uMorph, uArc, uTime, uScale, uDrift, uCreature, uPush;
 uniform float uDayPoint, uDayCursor, uSpecies, uStation, uKind, uPicked, uSweep;
-uniform vec2 uWindow, uChant;
+uniform vec2 uWindow;
+uniform vec2 uChant[6];
+uniform float uSpin, uWhirl, uAspect;
+uniform vec4 uBaton; // where the hand is among the singers, and whether
+uniform vec3 uGaze; // the pointer on the screen, and whether
 uniform vec2 uSung[8];
 uniform vec3 uPointer, uVia;
 uniform float uCross, uGhosts, uMirror;
@@ -72,6 +76,7 @@ uniform vec2 uTilt;
 
 varying vec3 vColor;
 varying float vAlpha, vShape, vSeen, vSeed, vTurn, vHot;
+varying vec3 vLook;
 
 ${SIMPLEX_3D}
 
@@ -100,6 +105,28 @@ void main(){
   vec3 ring = vec3(cos(turn) * aScatter.x - sin(turn) * aScatter.z, aScatter.y, sin(turn) * aScatter.x + cos(turn) * aScatter.z);
   pos = mix(pos, uVia + mix(aScatter, ring, over) * vec3(30.0, 9.0, 24.0), over);
 
+  // Columns turn slowly about themselves. Under the hand they open, and a voice
+  // goes up its singer as a ring.
+  float stands = step(1e-4, abs(aAxis.z)) * uWhirl;
+  float lifted = 0.0, voiced = 0.0;
+  vec3 going = vec3(0.0);
+  if (stands > 0.0) {
+    vec2 arm = pos.xz - aAxis.xy;
+    float by = uSpin * aAxis.z;
+    float c = cos(by), s = sin(by);
+    arm = mat2(c, s, -s, c) * arm;
+    vec2 gap = aAxis.xy - uBaton.xz;
+    lifted = exp(-dot(gap, gap) / 11.0) * uBaton.w;
+    for (int i = 0; i < 6; i++) {
+      float age = max(uTime - uChant[i].y, 0.0);
+      float front = pos.y - age * 9.0;
+      if (abs(aSpecies - uChant[i].x) < 0.5) voiced = max(voiced, exp(-front * front * 0.4 - age * 0.6));
+    }
+    arm *= 1.0 + (0.4 * lifted + 1.1 * voiced) * stands;
+    pos.xz = aAxis.xy + arm;
+    going = vec3(-arm.y, 0.0, arm.x) * aAxis.z * stands;
+  }
+
   // Grains in the wine lean with it.
   vec2 inBowl = pos.xz - vec2(uBowl.x, 0.0);
   pos.y += dot(inBowl, uTilt) * uBowl.w * smoothstep(uBowl.y, uBowl.z, pos.y) * step(length(inBowl), 8.0);
@@ -112,7 +139,15 @@ void main(){
 
   vec3 away = pos - uPointer;
   float d2 = dot(away, away);
-  pos += normalize(away + 1e-4) * uPush * exp(-d2 / 60.0) * (1.0 - still);
+  pos += normalize(away + 1e-4) * uPush * exp(-d2 / (25.0 * max(uPush, 1.0))) * (1.0 - still);
+
+  // The dark bands that run through a murmuration: each bird rolls as its neighbour did.
+  float flock = smoothstep(1.0, 4.0, uDrift) * uCreature * (1.0 - aSeen);
+  float roll = 0.0;
+  if (flock > 0.0) {
+    float phase = dot(pos, vec3(0.13, 0.17, 0.09)) + 2.2 * snoise(pos * 0.025 + uTime * 0.05) - uTime * 1.8;
+    roll = pow(0.5 + 0.5 * sin(phase), 5.0) * flock;
+  }
 
   float alpha = 1.0;
   float size = mix(aSizeFrom, aSizeTo, e);
@@ -147,8 +182,13 @@ void main(){
   for (int i = 0; i < 8; i++){
     if (abs(aIndex - uSung[i].x) < 0.5) hot = max(hot, exp(-max(uTime - uSung[i].y, 0.0) * 2.2) * 1.6);
   }
-  if (abs(aSpecies - uChant.x) < 0.5) hot = max(hot, 0.6 * exp(-max(uTime - uChant.y, 0.0) * 1.2));
-  size *= 1.0 + hot * 0.45;
+  for (int i = 0; i < 6; i++){
+    if (abs(aSpecies - uChant[i].x) < 0.5) hot = max(hot, 0.5 * exp(-max(uTime - uChant[i].y, 0.0) * 1.2));
+  }
+  hot = max(hot, max(voiced * 1.3, lifted * 0.35) * stands);
+  // While someone conducts, the rest of the choir holds back.
+  alpha *= mix(1.0, 0.55 + 0.6 * max(lifted, voiced), uBaton.w * stands);
+  size *= 1.0 + hot * 0.45 + roll * 0.4;
 
   if (uPicked >= 0.0 && abs(aIndex - uPicked) < 0.5) {
     hot = 1.0;
@@ -169,8 +209,16 @@ void main(){
   vec4 mv = viewMatrix * modelMatrix * vec4(pos, 1.0);
   gl_Position = projectionMatrix * mv;
   // Bank into the turn: the sprite leans the way its neighbours are going.
-  vec3 heading = (viewMatrix * vec4(next - flow, 0.0)).xyz;
-  vTurn = clamp(heading.x * 1.6, -0.7, 0.7) + (aSeed - 0.5) * 0.5;
+  vec3 heading = (viewMatrix * vec4(next - flow + going * 0.8, 0.0)).xyz;
+  vTurn = clamp(heading.x * 1.6, -0.7, 0.7) + (aSeed - 0.5) * 0.5 + roll * 0.8;
+
+  // The hand is a torch: eyes turn to it, and shine back the nearer it is.
+  vec2 to = (uGaze.xy - gl_Position.xy / gl_Position.w) * vec2(uAspect, 1.0);
+  float apart = length(to);
+  float watch = uGaze.z * aSeen * uCreature * (1.0 - uMirror);
+  vLook = vec3(to / (0.16 + apart), smoothstep(0.3, 0.05, apart)) * watch;
+  vAlpha *= mix(1.0, 0.7 + 3.2 * exp(-apart * apart * 8.0), watch);
+  size *= 1.0 + 0.9 * vLook.z;
 
   float px = size * uScale / max(-mv.z, 0.1);
   vShape = uCreature * smoothstep(5.0, 10.0, px) * (1.0 - mid * 0.6 * step(0.5, aSeen));
@@ -182,6 +230,7 @@ export const PARTICLE_FRAGMENT = /* glsl */ `
 uniform float uTime, uDay, uCreature;
 varying vec3 vColor;
 varying float vAlpha, vShape, vSeen, vSeed, vTurn, vHot;
+varying vec3 vLook;
 
 float bird(vec2 p){
   float c = cos(vTurn), s = sin(vTurn);
@@ -200,8 +249,13 @@ float bird(vec2 p){
 
 float eyes(vec2 p){
   float blink = step(0.035, fract(uTime * (0.09 + vSeed * 0.08) + vSeed * 9.0));
-  float l = length(p - vec2(-0.34, 0.0));
-  float r = length(p - vec2(0.34, 0.0));
+  // Whoever the hand is close to does not dare to.
+  blink = max(blink, step(0.3, vLook.z));
+  // The head turns: the pair moves over and draws together.
+  p -= vLook.xy * vec2(0.26, 0.2);
+  float wide = 0.34 * (1.0 - 0.3 * abs(vLook.x));
+  float l = length(p - vec2(-wide, 0.0));
+  float r = length(p - vec2(wide, 0.0));
   float dotted = exp(-l * l * 60.0) + exp(-r * r * 60.0);
   float halo = 0.22 * (exp(-l * l * 9.0) + exp(-r * r * 9.0));
   return (dotted * 1.5 + halo) * mix(0.12, 1.0, blink);

@@ -25,6 +25,7 @@ import {
   Quaternion,
   RGBADepthPacking,
   SRGBColorSpace,
+  type Texture,
   Vector2,
   Vector3,
   Vector4,
@@ -36,8 +37,9 @@ import type { Projection } from '../projection';
 import { underSky, type World } from '../world';
 import { UNIT, facadeGeometry, pictures } from './baked';
 import { COVER, buildClouds, coverUniforms } from './clouds';
-import { HAZE, MIST, hazeUniforms, hazed } from './haze';
+import { AERIAL, HAZE, MIST, beyond, hazeUniforms, hazed, pool } from './haze';
 import { Grove, KIND, lightGrove } from './grove';
+import { REACH, loadHorizon, type Horizon } from './horizon';
 
 /** The château stands several times life size here, the way a landmark does on a map. */
 const LANDMARK = 0.15;
@@ -223,19 +225,27 @@ type Disc = { value: Vector3 };
 function terrainMaterial(
   world: World,
   p: Projection,
-  map: CanvasTexture,
-  water: CanvasTexture,
-  disc: Disc
+  map: Texture,
+  water: Texture,
+  disc: Disc,
+  /** The country beyond, once it has come in; `outer` draws that country itself. */
+  far: {
+    uFarMap: { value: Texture | null };
+    uFarWater: { value: Texture | null };
+    uFarBox: { value: Vector4 };
+  },
+  outer = false
 ) {
   const material = new MeshLambertMaterial({ map });
+  if (outer) Object.assign(material, { defines: { OUTER: '' } });
   const uniforms = {
     ...hazeUniforms(world),
     ...coverUniforms,
+    ...far,
     uWater: { value: water },
     uHalf: { value: new Vector2(p.extent.width / 2, p.extent.depth / 2) },
     uMid: { value: world.sky.mid },
     uTime: { value: 0 },
-    uMist: { value: 0 },
     uDisc: disc,
     /** Where the whole stage stands: offset and scale. */
     uPlace: { value: new Vector4(0, 0, 0, 1) },
@@ -254,9 +264,12 @@ function terrainMaterial(
         uniform vec2 uHalf;
         uniform vec3 uMid, uDisc;
         uniform vec4 uPlace;
-        uniform float uTime, uMist;
+        uniform float uTime;
+        uniform sampler2D uFarMap, uFarWater;
+        uniform vec4 uFarBox;
         ${HAZE}
         ${MIST}
+        ${AERIAL}
         ${COVER}
         // The eye in the valley's own units, whatever size the valley is shown at.
         #define EYE ((cameraPosition - uPlace.xyz) / uPlace.w)
@@ -277,7 +290,17 @@ function terrainMaterial(
       .replace(
         '#include <map_fragment>',
         /* glsl */ `#include <map_fragment>
-        if (distance(vW.xz, uDisc.xy) > uDisc.z) discard;
+        vec2 q = abs(vW.xz) / uHalf;
+        float rim = max(q.x, q.y);
+        #ifdef OUTER
+          if (rim < 0.93) discard;
+        #else
+          if (distance(vW.xz, uDisc.xy) > uDisc.z) discard;
+          // The fine picture gives way to the coarse one before it ends.
+          vec2 out2 = (vW.xz - uFarBox.xy) * uFarBox.zw;
+          float give = smoothstep(0.86, 0.99, rim) * step(0.001, uFar);
+          if (give > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uFarMap, out2).rgb, give);
+        #endif
         // The mosaic is exposed for maps; open it up to sunlight.
         vec3 g = diffuseColor.rgb;
         float l = dot(g, vec3(0.3, 0.6, 0.1));
@@ -297,6 +320,9 @@ function terrainMaterial(
         paint *= mix(vec3(0.74, 0.88, 0.74), vec3(1.0), uBound);
         diffuseColor.rgb = paint * max(1.0 + tone * 0.85, 0.25);
         float wet = smoothstep(0.35, 0.65, texture2D(uWater, vMapUv).r);
+        #ifndef OUTER
+          if (give > 0.0) wet = mix(wet, smoothstep(0.35, 0.65, texture2D(uFarWater, out2).r), give);
+        #endif
         wetness = wet;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.02, 0.022), wet);`
       )
@@ -312,10 +338,12 @@ function terrainMaterial(
         // Cloud takes the sun away and leaves the sky.
         outgoingLight = mix(reflectedLight.indirectDiffuse, outgoingLight, shade(vW.xz));
         vec3 toEye = normalize(EYE - vW);
-        vec3 wave = normalize(vec3(n2(vW.xz * 5.0 + uTime * 0.7) * 0.05, 1.0, n2(vW.zx * 6.1 - uTime * 0.6) * 0.05));
+        // Far off the ripples are finer than a pixel and only widen the glint.
+        float calm = 1.0 - smoothstep(35.0, 120.0, eye);
+        vec3 wave = normalize(vec3(n2(vW.xz * 5.0 + uTime * 0.7) * 0.05 * calm, 1.0, n2(vW.zx * 6.1 - uTime * 0.6) * 0.05 * calm));
         vec3 r = reflect(-toEye, wave);
         vec3 skyward = mix(haze(r), uMid, smoothstep(0.0, 0.5, r.y));
-        float glint = pow(max(dot(r, uSun), 0.0), 90.0) * step(-0.02, uSun.y);
+        float glint = pow(max(dot(r, uSun), 0.0), mix(26.0, 90.0, calm)) * step(-0.02, uSun.y);
         outgoingLight += wet * (skyward * 0.8 + uGlow * glint * 3.0);
         #include <opaque_fragment>`
       )
@@ -323,15 +351,13 @@ function terrainMaterial(
         '#include <fog_fragment>',
         /* glsl */ `
         vec3 look = vW - EYE;
-        vec3 air = haze(look);
-        float d = length(look) * uPlace.w;
-        float far = smoothstep(70.0, 190.0, d * uAir) * 0.72;
-        // Night air pools over the flood plain and burns off with the sun.
-        float drift = 0.5 + 0.5 * n2(vW.xz * 0.11 + vec2(uTime * 0.05, uTime * 0.03)) * n2(vW.zx * 0.23 - uTime * 0.04);
-        float low = exp(-max(vW.y - 0.3, 0.0) * 1.7) * uMist * (0.12 + 0.88 * drift * drift);
-        vec2 q = abs(vW.xz) / uHalf;
-        float edge = smoothstep(0.74, 0.985, max(q.x, q.y)) * uBound;
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, air, max(far, low));
+        float d = length(look) * uPlace.w * uAir;
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, litAir(look), aerial(vW, EYE, d));
+        #ifdef OUTER
+          float edge = max(1.0 - uFar, smoothstep(${(REACH * 0.74).toFixed(1)}, ${(REACH * 0.985).toFixed(1)}, length(vW.xz)));
+        #else
+          float edge = smoothstep(0.74, 0.985, rim) * uBound * (1.0 - uFar);
+        #endif
         if (edge > 0.0) gl_FragColor.rgb = mix(gl_FragColor.rgb, mist(look), edge);`
       );
   };
@@ -413,6 +439,7 @@ function cutaway(world: World, p: Projection) {
         varying vec3 vRaw, vAt;
         ${HAZE}
         ${MIST}
+        uniform float uFar;
         float relief = 0.0;
         float bedNoise(vec2 q){ return mistNoise(q) * 0.55 + mistNoise(q * 2.3 + 4.0) * 0.28 + mistNoise(q * 5.1 + 9.0) * 0.17; }`
       )
@@ -471,7 +498,7 @@ function cutaway(world: World, p: Projection) {
         vec2 rim = abs(vRaw.xz) / uHalf;
         float brink = max(rim.x, rim.y);
         if (brink > 0.985) discard;
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, mist(vAt - cameraPosition), smoothstep(0.74, 0.985, brink) * uBound);`
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, mist(vAt - cameraPosition), smoothstep(0.74, 0.985, brink) * uBound * (1.0 - uFar));`
       );
   };
   const wall = new Mesh(g, material);
@@ -499,7 +526,7 @@ function cutaway(world: World, p: Projection) {
 }
 
 /** Thins planting and houses out before the ground dissolves under them. */
-function onStage(p: Projection, x: number, z: number, dice: number, from = 0.86, over = 0.12) {
+function onStage(p: Projection, x: number, z: number, dice: number, from = 0.96, over = 0.04) {
   const q = Math.max(Math.abs(x) / (p.extent.width / 2), Math.abs(z) / (p.extent.depth / 2));
   return dice > (q - from) / over;
 }
@@ -895,7 +922,12 @@ export function Valley({
       buildMeadow(p, land, x, tufts, meadow);
       grow(meadow);
     });
-    const { material, uniforms, depth } = terrainMaterial(world, p, map, water, disc);
+    const far = {
+      uFarMap: { value: null as Texture | null },
+      uFarWater: { value: null as Texture | null },
+      uFarBox: { value: new Vector4() },
+    };
+    const { material, uniforms, depth } = terrainMaterial(world, p, map, water, disc, far);
     const ground = new Mesh(terrain, material);
     ground.customDepthMaterial = depth;
     ground.castShadow = true;
@@ -941,7 +973,28 @@ export function Valley({
       landmark.add(body);
       root.add(landmark);
     }
-    return { root, plants, lights, lamps, uniforms, evening, disc, cut, clouds };
+    const faraway: { mesh: Mesh | null; uniforms: typeof uniforms | null; shown: number } = {
+      mesh: null,
+      uniforms: null,
+      shown: 0,
+    };
+    const open = (h: Horizon) => {
+      far.uFarMap.value = h.map;
+      far.uFarWater.value = h.water;
+      far.uFarBox.value.set(...h.box);
+      const outer = terrainMaterial(world, p, h.map, h.water, disc, far, true);
+      faraway.uniforms = outer.uniforms;
+      // The two share the place they stand in.
+      outer.uniforms.uPlace = uniforms.uPlace;
+      faraway.mesh = new Mesh(h.geometry, outer.material);
+      faraway.mesh.frustumCulled = false;
+      root.add(faraway.mesh);
+      const outskirts = new Grove();
+      h.plant(outskirts, tufts);
+      grow(outskirts);
+    };
+    loadHorizon(p, land.terrain?.min ?? 0, detail > 0.5).then(open, () => undefined);
+    return { root, plants, lights, lamps, uniforms, evening, disc, cut, clouds, faraway };
   }, [archive, world, tufts, detail, soft]);
 
   useEffect(
@@ -956,7 +1009,7 @@ export function Valley({
     [set]
   );
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     if (!set) return;
     const model = world.stage === 'model';
     const on = model || world.stage === 'valley';
@@ -995,7 +1048,15 @@ export function Valley({
     set.clouds.step();
     const e = world.sky.elevation;
     set.uniforms.uTime.value = world.time;
-    set.uniforms.uMist.value = e < 0 ? 0.5 : Math.max(0.05, 0.78 - Math.abs(e - 4) * 0.05);
+    // Night air pools over the flood plain and burns off with the sun.
+    pool.value = e < 0 ? 0.45 : Math.max(0.03, 1 - Math.abs(e - 3) * 0.07);
+    const { faraway } = set;
+    if (faraway.mesh) {
+      faraway.shown = Math.min(1, faraway.shown + delta * 0.8);
+      if (faraway.uniforms) faraway.uniforms.uTime.value = world.time;
+    }
+    beyond.value = faraway.shown * (model ? MathUtils.smoothstep(world.disc, 72, 132) : 1);
+    if (faraway.mesh) faraway.mesh.visible = beyond.value > 0.001;
     // Lamps come on as the sun goes, not once it is dark.
     const lit = MathUtils.smoothstep(-e, -2, 4);
     set.evening.value = lit;
