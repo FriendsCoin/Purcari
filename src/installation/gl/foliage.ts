@@ -123,8 +123,9 @@ export class LeafCloud {
 
 export function lightLeaves(points: Points, world: World, fog: Vector3) {
   const u = (points.material as ShaderMaterial).uniforms;
-  u.uPower.value = world.sky.power;
-  u.uAmbient.value = world.sky.ambient;
+  const open = world.stage === 'valley' ? 1.6 : 1;
+  u.uPower.value = world.sky.power * open;
+  u.uAmbient.value = world.sky.ambient * open;
   u.uTime.value = world.time;
   u.uFogRange.value.copy(fog);
 }

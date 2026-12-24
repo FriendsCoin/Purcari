@@ -35,7 +35,7 @@ import { HAZE, hazeUniforms } from './haze';
 import { LeafCloud, lightLeaves } from './foliage';
 
 /** The château stands several times life size here, the way a landmark does on a map. */
-const LANDMARK = 0.085;
+const LANDMARK = 0.15;
 
 type P2 = [number, number];
 
@@ -94,7 +94,7 @@ function rows(poly: P2[], spacing: number): Array<[number, number, number, numbe
   return out;
 }
 
-function paintGround(p: Projection, land: Landscape, done: () => void) {
+function paintGround(p: Projection, land: Landscape, done: (x: CanvasRenderingContext2D) => void) {
   const W = 1520;
   const H = 2080;
   const { width, depth } = p.extent;
@@ -138,7 +138,7 @@ function paintGround(p: Projection, land: Landscape, done: () => void) {
       x.stroke();
     }
     map.needsUpdate = true;
-    done();
+    done(x);
   };
   image.src = valleyUrl;
 
@@ -232,7 +232,8 @@ function terrainMaterial(world: World, p: Projection, map: CanvasTexture, water:
         // The mosaic is exposed for maps; open it up to sunlight.
         vec3 g = diffuseColor.rgb;
         float l = dot(g, vec3(0.3, 0.6, 0.1));
-        diffuseColor.rgb = max(mix(vec3(l), g, 1.5), 0.0) * 3.1;
+        float grit = n2(vW.xz * 7.3 + n2(vW.zx * 3.1) * 2.0) * n2(vW.zx * 17.9 + 1.7);
+        diffuseColor.rgb = max(mix(vec3(l), g, 1.15), 0.0) * vec3(6.7, 5.6, 3.1) * (1.0 + grit * 0.3);
         float wet = smoothstep(0.35, 0.65, texture2D(uWater, vMapUv).r);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.02, 0.022), wet);`
       )
@@ -256,13 +257,19 @@ function terrainMaterial(world: World, p: Projection, map: CanvasTexture, water:
         float far = smoothstep(70.0, 190.0, d) * 0.72;
         // Night air pools over the flood plain and burns off with the sun.
         float drift = 0.5 + 0.5 * n2(vW.xz * 0.11 + vec2(uTime * 0.05, uTime * 0.03)) * n2(vW.zx * 0.23 - uTime * 0.04);
-        float low = exp(-max(vW.y - 0.4, 0.0) * 1.15) * uMist * (0.35 + 0.65 * drift);
+        float low = exp(-max(vW.y - 0.3, 0.0) * 1.7) * uMist * (0.12 + 0.88 * drift * drift);
         vec2 q = abs(vW.xz) / uHalf;
-        float edge = smoothstep(0.66, 0.985, max(q.x, q.y));
+        float edge = smoothstep(0.74, 0.985, max(q.x, q.y));
         gl_FragColor.rgb = mix(gl_FragColor.rgb, air, max(max(far, low), edge));`
       );
   };
   return { material, uniforms };
+}
+
+/** Thins planting and houses out before the ground dissolves under them. */
+function onStage(p: Projection, x: number, z: number, dice: number) {
+  const q = Math.max(Math.abs(x) / (p.extent.width / 2), Math.abs(z) / (p.extent.depth / 2));
+  return dice > (q - 0.7) / 0.16;
 }
 
 function buildVegetation(world: World, p: Projection, land: Landscape): Points {
@@ -277,7 +284,7 @@ function buildVegetation(world: World, p: Projection, land: Landscape): Points {
     for (let i = 0; i < count; i += 1) {
       const x = b.x0 + rnd() * (b.x1 - b.x0);
       const z = b.z0 + rnd() * (b.z1 - b.z0);
-      if (!inside(poly, x, z)) continue;
+      if (!inside(poly, x, z) || !onStage(p, x, z, rnd())) continue;
       const y = p.groundAt(x, z);
       const h = 0.34 + rnd() * 0.3;
       const tint = rnd() < 0.5 ? '#4f6a34' : '#5f7a3c';
@@ -298,10 +305,46 @@ function buildVegetation(world: World, p: Projection, land: Landscape): Points {
         const t = (k + rnd() * 0.4) / Math.max(steps, 1);
         const x = a + (x1 - a) * t;
         const z = b + (z1 - b) * t;
-        c.set(rnd() < 0.8 ? '#76903f' : '#a39a4a').multiplyScalar(0.7 + rnd() * 0.45);
+        if (!onStage(p, x, z, rnd())) continue;
+        c.set(rnd() < 0.8 ? '#7f9c48' : '#b0a552').multiplyScalar(0.55 + rnd() * 0.5);
         cloud.leaf(x, p.groundAt(x, z) + 0.06, z, up, c, 0.105);
       }
     }
+  }
+  return cloud.build(world);
+}
+
+/**
+ * Grass and stubble in the satellite's own colours. A ten-metre pixel is a blur
+ * from this height; the same pixel as a handful of tufts is a field.
+ */
+function buildMeadow(
+  world: World, p: Projection, land: Landscape, x: CanvasRenderingContext2D, count: number
+): Points {
+  const { width: W, height: H } = x.canvas;
+  const { data } = x.getImageData(0, 0, W, H);
+  const { width, depth } = p.extent;
+  // Bare where there is water, and where the vines have rows of their own.
+  const bare = [...land.water, ...land.vineyards].map((r) => ring(p, r));
+  const pools = bare.map((poly) => ({ poly, b: bounds(poly) }));
+  const rnd = mulberry32(2016);
+  const cloud = new LeafCloud();
+  const c = new Color();
+  const up: [number, number, number] = [0, 1, 0];
+  for (let i = 0; i < count; i += 1) {
+    const u = rnd();
+    const v = rnd();
+    const px = (u - 0.5) * width;
+    const pz = (v - 0.5) * depth;
+    if (!onStage(p, px, pz, rnd())) continue;
+    if (pools.some(({ poly, b }) => px > b.x0 && px < b.x1 && pz > b.z0 && pz < b.z1 && inside(poly, px, pz))) continue;
+    const k = (Math.floor(v * H) * W + Math.floor(u * W)) * 4;
+    c.setRGB(data[k] / 255, data[k + 1] / 255, data[k + 2] / 255, SRGBColorSpace);
+    const l = c.r * 0.3 + c.g * 0.6 + c.b * 0.1;
+    c.setRGB(l + (c.r - l) * 1.2, l + (c.g - l) * 1.2, Math.max(0, l + (c.b - l) * 1.2));
+    const tone = 0.62 + rnd() * 0.75;
+    c.setRGB(c.r * 5.8 * tone, c.g * 4.9 * tone, c.b * 2.5 * tone);
+    cloud.leaf(px, p.groundAt(px, pz) + 0.035, pz, up, c, 0.07 + rnd() * 0.1);
   }
   return cloud.build(world);
 }
@@ -337,13 +380,17 @@ function houseGeometry(): BufferGeometry {
 }
 
 function buildVillages(p: Projection, land: Landscape) {
-  const homes = land.buildings.filter((b) => b.pts.length > 3);
+  const rnd = mulberry32(77);
+  const homes = land.buildings.filter((b) => {
+    if (b.pts.length < 4) return false;
+    const { cx, cz } = longAxis(ring(p, b));
+    return onStage(p, cx, cz, rnd());
+  });
   const mesh = new InstancedMesh(houseGeometry(), new MeshLambertMaterial({ vertexColors: true }), homes.length);
   const m = new Matrix4();
   const q = new Quaternion();
   const up = new Vector3(0, 1, 0);
   const lamps: number[] = [];
-  const rnd = mulberry32(77);
   homes.forEach((b, i) => {
     const poly = ring(p, b);
     const { cx, cz, angle } = longAxis(poly);
@@ -386,28 +433,33 @@ function softDot() {
   return dot;
 }
 
-export function Valley({ archive, world }: { archive: Archive; world: World }) {
+export function Valley({ archive, world, tufts }: { archive: Archive; world: World; tufts: number }) {
   const set = useMemo(() => {
     const land = archive.landscape;
     const p = archive.projection;
     const terrain = land && buildTerrain(p, land);
     if (!land || !terrain) return null;
     const root = new Group();
-    const { map, water } = paintGround(p, land, () => undefined);
+    const plants: Points[] = [];
+    const grow = (cloud: Points) => {
+      plants.push(cloud);
+      root.add(cloud);
+    };
+    const { map, water } = paintGround(p, land, (x) => grow(buildMeadow(world, p, land, x, tufts)));
     const { material, uniforms } = terrainMaterial(world, p, map, water);
     const ground = new Mesh(terrain, material);
     ground.castShadow = true;
     ground.receiveShadow = true;
-    const plants = buildVegetation(world, p, land);
+    grow(buildVegetation(world, p, land));
     const { mesh: village, lights } = buildVillages(p, land);
-    root.add(ground, plants, village, lights);
+    root.add(ground, village, lights);
 
     let glass: Mesh<BufferGeometry, MeshBasicMaterial> | null = null;
     if (land.chateau) {
       const { solid, glass: panes } = buildChateau();
       const landmark = new Group();
       const [x, z] = p.project(land.chateau.lat, land.chateau.lng);
-      landmark.position.set(x, p.ground(land.chateau.lat, land.chateau.lng) - 6 * LANDMARK + 0.12, z);
+      landmark.position.set(x, p.ground(land.chateau.lat, land.chateau.lng) - 6 * LANDMARK + 0.1, z);
       landmark.scale.setScalar(LANDMARK);
       landmark.rotation.y = -0.45;
       const body = new Mesh(solid, new MeshLambertMaterial({ vertexColors: true }));
@@ -417,7 +469,7 @@ export function Valley({ archive, world }: { archive: Archive; world: World }) {
       root.add(landmark);
     }
     return { root, plants, lights, glass, uniforms };
-  }, [archive, world]);
+  }, [archive, world, tufts]);
 
   useEffect(
     () => () => {
@@ -437,10 +489,10 @@ export function Valley({ archive, world }: { archive: Archive; world: World }) {
     const on = world.stage === 'valley';
     set.root.visible = on;
     if (!on) return;
-    lightLeaves(set.plants, world, fog);
+    for (const cloud of set.plants) lightLeaves(cloud, world, fog);
     const e = world.sky.elevation;
     set.uniforms.uTime.value = world.time;
-    set.uniforms.uMist.value = e < 0 ? 0.35 : Math.max(0.05, 0.85 - Math.abs(e - 4) * 0.055);
+    set.uniforms.uMist.value = e < 0 ? 0.5 : Math.max(0.05, 0.78 - Math.abs(e - 4) * 0.05);
     (set.lights.material as PointsMaterial).opacity = world.night * 0.95;
     if (set.glass) {
       const lit = 0.1 + world.night * 2.2;

@@ -16,6 +16,8 @@ import type { World } from '../world';
 import { HAZE, hazeUniforms } from './haze';
 
 const RADIUS = 700;
+/** Pole of the galactic band. */
+const POLE = new Vector3(0.62, 0.36, -0.7).normalize();
 
 function buildDome(world: World) {
   return new Mesh(
@@ -31,7 +33,9 @@ function buildDome(world: World) {
         uAloft: { value: 0 },
         uGain: { value: 1 },
         uNight: { value: 0 },
-        uMoon: { value: new Vector3(0.34, 0.3, -0.9).normalize() },
+        uStars: { value: 0 },
+        uPole: { value: POLE },
+        uMoon: { value: new Vector3(0.1, 0.27, -0.95).normalize() },
       },
       vertexShader: /* glsl */ `
         varying vec3 vDir;
@@ -41,10 +45,19 @@ function buildDome(world: World) {
         }`,
       fragmentShader: /* glsl */ `
         ${HAZE}
-        uniform vec3 uZenith, uMid, uMoon;
-        uniform float uAloft, uGain, uNight;
+        uniform vec3 uZenith, uMid, uMoon, uPole;
+        uniform float uAloft, uGain, uNight, uStars;
         varying vec3 vDir;
         float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+        float h3(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+        float noise(vec3 p){
+          vec3 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+            mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y),
+            f.z);
+        }
         void main(){
           vec3 d = normalize(vDir);
           float h = max(d.y, 0.0);
@@ -53,13 +66,25 @@ function buildDome(world: World) {
           c = mix(c, uZenith, smoothstep(0.14, 0.75, h));
           float s = max(dot(d, uSun), 0.0);
           float up = smoothstep(-0.03, 0.02, uSun.y);
-          c += uGlow * (pow(s, 1800.0) * 9.0 + pow(s, 40.0) * 0.3) * up;
+          c += uGlow * (pow(s, 3200.0) * 4.0 + pow(s, 40.0) * 0.3) * up;
           // Floating acts have no ground: the night closes underneath as well.
-          vec3 air = mix(uMid * 0.75, uZenith, smoothstep(-0.7, 0.45, d.y));
-          c = mix(c, air, uAloft);
+          // Whatever the hour it keeps the depth of late dusk, and daylight arrives
+          // only as a tint, because the grains have to outshine it.
+          vec3 day = mix(uMid, uZenith, smoothstep(-0.7, 0.45, d.y));
+          day /= 1.0 + 16.0 * dot(day, vec3(0.3, 0.5, 0.2));
+          float fold = sin(d.x * 2.1 + sin(d.y * 3.4 + 1.3) * 1.2) * sin(d.z * 1.7 - d.y * 2.6 + 0.6);
+          vec3 deep = mix(vec3(0.052, 0.022, 0.058), vec3(0.0055, 0.0095, 0.034), smoothstep(-0.95, 0.12, d.y));
+          deep += vec3(0.016, 0.012, 0.042) * smoothstep(-0.1, 0.9, fold);
+          c = mix(c, deep + day * 0.55, uAloft);
+          // The Milky Way, in late July overhead by midnight.
+          float lane = dot(d, uPole);
+          float cloud = noise(d * 7.0) * 0.6 + noise(d * 17.0) * 0.4;
+          float dust = smoothstep(0.42, 0.62, noise(d * 5.0 + 3.7)) * exp(-lane * lane * 260.0);
+          float milky = exp(-lane * lane * 34.0) * (0.35 + cloud) * (1.0 - 0.75 * dust);
+          c += vec3(0.034, 0.033, 0.052) * milky * uStars * mix(smoothstep(0.05, 0.4, d.y), 1.0, uAloft);
           float m = acos(clamp(dot(d, uMoon), -1.0, 1.0));
           float lit = smoothstep(0.0135, 0.0125, m)
-                    * smoothstep(0.0118, 0.0135, acos(clamp(dot(d, normalize(uMoon + vec3(-0.0072, 0.0035, 0.0))), -1.0, 1.0)));
+                    * smoothstep(0.0118, 0.0135, acos(clamp(dot(d, normalize(uMoon + vec3(-0.0062, 0.0058, 0.0))), -1.0, 1.0)));
           c += vec3(1.0, 0.95, 0.85) * lit * uNight * (1.0 - uAloft) * 1.4;
           c *= uGain;
           c += (hash(gl_FragCoord.xy) - 0.5) * 0.004;
@@ -71,15 +96,14 @@ function buildDome(world: World) {
 
 function buildStars() {
   const rnd = mulberry32(88);
-  const N = 2600;
+  const N = 4200;
   const pos = new Float32Array(N * 3);
   const mag = new Float32Array(N);
   const v = new Vector3();
-  const pole = new Vector3(0.5, 0.62, -0.6).normalize();
   for (let i = 0; i < N; i += 1) {
     v.set(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1).normalize();
     // Two in five are pulled toward a band: a galaxy seen from inside.
-    if (i % 5 < 2) v.addScaledVector(pole, -v.dot(pole) * (0.82 + rnd() * 0.18)).normalize();
+    if (i % 5 < 2) v.addScaledVector(POLE, -v.dot(POLE) * (0.82 + rnd() * 0.18)).normalize();
     v.multiplyScalar(RADIUS * 0.96).toArray(pos, i * 3);
     mag[i] = Math.pow(rnd(), 5) * 1.9 + (i % 5 < 2 ? 0.35 : 0.55);
   }
@@ -139,7 +163,8 @@ export function Sky({ world, gain }: { world: World; gain: React.MutableRefObjec
     stars.position.copy(camera.position);
     const u = dome.material.uniforms;
     u.uAloft.value = world.aloft;
-    u.uNight.value = world.night;
+    u.uNight.value = world.stage === 'estate' ? world.night : 0;
+    u.uStars.value = Math.max(world.night, world.aloft * 0.8);
     u.uGain.value = gain.current;
     const s = (stars.material as ShaderMaterial).uniforms;
     s.uNight.value = Math.max(world.night, world.aloft * 0.5) * (0.4 + 0.6 * gain.current);

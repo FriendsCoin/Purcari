@@ -13,6 +13,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   CustomBlending,
+  MathUtils,
   OneFactor,
   OneMinusSrcAlphaFactor,
   Points,
@@ -60,13 +61,23 @@ interface Props {
   controls: React.MutableRefObject<FieldControls>;
   world: World;
   seconds: number;
-  /** How high grains arc in flight; crossings between stages go through the sky. */
+  /** How high grains arc in flight. */
   arc: number;
+  /** Crossing between stages: the flock goes by way of the sky at `via`. */
+  crossing: boolean;
+  via: Vector3;
   /** Written with morph progress, 0–1. */
   progress: React.MutableRefObject<number>;
 }
 
-export function ParticleField({ archive, layout, controls, world, seconds, arc, progress }: Props) {
+/** Share of the journey spent overhead. Mirrors `aloft()` in the shader. */
+const aloft = (e: number) =>
+  MathUtils.smoothstep(e, 0, 0.36) * (1 - MathUtils.smoothstep(e, 0.64, 1));
+const SKY_SPREAD = [30, 9, 24];
+
+export function ParticleField({
+  archive, layout, controls, world, seconds, arc, crossing, via, progress,
+}: Props) {
   const n = archive.count;
 
   const field = useMemo(() => {
@@ -118,7 +129,7 @@ export function ParticleField({ archive, layout, controls, world, seconds, arc, 
       blendSrc: OneFactor,
       blendDst: OneMinusSrcAlphaFactor,
       uniforms: {
-        uMorph: { value: 1 }, uArc: { value: 3 }, uTime: { value: 0 }, uScale: { value: 500 },
+        uMorph: { value: 1 }, uVia: { value: via }, uCross: { value: 0 }, uArc: { value: 3 }, uTime: { value: 0 }, uScale: { value: 500 },
         uDrift: { value: 0 }, uCreature: { value: 0 }, uDay: { value: 0 },
         uPointer: { value: new Vector3(0, -999, 0) }, uPush: { value: 0 },
         uWindow: { value: [0, 1440] }, uDayCursor: { value: -1 }, uSpecies: { value: -1 },
@@ -143,16 +154,20 @@ export function ParticleField({ archive, layout, controls, world, seconds, arc, 
     [field]
   );
 
-  const flight = useRef({ t: 1, arc: 3 });
+  const flight = useRef({ t: 1, arc: 3, crossing: false });
 
   useLayoutEffect(() => {
     const b = field.buffers;
-    const { t, arc: bow } = flight.current;
+    const { t, arc: bow, crossing: high } = flight.current;
+    const sky = via.toArray();
     for (let i = 0; i < n; i += 1) {
       const e = eased(t, b.seed[i]);
       const lift = Math.sin(e * Math.PI) * bow;
-      for (let k = i * 3; k < i * 3 + 3; k += 1) {
+      const over = high ? aloft(e) : 0;
+      for (let c = 0; c < 3; c += 1) {
+        const k = i * 3 + c;
         b.from[k] += (b.to[k] - b.from[k]) * e + b.scatter[k] * lift;
+        b.from[k] += (sky[c] + b.scatter[k] * SKY_SPREAD[c] - b.from[k]) * over;
         b.colorFrom[k] += (b.colorTo[k] - b.colorFrom[k]) * e;
       }
       b.sizeFrom[i] += (b.sizeTo[i] - b.sizeFrom[i]) * e;
@@ -163,9 +178,9 @@ export function ParticleField({ archive, layout, controls, world, seconds, arc, 
     for (const name of ['position', 'aTo', 'aColorFrom', 'aColorTo', 'aSizeFrom', 'aSizeTo']) {
       field.geometry.getAttribute(name).needsUpdate = true;
     }
-    flight.current = { t: 0, arc };
+    flight.current = { t: 0, arc, crossing };
     progress.current = 0;
-  }, [layout, field, n, arc, progress]);
+  }, [layout, field, n, arc, crossing, via, progress]);
 
   useFrame((_, delta) => {
     const u = field.material.uniforms;
@@ -173,12 +188,13 @@ export function ParticleField({ archive, layout, controls, world, seconds, arc, 
     const f = flight.current;
     if (f.t < 1) {
       // `progress` may be pushed to 1 from outside to land everything at once.
-      f.t = Math.min(1, Math.max(progress.current, f.t + delta / seconds));
+      f.t = Math.min(1, Math.max(progress.current, f.t + Math.min(delta, 0.1) / seconds));
       progress.current = f.t;
     }
     const ease = (rate: number) => 1 - Math.exp(-delta * rate);
     u.uMorph.value = f.t;
     u.uArc.value = f.arc;
+    u.uCross.value = f.crossing ? 1 : 0;
     u.uTime.value = world.time;
     u.uDay.value = 1 - world.night;
     u.uPointer.value.copy(c.pointer);

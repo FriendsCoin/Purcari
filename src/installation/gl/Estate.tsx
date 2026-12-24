@@ -171,10 +171,10 @@ function buildSign() {
   draw();
   document.fonts?.load('italic 190px "Old Standard TT"').then(draw, () => undefined);
   const mesh = new Mesh(
-    new PlaneGeometry(10.5, 3.5),
+    new PlaneGeometry(8.6, 2.87),
     new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false })
   );
-  mesh.position.set(24, 10, -1.72);
+  mesh.position.set(7.4, 9.7, -1.72);
   return mesh;
 }
 
@@ -199,7 +199,7 @@ export function Estate({ world, mirror, ripples }: {
     root.add(ground, solid, glass, planting, sign);
 
     const lamps: PointLight[] = [];
-    for (const [x, y, z, reach] of [[-14, 8.5, 4, 22], [-4, 8, 4, 18], [14, 7, 3, 20], [32, 7, 3, 22], [49, 7, 3, 20], [-31, 6, 60, 16]]) {
+    for (const [x, y, z, reach] of [[-14, 8.5, 4, 22], [-4, 8, 4, 18], [14, 7, 3, 20], [32, 7, 3, 22], [49, 7, 3, 20], [20, 6, 60, 16]]) {
       const lamp = new PointLight('#ff9d4d', 0, reach * ESTATE_SCALE, 1.6);
       lamp.position.set(x, y, z);
       lamps.push(lamp);

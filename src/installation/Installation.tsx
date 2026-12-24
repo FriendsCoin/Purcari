@@ -48,11 +48,11 @@ const SUMMER_SECONDS = 15;
 const query = new URLSearchParams(globalThis.location?.search ?? '');
 const KIOSK = query.has('kiosk');
 
-type Tier = { samples: number; mirror: number; shadows: number; dpr: number };
+type Tier = { samples: number; mirror: number; shadows: number; dpr: number; tufts: number };
 const TIERS: { [k: string]: Tier } = {
-  high: { samples: 4, mirror: 1024, shadows: 2048, dpr: 1.75 },
-  low: { samples: 2, mirror: 512, shadows: 1024, dpr: 1.4 },
-  min: { samples: 0, mirror: 256, shadows: 0, dpr: 1 },
+  high: { samples: 4, mirror: 1024, shadows: 2048, dpr: 1.75, tufts: 150000 },
+  low: { samples: 2, mirror: 512, shadows: 1024, dpr: 1.4, tufts: 70000 },
+  min: { samples: 0, mirror: 256, shadows: 0, dpr: 1, tufts: 40000 },
 };
 const tier = (): Tier =>
   TIERS[query.get('q') ?? ''] ??
@@ -130,9 +130,11 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   // Everything the render loop reads lives in refs; React only handles the page.
   const world = useMemo(() => makeWorld(ACTS[0].hour, ACTS[0].stage), []);
   const pointerWorld = useMemo(() => new Vector3(0, -999, 0), []);
+  const via = useMemo(() => new Vector3(0, 80, 0), []);
   const pointer = useRef({ x: 0, y: 0 });
   const handle = useRef<Handle>({ yaw: 0, pitch: 0, held: false, touched: 0 });
   const flight = useRef<Flight>({ t: 1, seconds: 5 });
+  const crossing = useRef(false);
   const progress = useRef(0);
   const gain = useRef(1);
   const hourOverride = useRef<number | null>(null);
@@ -198,8 +200,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     const to = (next + ACTS.length) % ACTS.length;
     setIndex((from) => {
       if (from === to) return from;
-      const crossing = ACTS[from].stage !== ACTS[to].stage;
-      flight.current.seconds = calm ? 1.6 : crossing ? 6 : 4.6;
+      crossing.current = ACTS[from].stage !== ACTS[to].stage;
+      flight.current.seconds = calm ? 1.6 : crossing.current ? 6.8 : 4.6;
       summer.current = ACTS[to].key === 'season' ? -0.45 : -1;
       return to;
     });
@@ -406,7 +408,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     if (!import.meta.env.DEV) return;
     // Lets screenshots land an act without waiting out its flight.
     Object.assign(globalThis, {
-      __piece: { go, begin, world, controls, land: () => { flight.current.t = 1; progress.current = 1; }, setFilters, setLedger, setRecord },
+      __piece: { go, begin, world, controls, still: () => { summer.current = -1; }, at: (t: number) => { flight.current.t = t; progress.current = t; }, land: () => { flight.current.t = 1; progress.current = 1; world.hour = hourOverride.current ?? ACTS[live.current.index].hour; }, setFilters, setLedger, setRecord },
     });
   }, [go, begin, world]);
 
@@ -415,7 +417,6 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     controls.current.station = what?.station ?? -1;
   }, []);
 
-  const arc = layout === built.get(0) || index === 0 ? 14 : ACTS[index].stage === 'sky' && index === 3 ? 26 : index === 1 ? 22 : 3.4;
   const hovered = hover && archive.species[archive.sp[hover.index]];
 
   return (
@@ -429,14 +430,15 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         aria-label="Трёхмерная сцена архива"
       >
         <Director act={act} world={world} handle={handle} pointer={pointer} pointerWorld={pointerWorld}
-          flight={flight} gain={gain} hourOverride={hourOverride} calm={calm} />
+          flight={flight} gain={gain} via={via} hourOverride={hourOverride} calm={calm} />
         <Sky world={world} gain={gain} />
         <Lights world={world} shadows={quality.shadows} />
         <Estate world={world} mirror={quality.mirror} ripples={ripples} />
-        <Valley archive={archive} world={world} />
-        <Scenery archive={archive} act={act.key} controls={controls} />
+        <Valley archive={archive} world={world} tufts={quality.tufts} />
+        <Scenery archive={archive} world={world} act={act.key} controls={controls} />
         <ParticleField archive={archive} layout={layout} controls={controls} world={world}
-          seconds={calm ? 1.2 : 4.4} arc={calm ? 0 : arc} progress={progress} />
+          seconds={flight.current.seconds * 0.94} arc={calm ? 0 : 3.4} crossing={crossing.current && !calm}
+          via={via} progress={progress} />
         <Labels labels={labels} nodes={nodes} progress={progress} insets={insets} />
         <Hands archive={archive} act={act} layout={layout} world={world} controls={controls} handle={handle}
           pointer={pointer} pointerWorld={pointerWorld} progress={progress} ripples={ripples} onTouch={touch}

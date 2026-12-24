@@ -40,13 +40,13 @@ interface SkyKey {
 
 /** Keyed by solar elevation in degrees, not by clock, so dawn and dusk agree. */
 const KEYS: SkyKey[] = [
-  { at: -18, zenith: '#02040a', mid: '#050914', horizon: '#0a1120', glow: '#0a1120', light: '#7f9ccc', power: 0.35, ambient: 0.32 },
-  { at: -10, zenith: '#050a1a', mid: '#0d1732', horizon: '#1f2a48', glow: '#3a2f4a', light: '#8aa2d0', power: 0.32, ambient: 0.42 },
+  { at: -18, zenith: '#050a1e', mid: '#0a1230', horizon: '#18203f', glow: '#1b2142', light: '#7f9ccc', power: 1.3, ambient: 0.8 },
+  { at: -10, zenith: '#070e25', mid: '#101b3d', horizon: '#252d50', glow: '#40324f', light: '#8aa2d0', power: 0.9, ambient: 0.7 },
   { at: -5, zenith: '#0c1836', mid: '#27375f', horizon: '#5d5673', glow: '#d0694a', light: '#a79bbd', power: 0.3, ambient: 0.62 },
-  { at: -1, zenith: '#182b55', mid: '#4a5c86', horizon: '#a88a8c', glow: '#ff9350', light: '#ffa873', power: 0.7, ambient: 0.8 },
-  { at: 4, zenith: '#23406f', mid: '#6582a4', horizon: '#d2ae90', glow: '#ffc27c', light: '#ffc389', power: 2.5, ambient: 0.85 },
-  { at: 14, zenith: '#2a5488', mid: '#7199bd', horizon: '#bccbd0', glow: '#ffe2b0', light: '#ffe3bd', power: 3.2, ambient: 1 },
-  { at: 60, zenith: '#2c5c96', mid: '#7ba6cb', horizon: '#c6d6dc', glow: '#fff0d0', light: '#fff3dd', power: 3.3, ambient: 1.05 },
+  { at: -1, zenith: '#182b55', mid: '#41527f', horizon: '#94788a', glow: '#ff9350', light: '#ffa873', power: 0.7, ambient: 0.8 },
+  { at: 4, zenith: '#1f3a69', mid: '#54719b', horizon: '#ab93a0', glow: '#ffb469', light: '#ffc389', power: 2.5, ambient: 0.85 },
+  { at: 14, zenith: '#2a5488', mid: '#7199bd', horizon: '#a3b7c6', glow: '#ffdca4', light: '#ffe3bd', power: 3.2, ambient: 1 },
+  { at: 60, zenith: '#2c5c96', mid: '#7ba6cb', horizon: '#abc1cf', glow: '#fff0d0', light: '#fff3dd', power: 3.3, ambient: 1.05 },
 ];
 
 const parsed = KEYS.map((k) => ({

@@ -64,7 +64,8 @@ uniform float uMorph, uArc, uTime, uScale, uDrift, uCreature, uPush;
 uniform float uDayCursor, uSpecies, uStation, uKind, uPicked, uSweep;
 uniform vec2 uWindow, uChant;
 uniform vec2 uSung[8];
-uniform vec3 uPointer;
+uniform vec3 uPointer, uVia;
+uniform float uCross;
 
 varying vec3 vColor;
 varying float vAlpha, vShape, vSeen, vSeed, vTurn, vHot;
@@ -89,6 +90,12 @@ void main(){
   float e = eased(uMorph, aSeed);
   float mid = sin(e * 3.14159265);
   vec3 pos = mix(position, aTo, e) + aScatter * mid * uArc;
+
+  // Between stages the whole archive crosses the sky the camera is looking at.
+  float over = uCross * smoothstep(0.0, 0.36, e) * (1.0 - smoothstep(0.64, 1.0, e));
+  float turn = uTime * 0.12 + aSeed;
+  vec3 ring = vec3(cos(turn) * aScatter.x - sin(turn) * aScatter.z, aScatter.y, sin(turn) * aScatter.x + cos(turn) * aScatter.z);
+  pos = mix(pos, uVia + mix(aScatter, ring, over) * vec3(30.0, 9.0, 24.0), over);
 
   // Birds ride a shared current, so neighbours turn together; animals sit still.
   float still = aSeen * uCreature;
@@ -124,9 +131,9 @@ void main(){
     float gap = abs(aMinute - uSweep);
     gap = min(gap, 1440.0 - gap);
     float hit = exp(-gap * gap / 1500.0);
-    hot = max(hot, hit);
-    alpha *= 0.62 + 0.55 * hit;
-    size *= 1.0 + hit * 0.7;
+    hot = max(hot, hit * 0.4);
+    alpha *= 0.62 + 0.4 * hit;
+    size *= 1.0 + hit * 0.25;
   }
   // Whoever is singing lights up: a single record, or a whole species in the choir.
   for (int i = 0; i < 8; i++){
@@ -160,7 +167,7 @@ void main(){
 `;
 
 export const PARTICLE_FRAGMENT = /* glsl */ `
-uniform float uTime, uDay;
+uniform float uTime, uDay, uCreature;
 varying vec3 vColor;
 varying float vAlpha, vShape, vSeen, vSeed, vTurn, vHot;
 
@@ -199,8 +206,8 @@ void main(){
 
   vec3 c = mix(vColor, vec3(1.0, 0.97, 0.9), vHot * 0.45) * (1.0 + vHot * 1.1);
   // By daylight a bird is a silhouette, not a spark.
-  float ink = uDay * vShape * (1.0 - vSeen) * 0.85;
-  vec3 lit = mix(c, c * 0.34, ink);
+  float ink = uDay * uCreature * (1.0 - vSeen) * (0.86 + 0.1 * vShape) * (1.0 - vHot * 0.7);
+  vec3 lit = mix(c * mix(1.0, 0.72, vShape * (1.0 - vSeen)), c * c * 0.2, ink);
   float cover = a * clamp(vAlpha, 0.0, 1.0);
   gl_FragColor = vec4(lit * a * vAlpha, cover * mix(0.0, 0.95, ink));
 }

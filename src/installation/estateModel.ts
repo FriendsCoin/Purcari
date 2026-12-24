@@ -305,7 +305,7 @@ export function buildChateau(): EstateModel {
   }
 
   // Thatched arbour on stilts, and its walkway.
-  const AX = -31;
+  const AX = 20;
   const AZ = 60;
   for (let k = 0; k < 8; k += 1) {
     const a = (k / 8) * Math.PI * 2;
@@ -345,7 +345,8 @@ export function estatePlanting(rnd: () => number): Tree[] {
   for (let k = 0; k < 40; k += 1) {
     const x = -62 + rnd() * 132;
     const z = 12 + rnd() * 30;
-    if (Math.abs(x - 15) < 7 || z > shoreline(x) - 4) continue;
+    // Nothing tall in front of the tower, or between the pond and the door.
+    if (Math.abs(x - 15) < 7 || Math.abs(x + 7) < 10 || z > shoreline(x) - 4) continue;
     const r = 1.3 + rnd() * 1.9;
     trees.push({ x, z, r, h: r * 1.55, lift: 0.3, tint: rnd() < 0.12 ? '#7a4a44' : pick(), kind: 'round' });
   }
@@ -355,8 +356,7 @@ export function estatePlanting(rnd: () => number): Tree[] {
     }
   }
   // Umbrella mulberries under the wall.
-  for (let x = 8; x < 56; x += 6.5) {
-    if (Math.abs(x - 15) < 4) continue;
+  for (let x = 21; x < 58; x += 6.5) {
     trees.push({ x, z: 2.2, r: 1.9, h: 1.7, lift: 2, tint: '#5f7d3c', kind: 'round' });
   }
   for (const [x, z, r] of [[-54, 38, 5.5], [-44, 44, 4.2], [58, 38, 6], [71, 30, 6.5], [46, 43, 3.6], [-70, 28, 7]]) {
@@ -374,7 +374,7 @@ export function estatePlanting(rnd: () => number): Tree[] {
   }
   for (let k = 0; k < 190; k += 1) {
     const x = -95 + rnd() * 190;
-    if (Math.abs(x - 15) < 4 || Math.abs(x + 31) < 2) continue;
+    if (Math.abs(x - 15) < 4 || Math.abs(x - 20) < 2) continue;
     trees.push({ x, z: shoreline(x) - 0.6 + rnd() * 2.6, r: 0.9, h: 1.9 + rnd() * 1.1, lift: 0, tint: '#8d8a4c', kind: 'reed' });
   }
   return trees;

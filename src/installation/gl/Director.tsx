@@ -11,7 +11,7 @@
 
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { MathUtils, PerspectiveCamera, Quaternion, Vector3 } from 'three';
+import { MathUtils, PerspectiveCamera, Vector2, Vector3 } from 'three';
 import type { Act } from '../acts';
 import { hoursUntil, updateWorld, type World } from '../world';
 
@@ -38,6 +38,8 @@ interface Props {
   pointerWorld: Vector3;
   flight: React.MutableRefObject<Flight>;
   gain: React.MutableRefObject<number>;
+  /** Written with the patch of sky the flock crosses between stages. */
+  via: Vector3;
   /** Hour to light the world by while an act plays through the day, or null. */
   hourOverride: React.MutableRefObject<number | null>;
   calm: boolean;
@@ -50,12 +52,21 @@ interface Pose {
   eye: Vector3;
   look: Vector3;
   fov: number;
+  /** Where the subject sits off centre, as a share of the frame. */
+  shift: Vector2;
 }
 
-const pose = (): Pose => ({ eye: new Vector3(), look: new Vector3(), fov: 40 });
+/** Heading, elevation and distance of a pose's line of sight. */
+function aim(p: Pose, v: Vector3): [number, number, number] {
+  v.subVectors(p.look, p.eye);
+  const far = v.length();
+  return [Math.atan2(v.x, v.z), Math.asin(v.y / far), far];
+}
+
+const pose = (): Pose => ({ eye: new Vector3(), look: new Vector3(), fov: 40, shift: new Vector2() });
 
 export function Director({
-  act, world, handle, pointer, pointerWorld, flight, gain, hourOverride, calm,
+  act, world, handle, pointer, pointerWorld, flight, gain, via, hourOverride, calm,
 }: Props) {
   const { camera, size } = useThree();
   const from = useRef(act);
@@ -63,7 +74,7 @@ export function Director({
   const startPose = useRef<Pose | null>(null);
   const live = useRef(pose());
   const s = useRef({
-    a: pose(), b: pose(), q: new Quaternion(), dir: new Vector3(), n: new Vector3(), v: new Vector3(),
+    a: pose(), b: pose(), dir: new Vector3(), n: new Vector3(), v: new Vector3(),
   }).current;
 
   useEffect(() => {
@@ -71,6 +82,7 @@ export function Director({
     // Leave from what is actually on screen, even mid-flight.
     startPose.current = {
       eye: live.current.eye.clone(), look: live.current.look.clone(), fov: live.current.fov,
+      shift: live.current.shift.clone(),
     };
     startHour.current = world.hour;
     handle.current.yaw = 0;
@@ -97,11 +109,14 @@ export function Director({
       at[2] + Math.cos(yaw) * Math.cos(pitch) * r
     );
     out.fov = fov + portrait * 12;
+    // Beside the caption on a wide screen, above it on a tall one.
+    const wide = MathUtils.clamp((size.width / size.height - 1) / 0.5, 0, 1);
+    out.shift.set(target.shift[0] * wide, MathUtils.lerp(0.17, target.shift[1], wide));
     return out;
   }
 
   useFrame((_, raw) => {
-    const delta = Math.min(raw, 0.05);
+    const delta = Math.min(raw, 0.1);
     world.time += calm ? delta * 0.25 : delta;
 
     const f = flight.current;
@@ -125,18 +140,25 @@ export function Director({
 
     if (f.t < 1 && a) {
       if (crossing) {
-        // Two half-moves that meet looking straight up.
-        const first = t < 0.5;
-        const k = first ? t * 2 : t * 2 - 1;
-        const p = first ? a : s.b;
-        const tilt = first ? k * k : (1 - k) * (1 - k);
-        const reachUp = s.v.subVectors(p.look, p.eye).length();
-        now.eye.copy(p.eye);
-        now.eye.y += tilt * 16;
-        now.look.copy(p.look);
-        now.look.y += Math.tan(Math.min(tilt * 1.42, 1.42)) * reachUp;
-        now.fov = p.fov + tilt * 8;
-        if (!first && world.stage !== act.stage) world.stage = act.stage;
+        // Look up until only sky is left, glide to the new ground, look down again.
+        const up = MathUtils.smootherstep(t, 0, 0.4) * (1 - MathUtils.smootherstep(t, 0.6, 1));
+        const glide = MathUtils.smootherstep(t, 0.36, 0.64);
+        const [yawA, pitchA, farA] = aim(a, s.v);
+        const [yawB, pitchB, farB] = aim(s.b, s.v);
+        const turn = MathUtils.euclideanModulo(yawB - yawA + Math.PI, Math.PI * 2) - Math.PI;
+        const yaw = yawA + turn * glide;
+        const pitch = MathUtils.lerp(t < 0.5 ? pitchA : pitchB, 1.42, up);
+        const far = MathUtils.lerp(farA, farB, t);
+        now.eye.lerpVectors(a.eye, s.b.eye, glide);
+        now.eye.y += up * 8;
+        now.look.set(
+          now.eye.x + Math.sin(yaw) * Math.cos(pitch) * far,
+          now.eye.y + Math.sin(pitch) * far,
+          now.eye.z + Math.cos(yaw) * Math.cos(pitch) * far
+        );
+        now.fov = MathUtils.lerp(a.fov, s.b.fov, t) + up * 10;
+        now.shift.lerpVectors(a.shift, s.b.shift, t);
+        if (t >= 0.5) world.stage = act.stage;
       } else {
         now.eye.lerpVectors(a.eye, s.b.eye, t);
         const span = a.eye.distanceTo(s.b.eye);
@@ -151,14 +173,18 @@ export function Director({
         }
         now.look.lerpVectors(a.look, s.b.look, t);
         now.fov = MathUtils.lerp(a.fov, s.b.fov, t);
+        now.shift.lerpVectors(a.shift, s.b.shift, t);
       }
     } else {
       world.stage = act.stage;
       const k = 1 - Math.exp(-delta * 5);
       now.eye.lerp(s.b.eye, startPose.current ? k : 1);
       now.look.lerp(s.b.look, startPose.current ? k : 1);
-      now.fov += (s.b.fov - now.fov) * k;
-      startPose.current ??= { eye: now.eye.clone(), look: now.look.clone(), fov: now.fov };
+      now.fov += (s.b.fov - now.fov) * (startPose.current ? k : 1);
+      now.shift.lerp(s.b.shift, startPose.current ? k : 1);
+      startPose.current ??= {
+        eye: now.eye.clone(), look: now.look.clone(), fov: now.fov, shift: now.shift.clone(),
+      };
     }
 
     // The clock only runs forward: dusk to sunrise goes by way of the night.
@@ -177,13 +203,16 @@ export function Director({
     const cam = camera as PerspectiveCamera;
     cam.position.copy(now.eye);
     cam.lookAt(now.look);
-    if (Math.abs(cam.fov - now.fov) > 0.01 || cam.far !== 1000) {
-      cam.fov = now.fov;
-      cam.near = 0.3;
-      cam.far = 1000;
-      cam.updateProjectionMatrix();
-    }
+    cam.fov = now.fov;
+    cam.near = 0.3;
+    cam.far = 1000;
+    cam.setViewOffset(
+      size.width, size.height,
+      -now.shift.x * size.width, now.shift.y * size.height,
+      size.width, size.height
+    );
     cam.updateMatrixWorld();
+    via.subVectors(now.look, now.eye).normalize().multiplyScalar(64).add(now.eye);
 
     // Where the hand is in the scene: on the water at the château, otherwise on
     // the plane through the subject.

@@ -40,7 +40,7 @@ export function PostFX({ samples, exposure = 1 }: { samples: number; exposure?: 
     const target = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples });
     const composer = new EffectComposer(gl, target);
     composer.addPass(new RenderPass(scene, camera));
-    const bloom = new UnrealBloomPass(new Vector2(4, 4), 0.42, 0.55, 0.82);
+    const bloom = new UnrealBloomPass(new Vector2(4, 4), 0.32, 0.6, 0.92);
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
     const finish = new ShaderPass(Finish);

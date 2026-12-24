@@ -25,7 +25,7 @@ import {
   DIAL, SEASON, SECTIONS, SITE_X, TAIL, choirSeats, hourAngle, seasonY, siteRadius, tailZ,
 } from '../layouts';
 import { INK } from '../theme';
-import { skyAt } from '../world';
+import { skyAt, type World } from '../world';
 import type { FieldControls } from './ParticleField';
 
 type Fading = LineBasicMaterial | MeshBasicMaterial;
@@ -68,7 +68,7 @@ function stationMarks(archive: Archive) {
     const y = archive.projection.ground(s.lat, s.lng);
     const tone = s.status === 'active' ? INK.lime : s.status === 'moved' ? INK.amber : INK.doubt;
     const ring = new Mesh(
-      new RingGeometry(1.35, 1.5, 56),
+      new RingGeometry(1.42, 1.5, 72),
       new MeshBasicMaterial({ color: tone, transparent: true, side: DoubleSide, depthWrite: false, depthTest: false })
     );
     ring.rotation.x = -Math.PI / 2;
@@ -79,6 +79,8 @@ function stationMarks(archive: Archive) {
   }
   return group;
 }
+
+const DEEP = new Color('#141a3c');
 
 /** The sky of 4 August as a band: every ten minutes in the colour it had. */
 function dialPlate(archive: Archive) {
@@ -94,8 +96,8 @@ function dialPlate(archive: Archive) {
   };
   for (let i = 0; i < N; i += 1) {
     const sky = skyAt(((i + 0.5) / N) * 24);
-    const inner = sky.mid.clone().lerp(sky.zenith, 0.35).multiplyScalar(0.85);
-    const outer = sky.glow.clone().lerp(sky.horizon, 0.45).multiplyScalar(0.8);
+    const inner = sky.mid.clone().lerp(sky.zenith, 0.35).multiplyScalar(0.36).add(DEEP);
+    const outer = sky.glow.clone().lerp(sky.horizon, 0.45).multiplyScalar(0.32).add(DEEP);
     const quad: Array<[[number, number, number], Color]> = [
       [at(i, R0), inner], [at(i, R1), outer], [at(i + 1, R1), outer],
       [at(i, R0), inner], [at(i + 1, R1), outer], [at(i + 1, R0), inner],
@@ -164,8 +166,8 @@ function seasonCage(archive: Archive) {
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  const night = new Mesh(g, new MeshBasicMaterial({ color: '#3f55b8', transparent: true, side: DoubleSide, depthWrite: false, blending: AdditiveBlending }));
-  night.userData.level = 0.13;
+  const night = new Mesh(g, new MeshBasicMaterial({ color: '#4c4aa8', transparent: true, side: DoubleSide, depthWrite: false, blending: AdditiveBlending }));
+  night.userData.level = 0.075;
   group.add(night);
 
   archive.daily.forEach((d, i) => {
@@ -195,7 +197,7 @@ function choirStage(archive: Archive) {
     lines.path((t) => {
       const a = a0 + (a1 - a0) * t;
       return [Math.cos(a) * r, y + 0.3, -Math.sin(a) * r];
-    }, 14, INK.stone, 0.32);
+    }, 56, INK.stone, 0.26);
   }
   arcs.forEach((a) => lines.add([Math.cos(a) * 9, 0, -Math.sin(a) * 9], [Math.cos(a) * 11.5, 0, -Math.sin(a) * 11.5], INK.stone, 0.5));
   const group = new Group();
@@ -233,8 +235,9 @@ function siteOutlines(archive: Archive) {
   return group;
 }
 
-export function Scenery({ archive, act, controls }: {
+export function Scenery({ archive, act, world, controls }: {
   archive: Archive;
+  world: World;
   act: ActKey;
   controls: React.MutableRefObject<FieldControls>;
 }) {
@@ -266,7 +269,9 @@ export function Scenery({ archive, act, controls }: {
   const first = useRef(true);
   useFrame((_, delta) => {
     for (const p of set.pieces) {
-      const goal = p.acts.includes(act) ? 1 : 0;
+      // Nothing appears until its own ground is underfoot.
+      const here = (world.stage === 'valley') === (p === set.pieces[0]) && world.stage !== 'estate';
+      const goal = here && p.acts.includes(act) ? 1 : 0;
       p.level += (goal - p.level) * (first.current ? 1 : 1 - Math.exp(-delta * (goal ? 1.3 : 3.2)));
       p.group.visible = p.level > 0.004;
       if (!p.group.visible) continue;

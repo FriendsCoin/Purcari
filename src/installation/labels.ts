@@ -30,7 +30,7 @@ function places(a: Archive): Label[] {
     const [x, z] = p.project(s.lat, s.lng);
     if (Math.abs(x) > p.extent.width * 0.4 || Math.abs(z) > p.extent.depth * 0.42) continue;
     const y = p.ground(s.lat, s.lng);
-    if (s.kind === 'winery') out.push({ id: 'chateau', at: [x, y + 3.6, z], text: 'Château Purcari', tone: 'place' });
+    if (s.kind === 'winery') out.push({ id: 'chateau', at: [x, y + 5.4, z], text: 'Château Purcari', tone: 'place' });
     else if (s.kind === 'village') out.push({ id: s.name, at: [x, y + 1.4, z], text: PLACES[s.name] ?? s.name, tone: 'quiet' });
   }
   const [dx, dz] = p.project(46.5395, 29.8895);
@@ -113,7 +113,8 @@ function choir(a: Archive): Label[] {
     .slice(0, 9)
     .map((s): Label => ({
       id: `sp${s.species.id}`,
-      at: [s.x, s.y + 1.2 + s.species.count * 0.036, s.z],
+      at: [s.x, s.y + 1.9 + s.species.count * 0.036, s.z],
+      align: 'center',
       text: s.species.ru.replace(/^Обыкновенн\S+ /, (m) => m[0].toUpperCase() + m.slice(1)),
       note: nf.format(s.species.count),
       species: s.species.id,
@@ -140,7 +141,7 @@ function index(a: Archive): Label[] {
   const reach = home ? siteRadius(home) : 11;
   const out: Label[] = a.sites.map((s) => ({
     id: s.site,
-    at: [SITE_X[s.site] ?? 0, -siteRadius(s) - 1.9, 0],
+    at: [SITE_X[s.site] ?? 0, siteRadius(s) + 2.6, 0],
     text: SITE_RU[s.site] ?? s.site,
     note: `${s.shannon.toFixed(2).replace('.', ',')} · ${s.richness} видов`,
     tone: s.site === 'Purcari' ? 'place' : undefined,

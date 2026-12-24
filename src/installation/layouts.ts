@@ -116,10 +116,20 @@ export function layoutLand(ctx: LayoutContext): Layout {
       out.size[i] = 0.34;
       continue;
     }
-    const k = Math.pow(rnd(), 0.8);
-    const r = 0.5 + k * (1.6 + 3.4 * (s.total / max));
-    put(out, i, x + Math.cos(a) * r, y + 1.6 + k * (5 + 11 * (s.total / max)), z + Math.sin(a) * r);
-    out.size[i] = 0.34 + rnd() * 0.2;
+    // A flock lifting off: a loose thread at the ground, a belly, no lid.
+    const k = Math.pow(rnd(), 0.72) * (0.72 + 0.42 * rnd());
+    const load = Math.sqrt(s.total / max);
+    const belly = 0.35 + Math.sin(Math.min(1, k) * Math.PI * 0.86) * (0.9 + 2.6 * load);
+    const r = belly * Math.sqrt(-2 * Math.log(1 - rnd() * 0.93)) * 0.62;
+    const lean = k * k * 3.2;
+    put(
+      out,
+      i,
+      x + Math.cos(a) * r + lean,
+      y + 1.2 + k * (3.5 + 11 * load),
+      z + Math.sin(a) * r - lean * 0.6
+    );
+    out.size[i] = 0.3 + rnd() * 0.2;
   }
   return out;
 }
@@ -137,13 +147,14 @@ export function layoutStations(ctx: LayoutContext): Layout {
     const s = stations[archive.st[i]];
     const [x, z] = projection.project(s.lat, s.lng);
     const j = seen[archive.st[i]]++;
-    const a = j * 0.42;
+    const a = j * 2.39996;
+    const r = 0.5 + 0.5 * ((j * 0.7548) % 1);
     put(
       out,
       i,
-      x + Math.cos(a) * 0.85,
+      x + Math.cos(a) * r,
       projection.ground(s.lat, s.lng) + 0.5 + (j / max) * COLUMN_HEIGHT,
-      z + Math.sin(a) * 0.85
+      z + Math.sin(a) * r
     );
   }
   return out;
@@ -306,10 +317,10 @@ export const SITE_RU: Record<string, string> = {
 };
 export const siteRadius = (s: SiteIndex) => s.shannon * 5.4;
 export const SITE_X: Record<string, number> = {
-  Purcari: -15,
-  'Organic vineyard': 9,
-  'Hotel park': 29,
-  'Peri-urban area': 45,
+  'Peri-urban area': -36.6,
+  'Hotel park': -16.9,
+  'Organic vineyard': 6.7,
+  Purcari: 32.1,
 };
 
 /** Petal length for each species the cameras saw, longest for the commonest. */

@@ -35,10 +35,12 @@ export function Lights({ world, shadows }: { world: World; shadows: number }) {
     }
     key.position.copy(world.key).multiplyScalar(150);
     key.color.copy(world.sky.light);
-    key.intensity = world.sky.power * 1.15;
+    // The valley is lit for legibility, the château for mood.
+    const open = world.stage === 'valley' ? 1.5 : 1;
+    key.intensity = world.sky.power * 1.15 * open;
     fill.color.copy(world.sky.mid).lerp(world.sky.zenith, 0.3);
     fill.groundColor.copy(world.sky.horizon).multiplyScalar(0.35);
-    fill.intensity = world.sky.ambient * 2.6;
+    fill.intensity = world.sky.ambient * 2.6 * open;
   });
 
   return <primitive object={rig.root} />;
