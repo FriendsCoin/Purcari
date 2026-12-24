@@ -2,7 +2,7 @@
  * Everything a visitor does to the canvas: drag to swing the camera, rest on a
  * grain to hear its name, click to read its record, brush the pond, turn the day
  * by its ring, knock on a glass, strum the harp, run a finger over the summer, light
- * a lantern, call the day to a petal.
+ * a lantern, call the day to a petal, put up a flock.
  */
 
 import { useEffect, useMemo, useRef } from 'react';
@@ -13,6 +13,7 @@ import type { Archive } from '../data';
 import {
   SITE_X,
   choirSeats,
+  flocks,
   lanterns,
   petalAt,
   petalLean,
@@ -30,6 +31,7 @@ import { drop } from './ripples';
 import {
   dayAt,
   dialAt,
+  flockAt,
   glassAt,
   lanternAt,
   onRing,
@@ -65,6 +67,7 @@ interface Props {
   onDay: (day: number) => void;
   onLamp: (lantern: number) => void;
   onPetal: (hour: number) => void;
+  onFlock: (station: number) => void;
   /** The hand has come to a singer, this high up its column, 0–1. */
   onConduct: (species: number, high: number) => void;
 }
@@ -92,6 +95,7 @@ export function Hands(props: Props) {
       }),
     [archive]
   );
+  const over = useMemo(() => flocks(archive), [archive]);
   const ray = useRef<Ray>({ from: new Vector3(), along: new Vector3() }).current;
   const latest = useRef(props);
   latest.current = props;
@@ -119,7 +123,7 @@ export function Hands(props: Props) {
   const see = useRef(sight);
   see.current = sight;
 
-  /** Nearest visible grain to a screen point, following the flock's real drift. */
+  /** Nearest visible grain to a screen point, wherever it has flown or drifted to. */
   function nearest(px: number, py: number, radius: number): number {
     const c = controls.current;
     const drift = c.drift;
@@ -135,8 +139,10 @@ export function Hands(props: Props) {
       const flip = c.ghosts && archive.species[archive.sp[i]].doubtful ? -1 : 1;
       const y = layout.position[i * 3 + 1] * flip;
       const z = layout.position[i * 3 + 2];
-      const k = drift * (1 - archive.src[i] * act.creature);
-      v.set(x, y, z);
+      const flies = c.live !== null && archive.src[i] === 0;
+      const k = flies ? 0 : drift * (1 - archive.src[i] * act.creature);
+      if (flies && c.live) v.fromArray(c.live, i * 3);
+      else v.set(x, y, z);
       const rate = layout.axis?.[i * 3 + 2] ?? 0;
       if (layout.axis && rate !== 0) {
         const spot = [x, y, z];
@@ -289,6 +295,11 @@ export function Hands(props: Props) {
             ? -1
             : find.current(p.x, p.y, e.pointerType === 'mouse' ? fine : fine + 16);
         now.onPick(hit < 0 ? null : hit);
+        if (now.act.key === 'estate') controls.current.clap = performance.now();
+        if (now.act.key === 'land') {
+          const flock = hit >= 0 ? archive.st[hit] : flockAt(see.current(p.x, p.y), over);
+          if (flock >= 0) now.onFlock(flock);
+        }
         if (now.act.key === 'index') {
           const glass = glassAt(see.current(p.x, p.y), places);
           if (glass >= 0) now.onKnock(glass);
@@ -339,7 +350,7 @@ export function Hands(props: Props) {
       el.removeEventListener('pointercancel', release);
       el.removeEventListener('pointerleave', leave);
     };
-  }, [gl, handle, pointer, controls, progress, archive, places, stands, strings]);
+  }, [gl, handle, pointer, controls, progress, archive, places, stands, strings, over]);
 
   useFrame(() => {
     const now = performance.now();
@@ -375,7 +386,13 @@ export function Hands(props: Props) {
     const hit =
       free && lamp < 0 && petal < 0 ? find.current(p.x, p.y, act.key === 'season' ? 7 : 16) : -1;
     // Under the grains: a turn of the thread, a glass, the ring of the day.
-    let under = lamp >= 0 || petal >= 0 ? 'pointer' : '';
+    const flock =
+      free && act.key === 'land'
+        ? hit >= 0
+          ? archive.st[hit]
+          : flockAt(sight(p.x, p.y), over)
+        : -1;
+    let under = lamp >= 0 || petal >= 0 || flock >= 0 ? 'pointer' : '';
     let day = -1;
     if (free && hit < 0 && petal < 0) {
       const line = sight(p.x, p.y);
@@ -390,6 +407,7 @@ export function Hands(props: Props) {
     controls.current.dayPoint = day;
     controls.current.lamp = lamp;
     controls.current.petal = petal;
+    controls.current.flock = flock;
     if (!handle.current.held && gl.domElement.style.cursor !== 'grabbing')
       gl.domElement.style.cursor = hit < 0 ? under : 'pointer';
     if (hit === l.hover) return;

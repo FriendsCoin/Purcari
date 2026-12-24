@@ -6,13 +6,14 @@
 
 import { useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { HalfFloatType, Vector2, Vector3, WebGLRenderTarget } from 'three';
+import { Vector2, Vector3 } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { DRY, type World } from '../world';
+import { Shafts, withDepth } from './shafts';
 
 /**
  * A close-up lens for the model. The dial lies flat, so height in the frame is
@@ -139,9 +140,11 @@ export function PostFX({
   const dpr = useThree(s => s.viewport.dpr);
 
   const chain = useMemo(() => {
-    const target = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples });
-    const composer = new EffectComposer(gl, target);
+    const composer = new EffectComposer(gl, withDepth(samples));
     composer.addPass(new RenderPass(scene, camera));
+    // Straight after the scene, while its depth is still at hand.
+    const shafts = samples > 0 ? new Shafts(camera, world, samples > 2 ? 22 : 12) : null;
+    if (shafts) composer.addPass(shafts);
     const macro = new ShaderPass(Macro);
     macro.enabled = false;
     composer.addPass(macro);
@@ -150,8 +153,8 @@ export function PostFX({
     composer.addPass(new OutputPass());
     const finish = new ShaderPass(Finish);
     composer.addPass(finish);
-    return { composer, finish, macro, heart: new Vector3() };
-  }, [gl, scene, camera, samples]);
+    return { composer, finish, macro, shafts, heart: new Vector3() };
+  }, [gl, scene, camera, samples, world]);
 
   useEffect(() => {
     chain.composer.setPixelRatio(dpr);
@@ -177,6 +180,7 @@ export function PostFX({
         size.width / size.height
       );
     }
+    chain.shafts?.step();
     const u = chain.finish.uniforms;
     u.uTime.value += delta;
     u.uAspect.value = size.width / size.height;

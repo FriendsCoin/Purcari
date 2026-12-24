@@ -13,6 +13,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   CustomBlending,
+  DynamicDrawUsage,
   MathUtils,
   OneFactor,
   OneMinusSrcAlphaFactor,
@@ -23,8 +24,10 @@ import {
   Vector4,
 } from 'three';
 import type { Archive } from '../data';
+import { Murmuration, type Threat } from '../flock';
 import { MODEL, turnAbout, type Layout } from '../layouts';
 import type { World } from '../world';
+import { buildBirds } from './birds';
 import { sizeToTarget } from './points';
 import { PARTICLE_FRAGMENT, PARTICLE_VERTEX } from './particleShader';
 import { STANDS, type Route } from './routes';
@@ -69,6 +72,14 @@ export interface FieldControls {
   lamp: number;
   /** Hour of the petal a visitor is pointing at, or -1. */
   petal: number;
+  /** Station whose flock a visitor is pointing at, or -1. */
+  flock: number;
+  /** Stations whose flocks are about to be put up. */
+  startled: number[];
+  /** When somebody last clapped their hands at the sky, ms. */
+  clap: number;
+  /** Where every record is while its bird is on the wing, or null. */
+  live: Float32Array | null;
 }
 
 const SPREAD = 0.55;
@@ -197,6 +208,7 @@ export function ParticleField({
         uSweep: { value: -1 },
         uGhosts: { value: 0 },
         uMirror: { value: 0 },
+        uWing: { value: 0 },
         uSung: { value: controls.current.sung },
         uChant: { value: controls.current.chant },
         uTilt: { value: controls.current.tilt },
@@ -212,26 +224,42 @@ export function ParticleField({
     const points = new Points(g, material);
     points.frustumCulled = false;
     points.renderOrder = 10;
-    sizeToTarget(points, material.uniforms.uScale);
-    const fit = points.onBeforeRender;
-    points.onBeforeRender = (...call) => {
-      // Water draws the scene through a camera of its own.
-      material.uniforms.uMirror.value = call[2] === camera ? 0 : 1;
-      fit.apply(points, call);
-    };
-    return { points, material, geometry: g, buffers };
+    const birds = buildBirds(g, material.uniforms, world);
+    for (const drawn of [points, birds.mesh]) {
+      sizeToTarget(drawn, material.uniforms.uScale);
+      const fit = drawn.onBeforeRender;
+      drawn.onBeforeRender = (...call) => {
+        // Water draws the scene through a camera of its own.
+        material.uniforms.uMirror.value = call[2] === camera ? 0 : 1;
+        fit.apply(drawn, call);
+      };
+    }
+    (g.getAttribute('aTo') as BufferAttribute).setUsage(DynamicDrawUsage);
+    return { points, birds, material, geometry: g, buffers };
     // The field outlives every act; layouts are written into it below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [archive, camera]);
+  }, [archive, camera, world]);
 
   useEffect(
     () => () => {
+      field.birds.dispose();
       field.geometry.dispose();
       field.material.dispose();
     },
     [field]
   );
 
+  /** The birds of this act, if it lets them fly. */
+  const flock = useRef<Murmuration | null>(null);
+  const threat = useRef({
+    from: new Vector3(),
+    along: new Vector3(),
+    seen: { from: [0, 0, 0], along: [0, 0, 0], reach: 0, strength: 0 } as Threat,
+  }).current;
+  const changed = (names: string[]) => {
+    for (const name of names) field.geometry.getAttribute(name).needsUpdate = true;
+    field.birds.changed(names);
+  };
   const flight = useRef({ t: 1, m: 1, arc: 3, crossing: false, hold: 0, loan: false });
 
   useLayoutEffect(() => {
@@ -263,19 +291,10 @@ export function ParticleField({
     b.to.set(layout.position);
     b.colorTo.set(layout.color);
     b.sizeTo.set(layout.size);
+    flock.current = layout.guide ? new Murmuration(layout.guide) : null;
     if (route === 'shrink') shrink(b.from, b.sizeFrom);
     if (route === 'unfurl') shrink(b.to, b.sizeTo);
-    for (const name of [
-      'position',
-      'aTo',
-      'aColorFrom',
-      'aColorTo',
-      'aSizeFrom',
-      'aSizeTo',
-      'aAxis',
-    ]) {
-      field.geometry.getAttribute(name).needsUpdate = true;
-    }
+    changed(['position', 'aTo', 'aColorFrom', 'aColorTo', 'aSizeFrom', 'aSizeTo', 'aAxis']);
     flight.current = {
       t: 0,
       m: 0,
@@ -305,7 +324,7 @@ export function ParticleField({
         const b = field.buffers;
         b.to.set(layout.position);
         b.sizeTo.set(layout.size);
-        for (const name of ['aTo', 'aSizeTo']) field.geometry.getAttribute(name).needsUpdate = true;
+        changed(['aTo', 'aSizeTo']);
         f.t = 1;
         f.loan = false;
         progress.current = 1;
@@ -315,6 +334,27 @@ export function ParticleField({
         progress.current = Math.min(f.t, 0.6);
       }
     }
+    // Birds are already on the wing where the others are going to join them.
+    if (flock.current && !f.loan) {
+      const { gaze } = c;
+      const near = c.pointerStrength > 0 && f.t >= 1;
+      threat.from.setFromMatrixPosition(camera.matrixWorld);
+      threat.along.set(gaze.x, gaze.y, 0.5).unproject(camera).sub(threat.from).normalize();
+      const clapped = Math.max(0, 1 - (performance.now() - c.clap) / 700);
+      const seen = threat.seen as { -readonly [K in keyof Threat]: Threat[K] };
+      seen.from = threat.from.toArray();
+      seen.along = threat.along.toArray();
+      seen.reach = (layout.guide?.sight ?? 1) * (1.5 + 3.5 * clapped);
+      seen.strength = 0.55 + 0.45 * clapped;
+      for (const station of c.startled) flock.current.startle(station);
+      flock.current.fly(Math.min(delta, 0.1) * (calm ? 0.45 : 1), near ? threat.seen : null);
+      const { go } = field.birds;
+      flock.current.write(field.buffers.to, go.array as Float32Array);
+      go.needsUpdate = true;
+      changed(['aTo']);
+      c.live = f.t >= 1 ? field.buffers.to : null;
+    } else c.live = null;
+    c.startled.length = 0;
     f.m = f.hold ? Math.max(0, (f.t - f.hold) / (1 - f.hold)) : f.t;
     const ease = (rate: number) => 1 - Math.exp(-delta * rate);
     u.uMorph.value = f.m;
@@ -334,6 +374,8 @@ export function ParticleField({
     u.uKind.value = c.kind;
     u.uPicked.value = c.picked;
     u.uSweep.value = c.sweep;
+    u.uWing.value += ((layout.guide ? 1 : 0) - u.uWing.value) * ease(layout.guide ? 2.4 : 1.2);
+    field.birds.mesh.visible = u.uWing.value > 0.01;
     const still = calm ? 0.25 : 1;
     u.uWhirl.value += ((f.t >= 1 ? 1 : 0) - u.uWhirl.value) * ease(1.2);
     c.spin += Math.min(delta, 0.1) * u.uWhirl.value * still;
@@ -357,5 +399,10 @@ export function ParticleField({
     u.uGhosts.value += (gone - u.uGhosts.value) * ease(gone ? 0.9 : 4);
   });
 
-  return <primitive object={field.points} />;
+  return (
+    <>
+      <primitive object={field.birds.mesh} />
+      <primitive object={field.points} />
+    </>
+  );
 }

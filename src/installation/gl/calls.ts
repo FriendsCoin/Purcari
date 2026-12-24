@@ -21,6 +21,8 @@ const uniforms = {
   uCalls: { value: Array.from({ length: CALLS }, () => new Vector4(0, 0, -99, 0)) },
   /** How much of it there is: this belongs to one act. */
   uCalled: { value: 0 },
+  /** How much of the lantern light under the strings. */
+  uPooled: { value: 0 },
   uCallTime: { value: 0 },
 };
 export const callUniforms = uniforms;
@@ -28,7 +30,7 @@ export const callUniforms = uniforms;
 /** Light falling on a point of the valley, in valley units. */
 export const CALLED = /* glsl */ `
   uniform vec4 uPools[${POOLS}], uCalls[${CALLS}];
-  uniform float uCalled, uCallTime;
+  uniform float uCalled, uPooled, uCallTime;
   vec3 called(vec2 at){
     if (uCalled < 0.002) return vec3(0.0);
     float pool = 0.0, ring = 0.0;
@@ -44,7 +46,7 @@ export const CALLED = /* glsl */ `
       float crest = exp(-front * front * 3.4) * 1.7 + 0.16 * exp(min(front, 0.0) * 0.6) * step(front, 0.0);
       ring += crest * uCalls[i].w * exp(-age * 0.45) * (1.0 - age / ${LIFE.toFixed(1)});
     }
-    return (vec3(1.0, 0.56, 0.24) * pool + vec3(1.35, 0.86, 0.42) * ring) * uCalled;
+    return (vec3(1.0, 0.56, 0.24) * pool * uPooled + vec3(1.35, 0.86, 0.42) * ring) * uCalled;
   }
 `;
 

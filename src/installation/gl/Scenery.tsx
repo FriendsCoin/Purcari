@@ -179,7 +179,11 @@ export function Scenery({
     strung.uLevel.value = set.lamps.level;
     strung.uTime.value = world.time;
     strung.uStation.value = c.station;
-    callUniforms.uCalled.value = set.lamps.group.visible ? set.lamps.level : 0;
+    const lit = set.lamps.group.visible ? set.lamps.level : 0;
+    // By day a ring has the sun to compete with.
+    const day = world.stage === 'valley' && act === 'land' ? set.marks.level * 1.7 : 0;
+    callUniforms.uCalled.value = Math.max(lit, day);
+    callUniforms.uPooled.value = lit / Math.max(lit, day, 1e-3);
     callUniforms.uCallTime.value = world.time;
     if (set.lamps.group.visible) set.strung.glow(c.sung, world.time, c.lamp);
 

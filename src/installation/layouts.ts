@@ -12,6 +12,7 @@ import type { Archive, Species } from './data';
 import { ESTATE_SCALE, estateGround } from './estateModel';
 import { reliefOf } from './relief';
 import { GLASS, innerRadius, levelOf } from './glassModel';
+import type { Guide } from './flock';
 import { INK, grainColor } from './theme';
 
 export interface Layout {
@@ -24,6 +25,8 @@ export interface Layout {
    * petal of the dial: −1 less its hour, and how far along it.
    */
   axis?: Float32Array;
+  /** Where the birds of this act are bound, if they fly by themselves. */
+  guide?: Guide;
 }
 
 export interface LayoutContext {
@@ -69,6 +72,15 @@ const put = (l: Layout, i: number, x: number, y: number, z: number) => {
   l.position[i * 3 + 2] = z;
 };
 
+/** Puts every bird where it sets out from. */
+function settle(l: Layout, guide: Guide) {
+  const at = new Float32Array(3);
+  guide.birds.forEach((i, k) => {
+    guide.want(k, 0, at);
+    l.position.set(at, i * 3);
+  });
+}
+
 /** Turns grain `i` about an upright axis, as the shader does. */
 export function turnAbout(p: Float32Array | number[], i: number, x: number, z: number, by: number) {
   const [a, b] = [p[i * 3] - x, p[i * 3 + 2] - z];
@@ -79,37 +91,168 @@ export function turnAbout(p: Float32Array | number[], i: number, x: number, z: n
 
 // ------------------------------------------------------------------ prologue
 
-/** Birds as one long murmuration round the tower; animals as eyes in the grass. */
+/** Every voice in the archive, by index: these are the ones that fly. */
+function birdsOf(archive: Archive) {
+  const all: number[] = [];
+  for (let i = 0; i < archive.count; i += 1) if (archive.src[i] === 0) all.push(i);
+  return Int32Array.from(all);
+}
+
+/** Seconds the great flock takes round the tower, and the way it goes. */
+const LAP = 24;
+function ribbon(t: number, out: Float32Array) {
+  out[0] = 9 + Math.cos(t) * 32;
+  out[1] = 27.5 + Math.sin(t * 2 + 0.6) * 6 + Math.sin(t) * 4.5;
+  out[2] = -18 + Math.sin(t) * 19;
+}
+
+/** One great murmuration with a smaller one behind it and a few birds that lost both. */
+export function estateGuide(archive: Archive): Guide {
+  const birds = birdsOf(archive);
+  const rnd = mulberry32(1827);
+  const own = new Float32Array(birds.length * 5);
+  for (let k = 0; k < birds.length; k += 1) {
+    const dice = rnd();
+    const lag =
+      dice < 0.64 ? gauss(rnd) * 0.56 : dice < 0.91 ? -2.1 + gauss(rnd) * 0.36 : rnd() * TAU;
+    own.set([lag, gauss(rnd) * 3.3, gauss(rnd) * 2.5, gauss(rnd) * 3.6, rnd() * TAU], k * 5);
+  }
+  const lead = (time: number) => 2.5 + (time / LAP) * TAU;
+  return {
+    birds,
+    school: new Int32Array(birds.length),
+    speed: 9,
+    sight: 2.4,
+    room: 1.25,
+    floor: () => 7,
+    want(k, time, out) {
+      const o = k * 5;
+      const t = lead(time) + own[o];
+      ribbon(t, out);
+      // It swells where it turns and is drawn out where it runs.
+      const wide = 0.72 + 0.5 * Math.abs(Math.sin(t * 1.5)) + 0.16 * Math.sin(time * 0.7 + t * 3);
+      const roll = time * 0.35 + own[o] * 1.6;
+      const [c, s] = [Math.cos(roll), Math.sin(roll)];
+      out[0] += (own[o + 1] * c - own[o + 2] * s) * wide;
+      out[1] += (own[o + 1] * s + own[o + 2] * c) * wide;
+      out[2] += own[o + 3] * wide;
+    },
+    falcon(time, out) {
+      // Every ten seconds or so something stoops through the thick of it.
+      const round = time % 10.5;
+      if (round < 4 || round > 6.4) return false;
+      const share = (round - 4) / 2.4;
+      ribbon(lead(time) + 0.15, out);
+      const way = Math.floor(time / 10.5) * 2.4;
+      out[0] += Math.cos(way) * (share - 0.5) * 26;
+      out[1] += (0.5 - share) * 22;
+      out[2] += Math.sin(way) * (share - 0.5) * 26;
+      return true;
+    },
+  };
+}
+
+/** Birds as a murmuration round the tower; animals as eyes in the grass. */
 export function layoutEstate(ctx: LayoutContext): Layout {
   const { archive } = ctx;
   const out = start(ctx, 0.62);
   const rnd = mulberry32(1827);
   const S = ESTATE_SCALE;
+  out.guide = estateGuide(archive);
+  settle(out, out.guide);
   for (let i = 0; i < archive.count; i += 1) {
     if (archive.src[i] === 1) {
       const x = (rnd() * 2 - 1) * 62;
       const z = 12 + rnd() * 34;
       put(out, i, x * S, (estateGround(x, z) + 0.5 + rnd() * 0.5) * S, z * S);
-      out.size[i] = 0.62;
-      continue;
-    }
-    // A folded ribbon: dense where it turns, drawn out where it runs.
-    const t = rnd() * TAU;
-    const fold = Math.sin(t * 2 + 0.6);
-    const thick = 1.5 + 3.4 * Math.abs(Math.sin(t * 1.5));
-    put(
-      out,
-      i,
-      9 + Math.cos(t) * 33 + gauss(rnd) * thick,
-      27 + fold * 6.5 + Math.sin(t) * 5 + gauss(rnd) * thick * 0.6,
-      -16 + Math.sin(t) * 20 + gauss(rnd) * thick
-    );
-    out.size[i] = 0.55 + rnd() * 0.35;
+    } else out.size[i] = 0.54 + rnd() * 0.34;
   }
   return out;
 }
 
 // -------------------------------------------------------------------- valley
+
+/** How big a flock a station lifts: its waist, and how far up it goes. */
+const flockOf = (total: number, max: number) => {
+  const load = Math.sqrt(total / max);
+  return { waist: 0.9 + 2.2 * load, high: 3.5 + 11 * load };
+};
+export interface Flock {
+  station: number;
+  x: number;
+  z: number;
+  /** Round its middle, for a finger to find. */
+  reach: number;
+  from: number;
+  to: number;
+}
+/** The flocks over the valley that have a bird in them. */
+export function flocks(archive: Archive): Flock[] {
+  const { projection, stations } = archive;
+  const max = Math.max(...stations.map(s => s.total));
+  const birds = new Set<number>();
+  for (let i = 0; i < archive.count; i += 1) if (archive.src[i] === 0) birds.add(archive.st[i]);
+  return stations.flatMap((s, station) => {
+    if (!birds.has(station)) return [];
+    const [x, z] = projection.project(s.lat, s.lng);
+    const y = projection.ground(s.lat, s.lng);
+    const { waist, high } = flockOf(s.total, max);
+    return [{ station, x, z, reach: 1 + waist, from: y - 0.4, to: y + 1.2 + high }];
+  });
+}
+
+/**
+ * Over each station its own birds go round and up like smoke on a still morning: a band
+ * of them winding from the ground through a belly to no lid at all, some strays about it,
+ * and the whole of it leaning now one way and now another.
+ */
+export function valleyGuide(archive: Archive): Guide {
+  const birds = birdsOf(archive);
+  const { projection } = archive;
+  const rnd = mulberry32(4401);
+  const homes = new Map(flocks(archive).map(f => [f.station, f]));
+  const own = new Float32Array(birds.length * 4);
+  const school = new Int32Array(birds.length);
+  for (let k = 0; k < birds.length; k += 1) {
+    school[k] = archive.st[birds[k]];
+    const wide = Math.sqrt(-2 * Math.log(1 - rnd() * 0.9)) * 0.62;
+    const up = Math.pow(rnd(), 0.72) * (0.72 + 0.42 * rnd());
+    const stray = rnd() < 0.22;
+    const way = school[k] % 2 ? 1 : -1;
+    own.set(
+      [
+        up,
+        stray ? wide * 1.15 : 0.72 + gauss(rnd) * 0.2,
+        stray ? rnd() * TAU : -way * up * 10.5 + gauss(rnd) * 0.5,
+        rnd() * TAU,
+      ],
+      k * 4
+    );
+  }
+  const speed = 3.3;
+  return {
+    birds,
+    school,
+    speed,
+    sight: 1.15,
+    room: 0.78,
+    floor: (x, z) => projection.groundAt(x, z) + 0.7,
+    want(k, time, out) {
+      const o = k * 4;
+      const home = homes.get(school[k]) as Flock;
+      const up = Math.max(0.02, own[o] + 0.05 * Math.sin(time * 0.31 + own[o + 3]));
+      const r = (0.4 + Math.sin(Math.min(1, up) * Math.PI * 0.86) * (home.reach - 1)) * own[o + 1];
+      // All at one rate, or the band would wind itself up.
+      const way = school[k] % 2 ? 1 : -1;
+      const a = own[o + 2] + way * time * 0.86;
+      const sway = time * 0.3 - up * 1.8 + school[k] * 1.7;
+      const lean = 0.2 + up * 1.7;
+      out[0] = home.x + Math.cos(a) * r + Math.sin(sway) * lean + up * up * 1.6;
+      out[1] = home.from + 1.6 + up * (home.to - home.from - 1.6);
+      out[2] = home.z + Math.sin(a) * r + Math.cos(sway * 0.83) * lean - up * up;
+    },
+  };
+}
 
 /** Each station lifts its own flock from its real coordinate. */
 export function layoutLand(ctx: LayoutContext): Layout {
@@ -117,34 +260,18 @@ export function layoutLand(ctx: LayoutContext): Layout {
   const { projection, stations } = archive;
   const out = start(ctx, 0.5);
   const rnd = mulberry32(4401);
-  const max = Math.max(...stations.map(s => s.total));
+  out.guide = valleyGuide(archive);
+  settle(out, out.guide);
   for (let i = 0; i < archive.count; i += 1) {
-    const s = stations[archive.st[i]];
-    const [x, z] = projection.project(s.lat, s.lng);
-    const y = projection.ground(s.lat, s.lng);
-    const a = rnd() * TAU;
     if (archive.src[i] === 1) {
+      const s = stations[archive.st[i]];
+      const [x, z] = projection.project(s.lat, s.lng);
+      const a = rnd() * TAU;
       const r = 0.8 + Math.sqrt(rnd()) * 2.6;
-      const gx = x + Math.cos(a) * r;
-      const gz = z + Math.sin(a) * r;
+      const [gx, gz] = [x + Math.cos(a) * r, z + Math.sin(a) * r];
       put(out, i, gx, projection.groundAt(gx, gz) + 0.22, gz);
       out.size[i] = 0.34;
-      continue;
-    }
-    // A flock lifting off: a loose thread at the ground, a belly, no lid.
-    const k = Math.pow(rnd(), 0.72) * (0.72 + 0.42 * rnd());
-    const load = Math.sqrt(s.total / max);
-    const belly = 0.35 + Math.sin(Math.min(1, k) * Math.PI * 0.86) * (0.9 + 2.6 * load);
-    const r = belly * Math.sqrt(-2 * Math.log(1 - rnd() * 0.93)) * 0.62;
-    const lean = k * k * 3.2;
-    put(
-      out,
-      i,
-      x + Math.cos(a) * r + lean,
-      y + 1.2 + k * (3.5 + 11 * load),
-      z + Math.sin(a) * r - lean * 0.6
-    );
-    out.size[i] = 0.3 + rnd() * 0.2;
+    } else out.size[i] = 0.5 + rnd() * 0.26;
   }
   return out;
 }

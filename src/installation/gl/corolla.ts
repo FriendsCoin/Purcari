@@ -147,10 +147,18 @@ export function buildCorolla(archive: Archive) {
           if (uPoint >= 0.0) lit *= abs(uPoint - vHour) < 0.5 ? 1.5 : 0.65;
           // The sky of its hour at the root, the light of it at the tip.
           vec3 body = mix(vDeep * 1.5 + vTint * 0.06, vTint * (0.55 + 0.45 * vTint), smoothstep(0.02, 0.72, t + (silk - 0.5) * 0.22));
+          // At noon that light is white, and white silk is a blank: by day the petal keeps
+          // the blue all the way up and only its edge and veins are in the sun.
+          float noon = smoothstep(0.42, 0.72, vTint.b) * (1.0 - smoothstep(0.0, 0.2, vTint.b - vTint.r));
+          vec3 blue = mix(vDeep * vec3(0.7, 1.0, 1.4), vDeep * vec3(0.75, 1.3, 1.75), smoothstep(0.0, 0.95, t + (silk - 0.5) * 0.4));
+          body = mix(body, blue, noon * 0.94);
+          vec3 gold = mix(body, vec3(1.0, 0.74, 0.36), noon);
           float glow = 0.2 + 0.36 * t + 0.3 * pow(1.0 - face, 1.6);
-          vec3 c = body * (glow * (0.72 + 0.5 * silk) + 0.11 * vein + 0.42 * rim) * lit;
+          vec3 c = (body * glow * (0.72 + 0.5 * silk) * (1.0 + 0.7 * noon) + gold * ((0.11 + 0.1 * noon * t) * vein + 0.42 * rim)) * lit;
           // Thinner at the foot, so the model shows between.
           float a = (0.2 + 0.32 * t + 0.2 * rim) * (0.8 + 0.2 * vNear);
+          // The clay behind would turn that blue to grey.
+          a = mix(a, 0.5 + 0.25 * t, noon);
           float foot = smoothstep(-0.02, 0.14, t);
           c *= foot;
           a *= foot;

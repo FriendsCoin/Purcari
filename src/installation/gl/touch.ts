@@ -14,6 +14,7 @@ import {
   petalSpan,
   seasonDish,
   tipBack,
+  type Flock,
   type Lantern,
 } from '../layouts';
 import { reliefOf } from '../relief';
@@ -112,6 +113,20 @@ export function lanternAt(ray: Ray, all: Lantern[]): number {
       best = i;
     }
   });
+  return best;
+}
+
+/** Station of the flock the ray goes into first, or −1. */
+export function flockAt(ray: Ray, all: Flock[]): number {
+  let best = -1;
+  let near = Infinity;
+  for (const flock of all) {
+    const hit = cylinder(ray, flock.x, flock.reach, flock.from, flock.to, flock.z);
+    if (hit && hit.t < near) {
+      near = hit.t;
+      best = flock.station;
+    }
+  }
   return best;
 }
 

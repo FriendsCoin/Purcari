@@ -33,8 +33,8 @@ rendering quality.
 
 |     | Scene           | Hour        | What the records become                                                                                                                                                                                                                         |
 | --- | --------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Живой архив     | 21:03       | A flock over the château and its pond; the photographed animals watch from the grass                                                                                                                                                            |
-| 2   | Долина          | 06:12       | Sunrise over the Dniester; a flock lifts from each station's true coordinate                                                                                                                                                                    |
+| 1   | Живой архив     | 21:03       | A murmuration over the château and its pond, every bird flying for itself and shying from the hand; the photographed animals watch from the grass                                                                                               |
+| 2   | Долина          | 06:12       | Sunrise through the mist over the Dniester; a flock wheels over each station's true coordinate, as high as its records are many, and goes up when touched                                                                                       |
 | 3   | Станции         | 21:12       | A string of paper lanterns over each station, one per day, as tall as that day's records, a hoop for every 25; voices cross the vines as rings of light                                                                                         |
 | 4   | Сутки           | sweeps 24 h | A model of the valley inside a ring of the sky of 4 August; the sun rides the hand and lights it. Voices are 24 petals, as long as their hour was loud, opening as the hand comes (Linnaeus's flower clock); photographs are the stamens        |
 | 5   | Лето            | night       | A disc over the water, wound out from its middle one turn a day for 80 days, each in the colours of its own sky and rising where the records crowd (log scale), under the real phases of the moon                                               |
@@ -71,6 +71,8 @@ the result contradicts itself.
   13 August. The two networks are never put on a common scale.
 - **Sites.** The other three sites in _Мера_ are known only by their indices, so
   their glasses hold clear water.
+- **Flocks.** One bird is one record. How it flies is a simulation (Reynolds' rules,
+  seven neighbours each), not something anybody tracked.
 - **Moon.** The phases in _Лето_ are the almanac's for summer 2025. The moon over
   the lake and the one in _Сутки_ are light, not data.
 
@@ -128,6 +130,8 @@ fifteen WebAudio patches tuned per species in `audio.ts`. The piece says so.
 | ----------------------- | -------------------------------------------------------------- |
 | Drag                    | Swing the camera; it drifts back                               |
 | Click a bird or eyes    | Read that record                                               |
+| Reach into a flock      | It parts round the hand, in «Живой архив» and «Долина»         |
+| Click a flock           | It goes up and its station is heard, in «Долина»               |
 | `←` `→`, wheel, `1`–`8` | Change scene                                                   |
 | Drag the ring of sky    | Turn the day, in «Сутки»                                       |
 | Click a petal           | Call the day to that hour, in «Сутки»                          |
@@ -144,7 +148,8 @@ fifteen WebAudio patches tuned per species in `audio.ts`. The piece says so.
 ### Code
 
 `src/installation/`: `acts.ts` is the score, `layouts.ts` places the records,
-`world.ts` turns the hour into light, `gl/baked.ts` unpacks the baked estate,
+`flock.ts` flies the birds and `gl/birds.ts` gives them wings,
+`world.ts` turns the hour into light, `gl/shafts.ts` lets it through the mist, `gl/baked.ts` unpacks the baked estate,
 `gl/grove.ts` plants the valley, `gl/horizon.ts` is the country beyond it, `gl/Lake.tsx` is the night the last four scenes
 share, `gl/glass.ts` traces light through the wine glasses, `gl/routes.ts` flies the
 camera between scenes, `gl/touch.ts` finds what a finger lands on, `relief.ts` raises

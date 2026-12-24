@@ -57,7 +57,7 @@ float snoise(vec3 v){
 }
 `;
 
-export const PARTICLE_VERTEX = /* glsl */ `
+const PLACE = /* glsl */ `
 attribute vec3 aTo, aColorFrom, aColorTo, aScatter;
 attribute float aSizeFrom, aSizeTo;
 attribute vec2 aWhen;
@@ -75,12 +75,9 @@ uniform vec3 uGaze; // the pointer on the screen, and whether
 uniform vec2 uSung[8];
 uniform vec3 uPointer, uVia;
 uniform float uCross, uGhosts, uMirror;
+uniform float uWing; // birds have wings of their own here, and fly on them
 uniform vec4 uBowl; // x, bottom, level, on
 uniform vec2 uTilt;
-
-varying vec3 vColor;
-varying float vAlpha, vShape, vSeen, vSeed, vTurn, vBank, vHot;
-varying vec3 vLook;
 
 ${SIMPLEX_3D}
 
@@ -95,16 +92,24 @@ vec3 stream(vec3 p, float t){
   return vec3(snoise(q), 0.55 * snoise(q + 31.4), snoise(q + 67.1));
 }
 
-void main(){
+// Where a record is at this moment and how it looks there.
+vec3 pos, going, flow, next;
+float e, mid, over, roll, alpha, size, hot;
+
+void place(){
+  going = vec3(0.0);
+  roll = 0.0;
+  alpha = 1.0;
+  hot = 0.0;
   float aMinute = aWhen.x, aDay = aWhen.y;
   float aSpecies = aWho.x, aStation = aWho.y, aKind = aWho.z, aSeen = aWho.w;
   float aSeed = aTag.x, aIndex = aTag.y;
-  float e = eased(uMorph, aSeed);
-  float mid = sin(e * 3.14159265);
-  vec3 pos = mix(position, aTo, e) + aScatter * mid * uArc;
+  e = eased(uMorph, aSeed);
+  mid = sin(e * 3.14159265);
+  pos = mix(position, aTo, e) + aScatter * mid * uArc;
 
   // Between stages the whole archive crosses the sky the camera is looking at.
-  float over = uCross * smoothstep(0.0, 0.36, e) * (1.0 - smoothstep(0.64, 1.0, e));
+  over = uCross * smoothstep(0.0, 0.36, e) * (1.0 - smoothstep(0.64, 1.0, e));
   float turn = uTime * 0.12 + aSeed;
   vec3 ring = vec3(cos(turn) * aScatter.x - sin(turn) * aScatter.z, aScatter.y, sin(turn) * aScatter.x + cos(turn) * aScatter.z);
   pos = mix(pos, uVia + mix(aScatter, ring, over) * vec3(30.0, 9.0, 24.0), over);
@@ -127,7 +132,6 @@ void main(){
   // goes up its singer as a ring.
   float stands = step(1e-4, abs(aAxis.z)) * uWhirl;
   float lifted = 0.0, voiced = 0.0;
-  vec3 going = vec3(0.0);
   if (stands > 0.0) {
     vec2 arm = pos.xz - aAxis.xy;
     float by = uSpin * aAxis.z;
@@ -150,9 +154,10 @@ void main(){
   pos.y += dot(inBowl, uTilt) * uBowl.w * smoothstep(uBowl.y, uBowl.z, pos.y) * step(length(inBowl), 8.0);
 
   // Birds ride a shared current, so neighbours turn together; animals sit still.
-  float still = aSeen * uCreature;
-  vec3 flow = stream(pos, uTime) * uDrift * (1.0 - still);
-  vec3 next = stream(pos, uTime + 0.35) * uDrift * (1.0 - still);
+  // Where they fly by themselves nothing carries them.
+  float still = max(aSeen * uCreature, (1.0 - aSeen) * uWing);
+  flow = stream(pos, uTime) * uDrift * (1.0 - still);
+  next = stream(pos, uTime + 0.35) * uDrift * (1.0 - still);
   pos += flow;
 
   vec3 away = pos - uPointer;
@@ -160,16 +165,13 @@ void main(){
   pos += normalize(away + 1e-4) * uPush * exp(-d2 / (25.0 * max(uPush, 1.0))) * (1.0 - still);
 
   // The dark bands that run through a murmuration: each bird rolls as its neighbour did.
-  float flock = smoothstep(1.0, 4.0, uDrift) * uCreature * (1.0 - aSeen);
-  float roll = 0.0;
+  float flock = smoothstep(1.0, 4.0, uDrift) * uCreature * (1.0 - still);
   if (flock > 0.0) {
     float phase = dot(pos, vec3(0.13, 0.17, 0.09)) + 2.2 * snoise(pos * 0.025 + uTime * 0.05) - uTime * 1.8;
     roll = pow(0.5 + 0.5 * sin(phase), 5.0) * flock;
   }
 
-  float alpha = 1.0;
-  float size = mix(aSizeFrom, aSizeTo, e);
-  float hot = 0.0;
+  size = mix(aSizeFrom, aSizeTo, e);
 
   float within = uWindow.x <= uWindow.y
     ? step(uWindow.x, aMinute) * step(aMinute, uWindow.y)
@@ -206,7 +208,7 @@ void main(){
   hot = max(hot, max(voiced * 1.3, lifted * 0.35) * stands);
   // While someone conducts, the rest of the choir holds back.
   alpha *= mix(1.0, 0.55 + 0.6 * max(lifted, voiced), uBaton.w * stands);
-  size *= 1.0 + hot * 0.45 + roll * 0.4;
+  size *= 1.0 + hot * 0.45 + roll * 0.18;
 
   if (uPicked >= 0.0 && abs(aIndex - uPicked) < 0.5) {
     hot = 1.0;
@@ -217,7 +219,21 @@ void main(){
   // A doubtful record keeps its image in the water and loses its place above it.
   alpha *= 1.0 - aTag.z * uGhosts * (1.0 - uMirror);
   size *= 1.0 + 0.5 * aTag.z * uGhosts;
+}
 
+/** How much of a wingspan can be made out at this size on the screen. */
+float winged(float px){ return smoothstep(0.0, 0.6, uWing) * smoothstep(2.2, 4.6, px); }
+`;
+
+export const PARTICLE_VERTEX = /* glsl */ `
+${PLACE}
+varying vec3 vColor;
+varying float vAlpha, vShape, vSeen, vSeed, vTurn, vBank, vHot;
+varying vec3 vLook;
+
+void main(){
+  place();
+  float aSeen = aWho.w, aSeed = aTag.x;
   vColor = mix(aColorFrom, aColorTo, e);
   vAlpha = alpha;
   vHot = hot;
@@ -241,7 +257,91 @@ void main(){
 
   float px = size * uScale / max(-mv.z, 0.1);
   vShape = uCreature * smoothstep(5.0, 10.0, px) * (1.0 - mid * 0.6 * step(0.5, aSeen));
+  // Real wings are drawn elsewhere; the water never shows any, only that something
+  // light went over.
+  float bird = 1.0 - aSeen;
+  vShape *= 1.0 - max(uWing, 0.8 * uMirror) * bird;
+  vAlpha *= 1.0 - (uMirror > 0.5 ? 0.45 * uCreature : winged(px)) * bird;
   gl_PointSize = clamp(px * mix(1.0, 1.7, vShape * (1.0 - aSeen)), 1.6, 220.0);
+}
+`;
+
+/**
+ * A bird with a body. It is modelled looking along +z with its wings out along x, and
+ * beats them from the shoulder with the hand of the wing a little behind the arm.
+ */
+export const BIRD_VERTEX = /* glsl */ `
+${PLACE}
+attribute vec3 aWing;
+attribute vec4 aGo; // which way it points, and how far it leans into the turn
+varying vec3 vColor, vAt;
+varying float vHot, vOut;
+
+void main(){
+  place();
+  float seed = aTag.x;
+  vec4 centre = viewMatrix * modelMatrix * vec4(pos, 1.0);
+  float px = size * uScale / max(-centre.z, 0.1);
+  // Whoever has been filtered out folds up and is gone.
+  float shown = winged(px) * (1.0 - aWho.w) * (1.0 - uMirror) * smoothstep(0.1, 0.5, alpha);
+  if (shown < 0.01) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+
+  // On its way between acts it looks where it is being taken.
+  vec3 ahead = mix(aTo - position + aScatter * cos(e * 3.14159) * uArc, aGo.xyz * 4.0, smoothstep(0.7, 1.0, e));
+  ahead += over * vec3(-(pos.z - uVia.z), 2.0, pos.x - uVia.x);
+  vec3 fore = normalize(ahead + vec3(1e-4, 0.0, 0.0));
+  float bank = aGo.w * smoothstep(0.7, 1.0, e);
+
+  // Bouts of beating with a glide between them; climbing or in a hurry it does not glide.
+  float work = smoothstep(-0.1, 0.45, fore.y * 1.6 + 0.35 * sin(uTime * 0.9 + seed * 40.0) + 0.12);
+  float beat = uTime * (10.0 + seed * 5.0) + seed * 60.0;
+  float reach = mix(0.1, 0.72, work);
+  float arm = 0.13 + reach * sin(beat);
+  float hand = 0.02 + arm * 0.55 + reach * 0.85 * sin(beat - 1.0);
+  float upstroke = max(cos(beat - 0.5), 0.0) * work;
+  float out1 = min(abs(aWing.x), 0.45), out2 = max(abs(aWing.x) - 0.45, 0.0) * (1.0 - 0.38 * upstroke);
+  vec3 q = vec3(sign(aWing.x) * (cos(arm) * out1 + cos(hand) * out2), aWing.y + sin(arm) * out1 + sin(hand) * out2, aWing.z - out2 * 0.5 * upstroke);
+  // The body gives way under the stroke.
+  q.y -= 0.09 * reach * sin(beat);
+
+  vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), fore) + vec3(1e-4, 0.0, 0.0));
+  vec3 top = cross(fore, side);
+  float c = cos(bank), s = sin(bank);
+  vec3 right = side * c - top * s;
+  vec3 up = top * c + side * s;
+  vec4 w = modelMatrix * vec4(pos + (right * q.x + up * q.y + fore * q.z) * size * 0.84 * shown, 1.0);
+
+  vColor = mix(aColorFrom, aColorTo, e);
+  vHot = hot;
+  vOut = abs(aWing.x);
+  vAt = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}
+`;
+
+export const BIRD_FRAGMENT = /* glsl */ `
+uniform float uDay;
+uniform vec3 uSun, uGlow, uMid;
+varying vec3 vColor, vAt;
+varying float vHot, vOut;
+void main(){
+  vec3 look = normalize(vAt - cameraPosition);
+  vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt)));
+  // The side that is turned to the eye.
+  n *= -sign(dot(n, look));
+  float sky = 0.5 + 0.5 * n.y;
+  // By dusk each one carries its own light, brighter where the wing is laid open to the
+  // eye, which is what makes a turning flock flicker.
+  float open = abs(dot(n, look));
+  vec3 own = vColor * (0.2 + 0.56 * open + 0.3 * sky) * mix(1.0, 1.16, smoothstep(0.3, 1.0, vOut));
+  // By day it is dark against the sky, and the low sun comes through the feathers.
+  float through = pow(max(dot(look, uSun), 0.0), 5.0) * smoothstep(0.12, 0.7, vOut);
+  float sunny = max(dot(n, uSun), 0.0);
+  vec3 dark = vColor * vColor * (0.1 + 0.16 * sky) + uMid * 0.07 * sky + uGlow * vColor * (0.42 * sunny + 0.34 * through);
+  vec3 c = mix(own, dark, uDay);
+  // Whoever is singing: white by night, and by day as if the sun had found it.
+  c = mix(c, mix(vec3(1.0, 0.97, 0.9), vec3(1.0, 0.5, 0.1), uDay), min(vHot, 1.0) * 0.6) * (1.0 + vHot * mix(1.0, 0.1, uDay));
+  gl_FragColor = vec4(c, 1.0);
 }
 `;
 
@@ -262,7 +362,7 @@ float bird(vec2 p){
   float x = abs(p.x);
   float y = p.y + 0.08;
   float wing = flap * x * 1.5 - (0.35 + flap) * x * x;
-  float thick = mix(0.13, 0.015, smoothstep(0.0, 0.92, x)) * (1.0 + 0.7 * vBank * (1.0 - x));
+  float thick = mix(0.13, 0.015, smoothstep(0.0, 0.92, x)) * (1.0 + 0.35 * vBank * (1.0 - x));
   float w = smoothstep(thick + 0.05, thick - 0.03, abs(y - wing)) * smoothstep(0.98, 0.86, x);
   float body = smoothstep(0.17, 0.09, length(p * vec2(1.7, 0.95) + vec2(0.0, 0.08)));
   return max(w, body);
@@ -289,11 +389,13 @@ void main(){
   float k = 1.0 - d;
   float glow = pow(k, 2.4) * 0.42 + pow(k, 9.0) * 0.8;
   float form = vSeen > 0.5 ? eyes(p) : bird(p);
-  float a = mix(glow, form, vShape);
+  // By daylight a bird is a silhouette, not a spark: too far off to have wings, it is
+  // still a speck and not a mist.
+  float day = uDay * uCreature * (1.0 - vSeen);
+  float a = mix(mix(glow, smoothstep(0.08, 0.6, k), day), form, vShape);
 
   vec3 c = mix(vColor, vec3(1.0, 0.97, 0.9), vHot * 0.45) * (1.0 + vHot * 1.1);
-  // By daylight a bird is a silhouette, not a spark.
-  float ink = uDay * uCreature * (1.0 - vSeen) * (0.86 + 0.1 * vShape) * (1.0 - vHot * 0.7);
+  float ink = day * (0.86 + 0.1 * vShape) * (1.0 - vHot * 0.7);
   vec3 lit = mix(c * mix(1.0, 0.72, vShape * (1.0 - vSeen)), c * c * 0.2, ink);
   float cover = a * clamp(vAlpha, 0.0, 1.0);
   // A bird hides the one behind it; points of light add up.

@@ -25,6 +25,7 @@ import {
   SECTIONS,
   SITE_X,
   choirSeats,
+  flocks,
   lanterns,
   makeContext,
   tailAt,
@@ -223,6 +224,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     dayPoint: -1,
     lamp: -1,
     petal: -1,
+    flock: -1,
+    startled: [],
+    clap: -Infinity,
+    live: null,
   });
 
   const c = controls.current;
@@ -404,6 +409,28 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     [archive, sing]
   );
 
+  /** Puts up a station's flock: a ring runs out over the vines and some of them call. */
+  const flushed = useRef(new Map<number, number>()).current;
+  const startle = useRef(0);
+  const flush = useCallback(
+    (station: number, loud = 1) => {
+      // Birds that have just been put up cannot be put up again.
+      if (world.time - (flushed.get(station) ?? -99) < 3.5) return;
+      flushed.set(station, world.time);
+      controls.current.startled.push(station);
+      const { lat, lng } = archive.stations[station];
+      const [x, z] = archive.projection.project(lat, lng);
+      call(x, z, world.time, loud);
+      const own: number[] = [];
+      for (let i = 0; i < archive.count; i += 1)
+        if (archive.st[i] === station && archive.src[i] === 0) own.push(i);
+      const n = Math.min(loud < 1 ? 2 : 6, own.length);
+      for (let k = 0; k < n; k += 1)
+        sing(own[Math.floor(Math.random() * own.length)], 0.8 * loud, 0.08 + k * 0.13);
+    },
+    [archive, flushed, sing, world]
+  );
+
   // Order of retreat for Escape, and for a room that has gone quiet.
   const reset = useCallback(() => {
     setLedger(false);
@@ -567,6 +594,19 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         const { station, day, records } = lanterns(archive)[ctl.lamp];
         readout = `${archive.stations[station].id} · ${formatDate(archive, day)} · ${plural(records.length, 'запись', 'записи', 'записей')}`;
       }
+      if (key === 'land' && ctl.flock >= 0) {
+        const { id, total } = archive.stations[ctl.flock];
+        readout = `${id} · ${plural(total, 'запись', 'записи', 'записей')}`;
+      }
+      // Now and then something puts up a flock without anyone's help.
+      if (key === 'land' && arrived) {
+        startle.current -= dt;
+        if (startle.current <= 0) {
+          startle.current = 5.5 + Math.random() * 4;
+          const own = flocks(archive).filter(f => archive.stations[f.station].total > 60);
+          if (quiet > 4) flush(own[Math.floor(Math.random() * own.length)].station, 0.55);
+        }
+      } else startle.current = 1.6;
       if (reading.current && reading.current.textContent !== readout)
         reading.current.textContent = readout;
 
@@ -604,7 +644,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     };
     const id = globalThis.setInterval(tick, 90);
     return () => globalThis.clearInterval(id);
-  }, [archive, byMinute, chant, go, reset, sing, world]);
+  }, [archive, byMinute, chant, flush, go, reset, sing, world]);
 
   // Labels keep clear of whatever the page has put on screen.
   useEffect(() => {
@@ -765,6 +805,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           onDay={playDay}
           onLamp={playLamp}
           onPetal={callHour}
+          onFlock={flush}
           onConduct={conduct}
           onHover={setHover}
           onPick={i => {

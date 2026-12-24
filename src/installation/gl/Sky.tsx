@@ -89,7 +89,18 @@ function buildDome(world: World) {
           float s = max(dot(d, uSun), 0.0);
           float up = smoothstep(-0.03, 0.02, uSun.y);
           c += uGlow * (pow(s, 1400.0) * 1.3 + pow(s, 60.0) * 0.28 + pow(s, 9.0) * 0.1) * up;
-          float disc = smoothstep(0.99992, 0.99996, s) * up * (1.0 - uAloft);
+          // Sun and moon are laid out on the picture and not on the dome, or a wide lens
+          // would pull them into eggs near the edge of the frame.
+          vec3 right = normalize(cross(uAhead, vec3(0.0, 1.0, 0.0)));
+          vec3 over = cross(right, uAhead);
+          vec3 onto = d / max(dot(d, uAhead), 0.05);
+          vec3 fromSun = onto - uSun / max(dot(uSun, uAhead), 0.05);
+          // Low air presses it a little flat.
+          vec2 sol = vec2(dot(fromSun, right), dot(fromSun, over) * 1.07) / 0.0142;
+          float past = length(sol);
+          float soft = max(fwidth(sol.x) + fwidth(sol.y), 0.02);
+          float disc = smoothstep(1.0 + soft * 0.5, 1.0 - soft, past) * step(0.0, dot(d, uSun)) * up * (1.0 - uAloft);
+          c += uGlow * (exp(-past * 0.5) * 0.1 + exp(-past * 0.16) * 0.1) * up * step(0.2, dot(d, uSun)) * (1.0 - uAloft);
           if (uAloft < 0.99) {
             // High cloud, combed by wind and lit from underneath by a sun near the ground.
             vec2 q = d.xz / (h + 0.13);
@@ -105,7 +116,9 @@ function buildDome(world: World) {
             // High cloud veils the sun; it does not paint over it.
             disc *= 1.0 - 0.45 * a;
           }
-          c = mix(c, uGlow / max(uGlow.r, 0.001) * vec3(1.0, 1.25, 1.3) * 7.0, disc);
+          // Whitest at the top; its foot is already in the thicker, redder air.
+          vec3 fire = uGlow / max(uGlow.r, 0.001) * mix(vec3(1.0, 0.86, 0.62), vec3(1.0, 1.22, 1.3), smoothstep(-1.1, 0.5, sol.y));
+          c = mix(c, fire * mix(2.6, 5.2, sqrt(max(1.0 - past * past, 0.0))), disc);
           // Floating acts have no ground: the night closes underneath as well.
           // Whatever the hour it keeps the depth of late dusk, and daylight arrives
           // only as a tint, because the grains have to outshine it.
@@ -123,11 +136,8 @@ function buildDome(world: World) {
           c += vec3(0.034, 0.033, 0.052) * milky * uStars * mix(smoothstep(0.05, 0.4, d.y), 1.0, uAloft);
           float m = acos(clamp(dot(d, uMoon), -1.0, 1.0)) / uFace.x;
           float lit = smoothstep(0.0135, 0.0125, m);
-          // Laid out on the picture and not on the dome, or a wide lens would pull it
-          // into an egg near the edge of the frame.
-          vec3 right = normalize(cross(uAhead, vec3(0.0, 1.0, 0.0)));
-          vec3 flat1 = d / max(dot(d, uAhead), 0.05) - uMoon / max(dot(uMoon, uAhead), 0.05);
-          vec2 face = vec2(dot(flat1, right), dot(flat1, cross(right, uAhead))) / (uFace.x * 0.0131);
+          vec3 fromMoon = onto - uMoon / max(dot(uMoon, uAhead), 0.05);
+          vec2 face = vec2(dot(fromMoon, right), dot(fromMoon, over)) / (uFace.x * 0.0131);
           if (uFace.y > 0.0) {
             float wide = fwidth(face.x) + fwidth(face.y);
             lit = smoothstep(1.0, 1.0 - max(wide, 0.01), length(face)) * step(0.0, dot(d, uMoon));
