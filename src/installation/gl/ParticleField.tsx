@@ -24,7 +24,7 @@ import {
 import type { Archive } from '../data';
 import type { Layout } from '../layouts';
 import type { World } from '../world';
-import { sizeToTarget } from './foliage';
+import { sizeToTarget } from './points';
 import { PARTICLE_FRAGMENT, PARTICLE_VERTEX } from './particleShader';
 
 export interface FieldControls {

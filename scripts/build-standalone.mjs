@@ -7,7 +7,7 @@
  * any kind. Run after `vite build --config vite.standalone.config.ts`.
  */
 
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -24,6 +24,14 @@ const installation = readFileSync(join(ROOT, 'public', 'installation.json'), 'ut
 const landscape = existsSync(join(ROOT, 'public', 'landscape.json'))
   ? readFileSync(join(ROOT, 'public', 'landscape.json'), 'utf8')
   : 'null';
+
+// An asset over Vite's inline limit is written beside the page and silently
+// missing from it.
+const stray = readdirSync(DIST).filter((f) => /\.(webp|jpe?g|png|woff2?)$/.test(f));
+if (stray.length) {
+  console.error(`Not inlined: ${stray.join(', ')}. Raise assetsInlineLimit in vite.standalone.config.ts.`);
+  process.exit(1);
+}
 
 /** `</script` inside a string literal would close the tag early. */
 const safe = (json) => json.replace(/<\/script/gi, '<\\/script');

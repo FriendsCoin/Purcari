@@ -24,7 +24,7 @@ npm run build:standalone # one self-contained HTML file, no server needed
 ```
 
 `build:standalone` writes `dist-standalone/purcari-living-archive.html`, about
-2 MB with code, fonts, data and satellite image inlined. It opens from `file://`
+10 MB with code, fonts, data and images inlined. It opens from `file://`
 and makes no network requests, which is what you want on a gallery machine. For
 unattended use add `?kiosk` to skip the entrance; `?q=low` or `?q=min` lowers the
 rendering quality.
@@ -82,7 +82,31 @@ manual because it goes to the network; its results are committed.
 
 Keep these credits wherever the piece is shown; they are in its «О работе» panel.
 The château is modelled from photographs and is a likeness, not a survey. It stands
-larger than life in the valley scenes.
+larger than life in the valley scenes. The garden and the woods are grown, not
+surveyed: positions of woods, vines and houses come from the map, single trees do not.
+
+### The baked light
+
+The château, its garden and the valley's trees are path-traced offline in Blender
+Cycles and shipped as textures, so a browser gets light it could never compute.
+Each surface is rendered twice, once under the sky and once under the lamps, and
+the page mixes the two by the hour. Scripts are in `scripts/bake/`; the results are
+committed, so none of this is needed to run or build the piece.
+
+```bash
+pip install bpy scipy pillow fonttools
+cd scripts/bake
+python stage.py all OUT --rich --gpu --ppd 52 --spp 256 --atlas 4096x3072 --bakespp 384
+python pack.py OUT ../../src/installation/assets/estate
+python impostors.py ../../src/installation/assets/trees.webp ../../src/installation/assets/trees-normal.webp
+```
+
+The first command takes a few minutes on an RTX 4090; leave out `--gpu` and
+lower `--ppd` and `--spp` for a draft on a laptop. The garden is baked for one point
+of view, which is why the camera only leans in that scene.
+
+The wire sign on the wall is set in Monsieur La Doulaise (SIL Open Font License),
+drawn to an image by `sign.py`.
 
 ### Sound
 
@@ -104,9 +128,9 @@ fifteen WebAudio patches tuned per species in `audio.ts`. The piece says so.
 ### Code
 
 `src/installation/`: `acts.ts` is the score, `layouts.ts` places the records,
-`world.ts` turns the hour into light, `estateModel.ts` builds the château, `gl/`
-renders, `ui/` is the page around it. Built on `three` through
-`@react-three/fiber`; no model or texture files besides the satellite image.
+`world.ts` turns the hour into light, `gl/baked.ts` unpacks the baked estate,
+`gl/grove.ts` plants the valley, the rest of `gl/` renders and `ui/` is the page
+around it. Built on `three` through `@react-three/fiber`.
 
 ## Features
 

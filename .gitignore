@@ -48,3 +48,6 @@ scripts/.cache/
 
 # Single-file build output
 dist-standalone/
+
+# Python bytecode from scripts/bake
+__pycache__/

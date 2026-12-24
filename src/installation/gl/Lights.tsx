@@ -3,15 +3,19 @@ import { useFrame } from '@react-three/fiber';
 import { DirectionalLight, HemisphereLight, Object3D } from 'three';
 import type { World } from '../world';
 
-const REACH = { estate: 58, valley: 66, sky: 10 };
+const REACH = 66;
 
-/** One key — sun, then moon — and the sky as fill. Both read the world's hour. */
+/**
+ * One key — sun, then moon — and the sky as fill. Both read the world's hour.
+ * Only the valley is lit live; the estate carries its light with it.
+ */
 export function Lights({ world, shadows }: { world: World; shadows: number }) {
   const rig = useMemo(() => {
     const root = new Object3D();
     const key = new DirectionalLight();
     key.castShadow = shadows > 0;
     key.shadow.mapSize.set(shadows || 64, shadows || 64);
+    Object.assign(key.shadow.camera, { left: -REACH, right: REACH, top: REACH, bottom: -REACH });
     key.shadow.camera.near = 1;
     key.shadow.camera.far = 320;
     key.shadow.bias = -0.0008;
@@ -35,20 +39,15 @@ export function Lights({ world, shadows }: { world: World; shadows: number }) {
     }
     if (rig.stage !== world.stage) {
       rig.stage = world.stage;
-      const r = REACH[world.stage];
-      Object.assign(key.shadow.camera, { left: -r, right: r, top: r, bottom: -r });
-      key.shadow.camera.updateProjectionMatrix();
-      key.visible = world.stage !== 'sky';
-      fill.visible = world.stage !== 'sky';
+      key.visible = world.stage === 'valley';
+      fill.visible = world.stage === 'valley';
     }
     key.position.copy(world.key).multiplyScalar(150);
     key.color.copy(world.sky.light);
-    // The valley is lit for legibility, the château for mood.
-    const open = world.stage === 'valley' ? 1.5 : 1;
-    key.intensity = world.sky.power * 1.15 * open;
+    key.intensity = world.sky.power * 1.72;
     fill.color.copy(world.sky.mid).lerp(world.sky.zenith, 0.3);
     fill.groundColor.copy(world.sky.horizon).multiplyScalar(0.35);
-    fill.intensity = world.sky.ambient * 2.6 * open;
+    fill.intensity = world.sky.ambient * 3.9;
   });
 
   return <primitive object={rig.root} />;

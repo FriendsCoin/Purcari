@@ -50,11 +50,19 @@ const SUMMER_SECONDS = 15;
 const query = new URLSearchParams(globalThis.location?.search ?? '');
 const KIOSK = query.has('kiosk');
 
-type Tier = { samples: number; mirror: number; shadows: number; dpr: number; tufts: number };
+type Tier = {
+  samples: number;
+  mirror: number;
+  shadows: number;
+  dpr: number;
+  tufts: number;
+  /** Share of the baked pictures' full size to keep in memory. */
+  detail: number;
+};
 const TIERS: { [k: string]: Tier } = {
-  high: { samples: 4, mirror: 1024, shadows: 2048, dpr: 1.75, tufts: 150000 },
-  low: { samples: 2, mirror: 512, shadows: 1024, dpr: 1.4, tufts: 70000 },
-  min: { samples: 0, mirror: 256, shadows: 0, dpr: 1, tufts: 40000 },
+  high: { samples: 4, mirror: 1024, shadows: 2048, dpr: 1.75, tufts: 90000, detail: 1 },
+  low: { samples: 2, mirror: 512, shadows: 1024, dpr: 1.4, tufts: 45000, detail: 0.5 },
+  min: { samples: 0, mirror: 256, shadows: 0, dpr: 1, tufts: 20000, detail: 0.5 },
 };
 const tier = (): Tier =>
   TIERS[query.get('q') ?? ''] ??
@@ -538,8 +546,20 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         />
         <Sky world={world} gain={gain} />
         <Lights world={world} shadows={quality.shadows} />
-        <Estate world={world} mirror={quality.mirror} ripples={ripples} />
-        <Valley archive={archive} world={world} tufts={quality.tufts} />
+        <Estate
+          world={world}
+          mirror={quality.mirror}
+          detail={quality.detail}
+          ripples={ripples}
+          pointer={pointer}
+        />
+        <Valley
+          archive={archive}
+          world={world}
+          tufts={quality.tufts}
+          detail={quality.detail}
+          soft={quality.samples > 0}
+        />
         <Scenery archive={archive} world={world} act={act.key} controls={controls} />
         <ParticleField
           archive={archive}

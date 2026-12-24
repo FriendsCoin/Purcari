@@ -55,7 +55,8 @@ export function Notes({ archive, onClose }: { archive: Archive; onClose: () => v
             Земля: Sentinel-2 cloudless 2016, EOX IT Services GmbH (содержит изменённые данные
             Copernicus Sentinel, CC BY 4.0). Рельеф: Terrain Tiles, Mapzen и AWS, увеличен втрое.
             Карта: © участники OpenStreetMap, ODbL. Шато построено по фотографиям, это подобие, а
-            не обмер.
+            не обмер. Леса, лозы и дома стоят по карте, отдельные деревья придуманы. Шрифт вывески:
+            Monsieur La Doulaise, OFL.
           </p>
         </section>
       </div>

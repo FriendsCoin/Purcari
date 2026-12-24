@@ -25,7 +25,8 @@ export default defineConfig({
     outDir: 'dist-standalone',
     emptyOutDir: true,
     sourcemap: false,
-    assetsInlineLimit: 1024 * 1024,
+    // Everything goes inside; the largest is the baked garden, about 3 MB.
+    assetsInlineLimit: 16 * 1024 * 1024,
     rollupOptions: {
       input: path.resolve(__dirname, 'standalone.html'),
       output: {

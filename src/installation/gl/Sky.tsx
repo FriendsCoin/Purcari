@@ -13,7 +13,7 @@ import {
 } from 'three';
 import { mulberry32 } from '../layouts';
 import type { World } from '../world';
-import { HAZE, hazeUniforms } from './haze';
+import { HAZE, MIST, drift, hazeUniforms } from './haze';
 
 const RADIUS = 700;
 /** Pole of the galactic band. */
@@ -36,6 +36,7 @@ function buildDome(world: World) {
         uStars: { value: 0 },
         uPole: { value: POLE },
         uMoon: { value: new Vector3(0.1, 0.27, -0.95).normalize() },
+        uTime: { value: 0 },
       },
       vertexShader: /* glsl */ `
         varying vec3 vDir;
@@ -45,8 +46,9 @@ function buildDome(world: World) {
         }`,
       fragmentShader: /* glsl */ `
         ${HAZE}
+        ${MIST}
         uniform vec3 uZenith, uMid, uMoon, uPole;
-        uniform float uAloft, uGain, uNight, uStars;
+        uniform float uAloft, uGain, uNight, uStars, uTime;
         varying vec3 vDir;
         float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         float h3(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
@@ -61,12 +63,25 @@ function buildDome(world: World) {
         void main(){
           vec3 d = normalize(vDir);
           float h = max(d.y, 0.0);
-          vec3 near = haze(d);
+          vec3 near = mist(d);
           vec3 c = mix(near, uMid, smoothstep(0.0, 0.24, h));
           c = mix(c, uZenith, smoothstep(0.14, 0.75, h));
           float s = max(dot(d, uSun), 0.0);
           float up = smoothstep(-0.03, 0.02, uSun.y);
           c += uGlow * (pow(s, 3200.0) * 4.0 + pow(s, 40.0) * 0.3) * up;
+          if (uAloft < 0.99) {
+            // High cloud, combed by wind and lit from underneath by a sun near the ground.
+            vec2 q = d.xz / (h + 0.13);
+            q = mat2(0.8, -0.6, 0.6, 0.8) * q + vec2(uTime * 0.006, 0.0);
+            float warp = noise(vec3(q * 0.9, 1.0));
+            vec3 w = vec3(q.x * 0.75 + warp * 1.1, q.y * 2.6 + warp * 0.7, 3.0);
+            float cirrus = noise(w) * 0.5 + noise(w * 2.3) * 0.27 + noise(w * 5.1) * 0.15 + noise(w * 11.0) * 0.08;
+            float a = smoothstep(0.44, 0.74, cirrus) * smoothstep(0.0, 0.05, h) * (1.0 - smoothstep(0.35, 0.95, h) * 0.6);
+            float toward = pow(max(dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(uSun.x, 0.0, uSun.z))) * 0.5 + 0.5, 0.0), 3.0);
+            float low = 1.0 - smoothstep(0.05, 0.5, uSun.y);
+            vec3 lit = mix(uMid * 0.85 + uHorizon * 0.3, uGlow * 1.35 + uHorizon * 0.5, toward * low);
+            c = mix(c, lit, a * mix(0.85, 0.42, uStars));
+          }
           // Floating acts have no ground: the night closes underneath as well.
           // Whatever the hour it keeps the depth of late dusk, and daylight arrives
           // only as a tint, because the grains have to outshine it.
@@ -171,6 +186,8 @@ export function Sky({ world, gain }: { world: World; gain: React.MutableRefObjec
     u.uNight.value = world.stage === 'estate' ? world.night : 0;
     u.uStars.value = Math.max(world.night, world.aloft * 0.8);
     u.uGain.value = gain.current;
+    u.uTime.value = world.time;
+    drift.value = world.time;
     const s = (stars.material as ShaderMaterial).uniforms;
     s.uNight.value = Math.max(world.night, world.aloft * 0.5) * (0.4 + 0.6 * gain.current);
     s.uAloft.value = world.aloft;
