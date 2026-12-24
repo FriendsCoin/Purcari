@@ -88,6 +88,8 @@ export function Director({
   const startHour = useRef(act.hour);
   const startPose = useRef<Pose | null>(null);
   const live = useRef(pose());
+  const settle = useRef(rest);
+  settle.current = rest;
   const s = useRef({
     a: pose(),
     b: pose(),
@@ -100,6 +102,9 @@ export function Director({
   // the stage this flight has yet to reach.
   useLayoutEffect(() => {
     if (from.current === act) return;
+    // Someone quicker than the first frame: nothing has been drawn to leave from, and
+    // a flight that starts from nowhere never finds its bearings again.
+    if (!startPose.current) settle.current(from.current, live.current);
     // Leave from what is actually on screen, even mid-flight.
     startPose.current = {
       eye: live.current.eye.clone(),

@@ -1,7 +1,8 @@
 /**
  * Everything a visitor does to the canvas: drag to swing the camera, rest on a
  * grain to hear its name, click to read its record, brush the pond, turn the day
- * by its ring, knock on a glass, strum the harp, run a finger over the summer.
+ * by its ring, knock on a glass, strum the harp, run a finger over the summer, light
+ * a lantern, call the day to a petal.
  */
 
 import { useEffect, useMemo, useRef } from 'react';
@@ -12,6 +13,9 @@ import type { Archive } from '../data';
 import {
   SITE_X,
   choirSeats,
+  lanterns,
+  petalAt,
+  petalLean,
   singerHeight,
   stringHeight,
   tailAt,
@@ -23,7 +27,18 @@ import type { World } from '../world';
 import type { Handle } from './Director';
 import type { FieldControls } from './ParticleField';
 import { drop } from './ripples';
-import { dayAt, dialAt, glassAt, onRing, singerAt, stringAt, type Ray, type Stand } from './touch';
+import {
+  dayAt,
+  dialAt,
+  glassAt,
+  lanternAt,
+  onRing,
+  petalOn,
+  singerAt,
+  stringAt,
+  type Ray,
+  type Stand,
+} from './touch';
 
 export interface Hover {
   index: number;
@@ -48,6 +63,8 @@ interface Props {
   onTurn: (minute: number | null) => void;
   onKnock: (glass: number) => void;
   onDay: (day: number) => void;
+  onLamp: (lantern: number) => void;
+  onPetal: (hour: number) => void;
   /** The hand has come to a singer, this high up its column, 0–1. */
   onConduct: (species: number, high: number) => void;
 }
@@ -125,6 +142,15 @@ export function Hands(props: Props) {
         const spot = [x, y, z];
         turnAbout(spot, 0, layout.axis[i * 3], layout.axis[i * 3 + 1], c.spin * rate);
         v.fromArray(spot);
+      }
+      if (layout.axis && rate === 0 && layout.axis[i * 3] < 0) {
+        // Where its petal has taken it.
+        const [r, up] = petalAt(
+          layout.axis[i * 3 + 1],
+          petalLean(-layout.axis[i * 3] - 1, c.sweep)
+        );
+        const from = Math.hypot(x, z);
+        v.set((x / from) * r, up, (z / from) * r);
       }
       if (k > 0.3) {
         const a = x * 0.034 + t * 0.05,
@@ -251,7 +277,17 @@ export function Hands(props: Props) {
         const p = local(e);
         const now = latest.current;
         const fine = now.act.key === 'season' ? 10 : 22;
-        const hit = find.current(p.x, p.y, e.pointerType === 'mouse' ? fine : fine + 16);
+        // A lantern is taken whole; its records are heard, not read.
+        const lamp =
+          now.act.key === 'stations' ? lanternAt(see.current(p.x, p.y), lanterns(archive)) : -1;
+        const petal =
+          now.act.key === 'dial'
+            ? petalOn(see.current(p.x, p.y), archive.hourly.audio, controls.current.sweep)
+            : -1;
+        const hit =
+          lamp >= 0 || petal >= 0
+            ? -1
+            : find.current(p.x, p.y, e.pointerType === 'mouse' ? fine : fine + 16);
         now.onPick(hit < 0 ? null : hit);
         if (now.act.key === 'index') {
           const glass = glassAt(see.current(p.x, p.y), places);
@@ -274,9 +310,15 @@ export function Hands(props: Props) {
           const day = dayAt(see.current(p.x, p.y), archive);
           if (day >= 0) now.onDay(day);
         }
-        if (hit < 0 && down.ring) now.onTurn(minuteAt(p)?.minute ?? null);
+        if (lamp >= 0) now.onLamp(lamp);
+        if (petal >= 0) now.onPetal(petal);
+        else if (hit < 0 && down.ring) {
+          // Long enough for the hand to get there, and then it is let go.
+          now.onTurn(minuteAt(p)?.minute ?? null);
+          globalThis.setTimeout(() => now.onTurn(null), 260);
+        }
       }
-      if (down?.ring) latest.current.onTurn(null);
+      if (down?.ring && down.moved) latest.current.onTurn(null);
       down = null;
       latest.current.onTouch();
     };
@@ -324,11 +366,18 @@ export function Hands(props: Props) {
     l.scan = now;
     const free = p && p.type === 'mouse' && !handle.current.held && progress.current >= 1;
     // Here the turns themselves can be read, so a grain has to be meant.
-    const hit = free ? find.current(p.x, p.y, act.key === 'season' ? 7 : 16) : -1;
+    const lamp =
+      free && act.key === 'stations' ? lanternAt(sight(p.x, p.y), lanterns(archive)) : -1;
+    const petal =
+      free && act.key === 'dial'
+        ? petalOn(sight(p.x, p.y), archive.hourly.audio, controls.current.sweep)
+        : -1;
+    const hit =
+      free && lamp < 0 && petal < 0 ? find.current(p.x, p.y, act.key === 'season' ? 7 : 16) : -1;
     // Under the grains: a turn of the thread, a glass, the ring of the day.
-    let under = '';
+    let under = lamp >= 0 || petal >= 0 ? 'pointer' : '';
     let day = -1;
-    if (free && hit < 0) {
+    if (free && hit < 0 && petal < 0) {
       const line = sight(p.x, p.y);
       if (act.key === 'season') day = dayAt(line, archive);
       else if (act.key === 'index' && glassAt(line, places) >= 0) under = 'pointer';
@@ -339,6 +388,8 @@ export function Hands(props: Props) {
       if (day >= 0) under = 'pointer';
     }
     controls.current.dayPoint = day;
+    controls.current.lamp = lamp;
+    controls.current.petal = petal;
     if (!handle.current.held && gl.domElement.style.cursor !== 'grabbing')
       gl.domElement.style.cursor = hit < 0 ? under : 'pointer';
     if (hit === l.hover) return;

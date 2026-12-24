@@ -26,7 +26,7 @@ export const COVER = /* glsl */ `
   float cover(vec2 at){
     vec2 p = at * 0.085 + vec2(-uBlown * 0.021, uBlown * 0.007);
     float n = coverNoise(p) * 0.6 + coverNoise(p * 2.3 + 7.0) * 0.26 + coverNoise(p * 5.3 + 3.0) * 0.14;
-    return smoothstep(0.575, 0.83, n);
+    return smoothstep(0.6, 0.86, n);
   }
   float shade(vec2 at){
     vec2 lean = uSun.xz / max(uSun.y, 0.45) * ${BASE.toFixed(1)};

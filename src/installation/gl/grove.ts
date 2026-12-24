@@ -21,6 +21,7 @@ import {
 import sheetUrl from '../assets/trees.webp';
 import normalUrl from '../assets/trees-normal.webp';
 import type { World } from '../world';
+import { CALLED, callUniforms } from './calls';
 import { COVER, coverUniforms } from './clouds';
 import { AERIAL, HAZE, MIST, hazeUniforms } from './haze';
 
@@ -131,6 +132,7 @@ export class Grove {
       uFogRange: { value: new Vector3(70, 190, 0.72) },
       ...hazeUniforms(world),
       ...coverUniforms,
+      ...callUniforms,
       uShaded: { value: 0 },
     };
     const material = new ShaderMaterial({
@@ -140,9 +142,11 @@ export class Grove {
       shadowSide: DoubleSide,
       vertexShader: /* glsl */ `
         ${PLACE}
-        varying vec3 vTint, vW, vRight, vUp, vOut;
+        ${CALLED}
+        varying vec3 vTint, vW, vRight, vUp, vOut, vCalled;
         varying float vRise;
         void main(){
+          vCalled = called(aAt.xz);
           vRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
           vUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
           vOut = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
@@ -162,7 +166,7 @@ export class Grove {
         ${AERIAL}
         ${COVER}
         varying vec2 vUv, vPlot;
-        varying vec3 vTint, vW, vRight, vUp, vOut;
+        varying vec3 vTint, vW, vRight, vUp, vOut, vCalled;
         varying float vRise;
         void main(){
           vec4 t = texture2D(uSheet, vUv);
@@ -185,7 +189,7 @@ export class Grove {
           float rim = pow(max(dot(look / d, uKey), 0.0), 4.0) * (0.55 - 0.35 * max(m.z, 0.0)) * smoothstep(0.35, 0.9, vRise) * 0.5;
           float sunny = mix(1.0, shade(vPlot), uShaded);
           vec3 light = uLight * uPower * sunny * (lam * lam * 1.9 + rim) + (uMid * 0.7 + uHorizon * 0.3) * uAmbient * (0.68 + 0.32 * n.y) * 3.3;
-          vec3 c = t.rgb * vTint * light * mix(0.7, 1.0, smoothstep(0.0, 0.4, vRise));
+          vec3 c = t.rgb * vTint * (light * mix(0.7, 1.0, smoothstep(0.0, 0.4, vRise)) + vCalled * 2.2);
           if (uShaded > 0.5) {
             vec3 at = (vW - uStand.xyz) / uStand.w;
             c = mix(c, litAir(look), aerial(at, (cameraPosition - uStand.xyz) / uStand.w, d * uAir));

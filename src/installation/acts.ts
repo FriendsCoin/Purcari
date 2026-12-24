@@ -118,7 +118,7 @@ export const ACTS: Act[] = [
     key: 'stations',
     title: 'Станции',
     line: () =>
-      'Высота столба — сколько станция успела записать. Четыре потеряны, одна перенесена.',
+      'Фонарь — один день станции, его высота — записи. Четыре станции потеряны, одна перенесена.',
     figures: a => {
       const best = [...a.stations].sort((x, y) => y.total - x.total)[0];
       return [
@@ -127,7 +127,7 @@ export const ACTS: Act[] = [
         [String(a.stations.filter(s => s.total === 0).length), 'не прислали ничего'],
       ];
     },
-    hour: 20.8,
+    hour: 21.2,
     stage: 'valley',
     shot: { eye: [-6, 24, 74], at: [-2, 11.5, 1], fov: 38 },
     shift: [0.12, -0.03],
@@ -141,7 +141,8 @@ export const ACTS: Act[] = [
   {
     key: 'dial',
     title: 'Сутки',
-    line: () => 'Птицы вступают с восходом, звери уходят с ним: одна земля работает в две смены.',
+    line: () =>
+      'Лепесток — час и голоса в нём, тычинка — снимки. Птицы вступают с восходом, звери уходят.',
     figures: a => [
       [peak(a.hourly.audio), 'пик голосов'],
       [peak(a.hourly.camera), 'пик зверей'],
@@ -150,6 +151,8 @@ export const ACTS: Act[] = [
     hour: 22.8,
     stage: 'model',
     shot: { eye: [0, 37, 60], at: [0, 1, 2.5], fov: 40 },
+    // Upright, the whole flower fits only from higher up.
+    tall: { eye: [0, 62, 64], at: [0, 0, 1], fov: 46 },
     shift: [0.13, 0.05],
     sway: 0.12,
     reach: [1.2, 0.4],

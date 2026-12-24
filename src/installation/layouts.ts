@@ -20,7 +20,8 @@ export interface Layout {
   size: Float32Array;
   /**
    * Columns turn: for each grain the x and z it circles and how fast, rad/s. At a rate
-   * of 0 the grain is on a string, and x is that string's height.
+   * of 0 the grain is on a string, and x is that string's height; or, below zero, on a
+   * petal of the dial: −1 less its hour, and how far along it.
    */
   axis?: Float32Array;
 }
@@ -149,30 +150,73 @@ export function layoutLand(ctx: LayoutContext): Layout {
 }
 
 export const COLUMN_HEIGHT = 24;
+/** Clear ground under the first lantern. */
+export const LIFT = 0.7;
 
-/** One column per station, height strictly proportional to what it recorded. */
-export function layoutStations(ctx: LayoutContext): Layout {
-  const { archive } = ctx;
+/**
+ * One day of one station, as a paper lantern on that station's string. Its height is
+ * strictly its records; its girth only follows, so that a day with one photograph is
+ * still a bead one can see.
+ */
+export interface Lantern {
+  station: number;
+  day: number;
+  /** Records in it, by the minute, and the height of the first and of the end. */
+  records: number[];
+  x: number;
+  z: number;
+  from: number;
+  to: number;
+  girth: number;
+}
+
+const hung = new WeakMap<Archive, Lantern[]>();
+/** Every lantern in the valley, each station's from the ground up in order of days. */
+export function lanterns(archive: Archive): Lantern[] {
+  const known = hung.get(archive);
+  if (known) return known;
   const { projection, stations } = archive;
-  const out = start(ctx, 0.36);
-  const max = Math.max(...stations.map(s => s.total));
-  const rnd = mulberry32(2025);
-  const seen = new Int32Array(stations.length);
-  out.axis = new Float32Array(archive.count * 3);
-  for (let i = 0; i < archive.count; i += 1) {
-    const s = stations[archive.st[i]];
+  const each = COLUMN_HEIGHT / Math.max(...stations.map(s => s.total));
+  const out: Lantern[] = [];
+  stations.forEach((s, station) => {
     const [x, z] = projection.project(s.lat, s.lng);
-    const j = seen[archive.st[i]]++;
-    out.axis.set([x, z, archive.st[i] % 2 ? 0.16 : -0.16], i * 3);
-    const a = j * 2.39996 + rnd() * 0.8;
-    const r = (0.4 + 0.6 * Math.sqrt(rnd())) * (1 - 0.3 * (j / Math.max(s.total, 1)) ** 2);
-    put(
-      out,
-      i,
-      x + Math.cos(a) * r,
-      projection.ground(s.lat, s.lng) + 0.5 + (j / max) * COLUMN_HEIGHT,
-      z + Math.sin(a) * r
-    );
+    const mine = Array.from({ length: archive.count }, (_, i) => i)
+      .filter(i => archive.st[i] === station)
+      .sort((a, b) => archive.day[a] - archive.day[b] || archive.minute[a] - archive.minute[b]);
+    let y = projection.ground(s.lat, s.lng) + LIFT;
+    for (let k = 0; k < mine.length; ) {
+      const day = archive.day[mine[k]];
+      const records: number[] = [];
+      while (k < mine.length && archive.day[mine[k]] === day) records.push(mine[k++]);
+      const tall = records.length * each;
+      const girth = 0.24 + 0.72 * Math.min(1, tall / 2.2) ** 0.6;
+      // A little of its own height is left clear, so that one day is seen from the next.
+      const gap = tall * 0.07;
+      out.push({ station, day, records, x, z, from: y + gap, to: y + tall - gap, girth });
+      y += tall;
+    }
+  });
+  hung.set(archive, out);
+  return out;
+}
+/** Radius of a lantern at a share of its height: flat ends, full sides. */
+export const lanternWaist = (t: number) => 0.34 + 0.66 * Math.sin(Math.PI * t) ** 0.62;
+
+/** Every record in the lantern of its day, at the height its hour gives it. */
+export function layoutStations(ctx: LayoutContext): Layout {
+  const out = start(ctx, 0.2);
+  const rnd = mulberry32(2025);
+  out.axis = new Float32Array(ctx.archive.count * 3);
+  for (const l of lanterns(ctx.archive)) {
+    l.records.forEach((i, j) => {
+      const t = (j + 0.5) / l.records.length;
+      const a = j * 2.39996 + rnd() * 0.8;
+      // Most keep close to the paper; a few have got out.
+      const r = l.girth * lanternWaist(t) * (0.55 + 0.5 * Math.sqrt(rnd()) + 0.35 * rnd() ** 6);
+      put(out, i, l.x + Math.cos(a) * r, l.from + (l.to - l.from) * t, l.z + Math.sin(a) * r);
+      out.axis?.set([l.x, l.z, l.day % 2 ? 0.16 : -0.16], i * 3);
+      if (ctx.archive.src[i] === 1) out.size[i] = 0.3;
+    });
   }
   return out;
 }
@@ -188,22 +232,68 @@ export const MODEL = { x: -3, z: 8, radius: 33, level: 5.2, floor: -3.4, scale: 
  */
 export const hourAngle = (minute: number) => (minute / 1440) * TAU - Math.PI / 2;
 
+/**
+ * A petal of the dial: how it stands when shut and when the hand has come to it
+ * (radians of lean), how that lean is shared between its root and its length, and how
+ * many minutes away it feels the hand.
+ */
+export const PETAL = { shut: 0.46, open: 1.08, root: 0.35, bend: 0.1, reach: 95, foot: 0.3 };
+/** Half of a petal's width, radians, at a share of its length. */
+export const petalSpan = (t: number, long: number) =>
+  (Math.min(2.75, 0.45 + 0.42 * long) / DIAL.inner) *
+  (0.46 + 0.54 * Math.sin((Math.min(1, t / 0.5) * Math.PI) / 2)) *
+  Math.max(0, 1 - t ** 2.3) ** 0.85;
+export function petalLean(hour: number, now: number) {
+  if (now < 0) return PETAL.shut;
+  const gap = Math.abs(hour * 60 + 5 - now);
+  return (
+    PETAL.shut +
+    (PETAL.open - PETAL.shut) * Math.exp(-(Math.min(gap, 1440 - gap) ** 2) / PETAL.reach ** 2)
+  );
+}
+/** Distance from the axis and height of a point `along` a petal that leans so much. */
+export function petalAt(along: number, lean: number): [r: number, y: number] {
+  const a = lean * PETAL.root;
+  const b = lean * PETAL.bend;
+  const t = a + b * along;
+  return [
+    DIAL.inner + (Math.cos(a) - Math.cos(t)) / b,
+    PETAL.foot + (Math.sin(t) - Math.sin(a)) / b,
+  ];
+}
+
+export const STAMEN = { r: DIAL.outer, lean: 0.3 };
+/** The `rank`-th photograph taken in a ten-minute stretch of the day. */
+export function stamenAt(bin: number, rank: number): [number, number, number] {
+  const a = hourAngle(bin * 10 + 5);
+  const up = rank * DIAL.cameraStep;
+  const r = STAMEN.r + up * Math.sin(STAMEN.lean);
+  return [Math.cos(a) * r, up * Math.cos(STAMEN.lean), Math.sin(a) * r];
+}
+
+/** Voices along the petal of their hour, photographs up the stamen of their minutes. */
 export function layoutDial(ctx: LayoutContext): Layout {
   const { archive } = ctx;
-  const out = start(ctx, 0.42);
+  const out = start(ctx, 0.3);
   const rnd = mulberry32(909);
-  const stack = [new Int32Array(144), new Int32Array(144)];
+  const heard = new Int32Array(24);
+  const seen = new Int32Array(144);
+  out.axis = new Float32Array(archive.count * 3);
   for (let i = 0; i < archive.count; i += 1) {
-    const src = archive.src[i];
-    const j = stack[src][Math.floor(archive.minute[i] / 10)]++;
-    const a = hourAngle(archive.minute[i]);
-    // The recorder runs for the first ten minutes of an hour; widen each burst
-    // across its own hour's arc so 24 columns read as 24 columns.
-    const spread = src === 0 ? (rnd() - 0.5) * 0.15 : (rnd() - 0.5) * 0.02;
-    const r = (src === 0 ? DIAL.inner : DIAL.outer) + (rnd() - 0.5) * (src === 0 ? 2.4 : 0.5);
-    const y = 0.35 + j * (src === 0 ? DIAL.audioStep : DIAL.cameraStep);
-    put(out, i, Math.cos(a + spread) * r, y, Math.sin(a + spread) * r);
-    if (src === 1) out.size[i] = 0.5;
+    if (archive.src[i] === 1) {
+      const bin = Math.floor(archive.minute[i] / 10);
+      put(out, i, ...stamenAt(bin, ++seen[bin] - 0.4));
+      out.size[i] = 0.62;
+      continue;
+    }
+    const hour = Math.floor(archive.minute[i] / 60);
+    const long = archive.hourly.audio[hour] * DIAL.audioStep;
+    const along = (heard[hour]++ + 0.5) * DIAL.audioStep;
+    const [r, y] = petalAt(along, PETAL.shut);
+    const a = hourAngle(hour * 60 + 5) + (rnd() * 2 - 1) * 0.9 * petalSpan(along / long, long);
+    put(out, i, Math.cos(a) * r, y, Math.sin(a) * r);
+    // On a petal: whose, and how far along it.
+    out.axis.set([-1 - hour, along, 0], i * 3);
   }
   return out;
 }

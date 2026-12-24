@@ -65,6 +65,10 @@ export interface FieldControls {
   swing: number;
   /** Day of the summer a visitor is pointing at, or -1. */
   dayPoint: number;
+  /** Lantern over the stations a visitor is pointing at, or -1. */
+  lamp: number;
+  /** Hour of the petal a visitor is pointing at, or -1. */
+  petal: number;
 }
 
 const SPREAD = 0.55;

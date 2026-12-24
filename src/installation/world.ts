@@ -270,5 +270,8 @@ export const hoursUntil = (from: number, to: number) => (((to - from) % 24) + 24
  */
 export const underSky = (w: World) => {
   const lamp = w.stage === 'model' ? w.aloft * (1 - w.night * 0.6) : 0;
-  return { key: 1 - 0.3 * lamp, fill: 1 - 0.62 * lamp };
+  // After dark it would be a black lump; a lamp somewhere over the table sees to that.
+  const low = Math.min(1, Math.max(0, (14 - w.sky.elevation) / 18));
+  const late = w.stage === 'model' ? 1 + 1.3 * w.aloft * low : 1;
+  return { key: 1 - 0.3 * lamp, fill: (1 - 0.55 * lamp) * late };
 };

@@ -11,6 +11,8 @@ import {
   singerHeight,
   COLUMN_HEIGHT,
   DIAL,
+  LIFT,
+  PETAL,
   SECTIONS,
   SITE_RU,
   SITE_X,
@@ -20,6 +22,7 @@ import {
   wineY,
   choirSeats,
   hourAngle,
+  petalAt,
   seasonAt,
   stringHeight,
   tailAt,
@@ -93,7 +96,7 @@ function stations(a: Archive, columns: boolean): Label[] {
     .map(({ s, i }) => {
       const [x, z] = a.projection.project(s.lat, s.lng);
       const y = a.projection.ground(s.lat, s.lng);
-      const top = columns ? 1.1 + (s.total / max) * COLUMN_HEIGHT : 8 + 11 * (s.total / max);
+      const top = columns ? LIFT + 0.8 + (s.total / max) * COLUMN_HEIGHT : 8 + 11 * (s.total / max);
       const fate =
         s.status === 'lost'
           ? `потеряна в ${IN_MONTH[s.since ?? ''] ?? s.since}`
@@ -120,6 +123,8 @@ function dial(a: Archive): Label[] {
     return [Math.cos(t) * r, y, Math.sin(t) * r];
   };
   const [rise, set] = a.sun[Math.min(67, a.sun.length - 1)];
+  // Over the tip of the longest petal.
+  const [tipR, tipY] = petalAt(a.hourly.audio[7] * DIAL.audioStep, PETAL.shut);
   const out: Label[] = [
     {
       id: 'rise',
@@ -132,7 +137,7 @@ function dial(a: Archive): Label[] {
     { id: 'set', at: pin(set, 32.5), text: 'Закат', note: clock(set), tone: 'place', side: 'left' },
     {
       id: 'heard',
-      at: pin(7 * 60 + 5, DIAL.inner, 12.4),
+      at: pin(7 * 60 + 5, tipR, tipY + 0.6),
       text: 'Услышано',
       note: 'по 10 минут в час',
       lifts: [4, 24],
@@ -325,8 +330,8 @@ export function bodiesFor(a: Archive, act: ActKey): Body[] {
       const [x, z] = a.projection.project(s.lat, s.lng);
       return {
         foot: [x, a.projection.ground(s.lat, s.lng), z],
-        height: 0.5 + (s.total / max) * COLUMN_HEIGHT,
-        girth: 0.9,
+        height: LIFT + (s.total / max) * COLUMN_HEIGHT,
+        girth: 1.05,
       };
     });
   }

@@ -6,7 +6,16 @@
 import type { Vector3 } from 'three';
 import { GLASS } from '../glassModel';
 import type { Archive } from '../data';
-import { DIAL, SEASON, seasonDish, tipBack } from '../layouts';
+import {
+  DIAL,
+  PETAL,
+  SEASON,
+  petalLean,
+  petalSpan,
+  seasonDish,
+  tipBack,
+  type Lantern,
+} from '../layouts';
 import { reliefOf } from '../relief';
 
 export interface Ray {
@@ -30,12 +39,43 @@ export function dialAt({ from, along }: Ray): { minute: number; radius: number }
 /** The band of sky and the hand that crosses it. */
 export const onRing = (radius: number) => radius > DIAL.inner + 1.6 && radius < DIAL.outer + 3.6;
 
-/** Nearest crossing of an upright cylinder standing at (x, 0), between two heights. */
-function cylinder({ from, along }: Ray, x: number, r: number, y0: number, y1: number) {
+/** Hour of the petal the ray meets first while the hand is at `now`, or −1. */
+export function petalOn({ from, along }: Ray, voices: number[], now: number): number {
+  const mid = -(from.x * along.x + from.y * along.y + from.z * along.z);
+  const STEP = 0.35;
+  let was = null as { hour: number; gap: number } | null;
+  for (let t = Math.max(0, mid - 32); t < mid + 32; t += STEP) {
+    const [x, y, z] = [from.x + along.x * t, from.y + along.y * t, from.z + along.z * t];
+    const turn = (((Math.atan2(z, x) / (Math.PI * 2) + 0.25) % 1) + 1) % 1;
+    const hour = Math.round(turn * 24 - 5 / 60) % 24;
+    const lean = petalLean(hour, now);
+    const [a, b] = [lean * PETAL.root, lean * PETAL.bend];
+    const rise = (y - PETAL.foot) * b + Math.sin(a);
+    if (rise < Math.sin(a) || rise > 1) {
+      was = null;
+      continue;
+    }
+    // Outside the flower or in it, at this height.
+    const bent = Math.asin(rise);
+    const gap = Math.hypot(x, z) - DIAL.inner - (Math.cos(a) - Math.cos(bent)) / b;
+    if (was?.hour === hour && was.gap * gap <= 0) {
+      const long = voices[hour] * DIAL.audioStep;
+      const share = (bent - a) / b / long;
+      const off = Math.abs(((turn - (hour * 60 + 5) / 1440 + 1.5) % 1) - 0.5) * Math.PI * 2;
+      if (share <= 1 && off <= petalSpan(share, long) + 0.01) return hour;
+    }
+    was = { hour, gap };
+  }
+  return -1;
+}
+
+/** Nearest crossing of an upright cylinder standing at (x, z), between two heights. */
+function cylinder({ from, along }: Ray, x: number, r: number, y0: number, y1: number, z = 0) {
   const ox = from.x - x;
+  const oz = from.z - z;
   const a = along.x ** 2 + along.z ** 2;
-  const b = ox * along.x + from.z * along.z;
-  const c = ox ** 2 + from.z ** 2 - r * r;
+  const b = ox * along.x + oz * along.z;
+  const c = ox ** 2 + oz ** 2 - r * r;
   const d = b * b - a * c;
   if (d < 0 || a < 1e-9) return null;
   // The near wall, or the inside of the far one seen over the edge.
@@ -52,6 +92,21 @@ export function glassAt(ray: Ray, places: number[]): number {
   let near = Infinity;
   places.forEach((x, i) => {
     const hit = cylinder(ray, x, 7.2, GLASS.bottom - 1, GLASS.height);
+    if (hit && hit.t < near) {
+      near = hit.t;
+      best = i;
+    }
+  });
+  return best;
+}
+
+/** Which lantern the ray meets first, or −1. Thin days are given a little more to hold. */
+export function lanternAt(ray: Ray, all: Lantern[]): number {
+  let best = -1;
+  let near = Infinity;
+  all.forEach((l, i) => {
+    const spare = Math.max(0, 0.18 - (l.to - l.from)) / 2;
+    const hit = cylinder(ray, l.x, Math.max(l.girth, 0.6), l.from - spare, l.to + spare, l.z);
     if (hit && hit.t < near) {
       near = hit.t;
       best = i;

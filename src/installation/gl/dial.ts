@@ -19,6 +19,7 @@ import type { Archive } from '../data';
 import { DIAL, MODEL, hourAngle } from '../layouts';
 import { INK } from '../theme';
 import { skyAt, solarAt } from '../world';
+import { buildCorolla } from './corolla';
 import { Lines, circle } from './lines';
 
 const R0 = DIAL.inner + 3.2;
@@ -172,7 +173,6 @@ export function buildDial(archive: Archive) {
   lines.path(circle(rim + 0.55), 200, INK.lime, 0.35);
   lines.path(circle(R0, 0), 200, INK.lime, 0.2);
   lines.path(circle(R1, 0), 200, INK.lime, 0.2);
-  lines.path(circle(DIAL.outer + 1.1), 220, INK.lime, 0.14);
   group.add(lines.build());
 
   const hand = new Group();
@@ -186,12 +186,18 @@ export function buildDial(archive: Archive) {
   const mast = new Lines();
   mast.add([0, 0, 0], [0, 1, 0], INK.amber, 0.9);
   const thread = mast.build();
-  group.add(hand, sun.group, moon.group, thread);
+  const corolla = buildCorolla(archive);
+  group.add(hand, sun.group, moon.group, thread, corolla.group);
 
   return {
     group,
     /** Puts the hand, the sun and the moon where they belong at `minute`. */
-    set(minute: number, level: number, time: number) {
+    set(minute: number, level: number, time: number, pointed: number) {
+      const flower = corolla.uniforms;
+      flower.uNow.value = minute;
+      flower.uLevel.value = level;
+      flower.uTime.value = time;
+      flower.uPoint.value = pointed;
       const ringed = ring.material.uniforms;
       ringed.uLevel.value = level;
       ringed.uMinute.value = minute < 0 ? -9999 : minute;

@@ -36,6 +36,7 @@ import { MODEL, mulberry32 } from '../layouts';
 import type { Projection } from '../projection';
 import { underSky, type World } from '../world';
 import { UNIT, facadeGeometry, pictures } from './baked';
+import { CALLED, callUniforms } from './calls';
 import { COVER, buildClouds, coverUniforms } from './clouds';
 import { AERIAL, HAZE, MIST, beyond, hazeUniforms, hazed, pool } from './haze';
 import { Grove, KIND, lightGrove } from './grove';
@@ -241,6 +242,7 @@ function terrainMaterial(
   const uniforms = {
     ...hazeUniforms(world),
     ...coverUniforms,
+    ...callUniforms,
     ...far,
     uWater: { value: water },
     uHalf: { value: new Vector2(p.extent.width / 2, p.extent.depth / 2) },
@@ -271,6 +273,7 @@ function terrainMaterial(
         ${MIST}
         ${AERIAL}
         ${COVER}
+        ${CALLED}
         // The eye in the valley's own units, whatever size the valley is shown at.
         #define EYE ((cameraPosition - uPlace.xyz) / uPlace.w)
         float n2(vec2 p){ return sin(p.x) * sin(p.y); }
@@ -337,6 +340,7 @@ function terrainMaterial(
         /* glsl */ `
         // Cloud takes the sun away and leaves the sky.
         outgoingLight = mix(reflectedLight.indirectDiffuse, outgoingLight, shade(vW.xz));
+        outgoingLight += (diffuseColor.rgb * 0.5 + wetness * 0.12) * called(vW.xz);
         vec3 toEye = normalize(EYE - vW);
         // Far off the ripples are finer than a pixel and only widen the glint.
         float calm = 1.0 - smoothstep(35.0, 120.0, eye);

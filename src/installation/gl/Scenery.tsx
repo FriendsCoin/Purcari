@@ -27,6 +27,8 @@ import { buildDial } from './dial';
 import { buildGlasses } from './glass';
 import { STANDS } from './routes';
 import { buildHarp } from './harp';
+import { callUniforms, lightPools } from './calls';
+import { buildLanterns } from './lanterns';
 import { buildSpiral } from './spiral';
 
 function stationMarks(archive: Archive) {
@@ -42,7 +44,6 @@ function stationMarks(archive: Archive) {
         transparent: true,
         side: DoubleSide,
         depthWrite: false,
-        depthTest: false,
       })
     );
     ring.rotation.x = -Math.PI / 2;
@@ -89,6 +90,9 @@ export function Scenery({
       level: 0,
     });
     const marks = piece(stationMarks(archive), 'valley', 'land', 'stations');
+    const strung = buildLanterns(archive, world);
+    lightPools(archive);
+    const lamps = piece(strung.group, 'valley', 'stations');
     const round = piece(dial.group, 'model', 'dial');
     const thread = piece(spiral.group, 'lake', 'season');
     const row = piece(harp.group, 'lake', 'tail');
@@ -96,7 +100,9 @@ export function Scenery({
     const home = glasses.cups.find(cup => cup.x === SITE_X.Purcari) ?? glasses.cups[0];
     return {
       home,
-      pieces: [marks, round, thread, row, cups],
+      pieces: [marks, lamps, round, thread, row, cups],
+      strung,
+      lamps,
       row,
       harp,
       marks,
@@ -118,6 +124,7 @@ export function Scenery({
           (m.material as MeshBasicMaterial | undefined)?.dispose?.();
         })
       );
+      set.strung.dispose();
       set.spiral.dispose();
       set.glasses.dispose();
     },
@@ -133,12 +140,16 @@ export function Scenery({
       // The camera is on its way into the glass, or the lake is coming up to the ring.
       const wanted =
         (p === set.cups && route === 'wine') || (p === set.round && route === 'flood' && t < 0.4);
-      const goal = world.stage === p.stage && (wanted || (p.acts.includes(act) && ready)) ? 1 : 0;
+      // Nobody lights a lantern by day.
+      const dusk = p !== set.lamps || world.sky.elevation < 0.5;
+      const goal =
+        world.stage === p.stage && (wanted || (p.acts.includes(act) && ready && dusk)) ? 1 : 0;
       if (p === set.cups && route === 'pour' && t < 1 && goal) p.level = 1;
       p.level += (goal - p.level) * (first.current ? 1 : 1 - Math.exp(-delta * (goal ? 1.3 : 3.2)));
       // Marks on the valley go with it while it shrinks to the model.
-      const lent = p === set.marks && world.stage === 'model';
-      if (p === set.marks) {
+      const placed = p === set.marks || p === set.lamps;
+      const lent = placed && world.stage === 'model';
+      if (placed) {
         p.group.scale.setScalar(lent ? MODEL.scale : 1);
         p.group.position.set(0, 0, 0);
         if (lent) p.group.position.copy(STANDS);
@@ -154,9 +165,17 @@ export function Scenery({
     first.current = false;
 
     const c = controls.current;
-    set.dial.set(c.sweep, set.round.level, world.time);
+    set.dial.set(c.sweep, set.round.level, world.time, c.petal);
     // The rising lake floats the ring off its place.
     set.dial.group.position.y = MathUtils.smoothstep(world.flood, 0.4, 1) * 1.15;
+
+    const strung = set.strung.uniforms;
+    strung.uLevel.value = set.lamps.level;
+    strung.uTime.value = world.time;
+    strung.uStation.value = c.station;
+    callUniforms.uCalled.value = set.lamps.group.visible ? set.lamps.level : 0;
+    callUniforms.uCallTime.value = world.time;
+    if (set.lamps.group.visible) set.strung.glow(c.sung, world.time, c.lamp);
 
     const thread = set.spiral.uniforms;
     thread.uLevel.value = set.thread.level;

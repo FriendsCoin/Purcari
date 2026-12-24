@@ -6,22 +6,31 @@ import {
   dayAt,
   dialAt,
   glassAt,
+  lanternAt,
   onRing,
+  petalOn,
   singerAt,
   stringAt,
   type Ray,
   type Stand,
 } from '../gl/touch';
 import {
+  COLUMN_HEIGHT,
   DIAL,
+  PETAL,
   SEASON,
   choirSeats,
   heardOf,
   hourAngle,
+  lanterns,
   layoutChoir,
+  layoutDial,
   layoutSeason,
+  layoutStations,
   layoutTail,
   makeContext,
+  petalAt,
+  petalLean,
   seasonAt,
   seasonDish,
   seasonRadius,
@@ -51,6 +60,73 @@ describe('touch', () => {
       expect(onRing(hit?.radius ?? 0)).toBe(true);
     }
     expect(dialAt(ray(new Vector3(0, 10, 0), new Vector3(0, 20, 30)))).toBeNull();
+  });
+
+  it('hangs every record in the lantern of its day, as tall as the day was full', () => {
+    const all = lanterns(archive);
+    const max = Math.max(...archive.stations.map(s => s.total));
+    const held = all.flatMap(l => l.records);
+    expect(held).toHaveLength(archive.count);
+    expect(new Set(held).size).toBe(archive.count);
+    const { position } = layoutStations(makeContext(archive));
+    for (const l of all) {
+      // The gap between two days is a share of the day, so the ruler stays straight.
+      expect((l.to - l.from) / l.records.length).toBeCloseTo((COLUMN_HEIGHT / max) * 0.86, 6);
+      for (const i of l.records) {
+        expect(archive.st[i]).toBe(l.station);
+        expect(archive.day[i]).toBe(l.day);
+        expect(position[i * 3 + 1]).toBeGreaterThan(l.from - 1e-3);
+        expect(position[i * 3 + 1]).toBeLessThan(l.to + 1e-3);
+      }
+    }
+  });
+
+  it('takes the lantern in front, and none beside the string', () => {
+    const all = lanterns(archive);
+    const eye = new Vector3(-6, 24, 74);
+    const tall = all.filter(l => l.records.length > 60);
+    expect(tall.length).toBeGreaterThan(10);
+    for (const l of tall) {
+      const got = lanternAt(ray(eye, new Vector3(l.x, (l.from + l.to) / 2, l.z)), all);
+      const { x, z } = all[got];
+      // Another string may stand in the way, but never one behind.
+      expect(Math.hypot(x - eye.x, z - eye.z)).toBeLessThan(
+        Math.hypot(l.x - eye.x, l.z - eye.z) + 1e-6
+      );
+      if (all[got].station === l.station) expect(all[got].day).toBe(l.day);
+    }
+    expect(lanternAt(ray(eye, new Vector3(-60, 40, 0)), all)).toBe(-1);
+  });
+
+  it('opens the petal the hand has come to and finds it where it opened', () => {
+    const { audio } = archive.hourly;
+    expect(petalLean(7, 7 * 60 + 5)).toBeCloseTo(PETAL.open);
+    expect(petalLean(7, 19 * 60)).toBeCloseTo(PETAL.shut);
+    expect(petalLean(23, 5)).toBeCloseTo(petalLean(1, 5 + 0), 1);
+    const eye = new Vector3(0, 37, 60);
+    // Those that face the viewer; from here the others are seen edge on.
+    for (const now of [-1, 605, 725])
+      for (const hour of [10, 11, 12, 13, 14]) {
+        const [r, y] = petalAt(audio[hour] * DIAL.audioStep * 0.6, petalLean(hour, now));
+        const a = hourAngle(hour * 60 + 5);
+        const at = new Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
+        expect(petalOn(ray(eye, at), audio, now)).toBe(hour);
+      }
+    expect(petalOn(ray(eye, new Vector3(0, 0, 0)), audio, 420)).toBe(-1);
+  });
+
+  it('keeps each voice on the petal of its hour, in proportion to its length', () => {
+    const { position, axis } = layoutDial(makeContext(archive));
+    for (let i = 0; i < archive.count; i += 1) {
+      if (archive.src[i] === 1) continue;
+      const hour = Math.floor(archive.minute[i] / 60);
+      expect(axis?.[i * 3]).toBe(-1 - hour);
+      const along = axis?.[i * 3 + 1] ?? 0;
+      expect(along).toBeLessThan(archive.hourly.audio[hour] * DIAL.audioStep);
+      const [r, y] = petalAt(along, PETAL.shut);
+      expect(Math.hypot(position[i * 3], position[i * 3 + 2])).toBeCloseTo(r, 3);
+      expect(position[i * 3 + 1]).toBeCloseTo(y, 3);
+    }
   });
 
   it('finds the glass in front and no glass between them', () => {

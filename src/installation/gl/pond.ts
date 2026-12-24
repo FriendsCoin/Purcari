@@ -3,7 +3,14 @@
  * surface serves the château's pond and the lake the charts stand in.
  */
 
-import { CircleGeometry, Color, HalfFloatType, PlaneGeometry, type ShaderMaterial } from 'three';
+import {
+  CircleGeometry,
+  Color,
+  HalfFloatType,
+  LinearMipmapLinearFilter,
+  PlaneGeometry,
+  type ShaderMaterial,
+} from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { LAKE_MOON, type World } from '../world';
 import { HAZE, MIST, hazeUniforms } from './haze';
@@ -72,7 +79,7 @@ const WATER = {
       #endif
       vec2 n = noised(p * vec2(0.55, 1.1) + vec2(uTime * 0.16, -uTime * 0.1)).xy * 0.55;
       n += noised(p * vec2(1.7, 3.2) + vec2(-uTime * 0.3, uTime * 0.26)).xy * 0.5;
-      n += noised(p * vec2(5.0, 8.5) + vec2(uTime * 0.7, uTime * 0.5)).xy * 0.42 * gust * (1.0 - smoothstep(18.0, 60.0, dist));
+      n += noised(p * vec2(5.0, 8.5) + vec2(uTime * 0.7, uTime * 0.5)).xy * 0.42 * gust * (1.0 - smoothstep(18.0, 60.0, dist)) * smoothstep(9.0, 30.0, dist);
       n *= 0.006 + 0.017 * gust;
       float ring = 0.0;
       for (int i = 0; i < ${RIPPLES}; i++){
@@ -88,12 +95,15 @@ const WATER = {
       }
       vec4 uv = vUv4;
       uv.xy += n * uv.w * vec2(0.45, 1.0);
-      // A ruffled surface smears what it mirrors downward, never sideways.
-      float smear = (0.0022 + 0.012 * gust) * uv.w;
+      // A ruffled surface smears what it mirrors downward, never sideways: long, narrow
+      // samples laid end to end, so a bird becomes a streak and not five birds.
+      float smear = 0.0022 + 0.012 * gust;
+      vec2 seen = uv.xy / uv.w;
+      vec2 wide = vec2(max(length(vec2(dFdx(vUv4.x / vUv4.w), dFdy(vUv4.x / vUv4.w))), 0.0008), 0.0);
       vec3 mirror = vec3(0.0);
       for (int k = -2; k <= 2; k++){
         float w = 0.3 - 0.075 * abs(float(k));
-        mirror += texture2DProj(tDiffuse, uv + vec4(0.0, float(k) * smear, 0.0, 0.0)).rgb * w;
+        mirror += textureGrad(tDiffuse, seen + vec2(0.0, float(k) * smear), wide, vec2(0.0, smear * 1.2)).rgb * w;
       }
       mirror /= 1.05;
       vec3 up = normalize(vec3(-n.x * 6.0, 1.0, -n.y * 6.0));
@@ -130,7 +140,11 @@ function water(geometry: PlaneGeometry | CircleGeometry, mirror: number) {
     multisample: mirror >= 1024 ? 4 : 0,
     clipBias: 0.002,
   });
-  surface.getRenderTarget().texture.type = HalfFloatType;
+  const { texture } = surface.getRenderTarget();
+  texture.type = HalfFloatType;
+  texture.generateMipmaps = true;
+  texture.minFilter = LinearMipmapLinearFilter;
+  texture.anisotropy = 8;
   surface.rotation.x = -Math.PI / 2;
   return surface;
 }

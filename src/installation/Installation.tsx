@@ -21,12 +21,22 @@ import './ui/installation.css';
 import { ACTS } from './acts';
 import { Soundscape } from './audio';
 import { clock, formatDate, plural, type Archive } from './data';
-import { SECTIONS, SITE_X, choirSeats, makeContext, tailAt, wineY, type Layout } from './layouts';
+import {
+  SECTIONS,
+  SITE_X,
+  choirSeats,
+  lanterns,
+  makeContext,
+  tailAt,
+  wineY,
+  type Layout,
+} from './layouts';
 import { GLASS, levelOf } from './glassModel';
 import { bodiesFor, labelsFor } from './labels';
 import { makeWorld } from './world';
 import { Director, type Flight, type Handle } from './gl/Director';
 import { SECONDS, routeOf } from './gl/routes';
+import { call } from './gl/calls';
 import { Estate } from './gl/Estate';
 import { CHANTS } from './gl/harp';
 import { drop, makeRipples } from './gl/ripples';
@@ -211,6 +221,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     knock: -1,
     swing: 0,
     dayPoint: -1,
+    lamp: -1,
+    petal: -1,
   });
 
   const c = controls.current;
@@ -247,6 +259,11 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       const s = controls.current.sung;
       s[slot.current].set(i, world.time + delay);
       slot.current = (slot.current + 1) % s.length;
+      if (ACTS[live.current.index].key === 'stations') {
+        // Out over the vines from wherever it was heard.
+        const { lat, lng } = archive.stations[archive.st[i]];
+        call(...archive.projection.project(lat, lng), world.time + delay, 0.5 + 0.9 * near);
+      }
       const scapeNow = scape.current;
       if (!scapeNow) return;
       const x = Math.sin(i * 2.4) * 0.8;
@@ -357,6 +374,32 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         .filter((_, k) => k % each === 0)
         .slice(0, 6)
         .forEach((i, k) => sing(i, 0.8, k * 0.22));
+    },
+    [archive, sing]
+  );
+
+  /** A day of one station: a few of its records, from its first hour to its last. */
+  const playLamp = useCallback(
+    (lamp: number) => {
+      const { records } = lanterns(archive)[lamp];
+      const n = Math.min(7, records.length);
+      for (let k = 0; k < n; k += 1)
+        sing(records[Math.floor(((k + 0.5) / n) * records.length)], 0.8, k * 0.2);
+    },
+    [archive, sing]
+  );
+
+  /** The hand goes to that hour, its petal opens, and a few of its voices are heard. */
+  const callHour = useCallback(
+    (hour: number) => {
+      turned.current = hour * 60 + 5;
+      globalThis.setTimeout(() => (turned.current = null), 260);
+      const heard: number[] = [];
+      for (let i = 0; i < archive.count; i += 1)
+        if (archive.src[i] === 0 && Math.floor(archive.minute[i] / 60) === hour) heard.push(i);
+      const n = Math.min(6, heard.length);
+      for (let k = 0; k < n; k += 1)
+        sing(heard[Math.floor(((k + 0.5) / n) * heard.length)], 0.8, 0.15 + k * 0.18);
     },
     [archive, sing]
   );
@@ -486,7 +529,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         hand.current = sweep;
         ctl.sweep = sweep;
         hourOverride.current = sweep / 60;
-        readout = clock(sweep);
+        readout =
+          ctl.petal < 0
+            ? clock(sweep)
+            : `${clock(ctl.petal * 60)} · ${plural(archive.hourly.audio[ctl.petal], 'голос', 'голоса', 'голосов')}`;
         const step = ((sweep - before + 2160) % 1440) - 720;
         const passed =
           Math.abs(step) < 240 && Math.sign(step) * (sweep - before) > 0
@@ -516,6 +562,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       if (key === 'season' && ctl.dayCursor < 0 && ctl.dayPoint >= 0) {
         const { audio, camera } = archive.daily[ctl.dayPoint];
         readout = `${formatDate(archive, ctl.dayPoint)} · ${plural(audio + camera, 'запись', 'записи', 'записей')}`;
+      }
+      if (key === 'stations' && ctl.lamp >= 0) {
+        const { station, day, records } = lanterns(archive)[ctl.lamp];
+        readout = `${archive.stations[station].id} · ${formatDate(archive, day)} · ${plural(records.length, 'запись', 'записи', 'записей')}`;
       }
       if (reading.current && reading.current.textContent !== readout)
         reading.current.textContent = readout;
@@ -584,6 +634,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     Object.assign(globalThis, {
       __piece: {
         ...(globalThis as { __piece?: object }).__piece,
+        archive,
         handle,
         go,
         begin,
@@ -609,7 +660,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         setRecord,
       },
     });
-  }, [go, begin, world]);
+  }, [archive, go, begin, world]);
 
   const peek = useCallback((what: { species?: number; station?: number } | null) => {
     controls.current.species = what?.species ?? live.current.held;
@@ -712,6 +763,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           }}
           onKnock={knock}
           onDay={playDay}
+          onLamp={playLamp}
+          onPetal={callHour}
           onConduct={conduct}
           onHover={setHover}
           onPick={i => {

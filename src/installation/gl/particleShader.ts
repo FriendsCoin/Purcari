@@ -4,6 +4,7 @@
  * Both collapse to points of light once they are too small to have a shape.
  */
 
+import { LEAN } from './corolla';
 import { CHANTS, PLUCK } from './harp';
 
 const SIMPLEX_3D = /* glsl */ `
@@ -67,6 +68,7 @@ uniform float uMorph, uArc, uTime, uScale, uDrift, uCreature, uPush;
 uniform float uDayPoint, uDayCursor, uSpecies, uStation, uKind, uPicked, uSweep;
 uniform vec2 uWindow;
 ${PLUCK}
+${LEAN}
 uniform float uSpin, uWhirl, uAspect;
 uniform vec4 uBaton; // where the hand is among the singers, and whether
 uniform vec3 uGaze; // the pointer on the screen, and whether
@@ -77,7 +79,7 @@ uniform vec4 uBowl; // x, bottom, level, on
 uniform vec2 uTilt;
 
 varying vec3 vColor;
-varying float vAlpha, vShape, vSeen, vSeed, vTurn, vHot;
+varying float vAlpha, vShape, vSeen, vSeed, vTurn, vBank, vHot;
 varying vec3 vLook;
 
 ${SIMPLEX_3D}
@@ -112,6 +114,13 @@ void main(){
     vec2 swing = pluck(aSpecies, pos.y, aAxis.x, uTime);
     vec3 right = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]));
     pos += right * (swing.x + swing.y * (aSeed - 0.5) * 0.5) * uWhirl;
+  }
+
+  // On a petal, it goes out with the petal.
+  if (aAxis.x < 0.0 && aAxis.z == 0.0) {
+    vec2 shut = petalAt(aAxis.y, leanOf(0.0, -1.0));
+    vec2 open = petalAt(aAxis.y, leanOf(-aAxis.x - 1.0, uSweep));
+    pos += vec3(normalize(pos.xz) * (open.x - shut.x), open.y - shut.y).xzy * uWhirl;
   }
 
   // Columns turn slowly about themselves. Under the hand they open, and a voice
@@ -219,7 +228,8 @@ void main(){
   gl_Position = projectionMatrix * mv;
   // Bank into the turn: the sprite leans the way its neighbours are going.
   vec3 heading = (viewMatrix * vec4(next - flow + going * 0.8, 0.0)).xyz;
-  vTurn = clamp(heading.x * 1.6, -0.7, 0.7) + (aSeed - 0.5) * 0.5 + roll * 0.8;
+  vTurn = clamp(heading.x * 1.6, -0.55, 0.55) + (aSeed - 0.5) * 0.4 + roll * 0.25;
+  vBank = roll;
 
   // The hand is a torch: eyes turn to it, and shine back the nearer it is.
   vec2 to = (uGaze.xy - gl_Position.xy / gl_Position.w) * vec2(uAspect, 1.0);
@@ -238,7 +248,7 @@ void main(){
 export const PARTICLE_FRAGMENT = /* glsl */ `
 uniform float uTime, uDay, uCreature;
 varying vec3 vColor;
-varying float vAlpha, vShape, vSeen, vSeed, vTurn, vHot;
+varying float vAlpha, vShape, vSeen, vSeed, vTurn, vBank, vHot;
 varying vec3 vLook;
 
 float bird(vec2 p){
@@ -247,10 +257,12 @@ float bird(vec2 p){
   // Wingbeats with a glide between them.
   float beat = uTime * (7.0 + vSeed * 5.0) + vSeed * 60.0;
   float flap = sin(beat) * smoothstep(-0.25, 0.45, sin(uTime * 0.7 + vSeed * 40.0)) * 0.55 + 0.12;
+  // Rolled over, it stops beating and shows the whole of its wings.
+  flap = mix(flap, 0.2, vBank);
   float x = abs(p.x);
   float y = p.y + 0.08;
   float wing = flap * x * 1.5 - (0.35 + flap) * x * x;
-  float thick = mix(0.13, 0.015, smoothstep(0.0, 0.92, x));
+  float thick = mix(0.13, 0.015, smoothstep(0.0, 0.92, x)) * (1.0 + 0.7 * vBank * (1.0 - x));
   float w = smoothstep(thick + 0.05, thick - 0.03, abs(y - wing)) * smoothstep(0.98, 0.86, x);
   float body = smoothstep(0.17, 0.09, length(p * vec2(1.7, 0.95) + vec2(0.0, 0.08)));
   return max(w, body);
@@ -284,6 +296,8 @@ void main(){
   float ink = uDay * uCreature * (1.0 - vSeen) * (0.86 + 0.1 * vShape) * (1.0 - vHot * 0.7);
   vec3 lit = mix(c * mix(1.0, 0.72, vShape * (1.0 - vSeen)), c * c * 0.2, ink);
   float cover = a * clamp(vAlpha, 0.0, 1.0);
-  gl_FragColor = vec4(lit * a * vAlpha, cover * mix(0.0, 0.95, ink));
+  // A bird hides the one behind it; points of light add up.
+  float solid = 0.75 * vShape * (1.0 - vSeen);
+  gl_FragColor = vec4(lit * a * vAlpha, cover * mix(solid, 0.95, ink));
 }
 `;
