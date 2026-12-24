@@ -26,6 +26,7 @@ import type { Flight } from './Director';
 import { buildDial } from './dial';
 import { buildGlasses } from './glass';
 import { STANDS } from './routes';
+import { buildHarp } from './harp';
 import { buildSpiral } from './spiral';
 
 function stationMarks(archive: Archive) {
@@ -79,6 +80,7 @@ export function Scenery({
   const set = useMemo(() => {
     const dial = buildDial(archive);
     const spiral = buildSpiral(archive);
+    const harp = buildHarp(archive, controls.current.chant);
     const glasses = buildGlasses(archive, world, fine);
     const piece = (group: Group, stage: Stage, ...acts: ActKey[]): Piece => ({
       group,
@@ -89,11 +91,14 @@ export function Scenery({
     const marks = piece(stationMarks(archive), 'valley', 'land', 'stations');
     const round = piece(dial.group, 'model', 'dial');
     const thread = piece(spiral.group, 'lake', 'season');
+    const row = piece(harp.group, 'lake', 'tail');
     const cups = piece(glasses.group, 'lake', 'index');
     const home = glasses.cups.find(cup => cup.x === SITE_X.Purcari) ?? glasses.cups[0];
     return {
       home,
-      pieces: [marks, round, thread, cups],
+      pieces: [marks, round, thread, row, cups],
+      row,
+      harp,
       marks,
       round,
       thread,
@@ -102,7 +107,7 @@ export function Scenery({
       spiral,
       glasses,
     };
-  }, [archive, world, fine]);
+  }, [archive, world, fine, controls]);
 
   useEffect(
     () => () => {
@@ -158,6 +163,12 @@ export function Scenery({
     thread.uTime.value = world.time;
     thread.uHead.value = c.dayCursor < 0 ? 1e3 : c.dayCursor;
 
+    const harp = set.harp.uniforms;
+    harp.uLevel.value = set.row.level;
+    harp.uTime.value = world.time;
+    harp.uOnly.value = c.species;
+    set.harp.seen.by = camera;
+
     const cups = set.glasses.uniforms;
     cups.uAmount.value = set.cups.level;
     cups.uTime.value = world.time;
@@ -173,6 +184,7 @@ export function Scenery({
     thread.uPoint.value = c.dayPoint;
     const lens = (camera as PerspectiveCamera).projectionMatrix.elements[5];
     cups.uPixel.value = 2 / (lens * size.height);
+    harp.uPixel.value = cups.uPixel.value;
   });
 
   return (

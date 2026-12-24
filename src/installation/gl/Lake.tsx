@@ -152,12 +152,19 @@ function reeds(world: World, soft: boolean) {
  * Night air standing in front of the far shore: a few sheets of it, one behind
  * another, each let down to nothing at the water so none of them draws a line there.
  */
-const SHEETS = [92, 106, 119, 131, 142];
+const SHEETS = [58, 44, 31, 19, 10];
 
 function bank(world: World) {
-  const sheets = SHEETS.map(r => {
-    const sheet = new CylinderGeometry(r, r, 20, 128, 1, true);
+  // They follow the shoreline and keep clear of it: a crown reaching through a sheet
+  // would be misty on one side of a straight line and dark on the other.
+  const sheets = SHEETS.map(clear => {
+    const sheet = new CylinderGeometry(1, 1, 20, 220, 1, true);
     sheet.translate(0, 9.8, 0);
+    const p = sheet.getAttribute('position');
+    for (let i = 0; i < p.count; i += 1) {
+      const r = shoreAt(Math.atan2(p.getZ(i), p.getX(i))) - clear;
+      p.setXYZ(i, p.getX(i) * r, p.getY(i), p.getZ(i) * r);
+    }
     return sheet;
   });
   const g = mergeGeometries(sheets);
@@ -197,9 +204,9 @@ function bank(world: World) {
         void main(){
           // Whole turns of the noise, so the ring closes on itself.
           float far = length(vW.xz);
-          float x = abs(vUv.x * 2.0 - 1.0) * 26.0 + far * 1.7;
-          float n = noise(vec2(x + uTime * 0.05, vW.y * 0.22 - uTime * 0.03)) * 0.6
-                  + noise(vec2(x * 2.6 - uTime * 0.07, vW.y * 0.5 + 9.0)) * 0.4;
+          float x = abs(vUv.x * 2.0 - 1.0) * 9.0 + far * 1.7;
+          float n = noise(vec2(x + uTime * 0.05, vW.y * 0.75 - uTime * 0.03)) * 0.6
+                  + noise(vec2(x * 2.6 - uTime * 0.07, vW.y * 1.7 + 9.0)) * 0.4;
           float out1 = smoothstep(84.0, 142.0, far);
           float a = smoothstep(0.42 - 0.2 * out1, 0.95, n + 0.45 * (1.0 - vUv.y)) * pow(1.0 - vUv.y, 2.6 - 1.2 * out1);
           a *= smoothstep(-0.1, 2.2 + 2.0 * n, vW.y) * (0.22 + 0.4 * out1);
@@ -286,6 +293,7 @@ export function Lake({
     set.air.material.uniforms.uTime.value = world.time;
     const u = (set.water.material as ShaderMaterial).uniforms;
     u.uTime.value = world.time;
+    u.uMoonlight.value = world.night * seen;
     u.uRipples.value = ripples.current;
   });
 

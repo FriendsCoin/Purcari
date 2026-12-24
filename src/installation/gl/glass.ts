@@ -96,7 +96,7 @@ const FRAGMENT = /* glsl */ `
   }
 
   /** The world outside: sky, a black line of trees, and the lake giving it back. */
-  vec3 around(vec3 d){
+  vec3 scene(vec3 d){
     bool under = d.y < 0.0;
     d.y = abs(d.y);
     float h = d.y;
@@ -108,8 +108,10 @@ const FRAGMENT = /* glsl */ `
     c = mix(c, near * 0.3, 0.8 * smoothstep(top + 0.006, top - 0.006, h));
     // Mist at the foot of the woods.
     c = mix(c, near * 1.5 + vec3(0.02, 0.028, 0.045), 0.8 * smoothstep(0.055, 0.0, h));
-    c += vec3(1.0, 0.95, 0.85) * 1.2 * smoothstep(0.9993, 0.9996, dot(d, uMoon));
     return under ? c * (0.82 - 0.4 * h) : c;
+  }
+  vec3 around(vec3 d){
+    return scene(d) + vec3(1.0, 0.95, 0.85) * 1.2 * smoothstep(0.9993, 0.9996, dot(d, uMoon));
   }
   /** What the glass itself catches: the moon behind us and the paling east. */
   vec3 shine(vec3 d){
@@ -225,6 +227,9 @@ const FRAGMENT = /* glsl */ `
     float clear = smoothstep(0.985, 0.9995, dot(d, straight));
     vec3 c = around(d) * pass * 1.15 * (1.0 - clear) + gleam + glow;
 
+    // Just inside the lip a ray can lose its way among the walls and come back black.
+    c = max(c, scene(straight) * smoothstep(23.0, 25.0, first.y));
+
     // Etched marks every half point, longer at the whole ones.
     // They turn to face whoever is reading.
     vec2 reader = cameraPosition.xz - uCentre.xz;
@@ -238,7 +243,8 @@ const FRAGMENT = /* glsl */ `
     }
     float cover = 1.0 - clear * dot(pass, vec3(0.3334));
     // At a grazing angle a wall is all reflection, and thinner than a pixel can trace.
-    vec3 skim = around(reflect(straight, n)) * 1.1;
+    // The moon is left out: one pixel of it on an edge is only a white speck.
+    vec3 skim = scene(reflect(straight, n)) * 1.1;
     float graze = dive ? 0.0 : 1.0 - smoothstep(0.14, 0.4, cosi);
     // So are the lip of the glass and the ring where the wine meets the wall.
     float lip = smoothstep(26.36, 26.56, first.y);

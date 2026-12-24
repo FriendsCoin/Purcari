@@ -5,7 +5,7 @@
 
 import { CircleGeometry, Color, HalfFloatType, PlaneGeometry, type ShaderMaterial } from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import type { World } from '../world';
+import { LAKE_MOON, type World } from '../world';
 import { HAZE, MIST, hazeUniforms } from './haze';
 import { RIPPLES, makeRipples } from './ripples';
 
@@ -21,6 +21,7 @@ const WATER = {
     uRipples: { value: makeRipples() },
     /** Less than one while the lake is still coming in. */
     uVeil: { value: 1 },
+    uMoonlight: { value: 0 },
   },
   vertexShader: /* glsl */ `
     uniform mat4 textureMatrix;
@@ -40,6 +41,8 @@ const WATER = {
     varying vec4 vUv4;
     varying vec3 vW;
     #ifdef LAKE
+      uniform vec3 uMoon;
+      uniform float uMoonlight;
       ${HAZE}
       ${MIST}
       // Seen from further off, so its rings are drawn broader and last longer.
@@ -99,6 +102,14 @@ const WATER = {
       c += uLantern * (0.35 + 0.65 * gust) * 0.02;
       #ifdef LAKE
         c += uHorizon * ring * 0.55;
+        // The moon's own road: every facet that happens to face it, and between them none.
+        float finest = 1.0 - smoothstep(30.0, 110.0, dist);
+        vec2 facet = noised(p * vec2(0.9, 2.1) + vec2(uTime * 0.22, -uTime * 0.17)).xy * 0.05;
+        facet += noised(p * vec2(2.6, 5.4) + vec2(-uTime * 0.5, uTime * 0.41)).xy * 0.06 * (0.35 + 0.65 * finest);
+        facet += n * 5.0;
+        vec3 away = reflect(-v, normalize(vec3(-facet.x, 1.0, -facet.y)));
+        float road = pow(max(dot(away, uMoon), 0.0), mix(260.0, 420.0, finest));
+        c += vec3(0.8, 0.84, 0.92) * road * uMoonlight * mix(0.24, 0.6, finest);
         // Mist lies on it toward the woods, so the waterline is never an edge.
         float outer = length(p);
         float lying = noised(p * 0.045 + uTime * 0.02).z * 0.6 + noised(p * vec2(0.13, 0.11) - uTime * 0.03).z * 0.4;
@@ -136,6 +147,7 @@ export function buildLake(mirror: number, world: World): Reflector {
   // The mirror copies the uniforms it is given; the air has to stay the shared one.
   Object.assign(material.uniforms, hazeUniforms(world));
   material.uniforms.uDeep.value.set('#03060c');
+  material.uniforms.uMoon = { value: LAKE_MOON };
   material.defines = { LAKE: '' };
   return lake;
 }

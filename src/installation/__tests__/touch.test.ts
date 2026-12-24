@@ -2,7 +2,16 @@ import { Vector3 } from 'three';
 import payload from '../../../public/installation.json';
 import landscape from '../../../public/landscape.json';
 import { widen, type Landscape, type Payload } from '../data';
-import { dayAt, dialAt, glassAt, onRing, singerAt, type Ray, type Stand } from '../gl/touch';
+import {
+  dayAt,
+  dialAt,
+  glassAt,
+  onRing,
+  singerAt,
+  stringAt,
+  type Ray,
+  type Stand,
+} from '../gl/touch';
 import {
   DIAL,
   SEASON,
@@ -11,9 +20,15 @@ import {
   hourAngle,
   layoutChoir,
   layoutSeason,
+  layoutTail,
   makeContext,
-  seasonY,
+  seasonAt,
+  seasonDish,
+  seasonRadius,
   singerHeight,
+  stringHeight,
+  tailAt,
+  tipBack,
   turnAbout,
 } from '../layouts';
 import { reliefOf } from '../relief';
@@ -48,17 +63,25 @@ describe('touch', () => {
   });
 
   it('names the day of the turn that is pointed at', () => {
-    const { days } = archive.meta;
-    const eye = new Vector3(78, 20.5, 36);
-    for (const day of [3, 40, 76]) {
-      const minute = 560;
-      const a = hourAngle(minute);
-      const r = SEASON.radius + 1.4;
-      const y = seasonY(archive, day + minute / 1440);
-      const at = new Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
-      expect(Math.abs(dayAt(ray(eye, at), days) - day)).toBeLessThanOrEqual(1);
+    const relief = reliefOf(archive);
+    const eye = new Vector3(0, 32, 87);
+    // Noon is toward the viewer and midnight away; a hill may hide what is behind it.
+    for (const [day, minute] of [
+      [3, 720],
+      [40, 720],
+      [40, 1080],
+      [55, 360],
+      [58, 10],
+      [79, 700],
+    ]) {
+      // A hair under the crest, or the line would only graze it.
+      const lift = relief.at(minute, day + minute / 1440) * SEASON.swell - 0.03;
+      const at = new Vector3(...seasonAt(archive, minute, day, lift));
+      expect(dayAt(ray(eye, at), archive)).toBe(day);
     }
-    expect(dayAt(ray(eye, new Vector3(0, 90, 0)), days)).toBe(-1);
+    expect(dayAt(ray(eye, new Vector3(0, 90, 0)), archive)).toBe(-1);
+    // Through the hole in the middle there is only water.
+    expect(dayAt(ray(eye, new Vector3(0, SEASON.hub, 0)), archive)).toBe(-1);
   });
 });
 
@@ -136,12 +159,65 @@ describe('relief of the summer', () => {
     }
   });
 
-  it('carries every record on its surface, never inside the tower', () => {
+  it('carries every record above its own turn, never under it', () => {
     const { position } = layoutSeason(makeContext(archive));
     for (let i = 0; i < archive.count; i += 1) {
-      const r = Math.hypot(position[i * 3], position[i * 3 + 2]);
-      const rise = relief.at(archive.minute[i], archive.day[i] + archive.minute[i] / 1440);
-      expect(r).toBeGreaterThan(SEASON.radius + rise * SEASON.swell);
+      const [x, y, z] = tipBack(
+        position[i * 3],
+        position[i * 3 + 1] - SEASON.hub,
+        position[i * 3 + 2]
+      );
+      const r = Math.hypot(x, z);
+      const day = archive.day[i] + archive.minute[i] / 1440;
+      // The recorder's minutes are spread over their hour, so a little to either side.
+      expect(Math.abs(r - seasonRadius(archive, day))).toBeLessThan(0.02);
+      const rise = relief.at(archive.minute[i], day) * SEASON.swell;
+      expect(y).toBeGreaterThan(seasonDish(r) + rise + 0.2);
+      expect(position[i * 3 + 1]).toBeGreaterThan(1);
+    }
+  });
+});
+
+describe('harp', () => {
+  const strings = archive.species.map(s => {
+    const [x, z] = tailAt(archive, s.id);
+    return { species: s.id, x, z, height: stringHeight(s), below: s.doubtful };
+  });
+  const eye = new Vector3(31, 8, 50);
+
+  it('sounds the string that is touched, or its reflection', () => {
+    for (const s of strings.slice(0, 40)) {
+      for (const y of [s.height * 0.6, -s.height * 0.6]) {
+        const hit = stringAt(ray(eye, new Vector3(s.x, y, s.z)), strings);
+        if (s.below && y > 0) expect(hit?.species).not.toBe(s.species);
+        else {
+          expect(hit?.species).toBe(s.species);
+          expect(hit?.high).toBeCloseTo(0.6, 1);
+        }
+      }
+    }
+    expect(stringAt(ray(eye, new Vector3(0, 60, -20)), strings)).toBeNull();
+  });
+
+  it('strings every record in the order of the day, as tall as the count', () => {
+    const { position, axis } = layoutTail(makeContext(archive));
+    const last = new Map<number, [number, number]>();
+    const order = Array.from({ length: archive.count }, (_, i) => i).sort(
+      (a, b) => position[a * 3 + 1] - position[b * 3 + 1]
+    );
+    for (const i of order) {
+      const sp = archive.sp[i];
+      const [x, z] = tailAt(archive, sp);
+      expect(position[i * 3]).toBeCloseTo(x, 4);
+      expect(position[i * 3 + 2]).toBeCloseTo(z, 4);
+      expect(archive.minute[i]).toBeGreaterThanOrEqual(last.get(sp)?.[0] ?? 0);
+      last.set(sp, [archive.minute[i], position[i * 3 + 1]]);
+      expect(axis?.[i * 3]).toBeCloseTo(stringHeight(archive.species[sp]), 4);
+      expect(axis?.[i * 3 + 2]).toBe(0);
+    }
+    for (const s of archive.species) {
+      const top = last.get(s.id)?.[1] ?? 0;
+      expect(Math.abs(top - stringHeight(s))).toBeLessThan(0.13);
     }
   });
 });

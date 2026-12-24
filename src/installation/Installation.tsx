@@ -21,13 +21,14 @@ import './ui/installation.css';
 import { ACTS } from './acts';
 import { Soundscape } from './audio';
 import { clock, formatDate, plural, type Archive } from './data';
-import { SECTIONS, SITE_X, choirSeats, makeContext, tailZ, wineY, type Layout } from './layouts';
+import { SECTIONS, SITE_X, choirSeats, makeContext, tailAt, wineY, type Layout } from './layouts';
 import { GLASS, levelOf } from './glassModel';
 import { bodiesFor, labelsFor } from './labels';
 import { makeWorld } from './world';
 import { Director, type Flight, type Handle } from './gl/Director';
 import { SECONDS, routeOf } from './gl/routes';
 import { Estate } from './gl/Estate';
+import { CHANTS } from './gl/harp';
 import { drop, makeRipples } from './gl/ripples';
 import { Hands, type Hover } from './gl/Hands';
 import { Lake } from './gl/Lake';
@@ -201,7 +202,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     drift: ACTS[0].drift,
     ghosts: false,
     sung: Array.from({ length: 8 }, () => new Vector2(-1, -99)),
-    chant: Array.from({ length: 6 }, () => new Vector2(-1, -99)),
+    chant: Array.from({ length: CHANTS }, () => new Vector2(-1, -99)),
     baton: new Vector4(),
     gaze: new Vector2(),
     spin: 0,
@@ -261,9 +262,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       // On the lake a voice is also a ring on the water, where its singer stands.
       const at = ACTS[live.current.index].key;
       const seat = at === 'choir' ? seats.get(species) : undefined;
-      scape.current?.sing(archive.species[species], (seat?.x ?? 0) / 30, near);
+      const rank = at === 'tail' ? (species / archive.species.length) * 1.6 - 0.8 : 0;
+      scape.current?.sing(archive.species[species], seat ? seat.x / 30 : rank, near);
       if (seat) drop(ripples.current, seat.x, seat.z, world.time, 1.2);
-      else if (at === 'tail') drop(ripples.current, 0, tailZ(archive, species), world.time, 1.2);
+      else if (at === 'tail') drop(ripples.current, ...tailAt(archive, species), world.time, 0.4);
     },
     [archive, world, seats]
   );
@@ -289,7 +291,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         const f = flight.current;
         f.route = routeOf(world.stage, f.t >= 1 ? ACTS[from] : null, ACTS[to]);
         f.seconds = calm ? 1.6 : SECONDS[f.route];
-        // Woven from the moment the tower's place comes into view.
+        // Woven from the moment its place comes into view.
         summer.current = ACTS[to].key === 'season' ? (f.route === 'flood' ? -0.3 : -0.45) : -1;
         return to;
       });
@@ -318,7 +320,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     [archive, chant]
   );
 
-  /** When a visitor last led the choir; until a while after, it does not lead itself. */
+  /** When a visitor last led the choir or the harp; for a while after, neither leads itself. */
   const conducted = useRef(-Infinity);
   const conduct = useCallback(
     (species: number, high: number) => {
@@ -431,6 +433,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   useEffect(() => {
     let last = performance.now();
     let due = 0;
+    const phrase = { at: 0, step: 1, left: 0 };
     const sections = SECTIONS.map(s => archive.species.filter(x => s.voices.includes(x.voice)));
     const passes = (i: number) => {
       const f = live.current.filters;
@@ -496,7 +499,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         hand.current = DAWN;
       }
 
-      // Summer fills from the bottom once on arrival, or when asked.
+      // Summer winds out from the middle once on arrival, or when asked.
       if (key === 'season' && summer.current > -1) {
         const before = summer.current;
         summer.current = before + dt / SUMMER_SECONDS;
@@ -527,13 +530,24 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           const m = world.hour * 60;
           const near = between(m - 40, m + 40);
           some(near, 1).forEach(i => sing(i, 0.25 + Math.random() * 0.7));
-        } else if (key === 'choir' && now - conducted.current < 5000) {
+        } else if ((key === 'choir' || key === 'tail') && now - conducted.current < 5000) {
           due = 0.4;
         } else if (key === 'choir' && s.held < 0) {
           const section = sections[Math.floor(world.time / 4.5) % sections.length];
           due = 0.75 + Math.random() * 0.5;
           if (section.length)
             chant(section[Math.floor(Math.random() ** 1.7 * section.length)].id, 0.6);
+        } else if (key === 'tail' && s.held < 0) {
+          // Left alone, the wind plays it: a run of neighbours, then silence.
+          if (phrase.left <= 0) {
+            phrase.left = 7 + Math.floor(Math.random() * 7);
+            phrase.step = Math.random() < 0.5 ? 1 : -1;
+            phrase.at = Math.floor(Math.random() ** 1.5 * 46) + (phrase.step < 0 ? phrase.left : 0);
+          }
+          chant(phrase.at, 0.45);
+          phrase.at += phrase.step;
+          phrase.left -= 1;
+          due = phrase.left > 0 ? 0.17 : 2.4 + Math.random() * 2;
         } else due = 0.4;
       }
       scape.current?.weather(world.night, world.aloft);

@@ -34,6 +34,8 @@ function buildDome(world: World) {
         uZenith: { value: world.sky.zenith },
         uMid: { value: world.sky.mid },
         uAloft: { value: 0 },
+        // On the lake the moon's road stands for most of its reflection.
+        uMirror: { value: 0 },
         uGain: { value: 1 },
         uNight: { value: 0 },
         uStars: { value: 0 },
@@ -53,7 +55,7 @@ function buildDome(world: World) {
         ${HAZE}
         ${MIST}
         uniform vec3 uZenith, uMid, uMoon, uPole;
-        uniform float uAloft, uGain, uNight, uStars, uTime;
+        uniform float uAloft, uGain, uNight, uStars, uTime, uMirror;
         uniform vec2 uFace;
         varying vec3 vDir;
         float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -116,11 +118,15 @@ function buildDome(world: World) {
             q = mat2(0.9, 0.43, -0.43, 0.9) * q;
             float x = q.x / sqrt(max(1.0 - q.y * q.y, 0.03));
             lit *= smoothstep(-0.1, 0.1, x + uFace.y);
-            lit *= 0.8 + 0.2 * noise(vec3(q * 2.3, 4.0));
+            // Seas, highlands, and one young crater with its rays.
+            float sea = noise(vec3(q * 1.6 + 0.4, 4.0)) * 0.62 + noise(vec3(q * 4.3, 9.0)) * 0.28 + noise(vec3(q * 11.0, 2.0)) * 0.1;
+            vec2 k = q - vec2(0.12, -0.66);
+            lit *= mix(0.4, 0.95, smoothstep(0.36, 0.6, sea)) + 0.35 * exp(-dot(k, k) * 38.0);
+            lit *= 0.68 + 0.32 * sqrt(max(1.0 - dot(q, q), 0.0));
           } else {
             lit *= smoothstep(0.0118, 0.0135, acos(clamp(dot(d, normalize(uMoon + vec3(-0.0062, 0.0058, 0.0))), -1.0, 1.0)));
           }
-          c += vec3(1.0, 0.95, 0.85) * lit * uNight * (1.0 - uAloft) * 1.4;
+          c += vec3(1.0, 0.95, 0.85) * lit * uNight * (1.0 - uAloft) * mix(1.4, 0.95, step(0.01, uFace.y)) * (1.0 - 0.6 * uMirror);
           // A fuller moon lights the air around itself.
           float ring = uNight * (1.0 - uAloft) * step(0.01, uFace.y);
           c += vec3(0.62, 0.7, 0.9) * ring * (exp(-m * 16.0) * 0.1 + exp(-m * 3.4) * 0.02);
@@ -207,6 +213,10 @@ export function Sky({ world, gain }: { world: World; gain: React.MutableRefObjec
   useFrame(({ camera, gl }) => {
     stars.onBeforeRender = (_r, _s, eye) => {
       (stars.material as ShaderMaterial).uniforms.uMirror.value = eye === camera ? 0 : 1;
+    };
+    dome.onBeforeRender = (_r, _s, eye) => {
+      dome.material.uniforms.uMirror.value =
+        eye !== camera && (world.stage === 'lake' || world.flood > 0) ? 1 : 0;
     };
     dome.position.copy(camera.position);
     stars.position.copy(camera.position);

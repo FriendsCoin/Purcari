@@ -104,6 +104,8 @@ export const ACTS: Act[] = [
     hour: 6.2,
     stage: 'valley',
     shot: { eye: [-46, 25.5, 38], at: [6, 11.3, -2], fov: 41 },
+    // Upright, the château has to stand under the sun for both to be seen.
+    tall: { eye: [-34.8, 17.5, 1.3], at: [-2.7, 9, -15], fov: 54 },
     shift: [0.05, -0.015],
     sway: 0.16,
     reach: [0.7, 0.3],
@@ -160,7 +162,7 @@ export const ACTS: Act[] = [
     key: 'season',
     title: 'Лето',
     line: a =>
-      `Виток — день в цвете своего неба, выступ — его записи. Камеры стояли всё лето, а звук в нашей выгрузке — только ${
+      `Виток — день в цвете своего неба, гребень — его записи. Камеры стояли всё лето, а звук в нашей выгрузке — только ${
         a.meta.acousticSpan[1] - a.meta.acousticSpan[0] + 1
       } дней.`,
     figures: a => [
@@ -170,10 +172,12 @@ export const ACTS: Act[] = [
     ],
     hour: 23.6,
     stage: 'lake',
-    shot: { eye: [78, 20.5, 36], at: [0, 18.4, 0], fov: 42 },
-    shift: [0.1, 0],
-    sway: 0.3,
-    reach: [1.4, 0.45],
+    shot: { eye: [0, 32, 87], at: [0, 13.5, -2], fov: 42 },
+    // Upright, there is height to look down from and no width to waste.
+    tall: { eye: [0, 66, 118], at: [0, 5, 0], fov: 50 },
+    shift: [0.145, 0],
+    sway: 0.16,
+    reach: [1.4, 0.4],
     creature: 0,
     drift: 0.1,
     skyGain: 1,
@@ -215,7 +219,8 @@ export const ACTS: Act[] = [
     ],
     hour: 2.4,
     stage: 'lake',
-    shot: { eye: [36.5, 9.5, 48.5], at: [-1, 3.6, -14], fov: 42 },
+    shot: { eye: [31, 8, 50], at: [-2, 4.6, -12], fov: 42 },
+    tall: { eye: [27, 9, 50], at: [-5, 4, -8], fov: 48 },
     shift: [0.17, 0],
     sway: 0.05,
     reach: [0.5, 0.25],
@@ -245,8 +250,8 @@ export const ACTS: Act[] = [
     shift: [0.03, 0.03],
     sway: 0.05,
     reach: [0.4, 0.25],
-    creature: 0,
-    drift: 0.12,
+    creature: 0.85,
+    drift: 0.9,
     skyGain: 1,
     build: layoutIndex,
   },

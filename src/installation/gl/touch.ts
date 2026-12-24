@@ -5,7 +5,9 @@
 
 import type { Vector3 } from 'three';
 import { GLASS } from '../glassModel';
-import { DIAL, SEASON } from '../layouts';
+import type { Archive } from '../data';
+import { DIAL, SEASON, seasonDish, tipBack } from '../layouts';
+import { reliefOf } from '../relief';
 
 export interface Ray {
   from: Vector3;
@@ -87,13 +89,69 @@ export function singerAt({ from, along }: Ray, stands: Stand[], reach = 2.1) {
   return best;
 }
 
-/** Day of the survey under the ray, or −1. The thread climbs a day for every turn. */
-export function dayAt(ray: Ray, days: number): number {
-  const hit = cylinder(ray, 0, SEASON.radius + 1.4, SEASON.base, SEASON.base + SEASON.height);
-  if (!hit) return -1;
-  const x = ray.from.x + ray.along.x * hit.t;
-  const z = ray.from.z + ray.along.z * hit.t;
-  const turn = (((Math.atan2(z, x) / (Math.PI * 2) + 0.25) % 1) + 1) % 1;
-  const day = Math.round(((hit.y - SEASON.base) / SEASON.height) * days - turn);
+/**
+ * The string the ray passes closest to, above the water or in it. A species that is
+ * only `below` is found only there.
+ */
+export function stringAt(
+  { from, along }: Ray,
+  strings: Array<Stand & { below: boolean }>,
+  reach = 0.7
+): { species: number; high: number } | null {
+  const flat = Math.hypot(along.x, along.z);
+  if (flat < 1e-6) return null;
+  let best: { species: number; high: number } | null = null;
+  let near = reach;
+  for (const s of strings) {
+    const x = s.x - from.x;
+    const z = s.z - from.z;
+    const t = (x * along.x + z * along.z) / (flat * flat);
+    if (t <= 0) continue;
+    // Past the surface the line of sight runs on into the mirrored world.
+    const y = from.y + along.y * t;
+    if (s.below && y > 0) continue;
+    const past = Math.max(Math.abs(y) - s.height - 0.4, 0);
+    const d = Math.hypot((x * along.z - z * along.x) / flat, past);
+    if (d >= near) continue;
+    near = d;
+    best = { species: s.species, high: Math.min(1, Math.abs(y) / s.height) };
+  }
+  return best;
+}
+
+/** Day of the survey under the ray, or −1: a walk along it down to the hills of the dish. */
+export function dayAt({ from, along }: Ray, archive: Archive): number {
+  const { days } = archive.meta;
+  const relief = reliefOf(archive);
+  const [ox, oy, oz] = tipBack(from.x, from.y - SEASON.hub, from.z);
+  const [dx, dy, dz] = tipBack(along.x, along.y, along.z);
+  if (dy >= -1e-6) return -1;
+  /** How far the ray is over the ground there, and which turn it is over. */
+  const over = (t: number) => {
+    const [x, z] = [ox + dx * t, oz + dz * t];
+    const r = Math.hypot(x, z);
+    const turn = (((Math.atan2(z, x) / (Math.PI * 2) + 0.25) % 1) + 1) % 1;
+    const at = ((r - SEASON.inner) / (SEASON.outer - SEASON.inner)) * days;
+    const on = at >= -0.5 && at <= days + 0.5;
+    const ground = seasonDish(r) + (on ? relief.at(turn * 1440, at) * SEASON.swell : 0);
+    return { gap: oy + dy * t - ground, day: on ? Math.round(at - turn) : -1 };
+  };
+  let near = Math.max(0, (SEASON.dish + SEASON.swell - oy) / dy);
+  let far = -oy / dy;
+  // Fine enough not to step over a crest a single day wide.
+  const step = (far - near) / 160;
+  for (let t = near; t <= far; t += step) {
+    if (over(t).gap < 0) {
+      far = t;
+      break;
+    }
+    near = t;
+  }
+  for (let k = 0; k < 10; k += 1) {
+    const mid = (near + far) / 2;
+    if (over(mid).gap < 0) far = mid;
+    else near = mid;
+  }
+  const { day } = over(far);
   return day >= 0 && day < days ? day : -1;
 }

@@ -4,6 +4,8 @@
  * Both collapse to points of light once they are too small to have a shape.
  */
 
+import { CHANTS, PLUCK } from './harp';
+
 const SIMPLEX_3D = /* glsl */ `
 vec3 mod289(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
 vec4 mod289(vec4 x){return x-floor(x*(1.0/289.0))*289.0;}
@@ -64,7 +66,7 @@ attribute vec4 aWho;
 uniform float uMorph, uArc, uTime, uScale, uDrift, uCreature, uPush;
 uniform float uDayPoint, uDayCursor, uSpecies, uStation, uKind, uPicked, uSweep;
 uniform vec2 uWindow;
-uniform vec2 uChant[6];
+${PLUCK}
 uniform float uSpin, uWhirl, uAspect;
 uniform vec4 uBaton; // where the hand is among the singers, and whether
 uniform vec3 uGaze; // the pointer on the screen, and whether
@@ -105,6 +107,13 @@ void main(){
   vec3 ring = vec3(cos(turn) * aScatter.x - sin(turn) * aScatter.z, aScatter.y, sin(turn) * aScatter.x + cos(turn) * aScatter.z);
   pos = mix(pos, uVia + mix(aScatter, ring, over) * vec3(30.0, 9.0, 24.0), over);
 
+  // On a string, a grain goes where the string goes.
+  if (aAxis.x > 0.0 && aAxis.z == 0.0) {
+    vec2 swing = pluck(aSpecies, pos.y, aAxis.x, uTime);
+    vec3 right = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]));
+    pos += right * (swing.x + swing.y * (aSeed - 0.5) * 0.5) * uWhirl;
+  }
+
   // Columns turn slowly about themselves. Under the hand they open, and a voice
   // goes up its singer as a ring.
   float stands = step(1e-4, abs(aAxis.z)) * uWhirl;
@@ -117,7 +126,7 @@ void main(){
     arm = mat2(c, s, -s, c) * arm;
     vec2 gap = aAxis.xy - uBaton.xz;
     lifted = exp(-dot(gap, gap) / 11.0) * uBaton.w;
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < ${CHANTS}; i++) {
       float age = max(uTime - uChant[i].y, 0.0);
       float front = pos.y - age * 9.0;
       if (abs(aSpecies - uChant[i].x) < 0.5) voiced = max(voiced, exp(-front * front * 0.4 - age * 0.6));
@@ -182,7 +191,7 @@ void main(){
   for (int i = 0; i < 8; i++){
     if (abs(aIndex - uSung[i].x) < 0.5) hot = max(hot, exp(-max(uTime - uSung[i].y, 0.0) * 2.2) * 1.6);
   }
-  for (int i = 0; i < 6; i++){
+  for (int i = 0; i < ${CHANTS}; i++){
     if (abs(aSpecies - uChant[i].x) < 0.5) hot = max(hot, 0.5 * exp(-max(uTime - uChant[i].y, 0.0) * 1.2));
   }
   hot = max(hot, max(voiced * 1.3, lifted * 0.35) * stands);

@@ -1,5 +1,5 @@
 /**
- * How busy every hour of the summer was, as a landscape wrapped round the tower.
+ * How busy every hour of the summer was, as hills on the turns of its days.
  * The height is the density of records about that minute and that day, on a log
  * scale, because one fortnight has sound and ten weeks have only cameras.
  */

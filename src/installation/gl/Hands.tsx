@@ -1,7 +1,7 @@
 /**
  * Everything a visitor does to the canvas: drag to swing the camera, rest on a
  * grain to hear its name, click to read its record, brush the pond, turn the day
- * by its ring, knock on a glass, run a finger down the summer.
+ * by its ring, knock on a glass, strum the harp, run a finger over the summer.
  */
 
 import { useEffect, useMemo, useRef } from 'react';
@@ -9,13 +9,21 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Vector3, type Vector4 } from 'three';
 import type { Act } from '../acts';
 import type { Archive } from '../data';
-import { SITE_X, choirSeats, singerHeight, turnAbout, type Layout } from '../layouts';
+import {
+  SITE_X,
+  choirSeats,
+  singerHeight,
+  stringHeight,
+  tailAt,
+  turnAbout,
+  type Layout,
+} from '../layouts';
 import { snoise } from '../noise';
 import type { World } from '../world';
 import type { Handle } from './Director';
 import type { FieldControls } from './ParticleField';
 import { drop } from './ripples';
-import { dayAt, dialAt, glassAt, onRing, singerAt, type Ray, type Stand } from './touch';
+import { dayAt, dialAt, glassAt, onRing, singerAt, stringAt, type Ray, type Stand } from './touch';
 
 export interface Hover {
   index: number;
@@ -57,6 +65,14 @@ export function Hands(props: Props) {
       [...choirSeats(archive).seats.values()].map(
         ({ species, x, z }): Stand => ({ species: species.id, x, z, height: singerHeight(species) })
       ),
+    [archive]
+  );
+  const strings = useMemo(
+    () =>
+      archive.species.map(s => {
+        const [x, z] = tailAt(archive, s.id);
+        return { species: s.id, x, z, height: stringHeight(s), below: s.doubtful };
+      }),
     [archive]
   );
   const ray = useRef<Ray>({ from: new Vector3(), along: new Vector3() }).current;
@@ -178,11 +194,28 @@ export function Hands(props: Props) {
       }
       if (!found) baton.w = 0;
     };
+    /** The hand across the harp: every string it crosses sounds, however fast it goes. */
+    let plucked = -1;
+    const strum = (from: { x: number; y: number }, to: { x: number; y: number }) => {
+      const steps = Math.min(24, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 5)) || 1;
+      let sounded = 0;
+      for (let k = 1; k <= steps; k += 1) {
+        const x = from.x + ((to.x - from.x) * k) / steps;
+        const y = from.y + ((to.y - from.y) * k) / steps;
+        const hit = stringAt(see.current(x, y), strings);
+        if (hit && hit.species !== plucked && sounded < 5) {
+          latest.current.onConduct(hit.species, 0.35 + 0.65 * hit.high);
+          sounded += 1;
+        }
+        plucked = hit ? hit.species : -1;
+      }
+    };
     const move = (e: PointerEvent) => {
       const p = local(e);
       const before = at.current ?? p;
       if (latest.current.act.key === 'choir' && !down && progress.current >= 1) conduct(before, p);
       else controls.current.baton.w = 0;
+      if (latest.current.act.key === 'tail' && !down && progress.current >= 1) strum(before, p);
       at.current = { ...p, type: e.pointerType };
       pointer.current.x = (p.x / el.clientWidth) * 2 - 1;
       pointer.current.y = 1 - (p.y / el.clientHeight) * 2;
@@ -233,8 +266,12 @@ export function Hands(props: Props) {
           }
           if (e.pointerType !== 'mouse') globalThis.setTimeout(() => (baton.w = 0), 700);
         }
+        if (now.act.key === 'tail') {
+          const string = stringAt(see.current(p.x, p.y), strings, 1.4);
+          if (string) now.onConduct(string.species, 1);
+        }
         if (hit < 0 && now.act.key === 'season') {
-          const day = dayAt(see.current(p.x, p.y), archive.meta.days);
+          const day = dayAt(see.current(p.x, p.y), archive);
           if (day >= 0) now.onDay(day);
         }
         if (hit < 0 && down.ring) now.onTurn(minuteAt(p)?.minute ?? null);
@@ -260,7 +297,7 @@ export function Hands(props: Props) {
       el.removeEventListener('pointercancel', release);
       el.removeEventListener('pointerleave', leave);
     };
-  }, [gl, handle, pointer, controls, progress, archive, places, stands]);
+  }, [gl, handle, pointer, controls, progress, archive, places, stands, strings]);
 
   useFrame(() => {
     const now = performance.now();
@@ -286,14 +323,14 @@ export function Hands(props: Props) {
     if (now - l.scan < 90) return;
     l.scan = now;
     const free = p && p.type === 'mouse' && !handle.current.held && progress.current >= 1;
-    // On the tower the thread itself can be read, so a grain has to be meant.
+    // Here the turns themselves can be read, so a grain has to be meant.
     const hit = free ? find.current(p.x, p.y, act.key === 'season' ? 7 : 16) : -1;
     // Under the grains: a turn of the thread, a glass, the ring of the day.
     let under = '';
     let day = -1;
     if (free && hit < 0) {
       const line = sight(p.x, p.y);
-      if (act.key === 'season') day = dayAt(line, archive.meta.days);
+      if (act.key === 'season') day = dayAt(line, archive);
       else if (act.key === 'index' && glassAt(line, places) >= 0) under = 'pointer';
       else if (act.key === 'dial') {
         const at2 = dialAt(line);

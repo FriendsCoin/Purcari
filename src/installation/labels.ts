@@ -11,18 +11,18 @@ import {
   singerHeight,
   COLUMN_HEIGHT,
   DIAL,
-  SEASON,
   SECTIONS,
   SITE_RU,
   SITE_X,
-  TAIL,
+  moonAt,
   moons,
   strata,
   wineY,
   choirSeats,
   hourAngle,
-  seasonY,
-  tailZ,
+  seasonAt,
+  stringHeight,
+  tailAt,
 } from './layouts';
 import { GLASS, levelOf } from './glassModel';
 
@@ -160,13 +160,12 @@ function dial(a: Archive): Label[] {
 function season(a: Archive): Label[] {
   const month = new Intl.DateTimeFormat('ru-RU', { month: 'long', timeZone: 'UTC' });
   const [from, to] = a.meta.acousticSpan;
-  // Midnight is at the right edge of the frame, noon at the left.
-  const night = -(SEASON.radius + 7.6);
-  const noon = SEASON.radius + SEASON.swell + 1.8;
+  // Along the evening side, where the turns come out from under the moons.
+  const evening = 1375;
   const out: Label[] = [
     {
       id: 'sound',
-      at: [0, seasonY(a, (from + to + 1) / 2), noon],
+      at: seasonAt(a, 1130, a.meta.days + 2, 2.5),
       text: 'Здесь есть звук',
       note: `${formatDate(a, from)} – ${formatDate(a, to)}`,
       day: to,
@@ -176,11 +175,11 @@ function season(a: Archive): Label[] {
     },
     {
       id: 'cams',
-      at: [0, seasonY(a, 48), noon],
+      at: seasonAt(a, 130, 47, 0.6),
       text: 'Только камеры',
-      note: 'звук за эти недели в выгрузку не попал',
+      note: 'звук не попал в выгрузку',
       day: 48,
-      side: 'left',
+      side: 'right',
       stay: true,
     },
   ];
@@ -188,7 +187,7 @@ function season(a: Archive): Label[] {
     if (q.phase !== 0.5) continue;
     out.push({
       id: `moon${Math.round(q.day)}`,
-      at: [0, seasonY(a, q.day), night],
+      at: moonAt(a, q.day),
       text: 'Полнолуние',
       note: formatDate(a, Math.floor(q.day)),
       day: q.day,
@@ -200,7 +199,7 @@ function season(a: Archive): Label[] {
     if (d.date.endsWith('-01')) {
       out.push({
         id: d.date,
-        at: [0, seasonY(a, i), noon],
+        at: seasonAt(a, evening, i, 0.4),
         day: i,
         text: `1 ${GENITIVE[month.format(dateOf(a, i))] ?? ''}`,
         tone: 'quiet',
@@ -259,10 +258,11 @@ function tail(a: Archive): Label[] {
   const pick = (id: number, note?: string, drop?: number): Label => {
     const s = a.species[id];
     // A doubtful species is only there upside down.
-    const y = 0.6 + s.count * TAIL.perRecord;
+    const y = 1 + stringHeight(s);
+    const [x, z] = tailAt(a, id);
     return {
       id: `sp${id}`,
-      at: [0, drop ? -y : y, tailZ(a, id)],
+      at: [x, drop ? -y : y, z],
       text: s.ru,
       note: note ?? nf.format(s.count),
       species: id,
@@ -275,7 +275,7 @@ function tail(a: Archive): Label[] {
   const eider = doubtful.find(s => s.sci === 'Somateria mollissima');
   const out = [pick(0), pick(5)];
   if (swan) out.push(pick(swan.id, `${swan.count} — зимний гость, в августе вряд ли`, 58));
-  if (eider) out.push(pick(eider.id, 'арктическая утка в степи', 34));
+  if (eider) out.push(pick(eider.id, 'арктическая утка в степи', 66));
   return [...out, pick(1), pick(2), pick(10), pick(16)];
 }
 
@@ -340,11 +340,10 @@ export function bodiesFor(a: Archive, act: ActKey): Body[] {
       }));
   }
   if (act === 'tail') {
-    return a.species.map(s => ({
-      foot: [0, 0, tailZ(a, s.id)],
-      height: 0.5 + s.count * TAIL.perRecord,
-      girth: 0.3,
-    }));
+    return a.species.map(s => {
+      const [x, z] = tailAt(a, s.id);
+      return { foot: [x, 0, z], height: stringHeight(s), girth: 0.3 };
+    });
   }
   return [];
 }

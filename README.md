@@ -31,16 +31,16 @@ rendering quality.
 
 ### The scenes
 
-|     | Scene           | Hour        | What the records become                                                                                                                                           |
-| --- | --------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Живой архив     | 21:03       | A flock over the château and its pond; the photographed animals watch from the grass                                                                              |
-| 2   | Долина          | 06:12       | Sunrise over the Dniester; a flock lifts from each station's true coordinate                                                                                      |
-| 3   | Станции         | 20:48       | One column per station, height proportional to what it recorded                                                                                                   |
-| 4   | Сутки           | sweeps 24 h | A model of the valley inside a ring of the sky of 4 August; the sun rides the hand and lights it. Voices inside the ring, cameras outside                         |
-| 5   | Лето            | night       | A tower woven one turn a day for 80 days, each in the colours of its own sky and swelling where the records crowd (log scale), beside the real phases of the moon |
-| 6   | Хор             | night       | 115 bird species circling on a lake by kind of voice, the animals listening from the reeds                                                                        |
-| 7   | Редкие и мнимые | night       | Rank abundance; suspect identifications exist only in the reflection                                                                                              |
-| 8   | Мера            | 05:06       | Four wine glasses filled to the Shannon index of four E1C sites; only Purcari's holds records, in layers by species                                               |
+|     | Scene           | Hour        | What the records become                                                                                                                                                                           |
+| --- | --------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Живой архив     | 21:03       | A flock over the château and its pond; the photographed animals watch from the grass                                                                                                              |
+| 2   | Долина          | 06:12       | Sunrise over the Dniester; a flock lifts from each station's true coordinate                                                                                                                      |
+| 3   | Станции         | 20:48       | One column per station, height proportional to what it recorded                                                                                                                                   |
+| 4   | Сутки           | sweeps 24 h | A model of the valley inside a ring of the sky of 4 August; the sun rides the hand and lights it. Voices inside the ring, cameras outside                                                         |
+| 5   | Лето            | night       | A disc over the water, wound out from its middle one turn a day for 80 days, each in the colours of its own sky and rising where the records crowd (log scale), under the real phases of the moon |
+| 6   | Хор             | night       | 115 bird species circling on a lake by kind of voice, the animals listening from the reeds                                                                                                        |
+| 7   | Редкие и мнимые | night       | Rank abundance as a harp: a string of records per species, the small hours at the water and the evening on top; suspect identifications have strings only in the reflection                       |
+| 8   | Мера            | 05:06       | Four wine glasses filled to the Shannon index of four E1C sites; only Purcari's holds records, in layers by species, while the voices fly off over the woods                                      |
 
 Neighbouring scenes are joined by a passage of their own, each a single shot
 (`gl/routes.ts`): the valley turns out to be the model as the camera backs away
@@ -121,19 +121,20 @@ fifteen WebAudio patches tuned per species in `audio.ts`. The piece says so.
 
 ### Controls
 
-| Input                   | Action                                                   |
-| ----------------------- | -------------------------------------------------------- |
-| Drag                    | Swing the camera; it drifts back                         |
-| Click a bird or eyes    | Read that record                                         |
-| `←` `→`, wheel, `1`–`8` | Change scene                                             |
-| Drag the ring of sky    | Turn the day, in «Сутки»                                 |
-| Point at a turn         | Read that day in «Лето»; click to hear it                |
-| Sweep over the choir    | Conduct it in «Хор»: singers answer, louder higher up    |
-| Click a glass           | It rings in «Мера», lower the fuller it is               |
-| `D`                     | Ledger: tables, filters by kind and hour, species search |
-| `S`                     | Sound                                                    |
-| Space                   | Autoplay on or off; it resumes after 14 s without input  |
-| `Esc`                   | Close what is open, then clear filters                   |
+| Input                   | Action                                                         |
+| ----------------------- | -------------------------------------------------------------- |
+| Drag                    | Swing the camera; it drifts back                               |
+| Click a bird or eyes    | Read that record                                               |
+| `←` `→`, wheel, `1`–`8` | Change scene                                                   |
+| Drag the ring of sky    | Turn the day, in «Сутки»                                       |
+| Point at a turn         | Read that day in «Лето»; click to hear it                      |
+| Sweep over the choir    | Conduct it in «Хор»: singers answer, louder higher up          |
+| Strum the harp          | Species sound in «Редкие и мнимые», doubtful ones in the water |
+| Click a glass           | It rings in «Мера», lower the fuller it is                     |
+| `D`                     | Ledger: tables, filters by kind and hour, species search       |
+| `S`                     | Sound                                                          |
+| Space                   | Autoplay on or off; it resumes after 14 s without input        |
+| `Esc`                   | Close what is open, then clear filters                         |
 
 ### Code
 
@@ -141,8 +142,8 @@ fifteen WebAudio patches tuned per species in `audio.ts`. The piece says so.
 `world.ts` turns the hour into light, `gl/baked.ts` unpacks the baked estate,
 `gl/grove.ts` plants the valley, `gl/horizon.ts` is the country beyond it, `gl/Lake.tsx` is the night the last four scenes
 share, `gl/glass.ts` traces light through the wine glasses, `gl/routes.ts` flies the
-camera between scenes, `gl/touch.ts` finds what a finger lands on, `relief.ts` shapes
-the tower, the rest of `gl/` renders and `ui/` is the page around it. Built on `three` through `@react-three/fiber`.
+camera between scenes, `gl/touch.ts` finds what a finger lands on, `relief.ts` raises
+the hills of the summer, `gl/spiral.ts` winds it, `gl/harp.ts` strings the species, the rest of `gl/` renders and `ui/` is the page around it. Built on `three` through `@react-three/fiber`.
 
 ## Features
 

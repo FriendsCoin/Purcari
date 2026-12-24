@@ -18,7 +18,10 @@ export interface Layout {
   position: Float32Array;
   color: Float32Array;
   size: Float32Array;
-  /** Columns turn: for each grain the x and z it circles and how fast, rad/s, or 0. */
+  /**
+   * Columns turn: for each grain the x and z it circles and how fast, rad/s. At a rate
+   * of 0 the grain is on a string, and x is that string's height.
+   */
   axis?: Float32Array;
 }
 
@@ -205,10 +208,43 @@ export function layoutDial(ctx: LayoutContext): Layout {
   return out;
 }
 
-/** `swell` is how far the busiest hour stands out from the bare thread. */
-export const SEASON = { radius: 13.6, height: 39, base: 2.6, swell: 4.6 };
-export const seasonY = (archive: Archive, day: number) =>
-  SEASON.base + (day / archive.meta.days) * SEASON.height;
+/**
+ * The dial wound outward through the summer: one turn a day, June at the heart.
+ * It hangs over the water as a shallow dish, tipped toward the viewer; `swell` is how
+ * high the busiest hour rises from it.
+ */
+export const SEASON = { inner: 6, outer: 37, hub: 13.5, tilt: 0.32, dish: 3.4, swell: 5 };
+export const seasonRadius = (archive: Archive, day: number) =>
+  SEASON.inner + (day / archive.meta.days) * (SEASON.outer - SEASON.inner);
+const TIP = { c: Math.cos(SEASON.tilt), s: Math.sin(SEASON.tilt) };
+/** The dish itself, before it is tipped: its height at a distance from the axis. */
+export const seasonDish = (r: number) => SEASON.dish * (r / SEASON.outer) ** 2;
+/** Tips a point of the dish into the scene; `back` undoes it. Both turn directions too. */
+export const tip = (x: number, y: number, z: number): [number, number, number] => [
+  x,
+  y * TIP.c - z * TIP.s,
+  y * TIP.s + z * TIP.c,
+];
+export const tipBack = (x: number, y: number, z: number): [number, number, number] => [
+  x,
+  y * TIP.c + z * TIP.s,
+  -y * TIP.s + z * TIP.c,
+];
+/** Where a minute of a day lies; `day` counts whole days, `lift` is above the dish. */
+export function seasonAt(
+  archive: Archive,
+  minute: number,
+  day: number,
+  lift = 0
+): [number, number, number] {
+  const r = seasonRadius(archive, day + minute / 1440);
+  const a = hourAngle(minute);
+  const [x, y, z] = tip(Math.cos(a) * r, seasonDish(r) + lift, Math.sin(a) * r);
+  return [x, y + SEASON.hub, z];
+}
+/** The moon's quarters go up over the midnight side like a string of lamps. */
+export const moonAt = (archive: Archive, day: number) =>
+  seasonAt(archive, 0, day, 1.6 + (day / archive.meta.days) ** 1.2 * 12);
 
 /** Quarters of the moon over the survey, UTC; phase 0 is new, 0.5 full. */
 const QUARTERS: Array<[at: string, phase: number]> = [
@@ -234,7 +270,7 @@ export function moons(archive: Archive): Array<{ day: number; phase: number }> {
   })).filter(q => q.day >= 0 && q.day < archive.meta.days);
 }
 
-/** The same dial wound up through the summer: one turn a day, eighty turns. */
+/** Every record on its own turn, riding the hill that its neighbours make. */
 export function layoutSeason(ctx: LayoutContext): Layout {
   const { archive } = ctx;
   const out = start(ctx, 0.4);
@@ -242,13 +278,14 @@ export function layoutSeason(ctx: LayoutContext): Layout {
   const relief = reliefOf(archive);
   for (let i = 0; i < archive.count; i += 1) {
     const src = archive.src[i];
-    const spread = src === 0 ? (rnd() - 0.5) * 0.13 : 0;
-    const a = hourAngle(archive.minute[i]) + spread;
-    // Voices stand off the cloth like nap; whatever was seen is sewn on top.
-    const rise = relief.at(archive.minute[i], archive.day[i] + archive.minute[i] / 1440);
-    const r = SEASON.radius + rise * SEASON.swell + (src === 0 ? 0.2 + rnd() * 1.2 : 0.8);
-    const y = seasonY(archive, archive.day[i] + archive.minute[i] / 1440);
-    put(out, i, Math.cos(a) * r, y + (src === 0 ? (rnd() - 0.5) * 0.3 : 0), Math.sin(a) * r);
+    const [day, minute] = [archive.day[i], archive.minute[i]];
+    // Voices rise off the hill like spray; whatever was seen lies on its crest.
+    const lift =
+      relief.at(minute, day + minute / 1440) * SEASON.swell +
+      (src === 0 ? 0.25 + rnd() * rnd() * 2.6 : 0.5);
+    // The recorder's ten minutes are spread over their hour, as on the dial.
+    const at = src === 0 ? minute + (rnd() - 0.5) * 30 : minute;
+    put(out, i, ...seasonAt(archive, at, day, lift));
     if (src === 1) out.size[i] = 0.62;
   }
   return out;
@@ -374,26 +411,45 @@ export function layoutChoir(ctx: LayoutContext): Layout {
   return out;
 }
 
-export const TAIL = { near: 20, far: -66, perRecord: 0.064 };
-export const tailZ = (archive: Archive, rank: number) =>
-  TAIL.near + (rank / (archive.species.length - 1)) * (TAIL.far - TAIL.near);
+export const TAIL = { x: -2, z: -12, turn: 0.49, perRecord: 0.064 };
+/** Height of a species' string: linear in its records, plus a little to hold it by. */
+export const stringHeight = (s: Species) => 0.35 + s.count * TAIL.perRecord;
+/**
+ * Where a rank stands on the water. The tall strings stand across the view with room
+ * between them; then the row turns away and its far end runs into the moonlight.
+ */
+export function tailAt(archive: Archive, rank: number): [x: number, z: number] {
+  const q = (rank / (archive.species.length - 1)) ** 0.62;
+  const across = -16 + 49 * q;
+  const away = -22 + 52 * q ** 2.4;
+  const [c, s] = [Math.cos(TAIL.turn), Math.sin(TAIL.turn)];
+  return [TAIL.x + across * c - away * s, TAIL.z - across * s - away * c];
+}
 
 /**
- * Rank abundance, receding over the water. Suspect identifications are violet, and
- * once the row has settled they are left only in the mirror.
+ * Rank abundance as a harp: a string of records for each species, those of the small
+ * hours at the water and those of the evening on top. Suspect identifications are
+ * violet, and once the row has settled they are left only in the mirror.
  */
 export function layoutTail(ctx: LayoutContext): Layout {
   const { archive } = ctx;
-  const out = start(ctx, 0.46);
+  const out = start(ctx, 0.27);
+  out.axis = new Float32Array(archive.count * 3);
   const doubt = new Color(INK.doubt);
   const seen = new Int32Array(archive.species.length);
-  for (let i = 0; i < archive.count; i += 1) {
+  const order = Array.from({ length: archive.count }, (_, i) => i).sort(
+    (a, b) => archive.minute[a] - archive.minute[b] || a - b
+  );
+  for (const i of order) {
     const s = archive.species[archive.sp[i]];
     const j = seen[s.id]++;
-    put(out, i, (j % 2) * 0.24 - 0.12, 0.3 + j * TAIL.perRecord, tailZ(archive, s.id));
+    const [x, z] = tailAt(archive, s.id);
+    put(out, i, x, 0.3 + j * TAIL.perRecord, z);
+    // A string has a height and does not turn.
+    out.axis.set([stringHeight(s), 0, 0], i * 3);
     if (s.doubtful) doubt.toArray(out.color, i * 3);
     // A single record is one grain; make it a visible one.
-    if (s.count < 6) out.size[i] = 0.72;
+    if (s.count < 6) out.size[i] = 0.6;
   }
   return out;
 }
@@ -435,7 +491,7 @@ export function strata(archive: Archive) {
   let from = 0;
   return seen.map((species, i) => {
     const to = from + species.camera / total;
-    const tone = species.kind === 'domestic' ? '#b9bcc4' : WINE[Math.min(i, WINE.length - 1)];
+    const tone = species.kind === 'domestic' ? '#dba39a' : WINE[Math.min(i, WINE.length - 1)];
     const layer = { species, from, to, tone };
     from = to;
     return layer;
@@ -471,11 +527,19 @@ export function layoutIndex(ctx: LayoutContext): Layout {
       out.size[i] = 0.62;
       continue;
     }
-    // The voices are not part of a camera index: they are out over the water.
-    const a = rnd() * TAU;
-    const r = 60 + Math.sqrt(rnd()) * 74;
-    put(out, i, Math.cos(a) * r, 0.6 + Math.pow(rnd(), 2) * 13, -Math.abs(Math.sin(a)) * r - 12);
-    out.size[i] = 0.34;
+    // The voices are no part of a camera index: at daybreak they leave, one long skein
+    // that rises from the woods and goes over the glasses.
+    const u = rnd();
+    const rise = Math.min(1, Math.max(0, (u + 0.1) / 0.42));
+    const thick = 0.7 + 2.6 * Math.sin(u * 8.5 + 0.8) ** 2;
+    put(
+      out,
+      i,
+      -92 + 130 * u + gauss(rnd) * 1.6,
+      21 + 31 * rise * rise * (3 - 2 * rise) + 2.4 * Math.sin(u * 8) + gauss(rnd) * thick,
+      -78 + 26 * u + gauss(rnd) * 4
+    );
+    out.size[i] = 0.62;
   }
   return out;
 }

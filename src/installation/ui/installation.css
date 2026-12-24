@@ -299,6 +299,7 @@
   line-height: 1.2;
   white-space: nowrap;
   text-shadow:
+    0 0 22px rgba(8, 9, 18, 0.8),
     0 0 10px rgba(8, 9, 18, 0.95),
     0 0 3px rgba(8, 9, 18, 0.9);
 }
@@ -324,7 +325,7 @@
 }
 
 .label--lost {
-  color: var(--doubt);
+  color: #cbb3ee;
 }
 
 .label--center {
