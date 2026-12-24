@@ -23,6 +23,7 @@ import {
 } from 'three';
 import type { Archive } from '../data';
 import { SEASON, hourAngle, moons, seasonY } from '../layouts';
+import { reliefOf } from '../relief';
 import { skyAt } from '../world';
 import { sizeToTarget } from './points';
 
@@ -48,10 +49,15 @@ function skyTexture(archive: Archive) {
             ? SET + ((m - set) / (1440 - set)) * (1440 - SET)
             : RISE + ((m - rise) / (set - rise)) * (SET - RISE);
       const sky = skyAt(at / 60);
-      const low = Math.exp(-((sky.elevation / 7) ** 2));
+      const e = sky.elevation;
+      const low = Math.exp(-((e / 7) ** 2));
+      // From the glow through a pale gold morning to the blue of noon.
+      const early = e > 0 ? Math.exp(-(((e - 15) / 13) ** 2)) : 0;
       c.copy(sky.mid)
-        .lerp(sky.zenith, 0.2)
-        .lerp(sky.glow, low * 0.8);
+        .lerp(sky.zenith, 0.25)
+        .lerp(sky.horizon, early * 0.55)
+        .lerp(sky.light, early * 0.3)
+        .lerp(sky.glow, low * 0.85);
       const k = (d * W + i) * 4;
       data[k] = DataUtils.toHalfFloat(c.r);
       data[k + 1] = DataUtils.toHalfFloat(c.g);
@@ -67,27 +73,47 @@ function skyTexture(archive: Archive) {
   return t;
 }
 
+/** The thread, wound over the relief of the records. */
 function cloth(archive: Archive) {
   const { days } = archive.meta;
-  const AROUND = 180;
+  const AROUND = 288;
+  const PER_DAY = 2;
+  const relief = reliefOf(archive);
+  const out = (u: number, day: number) => SEASON.radius + relief.at(u * 1440, day) * SEASON.swell;
   const pos: number[] = [];
+  const nor: number[] = [];
   const at: number[] = [];
   const index: number[] = [];
-  for (let d = 0; d <= days; d += 1) {
+  const rows = days * PER_DAY;
+  const perDay = SEASON.height / days;
+  for (let j = 0; j <= rows; j += 1) {
+    const d = j / PER_DAY;
     for (let i = 0; i <= AROUND; i += 1) {
       const u = i / AROUND;
       const a = hourAngle(u * 1440);
-      pos.push(Math.cos(a) * SEASON.radius, seasonY(archive, d + u), Math.sin(a) * SEASON.radius);
-      at.push(u, d + u);
-      if (i < AROUND && d < days) {
-        const k = d * (AROUND + 1) + i;
+      const r = out(u, d + u);
+      pos.push(Math.cos(a) * r, seasonY(archive, d + u), Math.sin(a) * r);
+      // Slope round the clock and up the summer, taken from the relief itself.
+      const e = 1 / 144;
+      const round = (out(u + e, d + u) - out(u - e, d + u)) / (2 * e * Math.PI * 2 * r);
+      const up = (out(u, d + u + 0.5) - out(u, d + u - 0.5)) / perDay;
+      const l = Math.hypot(1, round, up);
+      nor.push(
+        (Math.cos(a) + Math.sin(a) * round) / l,
+        -up / l,
+        (Math.sin(a) - Math.cos(a) * round) / l
+      );
+      at.push(u, d + u, (r - SEASON.radius) / SEASON.swell);
+      if (i < AROUND && j < rows) {
+        const k = j * (AROUND + 1) + i;
         index.push(k, k + AROUND + 1, k + 1, k + 1, k + AROUND + 1, k + AROUND + 2);
       }
     }
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  g.setAttribute('aAt', new BufferAttribute(new Float32Array(at), 2));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
+  g.setAttribute('aAt', new BufferAttribute(new Float32Array(at), 3));
   g.setIndex(index);
   return g;
 }
@@ -104,6 +130,8 @@ export function buildSpiral(archive: Archive) {
     uHead: { value: 1e3 },
     uSound: { value: archive.meta.acousticSpan },
     uTime: { value: 0 },
+    /** Day under the visitor's hand. */
+    uPoint: { value: -1 },
   };
   const side = (which: typeof FrontSide | typeof BackSide) => {
     const mesh = new Mesh(
@@ -115,10 +143,9 @@ export function buildSpiral(archive: Archive) {
         uniforms,
         defines: which === BackSide ? { INSIDE: '' } : {},
         vertexShader: /* glsl */ `
-          attribute vec2 aAt;
+          attribute vec3 aAt;
           uniform float uTime;
-          varying vec2 vAt;
-          varying vec3 vN, vE;
+          varying vec3 vAt, vN, vE, vUp;
           void main(){
             vAt = aAt;
             vec3 p = position;
@@ -126,16 +153,16 @@ export function buildSpiral(archive: Archive) {
             float a = atan(p.z, p.x);
             p.xz *= 1.0 + 0.012 * sin(a * 5.0 + p.y * 0.35 - uTime * 0.5);
             vec4 mv = modelViewMatrix * vec4(p, 1.0);
-            vN = normalize(normalMatrix * vec3(p.x, 0.0, p.z));
+            vN = normalMatrix * normal;
+            vUp = normal;
             vE = normalize(-mv.xyz);
             gl_Position = projectionMatrix * mv;
           }`,
         fragmentShader: /* glsl */ `
           uniform sampler2D uSky;
-          uniform float uLevel, uDays, uHead, uTime;
+          uniform float uLevel, uDays, uHead, uTime, uPoint;
           uniform vec2 uSound;
-          varying vec2 vAt;
-          varying vec3 vN, vE;
+          varying vec3 vAt, vN, vE, vUp;
           void main(){
             float day = vAt.y;
             if (day > uHead) discard;
@@ -152,10 +179,19 @@ export function buildSpiral(archive: Archive) {
             // No two days were dyed in the same bath.
             float bath = fract(sin(floor(day) * 12.9898) * 43758.5453);
             c *= mix(0.72 + 0.5 * bath, 0.97, smoothstep(0.3, 0.9, w));
-            vec3 lit = c * (0.34 + 0.5 * ply) * (0.8 + 0.4 * twist) * mix(0.6, 1.0, heard);
-            lit *= 0.45 + 0.55 * pow(facing, 0.7);
+            vec3 lit = c * (0.46 + 0.42 * ply) * (0.8 + 0.4 * twist) * mix(0.72, 1.0, heard);
+            // Skylight from above and a low one from the left, so every swelling has a
+            // lit shoulder and a shaded underside.
+            vec3 n = normalize(vUp);
+            float light = 0.34 + 0.62 * max(dot(n, vec3(-0.12, 0.86, 0.5)), 0.0) + 0.5 * max(dot(n, vec3(0.42, 0.1, 0.9)), 0.0);
+            lit *= mix(1.0, light, 0.85) * (0.55 + 0.45 * pow(facing, 0.6));
+            // Where the records crowd the cloth is worn thin and the lamp inside shows.
+            float crowd = vAt.z;
+            lit += vec3(1.0, 0.52, 0.2) * crowd * crowd * (0.1 + 0.3 * (1.0 - ply)) * facing;
             lit += vec3(0.012, 0.016, 0.045) * ply;
             lit += (c + 0.12) * fresh * 1.6;
+            float point = step(0.0, uPoint) * step(uPoint, day) * step(day, uPoint + 1.0);
+            lit += (c * 1.4 + vec3(0.3, 0.27, 0.2)) * point * ply;
             #ifdef INSIDE
               lit *= 0.42;
             #endif
@@ -171,7 +207,7 @@ export function buildSpiral(archive: Archive) {
   const quarters = moons(archive);
   const midnight = hourAngle(0);
   const g = new BufferGeometry();
-  const spot = SEASON.radius + 4.2;
+  const spot = SEASON.radius + 5.6;
   g.setAttribute(
     'position',
     new BufferAttribute(

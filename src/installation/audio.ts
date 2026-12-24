@@ -547,6 +547,45 @@ export class Soundscape {
     this.pad.gain.setTargetAtTime(0.035 + aloft * 0.085, t, 1.2);
   }
 
+  /**
+   * A knuckle on a wine glass. The more there is in it the lower it rings, so the
+   * four of them sound the index they show; `fill` is 0–1.
+   */
+  ring(fill: number, pan = 0, strength = 1) {
+    const t = this.ctx.currentTime;
+    const root = 1046 * Math.pow(2, -fill * 1.15);
+    const p = this.ctx.createStereoPanner();
+    p.pan.value = pan;
+    const send = this.ctx.createGain();
+    send.gain.value = 0.9;
+    p.connect(this.dry);
+    p.connect(send).connect(this.wet);
+    // A glass rings in the ratios of a bell, not of a string, and each mode is a
+    // pair a hair apart, because no rim is perfectly round.
+    for (const [ratio, level, seconds] of [
+      [1, 0.2, 4.2],
+      [2.32, 0.085, 2.1],
+      [4.25, 0.045, 1],
+      [6.63, 0.022, 0.5],
+    ]) {
+      for (const off of [-0.45, 0.45]) {
+        const o = this.ctx.createOscillator();
+        o.frequency.value = root * ratio + off * ratio;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(level * strength * 0.5, t + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+        o.connect(g).connect(p);
+        o.start(t);
+        o.stop(t + seconds + 0.05);
+      }
+    }
+    globalThis.setTimeout(() => {
+      p.disconnect();
+      send.disconnect();
+    }, 5200);
+  }
+
   /** Sings one record. `pan` −1…1, `near` 0…1. */
   sing(species: Species, pan = 0, near = 0.7, when = this.ctx.currentTime) {
     if (this.busy > 22) return;

@@ -160,8 +160,8 @@ function season(a: Archive): Label[] {
   const month = new Intl.DateTimeFormat('ru-RU', { month: 'long', timeZone: 'UTC' });
   const [from, to] = a.meta.acousticSpan;
   // Midnight is at the right edge of the frame, noon at the left.
-  const night = -(SEASON.radius + 6.2);
-  const noon = SEASON.radius + 2;
+  const night = -(SEASON.radius + 7.6);
+  const noon = SEASON.radius + SEASON.swell + 1.8;
   const out: Label[] = [
     {
       id: 'sound',

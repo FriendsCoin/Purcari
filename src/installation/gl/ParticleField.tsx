@@ -20,12 +20,14 @@ import {
   ShaderMaterial,
   Vector2,
   Vector3,
+  Vector4,
 } from 'three';
 import type { Archive } from '../data';
-import type { Layout } from '../layouts';
+import { MODEL, type Layout } from '../layouts';
 import type { World } from '../world';
 import { sizeToTarget } from './points';
 import { PARTICLE_FRAGMENT, PARTICLE_VERTEX } from './particleShader';
+import { STANDS, type Route } from './routes';
 
 export interface FieldControls {
   pointer: Vector3;
@@ -49,6 +51,14 @@ export interface FieldControls {
   sung: Vector2[];
   /** Species singing as one: (id, world time). */
   chant: Vector2;
+  /** Slope of the wine in Purcari's glass, and where that glass is: x, bottom, level, shown. */
+  tilt: Vector2;
+  bowl: Vector4;
+  /** Glass just knocked on, or -1, and how hard the camera was just swung. */
+  knock: number;
+  swing: number;
+  /** Day of the summer a visitor is pointing at, or -1. */
+  dayPoint: number;
 }
 
 const SPREAD = 0.55;
@@ -65,8 +75,8 @@ interface Props {
   seconds: number;
   /** How high grains arc in flight. */
   arc: number;
-  /** Crossing between stages: the flock goes by way of the sky at `via`. */
-  crossing: boolean;
+  /** By the `sky` the flock goes with the camera, past `via`. */
+  route: Route;
   via: Vector3;
   /** Written with morph progress, 0–1. */
   progress: React.MutableRefObject<number>;
@@ -77,6 +87,13 @@ const aloft = (e: number) =>
   MathUtils.smoothstep(e, 0, 0.36) * (1 - MathUtils.smoothstep(e, 0.64, 1));
 const SKY_SPREAD = [30, 9, 24];
 
+/** Moves a layout made for the valley onto the model, where the model stands in for it. */
+function shrink(position: Float32Array, size: Float32Array) {
+  const off = STANDS.toArray();
+  for (let k = 0; k < position.length; k += 1) position[k] = position[k] * MODEL.scale + off[k % 3];
+  for (let i = 0; i < size.length; i += 1) size[i] *= MODEL.scale;
+}
+
 export function ParticleField({
   archive,
   layout,
@@ -84,7 +101,7 @@ export function ParticleField({
   world,
   seconds,
   arc,
-  crossing,
+  route,
   via,
   progress,
 }: Props) {
@@ -166,6 +183,9 @@ export function ParticleField({
         uMirror: { value: 0 },
         uSung: { value: controls.current.sung },
         uChant: { value: controls.current.chant },
+        uTilt: { value: controls.current.tilt },
+        uBowl: { value: controls.current.bowl },
+        uDayPoint: { value: -1 },
       },
     });
     const points = new Points(g, material);
@@ -191,11 +211,11 @@ export function ParticleField({
     [field]
   );
 
-  const flight = useRef({ t: 1, arc: 3, crossing: false });
+  const flight = useRef({ t: 1, m: 1, arc: 3, crossing: false, hold: 0, loan: false });
 
   useLayoutEffect(() => {
     const b = field.buffers;
-    const { t, arc: bow, crossing: high } = flight.current;
+    const { m: t, arc: bow, crossing: high } = flight.current;
     const sky = via.toArray();
     for (let i = 0; i < n; i += 1) {
       const e = eased(t, b.seed[i]);
@@ -212,12 +232,24 @@ export function ParticleField({
     b.to.set(layout.position);
     b.colorTo.set(layout.color);
     b.sizeTo.set(layout.size);
+    if (route === 'shrink') shrink(b.from, b.sizeFrom);
+    if (route === 'unfurl') shrink(b.to, b.sizeTo);
     for (const name of ['position', 'aTo', 'aColorFrom', 'aColorTo', 'aSizeFrom', 'aSizeTo']) {
       field.geometry.getAttribute(name).needsUpdate = true;
     }
-    flight.current = { t: 0, arc, crossing };
+    flight.current = {
+      t: 0,
+      m: 0,
+      arc,
+      crossing: route === 'sky',
+      // Nothing leaves the glass until the camera is down among the grains.
+      hold: route === 'wine' ? 0.42 : 0,
+      loan: route === 'unfurl',
+    };
     progress.current = 0;
-  }, [layout, field, n, arc, crossing, via, progress]);
+    // The route belongs to the move that brought this layout.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout, field, n, arc, via, progress]);
 
   useFrame((_, delta) => {
     const u = field.material.uniforms;
@@ -228,8 +260,25 @@ export function ParticleField({
       f.t = Math.min(1, Math.max(progress.current, f.t + Math.min(delta, 0.1) / seconds));
       progress.current = f.t;
     }
+    if (f.loan) {
+      if (world.stage === 'valley') {
+        // The valley is itself again, and so are the places in it.
+        const b = field.buffers;
+        b.to.set(layout.position);
+        b.sizeTo.set(layout.size);
+        for (const name of ['aTo', 'aSizeTo']) field.geometry.getAttribute(name).needsUpdate = true;
+        f.t = 1;
+        f.loan = false;
+        progress.current = 1;
+      } else {
+        // Until then the words, which are the valley's, stay away.
+        f.t = Math.min(f.t, 0.9999);
+        progress.current = Math.min(f.t, 0.6);
+      }
+    }
+    f.m = f.hold ? Math.max(0, (f.t - f.hold) / (1 - f.hold)) : f.t;
     const ease = (rate: number) => 1 - Math.exp(-delta * rate);
-    u.uMorph.value = f.t;
+    u.uMorph.value = f.m;
     u.uArc.value = f.arc;
     u.uCross.value = f.crossing ? 1 : 0;
     u.uTime.value = world.time;
@@ -240,6 +289,7 @@ export function ParticleField({
     u.uCreature.value += (c.creature - u.uCreature.value) * ease(1.6);
     u.uWindow.value = c.window;
     u.uDayCursor.value = c.dayCursor;
+    u.uDayPoint.value = c.dayPoint;
     u.uSpecies.value = c.species;
     u.uStation.value = c.station;
     u.uKind.value = c.kind;

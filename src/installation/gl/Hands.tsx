@@ -1,19 +1,21 @@
 /**
  * Everything a visitor does to the canvas: drag to swing the camera, rest on a
- * grain to hear its name, click to read its record, brush the pond.
+ * grain to hear its name, click to read its record, brush the pond, turn the day
+ * by its ring, knock on a glass, run a finger down the summer.
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Vector3, type Vector4 } from 'three';
 import type { Act } from '../acts';
 import type { Archive } from '../data';
-import type { Layout } from '../layouts';
+import { SITE_X, type Layout } from '../layouts';
 import { snoise } from '../noise';
 import type { World } from '../world';
 import type { Handle } from './Director';
 import type { FieldControls } from './ParticleField';
 import { drop } from './ripples';
+import { dayAt, dialAt, glassAt, onRing, type Ray } from './touch';
 
 export interface Hover {
   index: number;
@@ -34,6 +36,10 @@ interface Props {
   onPick: (index: number | null) => void;
   onHover: (hover: Hover | null) => void;
   onTouch: () => void;
+  /** The day is being turned to this minute, or null when the hand lets go. */
+  onTurn: (minute: number | null) => void;
+  onKnock: (glass: number) => void;
+  onDay: (day: number) => void;
 }
 
 export function Hands(props: Props) {
@@ -43,8 +49,33 @@ export function Hands(props: Props) {
   const last = useRef({ hover: -1, scan: 0, ripple: 0, rx: 0, rz: 0 });
   const water = useRef(new Vector3()).current;
   const v = useRef(new Vector3()).current;
+  const places = useMemo(() => archive.sites.map(s => SITE_X[s.site] ?? 0), [archive]);
+  const ray = useRef<Ray>({ from: new Vector3(), along: new Vector3() }).current;
   const latest = useRef(props);
   latest.current = props;
+
+  /** The line of sight through a point of the canvas. */
+  function sight(px: number, py: number): Ray {
+    ray.from.copy(camera.position);
+    ray.along
+      .set((px / size.width) * 2 - 1, 1 - (py / size.height) * 2, 0.5)
+      .unproject(camera)
+      .sub(camera.position)
+      .normalize();
+    return ray;
+  }
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    // Where a point of the scene is on the page, for tests with a real pointer.
+    const project = (x: number, y: number, z: number) => {
+      const r = gl.domElement.getBoundingClientRect();
+      const q = new Vector3(x, y, z).project(camera);
+      return { x: r.left + (q.x * 0.5 + 0.5) * r.width, y: r.top + (0.5 - q.y * 0.5) * r.height };
+    };
+    Object.assign((globalThis as { __piece?: object }).__piece ?? {}, { project });
+  });
+  const see = useRef(sight);
+  see.current = sight;
 
   /** Nearest visible grain to a screen point, following the flock's real drift. */
   function nearest(px: number, py: number, radius: number): number {
@@ -89,14 +120,26 @@ export function Hands(props: Props) {
 
   useEffect(() => {
     const el = gl.domElement;
-    let down: { x: number; y: number; yaw: number; pitch: number; moved: boolean } | null = null;
+    let down: {
+      x: number;
+      y: number;
+      yaw: number;
+      pitch: number;
+      moved: boolean;
+      /** Took hold of the ring rather than of the camera. */
+      ring: boolean;
+    } | null = null;
+    const minuteAt = (p: { x: number; y: number }) => dialAt(see.current(p.x, p.y));
     const local = (e: PointerEvent) => {
       const r = el.getBoundingClientRect();
       return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
     const press = (e: PointerEvent) => {
       const h = handle.current;
-      down = { ...local(e), yaw: h.yaw, pitch: h.pitch, moved: false };
+      const p = local(e);
+      const hit = latest.current.act.key === 'dial' && progress.current >= 1 ? minuteAt(p) : null;
+      const ring = hit !== null && onRing(hit.radius);
+      down = { ...p, yaw: h.yaw, pitch: h.pitch, moved: false, ring };
       el.setPointerCapture(e.pointerId);
       latest.current.onTouch();
     };
@@ -112,11 +155,19 @@ export function Hands(props: Props) {
       if (!down.moved && Math.hypot(dx, dy) < 6) return;
       down.moved = true;
       el.style.cursor = 'grabbing';
-      const [yaw, pitch] = latest.current.act.reach;
       const h = handle.current;
+      if (down.ring) {
+        const hit = minuteAt(p);
+        // Across the middle the angle means nothing.
+        if (hit && hit.radius > 4) latest.current.onTurn(hit.minute);
+        return;
+      }
+      const [yaw, pitch] = latest.current.act.reach;
       h.held = true;
+      const was = h.yaw;
       h.yaw = Math.max(-yaw, Math.min(yaw, down.yaw - dx * 0.0042));
       h.pitch = Math.max(-pitch, Math.min(pitch, down.pitch + dy * 0.003));
+      controls.current.swing += (h.yaw - was) * 1.6;
     };
     const release = (e: PointerEvent) => {
       const h = handle.current;
@@ -125,9 +176,21 @@ export function Hands(props: Props) {
       el.style.cursor = '';
       if (down && !down.moved && progress.current >= 1) {
         const p = local(e);
-        const hit = find.current(p.x, p.y, e.pointerType === 'mouse' ? 22 : 38);
-        latest.current.onPick(hit < 0 ? null : hit);
+        const now = latest.current;
+        const fine = now.act.key === 'season' ? 10 : 22;
+        const hit = find.current(p.x, p.y, e.pointerType === 'mouse' ? fine : fine + 16);
+        now.onPick(hit < 0 ? null : hit);
+        if (now.act.key === 'index') {
+          const glass = glassAt(see.current(p.x, p.y), places);
+          if (glass >= 0) now.onKnock(glass);
+        }
+        if (hit < 0 && now.act.key === 'season') {
+          const day = dayAt(see.current(p.x, p.y), archive.meta.days);
+          if (day >= 0) now.onDay(day);
+        }
+        if (hit < 0 && down.ring) now.onTurn(minuteAt(p)?.minute ?? null);
       }
+      if (down?.ring) latest.current.onTurn(null);
       down = null;
       latest.current.onTouch();
     };
@@ -147,7 +210,7 @@ export function Hands(props: Props) {
       el.removeEventListener('pointercancel', release);
       el.removeEventListener('pointerleave', leave);
     };
-  }, [gl, handle, pointer, controls, progress]);
+  }, [gl, handle, pointer, controls, progress, archive, places]);
 
   useFrame(() => {
     const now = performance.now();
@@ -173,10 +236,26 @@ export function Hands(props: Props) {
     if (now - l.scan < 90) return;
     l.scan = now;
     const free = p && p.type === 'mouse' && !handle.current.held && progress.current >= 1;
-    const hit = free ? find.current(p.x, p.y, 16) : -1;
+    // On the tower the thread itself can be read, so a grain has to be meant.
+    const hit = free ? find.current(p.x, p.y, act.key === 'season' ? 7 : 16) : -1;
+    // Under the grains: a turn of the thread, a glass, the ring of the day.
+    let under = '';
+    let day = -1;
+    if (free && hit < 0) {
+      const line = sight(p.x, p.y);
+      if (act.key === 'season') day = dayAt(line, archive.meta.days);
+      else if (act.key === 'index' && glassAt(line, places) >= 0) under = 'pointer';
+      else if (act.key === 'dial') {
+        const at2 = dialAt(line);
+        if (at2 && onRing(at2.radius)) under = 'grab';
+      }
+      if (day >= 0) under = 'pointer';
+    }
+    controls.current.dayPoint = day;
+    if (!handle.current.held && gl.domElement.style.cursor !== 'grabbing')
+      gl.domElement.style.cursor = hit < 0 ? under : 'pointer';
     if (hit === l.hover) return;
     l.hover = hit;
-    if (!handle.current.held) gl.domElement.style.cursor = hit < 0 ? '' : 'pointer';
     latest.current.onHover(hit < 0 || !p ? null : { index: hit, x: p.x, y: p.y });
   });
 

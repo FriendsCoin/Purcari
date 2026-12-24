@@ -149,6 +149,10 @@
   line-height: 1.5;
   max-width: 27em;
   text-wrap: pretty;
+  /* The moon's path on the water runs under these words. */
+  text-shadow:
+    0 0 3px rgba(8, 9, 18, 0.7),
+    0 0 14px rgba(8, 9, 18, 0.75);
 }
 
 .caption dl {

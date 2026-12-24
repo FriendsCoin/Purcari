@@ -9,6 +9,7 @@ import {
   DoubleSide,
   Group,
   LineBasicMaterial,
+  MathUtils,
   Mesh,
   MeshBasicMaterial,
   RingGeometry,
@@ -16,11 +17,15 @@ import {
 } from 'three';
 import type { ActKey } from '../acts';
 import type { Archive } from '../data';
+import { GLASS } from '../glassModel';
+import { MODEL, SITE_X } from '../layouts';
 import { INK } from '../theme';
 import type { Stage, World } from '../world';
 import type { FieldControls } from './ParticleField';
+import type { Flight } from './Director';
 import { buildDial } from './dial';
 import { buildGlasses } from './glass';
+import { STANDS } from './routes';
 import { buildSpiral } from './spiral';
 
 function stationMarks(archive: Archive) {
@@ -60,12 +65,14 @@ export function Scenery({
   act,
   world,
   controls,
+  flight,
   fine,
 }: {
   archive: Archive;
   world: World;
   act: ActKey;
   controls: React.MutableRefObject<FieldControls>;
+  flight: React.MutableRefObject<Flight>;
   /** Enough GPU for the longer ray walks through the glass. */
   fine: boolean;
 }) {
@@ -83,7 +90,18 @@ export function Scenery({
     const round = piece(dial.group, 'model', 'dial');
     const thread = piece(spiral.group, 'lake', 'season');
     const cups = piece(glasses.group, 'lake', 'index');
-    return { pieces: [marks, round, thread, cups], round, thread, cups, dial, spiral, glasses };
+    const home = glasses.cups.find(cup => cup.x === SITE_X.Purcari) ?? glasses.cups[0];
+    return {
+      home,
+      pieces: [marks, round, thread, cups],
+      marks,
+      round,
+      thread,
+      cups,
+      dial,
+      spiral,
+      glasses,
+    };
   }, [archive, world, fine]);
 
   useEffect(
@@ -104,10 +122,23 @@ export function Scenery({
   const first = useRef(true);
   useFrame(({ camera, size }, delta) => {
     for (const p of set.pieces) {
-      // Nothing appears until its own ground is underfoot.
-      const goal = world.stage === p.stage && p.acts.includes(act) ? 1 : 0;
+      // Nothing appears until its own ground is underfoot, and cut to size.
+      const ready = p !== set.round || (world.disc < 37 && world.flood < 0.4);
+      const { route, t } = flight.current;
+      // The camera is on its way into the glass, or the lake is coming up to the ring.
+      const wanted =
+        (p === set.cups && route === 'wine') || (p === set.round && route === 'flood' && t < 0.4);
+      const goal = world.stage === p.stage && (wanted || (p.acts.includes(act) && ready)) ? 1 : 0;
+      if (p === set.cups && route === 'pour' && t < 1 && goal) p.level = 1;
       p.level += (goal - p.level) * (first.current ? 1 : 1 - Math.exp(-delta * (goal ? 1.3 : 3.2)));
-      p.group.visible = p.level > 0.004 && world.stage === p.stage;
+      // Marks on the valley go with it while it shrinks to the model.
+      const lent = p === set.marks && world.stage === 'model';
+      if (p === set.marks) {
+        p.group.scale.setScalar(lent ? MODEL.scale : 1);
+        p.group.position.set(0, 0, 0);
+        if (lent) p.group.position.copy(STANDS);
+      }
+      p.group.visible = p.level > 0.004 && (lent || world.stage === p.stage);
       if (!p.group.visible) continue;
       p.group.traverse(o => {
         const m = (o as Mesh).material;
@@ -119,6 +150,8 @@ export function Scenery({
 
     const c = controls.current;
     set.dial.set(c.sweep, set.round.level, world.time);
+    // The rising lake floats the ring off its place.
+    set.dial.group.position.y = MathUtils.smoothstep(world.flood, 0.4, 1) * 1.15;
 
     const thread = set.spiral.uniforms;
     thread.uLevel.value = set.thread.level;
@@ -128,6 +161,16 @@ export function Scenery({
     const cups = set.glasses.uniforms;
     cups.uAmount.value = set.cups.level;
     cups.uTime.value = world.time;
+    if (set.cups.group.visible) {
+      const home = set.home;
+      if (c.knock >= 0) set.glasses.knock(c.knock);
+      set.glasses.step(delta, camera.position, c.swing);
+      c.tilt.copy(home.tilt);
+      c.bowl.set(home.x, GLASS.bottom, home.level, set.cups.level);
+    } else c.bowl.w = 0;
+    c.knock = -1;
+    c.swing = 0;
+    thread.uPoint.value = c.dayPoint;
     const lens = (camera as PerspectiveCamera).projectionMatrix.elements[5];
     cups.uPixel.value = 2 / (lens * size.height);
   });

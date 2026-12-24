@@ -62,11 +62,13 @@ attribute vec3 aTag;
 attribute vec4 aWho;
 
 uniform float uMorph, uArc, uTime, uScale, uDrift, uCreature, uPush;
-uniform float uDayCursor, uSpecies, uStation, uKind, uPicked, uSweep;
+uniform float uDayPoint, uDayCursor, uSpecies, uStation, uKind, uPicked, uSweep;
 uniform vec2 uWindow, uChant;
 uniform vec2 uSung[8];
 uniform vec3 uPointer, uVia;
 uniform float uCross, uGhosts, uMirror;
+uniform vec4 uBowl; // x, bottom, level, on
+uniform vec2 uTilt;
 
 varying vec3 vColor;
 varying float vAlpha, vShape, vSeen, vSeed, vTurn, vHot;
@@ -98,6 +100,10 @@ void main(){
   vec3 ring = vec3(cos(turn) * aScatter.x - sin(turn) * aScatter.z, aScatter.y, sin(turn) * aScatter.x + cos(turn) * aScatter.z);
   pos = mix(pos, uVia + mix(aScatter, ring, over) * vec3(30.0, 9.0, 24.0), over);
 
+  // Grains in the wine lean with it.
+  vec2 inBowl = pos.xz - vec2(uBowl.x, 0.0);
+  pos.y += dot(inBowl, uTilt) * uBowl.w * smoothstep(uBowl.y, uBowl.z, pos.y) * step(length(inBowl), 8.0);
+
   // Birds ride a shared current, so neighbours turn together; animals sit still.
   float still = aSeen * uCreature;
   vec3 flow = stream(pos, uTime) * uDrift * (1.0 - still);
@@ -121,6 +127,7 @@ void main(){
     alpha *= 1.0 - smoothstep(uDayCursor, uDayCursor + 1.0, aDay);
     hot = max(hot, exp(-max(uDayCursor - aDay, 0.0) * 0.9));
   }
+  if (uDayPoint >= 0.0) hot = max(hot, 0.8 * step(abs(aDay - uDayPoint), 0.5));
   if (uSpecies >= 0.0) {
     float hit = step(abs(aSpecies - uSpecies), 0.5);
     alpha *= mix(0.06, 1.0, hit);

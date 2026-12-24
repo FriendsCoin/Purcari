@@ -1,0 +1,289 @@
+/**
+ * How the piece gets from one stage to the next. Neighbouring acts each have a
+ * passage of their own, and every one of them is a single unbroken shot:
+ *
+ * - `shrink`: the valley is the model. At the scale the model is shown the two
+ *   make the same picture, so the stage changes on the first frame, unseen, and
+ *   the camera simply backs away until the edge of the world comes into view.
+ * - `flood`: a lake rises round the model and the model goes down into it.
+ * - `wine`: the camera goes under in Purcari's glass and comes up in the pond.
+ * - `sky`: any other jump. It looks up until only sky is left and the flock with
+ *   it, and comes down somewhere else.
+ *
+ * `unfurl`, `drain` and `pour` are the first three run backwards.
+ */
+
+import { MathUtils, Vector2, Vector3 } from 'three';
+import type { Act } from '../acts';
+import { MODEL } from '../layouts';
+import { DRY, type Stage, type World } from '../world';
+
+export type Route = 'orbit' | 'sky' | 'shrink' | 'unfurl' | 'flood' | 'drain' | 'wine' | 'pour';
+
+export const SECONDS: Record<Route, number> = {
+  orbit: 4.6,
+  sky: 6.8,
+  shrink: 7.4,
+  unfurl: 7.4,
+  flood: 7.8,
+  drain: 7.8,
+  wine: 7.6,
+  pour: 7.6,
+};
+
+/** `from` is the act being left, or null if it had not been reached yet. */
+export function routeOf(stage: Stage, from: Act | null, to: Act): Route {
+  if (stage === to.stage) return 'orbit';
+  if (stage === 'valley' && to.stage === 'model') return 'shrink';
+  if (stage === 'model' && to.stage === 'valley') return 'unfurl';
+  if (stage === 'model' && to.stage === 'lake') return 'flood';
+  if (stage === 'lake' && to.stage === 'model') return 'drain';
+  if (from?.key === 'index' && to.key === 'estate') return 'wine';
+  if (from?.key === 'estate' && to.key === 'index') return 'pour';
+  return 'sky';
+}
+
+/** Radius that takes in the whole valley, corners and all. */
+export const ALL = 80;
+/** Deep enough for the highest hill to be gone. */
+const DEEP = 6;
+
+/** What the model and the lake around it are doing. */
+export interface Ground {
+  aloft: number;
+  disc: number;
+  flood: number;
+  sunk: number;
+  air: number;
+}
+const K = MODEL.scale;
+const VALLEY: Ground = { aloft: 0, disc: ALL, flood: 0, sunk: 0, air: 1 / K };
+const STAND: Ground = { aloft: 1, disc: MODEL.radius, flood: 0, sunk: 0, air: 1 };
+const LAKE: Ground = { aloft: 0, disc: MODEL.radius, flood: 1, sunk: DEEP, air: 1 };
+const BARE: Ground = { aloft: 0, disc: MODEL.radius, flood: 0, sunk: 0, air: 1 };
+
+export const groundOf = (stage: Stage): Ground => (stage === 'model' ? STAND : BARE);
+export const readGround = (w: World): Ground => ({
+  aloft: w.aloft,
+  disc: w.disc,
+  flood: w.flood,
+  sunk: w.sunk,
+  air: w.air,
+});
+
+const { lerp, smoothstep, smootherstep } = MathUtils;
+
+/** Sets the world for a moment of a passage; `was` is the ground it started from. */
+export function stageFor(w: World, route: Route, t: number, was: Ground, to: Stage): void {
+  const mix = (a: Ground, b: Ground, at: Ground) => {
+    w.aloft = lerp(a.aloft, b.aloft, at.aloft);
+    w.disc = lerp(a.disc, b.disc, at.disc);
+    w.flood = lerp(a.flood, b.flood, at.flood);
+    w.sunk = lerp(a.sunk, b.sunk, at.sunk);
+    // Sizes shrink by ratio, not by difference.
+    w.air = Math.exp(lerp(Math.log(a.air), Math.log(b.air), at.air));
+  };
+  const all = (v: number): Ground => ({ aloft: v, disc: v, flood: v, sunk: v, air: v });
+  if (route === 'shrink') {
+    w.stage = 'model';
+    mix(was, STAND, {
+      aloft: smoothstep(t, 0.44, 0.9),
+      disc: smootherstep(t, 0.08, 0.66),
+      flood: 1,
+      sunk: 1,
+      air: smoothstep(t, 0, 0.7),
+    });
+  } else if (route === 'unfurl') {
+    w.stage = t < 1 ? 'model' : to;
+    mix(was, VALLEY, {
+      aloft: smoothstep(t, 0.1, 0.56),
+      disc: smootherstep(t, 0.34, 0.92),
+      flood: smoothstep(t, 0, 0.3),
+      sunk: smoothstep(t, 0, 0.3),
+      air: smoothstep(t, 0.3, 1),
+    });
+  } else if (route === 'flood' && t < 0.5) {
+    w.stage = 'model';
+    mix(was, LAKE, {
+      aloft: smoothstep(t, 0.1, 0.5),
+      disc: 1,
+      flood: smoothstep(t, 0.01, 0.26),
+      sunk: smootherstep(t, 0.14, 0.5),
+      air: 1,
+    });
+  } else if (route === 'drain' && t >= 0.5) {
+    w.stage = 'model';
+    mix(LAKE, STAND, {
+      aloft: smoothstep(t, 0.5, 0.9),
+      disc: 1,
+      flood: smoothstep(t, 0.74, 0.99),
+      sunk: smootherstep(t, 0.5, 0.9),
+      air: 1,
+    });
+  } else {
+    if (t >= 0.5) w.stage = to;
+    if (route === 'orbit') mix(was, groundOf(to), all(t));
+    else if (route === 'sky') {
+      const next = groundOf(to);
+      const set = t < 0.5 ? was : next;
+      mix(set, set, all(0));
+      w.aloft = lerp(was.aloft, next.aloft, smoothstep(t, 0.3, 0.7));
+    } else mix(BARE, BARE, all(0));
+  }
+}
+
+export interface Pose {
+  eye: Vector3;
+  look: Vector3;
+  fov: number;
+  /** Where the subject sits off centre, as a share of the frame. */
+  shift: Vector2;
+}
+
+export const pose = (): Pose => ({
+  eye: new Vector3(),
+  look: new Vector3(),
+  fov: 40,
+  shift: new Vector2(),
+});
+
+/** Offset of the model from the valley it is made of, scene units. */
+export const STANDS = new Vector3(-MODEL.x, -MODEL.level, -MODEL.z).multiplyScalar(K);
+/** The same view of the valley, taken of the model. */
+export function toModel(p: Pose): Pose {
+  p.eye.multiplyScalar(K).add(STANDS);
+  p.look.multiplyScalar(K).add(STANDS);
+  return p;
+}
+/** And back. */
+export function toValley(p: Pose): Pose {
+  p.eye.sub(STANDS).divideScalar(K);
+  p.look.sub(STANDS).divideScalar(K);
+  return p;
+}
+
+/** Heading, elevation and distance of a pose's line of sight. */
+function aim(p: Pose, v: Vector3): [number, number, number] {
+  v.subVectors(p.look, p.eye);
+  const far = v.length();
+  return [Math.atan2(v.x, v.z), Math.asin(v.y / far), far];
+}
+
+function facing(out: Pose, yaw: number, pitch: number, far: number) {
+  out.look.set(
+    out.eye.x + Math.sin(yaw) * Math.cos(pitch) * far,
+    out.eye.y + Math.sin(pitch) * far,
+    out.eye.z + Math.cos(yaw) * Math.cos(pitch) * far
+  );
+}
+
+const v = new Vector3();
+const c1 = new Vector3();
+const c2 = new Vector3();
+const end = new Vector3();
+
+function bezier(out: Vector3, a: Vector3, b: Vector3, c: Vector3, d: Vector3, t: number) {
+  const s = 1 - t;
+  out
+    .copy(a)
+    .multiplyScalar(s * s * s)
+    .addScaledVector(b, 3 * s * s * t)
+    .addScaledVector(c, 3 * s * t * t)
+    .addScaledVector(d, t * t * t);
+}
+
+/** Between two views on one stage: round the subject, never through it. */
+function orbit(out: Pose, a: Pose, b: Pose, t: number, arc = 0.12) {
+  out.eye.lerpVectors(a.eye, b.eye, t);
+  out.eye.y += Math.sin(Math.PI * t) * a.eye.distanceTo(b.eye) * arc;
+  const near = Math.hypot(out.eye.x, out.eye.z);
+  const want = lerp(Math.hypot(a.eye.x, a.eye.z), Math.hypot(b.eye.x, b.eye.z), t);
+  if (near > 1 && near < want) {
+    out.eye.x *= 1 + (want / near - 1) * 0.8;
+    out.eye.z *= 1 + (want / near - 1) * 0.8;
+  }
+  out.look.lerpVectors(a.look, b.look, t);
+  out.fov = lerp(a.fov, b.fov, t);
+}
+
+/** Up into the sky, across, and down again. */
+function overhead(out: Pose, a: Pose, b: Pose, t: number) {
+  const up = smootherstep(t, 0, 0.4) * (1 - smootherstep(t, 0.6, 1));
+  const glide = smootherstep(t, 0.36, 0.64);
+  const [yawA, pitchA, farA] = aim(a, v);
+  const [yawB, pitchB, farB] = aim(b, v);
+  const turn = MathUtils.euclideanModulo(yawB - yawA + Math.PI, Math.PI * 2) - Math.PI;
+  out.eye.lerpVectors(a.eye, b.eye, glide);
+  out.eye.y += up * 8;
+  facing(out, yawA + turn * glide, lerp(t < 0.5 ? pitchA : pitchB, 1.42, up), lerp(farA, farB, t));
+  out.fov = lerp(a.fov, b.fov, t) + up * 10;
+}
+
+/** From the shore, up over the rim of the glass and down into it. `x` runs 0–1. */
+function dive(out: Pose, a: Pose, bowl: Vector3, x: number) {
+  c1.set(lerp(a.eye.x, bowl.x, 0.55), bowl.y + 15, a.eye.z * 0.62);
+  c2.set(bowl.x, bowl.y + 22, bowl.z + 6);
+  end.set(bowl.x, bowl.y - 2.6, bowl.z + 1.2);
+  bezier(out.eye, a.eye, c1, c2, end, x);
+  // Eyes on the wine, until it is close enough to come level with it.
+  v.copy(bowl).lerp(a.look, 1 - smoothstep(x, 0.02, 0.6));
+  out.look.copy(v);
+  v.set(bowl.x, bowl.y - 1.2, bowl.z - 9);
+  out.look.lerp(v, smoothstep(x, 0.8, 1));
+  out.fov = lerp(a.fov, 58, smoothstep(x, 0.35, 0.95));
+}
+
+/** Out of the pond, up to where one would stand. `x` runs 0–1. */
+function surface(out: Pose, b: Pose, x: number) {
+  const up = smootherstep(x, 0.04, 1);
+  out.eye.copy(b.eye);
+  out.eye.y = lerp(0.35, b.eye.y, up);
+  out.eye.z = b.eye.z - (1 - up) * 9;
+  out.look.copy(b.look);
+  out.look.y = lerp(b.look.y * 0.45, b.look.y, up);
+  out.fov = lerp(52, b.fov, up);
+}
+
+/** Height of the wine in the frame and how much it hides, for an eye in the bowl. */
+function under(w: World, height: number) {
+  w.wine.line = lerp(DRY, 1.25, smoothstep(-height, -1.5, 0.7));
+  w.wine.full = smoothstep(-height, 0.2, 2.2);
+}
+
+/**
+ * The view at `t` of a passage. Poses on the valley's stage are expected in the
+ * valley's units; those of `shrink` and `unfurl` come out in the model's.
+ */
+export function fly(
+  out: Pose,
+  route: Route,
+  t: number,
+  a: Pose,
+  b: Pose,
+  bowl: Vector3,
+  w: World
+): void {
+  w.wine.line = DRY;
+  w.wine.full = 0;
+  out.shift.lerpVectors(a.shift, b.shift, t);
+  if (route === 'sky') overhead(out, a, b, t);
+  else if (route === 'wine' || route === 'pour') {
+    const x = route === 'wine' ? t * 2 : 2 - t * 2;
+    const [glass, pond] = route === 'wine' ? [a, b] : [b, a];
+    if (x <= 1) {
+      dive(out, glass, bowl, x);
+      // From the shore the eye is lower than the wine as well, and quite dry.
+      if (x > 0.6) under(w, out.eye.y - bowl.y);
+      out.shift.copy(glass.shift).multiplyScalar(1 - smoothstep(x, 0.2, 0.8));
+    } else {
+      surface(out, pond, x - 1);
+      w.wine.line = lerp(1.25, DRY, smoothstep(x, 1.16, 1.5));
+      w.wine.full = 1 - smoothstep(x, 1.02, 1.26);
+      out.shift.copy(pond.shift).multiplyScalar(smoothstep(x, 1.2, 1.9));
+    }
+  } else orbit(out, a, b, t, route === 'shrink' || route === 'unfurl' ? 0.02 : 0.12);
+}
+
+/** How far the clock has run at `t`. Hours that would only flicker pass unseen. */
+export const hoursAt = (route: Route, t: number) =>
+  route === 'wine' || route === 'pour' ? smoothstep(t, 0.44, 0.54) : t;

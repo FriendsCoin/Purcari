@@ -13,9 +13,9 @@ import {
   Vector2,
   Vector3,
 } from 'three';
-import { mulberry32 } from '../layouts';
+import { MODEL, mulberry32 } from '../layouts';
 import { LAKE_MOON, type World } from '../world';
-import { HAZE, MIST, drift, hazeUniforms } from './haze';
+import { HAZE, MIST, air, bound, drift, hazeUniforms, stand } from './haze';
 
 const RADIUS = 700;
 const ESTATE_MOON = new Vector3(0.1, 0.27, -0.95).normalize();
@@ -202,7 +202,16 @@ export function Sky({ world, gain }: { world: World; gain: React.MutableRefObjec
     stars.position.copy(camera.position);
     const u = dome.material.uniforms;
     u.uAloft.value = world.aloft;
-    const lake = world.stage === 'lake';
+    const lake = world.stage === 'lake' || world.flood > 0;
+    const k = MODEL.scale;
+    if (world.stage === 'model' && !lake)
+      stand.value.set(-MODEL.x * k, -MODEL.level * k, -MODEL.z * k, k);
+    else stand.value.set(0, 0, 0, 1);
+    air.value = world.air;
+    bound.value =
+      world.stage !== 'model'
+        ? 1
+        : MathUtils.smoothstep(world.disc, MODEL.radius, MODEL.radius + 8);
     u.uNight.value = lake || world.stage === 'estate' ? world.night : 0;
     u.uMoon.value = lake ? LAKE_MOON : ESTATE_MOON;
     u.uFace.value.set(lake ? 1.8 : 1, lake ? 0.8 : 0);

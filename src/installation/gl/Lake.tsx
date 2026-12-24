@@ -12,17 +12,20 @@ import {
   Color,
   CylinderGeometry,
   Group,
+  MathUtils,
   Mesh,
   ShaderMaterial,
   Vector2,
   type Vector4,
 } from 'three';
 import type { ActKey } from '../acts';
-import { ISLETS, mulberry32 } from '../layouts';
+import { ISLETS, MODEL, mulberry32 } from '../layouts';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LAKE_MOON, type World } from '../world';
 import { Grove, KIND, lightGrove } from './grove';
 import { HAZE, hazeUniforms } from './haze';
 import { buildLake } from './pond';
+import { drop } from './ripples';
 
 const TAU = Math.PI * 2;
 /** Waterline of the far shore, in every direction from the middle of the lake. */
@@ -57,7 +60,7 @@ function shore(world: World) {
     g,
     new ShaderMaterial({
       side: 2,
-      uniforms: hazeUniforms(world),
+      uniforms: { ...hazeUniforms(world), uVeil: { value: 1 } },
       vertexShader: /* glsl */ `
         varying vec3 vW;
         void main(){
@@ -66,10 +69,11 @@ function shore(world: World) {
         }`,
       fragmentShader: /* glsl */ `
         ${HAZE}
+        uniform float uVeil;
         varying vec3 vW;
         void main(){
           vec3 air = haze(vW - cameraPosition);
-          gl_FragColor = vec4(mix(air * vec3(0.16, 0.2, 0.17), air, smoothstep(2.0, 26.0, vW.y) * 0.6 + 0.12), 1.0);
+          gl_FragColor = vec4(mix(air * vec3(0.16, 0.2, 0.17), air, smoothstep(2.0, 26.0, vW.y) * 0.6 + 0.12), uVeil);
         }`,
     })
   );
@@ -144,17 +148,32 @@ function reeds(world: World, soft: boolean) {
   return grove.build(world, new Vector2(1e4, 1e4), soft);
 }
 
-/** Night air standing in front of the far shore. */
+/**
+ * Night air standing in front of the far shore: a few sheets of it, one behind
+ * another, each let down to nothing at the water so none of them draws a line there.
+ */
+const SHEETS = [92, 106, 119, 131, 142];
+
 function bank(world: World) {
-  const g = new CylinderGeometry(130, 130, 22, 128, 1, true);
-  g.translate(0, 10.8, 0);
+  const sheets = SHEETS.map(r => {
+    const sheet = new CylinderGeometry(r, r, 20, 128, 1, true);
+    sheet.translate(0, 9.8, 0);
+    return sheet;
+  });
+  const g = mergeGeometries(sheets);
+  sheets.forEach(sheet => sheet.dispose());
   const mesh = new Mesh(
     g,
     new ShaderMaterial({
       side: BackSide,
       transparent: true,
       depthWrite: false,
-      uniforms: { ...hazeUniforms(world), uTime: { value: 0 }, uMoon: { value: LAKE_MOON } },
+      uniforms: {
+        ...hazeUniforms(world),
+        uTime: { value: 0 },
+        uMoon: { value: LAKE_MOON },
+        uVeil: { value: 1 },
+      },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
         varying vec3 vW;
@@ -164,7 +183,7 @@ function bank(world: World) {
           gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform float uTime;
+        uniform float uTime, uVeil;
         uniform vec3 uMoon;
         ${HAZE}
         varying vec2 vUv;
@@ -177,15 +196,18 @@ function bank(world: World) {
         }
         void main(){
           // Whole turns of the noise, so the ring closes on itself.
-          float x = abs(vUv.x * 2.0 - 1.0) * 26.0;
+          float far = length(vW.xz);
+          float x = abs(vUv.x * 2.0 - 1.0) * 26.0 + far * 1.7;
           float n = noise(vec2(x + uTime * 0.05, vW.y * 0.22 - uTime * 0.03)) * 0.6
                   + noise(vec2(x * 2.6 - uTime * 0.07, vW.y * 0.5 + 9.0)) * 0.4;
-          float a = smoothstep(0.3, 0.9, n + 0.5 * (1.0 - vUv.y)) * pow(1.0 - vUv.y, 1.7) * 0.9;
+          float out1 = smoothstep(84.0, 142.0, far);
+          float a = smoothstep(0.42 - 0.2 * out1, 0.95, n + 0.45 * (1.0 - vUv.y)) * pow(1.0 - vUv.y, 2.6 - 1.2 * out1);
+          a *= smoothstep(-0.1, 2.2 + 2.0 * n, vW.y) * (0.22 + 0.4 * out1);
           // Moonlight stays in it, most of all under the moon.
           vec3 look = normalize(vW - cameraPosition);
           float under = pow(max(dot(normalize(look.xz), normalize(uMoon.xz)), 0.0), 14.0);
           vec3 c = haze(look) * 1.5 + vec3(0.02, 0.028, 0.045) + vec3(0.075, 0.085, 0.11) * under;
-          gl_FragColor = vec4(c, a);
+          gl_FragColor = vec4(c, a * uVeil);
         }`,
     })
   );
@@ -214,8 +236,9 @@ export function Lake({
     const beds = reeds(world, soft);
     const air = bank(world);
     const water = buildLake(mirror, world);
-    root.add(shore(world), trees, beds, air, water);
-    return { root, trees, beds, air, water, grown: 0 };
+    const land = shore(world);
+    root.add(land, trees, beds, air, water);
+    return { root, land, trees, beds, air, water, grown: 0, sunk: 0, next: 0 };
   }, [world, mirror, soft]);
 
   useEffect(
@@ -231,9 +254,28 @@ export function Lake({
   );
 
   useFrame((_, delta) => {
-    const on = world.stage === 'lake';
-    set.root.visible = on;
-    if (!on) return;
+    const veil = world.stage === 'lake' ? 1 : world.flood;
+    set.root.visible = veil > 0;
+    if (!veil) return;
+    // It rises round the model: the water first, then the woods along it.
+    const seen = MathUtils.smoothstep(veil, 0, 0.45);
+    set.water.position.y = -2.6 * (1 - MathUtils.smoothstep(veil, 0.25, 1));
+    // What goes under troubles the surface.
+    const { sunk } = world;
+    if (world.flood > 0.6 && sunk > 0.1 && sunk !== set.sunk && world.time > set.next) {
+      const a = world.time * 2.4;
+      const r = MODEL.radius * MODEL.scale * Math.sqrt(Math.max(0.05, 1 - sunk / 6.5));
+      drop(ripples.current, Math.cos(a) * r, Math.sin(a) * r, world.time, 1.1);
+      set.next = world.time + 0.32;
+    }
+    set.sunk = sunk;
+    for (const part of [set.land, set.water]) {
+      const m = part.material as ShaderMaterial;
+      m.transparent = veil < 1;
+      m.uniforms.uVeil.value = seen;
+    }
+    set.air.material.uniforms.uVeil.value = veil;
+    set.trees.material.uniforms.uStature.value = veil * veil * (3 - 2 * veil);
     lightGrove(set.trees, world, 0.9, 0.5);
     lightGrove(set.beds, world, 0.8, 0.55);
     set.trees.material.uniforms.uFogRange.value.set(40, 300, 0.75);

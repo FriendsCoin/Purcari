@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { DirectionalLight, HemisphereLight, Object3D } from 'three';
-import type { World } from '../world';
+import { MODEL } from '../layouts';
+import { underSky, type World } from '../world';
 
 /** Half-width of ground the shadow map has to cover, by stage. */
 const REACH = { valley: 66, model: 15 };
@@ -31,7 +32,10 @@ export function Lights({ world, shadows }: { world: World; shadows: number }) {
   useFrame(({ gl }) => {
     const { key, fill } = rig;
     // Only the hour moves a shadow, so a held act does not pay for them.
-    if (rig.stage !== world.stage) rig.fresh = 12;
+    // Until the model is cut out of it, the whole valley still needs its shadows.
+    const near = world.stage === 'model' && world.disc < 45;
+    const scope = near ? 'model' : world.stage === 'model' ? 'cutting' : world.stage;
+    if (rig.stage !== scope) rig.fresh = 12;
     gl.shadowMap.autoUpdate = false;
     if (
       rig.fresh > 0 ||
@@ -41,9 +45,10 @@ export function Lights({ world, shadows }: { world: World; shadows: number }) {
       rig.hour = world.hour;
       rig.fresh -= 1;
     }
-    if (rig.stage !== world.stage) {
-      rig.stage = world.stage;
-      const reach = world.stage === 'model' ? REACH.model : REACH.valley;
+    if (rig.stage !== scope) {
+      rig.stage = scope;
+      const reach =
+        scope === 'cutting' ? REACH.valley * MODEL.scale : near ? REACH.model : REACH.valley;
       const c = key.shadow.camera;
       Object.assign(c, { left: -reach, right: reach, top: reach, bottom: -reach });
       c.updateProjectionMatrix();
@@ -54,11 +59,11 @@ export function Lights({ world, shadows }: { world: World; shadows: number }) {
     key.position.copy(world.key).multiplyScalar(150);
     key.color.copy(world.sky.light);
     // The model floats in the dark, where full daylight would only bleach it.
-    const under = world.stage === 'model' ? 0.62 : 1;
-    key.intensity = world.sky.power * 1.72 * under;
+    const under = underSky(world);
+    key.intensity = world.sky.power * 1.72 * under.key;
     fill.color.copy(world.sky.mid).lerp(world.sky.zenith, 0.3);
     fill.groundColor.copy(world.sky.horizon).multiplyScalar(0.35);
-    fill.intensity = world.sky.ambient * 3.9 * under;
+    fill.intensity = world.sky.ambient * 3.9 * under.fill;
   });
 
   return <primitive object={rig.root} />;

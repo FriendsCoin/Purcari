@@ -33,8 +33,9 @@ import valleyUrl from '../assets/valley.jpg';
 import type { Archive, GeoShape, Landscape } from '../data';
 import { MODEL, mulberry32 } from '../layouts';
 import type { Projection } from '../projection';
-import type { World } from '../world';
+import { underSky, type World } from '../world';
 import { UNIT, facadeGeometry, pictures } from './baked';
+import { COVER, buildClouds, coverUniforms } from './clouds';
 import { HAZE, MIST, hazeUniforms, hazed } from './haze';
 import { Grove, KIND, lightGrove } from './grove';
 
@@ -218,8 +219,6 @@ function buildTerrain(p: Projection, land: Landscape): BufferGeometry | null {
 
 /** Everything beyond this circle is left out while the valley is a model on a stand. */
 type Disc = { value: Vector3 };
-const WHOLE = new Vector3(0, 0, 1e9);
-const ROUND = new Vector3(MODEL.x, MODEL.z, MODEL.radius);
 
 function terrainMaterial(
   world: World,
@@ -231,6 +230,7 @@ function terrainMaterial(
   const material = new MeshLambertMaterial({ map });
   const uniforms = {
     ...hazeUniforms(world),
+    ...coverUniforms,
     uWater: { value: water },
     uHalf: { value: new Vector2(p.extent.width / 2, p.extent.depth / 2) },
     uMid: { value: world.sky.mid },
@@ -257,6 +257,7 @@ function terrainMaterial(
         uniform float uTime, uMist;
         ${HAZE}
         ${MIST}
+        ${COVER}
         // The eye in the valley's own units, whatever size the valley is shown at.
         #define EYE ((cameraPosition - uPlace.xyz) / uPlace.w)
         float n2(vec2 p){ return sin(p.x) * sin(p.y); }
@@ -292,6 +293,8 @@ function terrainMaterial(
         // The satellite sees shade as blue; from down here a thicket is olive.
         paint.b = min(paint.b, paint.g * 0.42);
         paint.r = max(paint.r, paint.g * 0.62);
+        // A lamp close by burns dry grass out sooner than the sun does.
+        paint *= mix(vec3(0.74, 0.88, 0.74), vec3(1.0), uBound);
         diffuseColor.rgb = paint * max(1.0 + tone * 0.85, 0.25);
         float wet = smoothstep(0.35, 0.65, texture2D(uWater, vMapUv).r);
         wetness = wet;
@@ -306,6 +309,8 @@ function terrainMaterial(
       .replace(
         '#include <opaque_fragment>',
         /* glsl */ `
+        // Cloud takes the sun away and leaves the sky.
+        outgoingLight = mix(reflectedLight.indirectDiffuse, outgoingLight, shade(vW.xz));
         vec3 toEye = normalize(EYE - vW);
         vec3 wave = normalize(vec3(n2(vW.xz * 5.0 + uTime * 0.7) * 0.05, 1.0, n2(vW.zx * 6.1 - uTime * 0.6) * 0.05));
         vec3 r = reflect(-toEye, wave);
@@ -320,12 +325,12 @@ function terrainMaterial(
         vec3 look = vW - EYE;
         vec3 air = haze(look);
         float d = length(look) * uPlace.w;
-        float far = smoothstep(70.0, 190.0, d) * 0.72;
+        float far = smoothstep(70.0, 190.0, d * uAir) * 0.72;
         // Night air pools over the flood plain and burns off with the sun.
         float drift = 0.5 + 0.5 * n2(vW.xz * 0.11 + vec2(uTime * 0.05, uTime * 0.03)) * n2(vW.zx * 0.23 - uTime * 0.04);
         float low = exp(-max(vW.y - 0.3, 0.0) * 1.7) * uMist * (0.12 + 0.88 * drift * drift);
         vec2 q = abs(vW.xz) / uHalf;
-        float edge = smoothstep(0.74, 0.985, max(q.x, q.y));
+        float edge = smoothstep(0.74, 0.985, max(q.x, q.y)) * uBound;
         gl_FragColor.rgb = mix(gl_FragColor.rgb, air, max(far, low));
         if (edge > 0.0) gl_FragColor.rgb = mix(gl_FragColor.rgb, mist(look), edge);`
       );
@@ -349,61 +354,154 @@ function terrainMaterial(
 
 /** The cut through the ground under the model: topsoil, loess, clay, limestone. */
 const BEDS: Array<[depth: number, tone: string]> = [
-  [0.45, '#4b3c2a'],
-  [1.5, '#a8865a'],
-  [2.1, '#7d5f3e'],
-  [3.7, '#c0a26f'],
-  [4.5, '#8f6b4a'],
-  [6.2, '#94896f'],
-  [6.8, '#6d634e'],
-  [99, '#a0967e'],
+  [0.4, '#3a2b1c'],
+  [0.75, '#6d4f33'],
+  [2.0, '#a9834f'],
+  [2.5, '#7a4f33'],
+  [3.9, '#bf9a5f'],
+  [4.6, '#8d5c3b'],
+  [6.0, '#b3a27f'],
+  [6.6, '#7c6f58'],
+  [99, '#c9bd9c'],
 ];
 
-function cutaway(p: Projection) {
+/**
+ * A wall round the edge of whatever ground is left. It is two rings of points; the
+ * beds are found in the shader from how far below the turf a pixel is.
+ */
+function cutaway(world: World, p: Projection) {
   const N = 420;
-  const DOWN = 44;
-  const pos: number[] = [];
-  const nor: number[] = [];
-  const col: number[] = [];
+  const pos = new Float32Array((N + 1) * 6);
+  const nor = new Float32Array((N + 1) * 6);
+  const top = new Float32Array((N + 1) * 2);
   const index: number[] = [];
-  const beds = BEDS.map(([depth, tone]) => ({ depth, tone: new Color(tone) }));
-  const c = new Color();
-  const grain = mulberry32(1903);
   for (let i = 0; i <= N; i += 1) {
     const a = (i / N) * Math.PI * 2;
-    const x = MODEL.x + Math.cos(a) * MODEL.radius;
-    const z = MODEL.z + Math.sin(a) * MODEL.radius;
-    const top = p.groundAt(x, z);
-    for (let j = 0; j <= DOWN; j += 1) {
-      const y = top + ((MODEL.floor - top) * j) / DOWN;
-      // Beds wander a little, and more so near the surface.
-      const wave = 0.35 * Math.sin(a * 5 + 1) + 0.2 * Math.sin(a * 13 + y) + 0.1 * Math.sin(a * 37);
-      const depth = top - y + wave * Math.min(1, (top - y) * 1.5);
-      const bed = beds.find(b => depth < b.depth) ?? beds[beds.length - 1];
-      c.copy(bed.tone).multiplyScalar(0.72 + grain() * 0.3 + 0.12 * Math.sin(y * 21 + a * 3));
-      pos.push(x, y, z);
-      nor.push(Math.cos(a), 0, Math.sin(a));
-      col.push(c.r, c.g, c.b);
-      if (i < N && j < DOWN) {
-        const k = i * (DOWN + 1) + j;
-        index.push(k, k + DOWN + 1, k + 1, k + 1, k + DOWN + 1, k + DOWN + 2);
-      }
-    }
+    for (const k of [0, 3]) nor.set([Math.cos(a), 0, Math.sin(a)], i * 6 + k);
+    if (i < N) index.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
   }
   const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
-  g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
+  const at = new BufferAttribute(pos, 3);
+  const turf = new BufferAttribute(top, 1);
+  g.setAttribute('position', at);
+  g.setAttribute('normal', new BufferAttribute(nor, 3));
+  g.setAttribute('aTop', turf);
   g.setIndex(index);
-  const wall = new Mesh(g, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
+  const material = new MeshLambertMaterial({ side: DoubleSide });
+  material.onBeforeCompile = shader => {
+    shader.uniforms.uBeds = { value: BEDS.map(([, tone]) => new Color(tone)) };
+    shader.uniforms.uHalf = { value: new Vector2(p.extent.width / 2, p.extent.depth / 2) };
+    shader.uniforms.uDepths = { value: BEDS.map(([depth]) => depth) };
+    Object.assign(shader.uniforms, hazeUniforms(world));
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute float aTop;\nvarying float vTop;\nvarying vec3 vRaw, vAt;'
+      )
+      .replace(
+        '#include <project_vertex>',
+        '#include <project_vertex>\nvTop = aTop;\nvRaw = position;\nvAt = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `#include <common>
+        uniform vec3 uBeds[${BEDS.length}];
+        uniform float uDepths[${BEDS.length}];
+        uniform vec2 uHalf;
+        varying float vTop;
+        varying vec3 vRaw, vAt;
+        ${HAZE}
+        ${MIST}
+        float relief = 0.0;
+        float bedNoise(vec2 q){ return mistNoise(q) * 0.55 + mistNoise(q * 2.3 + 4.0) * 0.28 + mistNoise(q * 5.1 + 9.0) * 0.17; }`
+      )
+      .replace(
+        '#include <map_fragment>',
+        /* glsl */ `#include <map_fragment>
+        vec3 from = vRaw - vec3(${MODEL.x.toFixed(1)}, 0.0, ${MODEL.z.toFixed(1)});
+        // Arc length, measured from the back so the seam is never in view.
+        float along = atan(from.x, from.z) * ${MODEL.radius.toFixed(1)};
+        float deep = vTop - vRaw.y;
+        float ease = min(1.0, deep * 1.2);
+        // Beds pinch and swell, and dip a little toward the river.
+        float d = deep + ease * ((bedNoise(vec2(along * 0.16, vRaw.y * 0.35)) - 0.5) * 1.5 + 0.25 * sin(along * 0.06 + 1.0));
+        vec3 bed = uBeds[${BEDS.length - 1}];
+        float inBed = 0.0;
+        for (int i = ${BEDS.length - 1}; i >= 0; i--) {
+          float w = fwidth(d) + 0.012;
+          float over = 1.0 - smoothstep(uDepths[i] - w, uDepths[i] + w, d);
+          bed = mix(bed, uBeds[i], over);
+          inBed = mix(inBed, float(i), over);
+        }
+        // Detail finer than a pixel is left out, or it crawls.
+        float fine = 1.0 - smoothstep(0.2, 0.7, max(fwidth(along) * 9.0, fwidth(vRaw.y) * 12.0));
+        float grit = mix(0.5, mistNoise(vec2(along * 9.0, vRaw.y * 12.0)), fine);
+        float seam = mistNoise(vec2(along * 0.8, d * 9.0 + inBed * 7.0));
+        // Pebbles in the gravel beds, roots in the topsoil.
+        float stone = smoothstep(0.74, 0.8, mistNoise(vec2(along * 3.1, vRaw.y * 5.0) + inBed)) * step(1.5, inBed) * (0.4 + 0.6 * step(4.5, inBed));
+        float roots = smoothstep(0.62, 0.7, mistNoise(vec2(along * 6.0 + d * 2.0, d * 1.6))) * (1.0 - smoothstep(0.2, 1.3, d));
+        relief = (grit * 0.5 + seam * 0.7 + stone * 0.9) * (0.15 + 0.85 * fine);
+        bed *= 0.62 + 0.34 * seam + 0.24 * grit;
+        bed = mix(bed, vec3(0.62, 0.57, 0.46), stone * 0.55);
+        bed = mix(bed, vec3(0.11, 0.075, 0.045), roots * 0.7);
+        // The lip of turf hangs over a little and keeps the light off.
+        bed *= 0.45 + 0.55 * smoothstep(0.0, 0.55, deep);
+        bed = mix(vec3(0.13, 0.17, 0.06), bed, smoothstep(0.06, 0.2, deep + (grit - 0.5) * 0.12));
+        diffuseColor.rgb = bed;`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        /* glsl */ `#include <normal_fragment_maps>
+        {
+          vec3 sx = dFdx(vAt), sy = dFdy(vAt);
+          vec3 up = cross(sy, normalize(cross(sx, sy)));
+          vec3 across = cross(normalize(cross(sx, sy)), sx);
+          float area = max(dot(sx, across), 1e-6);
+          vec3 slope = (dFdx(relief) * up + dFdy(relief) * -across) / area;
+          float steep = length(slope);
+          slope *= min(1.0, 6.0 / max(steep, 1e-4)) * 0.05;
+          normal = normalize(normal + (viewMatrix * vec4(slope, 0.0)).xyz);
+        }`
+      )
+      .replace(
+        '#include <fog_fragment>',
+        /* glsl */ `
+        // Where the land itself runs out there is nothing to cut.
+        vec2 rim = abs(vRaw.xz) / uHalf;
+        float brink = max(rim.x, rim.y);
+        if (brink > 0.985) discard;
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, mist(vAt - cameraPosition), smoothstep(0.74, 0.985, brink) * uBound);`
+      );
+  };
+  const wall = new Mesh(g, material);
+  wall.frustumCulled = false;
   wall.visible = false;
-  return wall;
+  let drawn = -1;
+  return {
+    wall,
+    /** Follows the edge in as the ground is cut down to size. */
+    fit(radius: number) {
+      if (Math.abs(radius - drawn) < 1e-3) return;
+      drawn = radius;
+      for (let i = 0; i <= N; i += 1) {
+        const a = (i / N) * Math.PI * 2;
+        const x = MODEL.x + Math.cos(a) * radius;
+        const z = MODEL.z + Math.sin(a) * radius;
+        const y = p.groundAt(x, z);
+        pos.set([x, y, z, x, MODEL.floor, z], i * 6);
+        top.fill(y, i * 2, i * 2 + 2);
+      }
+      at.needsUpdate = true;
+      turf.needsUpdate = true;
+    },
+  };
 }
 
 /** Thins planting and houses out before the ground dissolves under them. */
-function onStage(p: Projection, x: number, z: number, dice: number) {
+function onStage(p: Projection, x: number, z: number, dice: number, from = 0.86, over = 0.12) {
   const q = Math.max(Math.abs(x) / (p.extent.width / 2), Math.abs(z) / (p.extent.depth / 2));
-  return dice > (q - 0.7) / 0.16;
+  return dice > (q - from) / over;
 }
 
 const pickFrom = (cells: number[], dice: number) => cells[Math.floor(dice * cells.length)];
@@ -592,6 +690,9 @@ function buildMeadow(
   }
 }
 
+/** The cut only starts to show inside this radius. */
+const EDGE = 62;
+
 /** Reach of a window's glow, scene units. */
 const LAMP = 0.34;
 
@@ -666,7 +767,8 @@ function buildVillages(
   const homes = land.buildings.filter(b => {
     if (b.pts.length < 4) return false;
     const { cx, cz } = longAxis(ring(p, b));
-    return onStage(p, cx, cz, rnd());
+    // Houses do not melt into the mist, so they stop short of it.
+    return onStage(p, cx, cz, rnd(), 0.7, 0.16);
   });
   const mesh = new InstancedMesh(
     houseGeometry(),
@@ -781,7 +883,7 @@ export function Valley({
     if (!land || !terrain) return null;
     const root = new Group();
     const half = new Vector2(p.extent.width / 2, p.extent.depth / 2);
-    const disc: Disc = { value: WHOLE };
+    const disc: Disc = { value: new Vector3(MODEL.x, MODEL.z, 1e9) };
     const plants: ReturnType<Grove['build']>[] = [];
     const grow = (grove: Grove) => {
       const mesh = grove.build(world, half, soft, disc);
@@ -803,8 +905,9 @@ export function Valley({
     grow(planting);
     const evening = { value: 0 };
     const { mesh: village, lights } = buildVillages(world, p, land, evening, disc);
-    const cut = cutaway(p);
-    root.add(ground, village, lights, cut);
+    const cut = cutaway(world, p);
+    root.add(ground, village, lights, cut.wall);
+    const clouds = buildClouds(world);
 
     let lamps: MeshLambertMaterial | null = null;
     if (land.chateau) {
@@ -838,16 +941,17 @@ export function Valley({
       landmark.add(body);
       root.add(landmark);
     }
-    return { root, plants, lights, lamps, uniforms, evening, disc, cut };
+    return { root, plants, lights, lamps, uniforms, evening, disc, cut, clouds };
   }, [archive, world, tufts, detail, soft]);
 
   useEffect(
     () => () => {
-      set?.root.traverse(o => {
-        const m = o as Mesh;
-        m.geometry?.dispose();
-        (m.material as MeshLambertMaterial | undefined)?.dispose?.();
-      });
+      for (const top of set ? [set.root, set.clouds.group] : [])
+        top.traverse(o => {
+          const m = o as Mesh;
+          m.geometry?.dispose();
+          (m.material as MeshLambertMaterial | undefined)?.dispose?.();
+        });
     },
     [set]
   );
@@ -857,21 +961,38 @@ export function Valley({
     const model = world.stage === 'model';
     const on = model || world.stage === 'valley';
     set.root.visible = on;
-    if (!on) return;
-    if (set.cut.visible !== model) {
-      const k = model ? MODEL.scale : 1;
-      set.cut.visible = model;
-      set.disc.value = model ? ROUND : WHOLE;
-      set.root.scale.setScalar(k);
-      if (model) set.root.position.set(-MODEL.x * k, -MODEL.level * k, -MODEL.z * k);
-      else set.root.position.set(0, 0, 0);
-      const at = set.root.position;
-      set.uniforms.uPlace.value.set(at.x, at.y, at.z, k);
-      (set.lights.material as PointsMaterial).size = LAMP * k;
-      // Tufts of grass are smaller than a pixel at this size.
-      set.plants[0].visible = !model;
+    if (!on) {
+      set.clouds.group.visible = false;
+      return;
     }
-    for (const grove of set.plants) lightGrove(grove, world);
+    const k = model ? MODEL.scale : 1;
+    if (model) {
+      set.root.position.set(-MODEL.x * k, -MODEL.level * k - world.sunk, -MODEL.z * k);
+      set.disc.value.z = world.disc;
+      set.cut.fit(world.disc);
+      // Further out the ground ends in mist, and there is nothing to cut.
+      set.cut.wall.visible = world.disc < EDGE;
+    } else {
+      set.root.position.set(0, 0, 0);
+      set.disc.value.z = 1e9;
+      set.cut.wall.visible = false;
+    }
+    set.root.scale.setScalar(k);
+    const at = set.root.position;
+    set.uniforms.uPlace.value.set(at.x, at.y, at.z, k);
+    (set.lights.material as PointsMaterial).size = LAMP * k;
+    // Tufts of grass are smaller than a pixel at this size.
+    const bare = model ? MathUtils.smoothstep(world.disc, 40, 70) : 1;
+    set.plants[0].visible = bare > 0.02;
+    set.plants[0].material.uniforms.uStature.value = bare;
+    const under = underSky(world);
+    for (const grove of set.plants) {
+      lightGrove(grove, world, 1.1 * under.key * (model ? 1 - 0.4 * world.aloft : 1), under.fill);
+      grove.material.uniforms.uShaded.value = 1;
+    }
+    // Trees on a model are never to scale, or nobody would see them.
+    set.plants[1].material.uniforms.uStature.value = model ? 1 + 0.85 * world.aloft : 1;
+    set.clouds.step();
     const e = world.sky.elevation;
     set.uniforms.uTime.value = world.time;
     set.uniforms.uMist.value = e < 0 ? 0.5 : Math.max(0.05, 0.78 - Math.abs(e - 4) * 0.05);
@@ -882,5 +1003,10 @@ export function Valley({
     if (set.lamps) set.lamps.emissiveIntensity = lit * (0.7 + 0.9 * world.night);
   });
 
-  return set ? <primitive object={set.root} /> : null;
+  return set ? (
+    <>
+      <primitive object={set.root} />
+      <primitive object={set.clouds.group} />
+    </>
+  ) : null;
 }

@@ -19,6 +19,8 @@ const WATER = {
     uDeep: { value: new Color('#070d0c') },
     uLantern: { value: new Color(0, 0, 0) },
     uRipples: { value: makeRipples() },
+    /** Less than one while the lake is still coming in. */
+    uVeil: { value: 1 },
   },
   vertexShader: /* glsl */ `
     uniform mat4 textureMatrix;
@@ -33,7 +35,7 @@ const WATER = {
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
     uniform vec3 uDeep, uLantern;
-    uniform float uTime;
+    uniform float uTime, uVeil;
     uniform vec4 uRipples[${RIPPLES}];
     varying vec4 vUv4;
     varying vec3 vW;
@@ -100,11 +102,12 @@ const WATER = {
         // Mist lies on it toward the woods, so the waterline is never an edge.
         float outer = length(p);
         float lying = noised(p * 0.045 + uTime * 0.02).z * 0.6 + noised(p * vec2(0.13, 0.11) - uTime * 0.03).z * 0.4;
-        c = mix(c, haze(-toEye) * 1.5 + vec3(0.02, 0.028, 0.045), smoothstep(62.0, 131.0, outer) * smoothstep(0.1, 0.75, lying + smoothstep(108.0, 131.0, outer)) * 0.7);
+        vec3 breath = haze(-toEye) * 1.35 + vec3(0.016, 0.022, 0.036);
+        c = mix(c, breath, smoothstep(58.0, 150.0, outer) * smoothstep(0.15, 0.95, lying + smoothstep(96.0, 150.0, outer) * 0.9) * 0.78);
         // The far water goes into the same air as the far shore.
         c = mix(c, mist(-toEye), smoothstep(150.0, 330.0, dist));
       #endif
-      gl_FragColor = vec4(c, 1.0);
+      gl_FragColor = vec4(c, uVeil);
     }`,
 };
 

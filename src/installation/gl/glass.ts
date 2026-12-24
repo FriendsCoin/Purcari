@@ -5,11 +5,13 @@
  */
 
 import {
+  BackSide,
   BoxGeometry,
   Color,
   CustomBlending,
   DataTexture,
   DataUtils,
+  FrontSide,
   Group,
   HalfFloatType,
   LinearFilter,
@@ -20,6 +22,7 @@ import {
   RGBAFormat,
   RGFormat,
   ShaderMaterial,
+  Vector2,
   Vector3,
 } from 'three';
 import type { Archive } from '../data';
@@ -58,7 +61,8 @@ function wineTexture(archive: Archive) {
 const FRAGMENT = /* glsl */ `
   uniform sampler2D uField, uWine;
   uniform vec3 uCentre, uZenith, uMid, uMoon;
-  uniform float uLevel, uFull, uAmount, uTime, uPixel, uBottom, uPerPoint;
+  uniform float uLevel, uFull, uAmount, uTime, uPixel, uBottom, uPerPoint, uStir, uInside;
+  uniform vec2 uTilt;
   ${HAZE}
   varying vec3 vW;
 
@@ -76,6 +80,19 @@ const FRAGMENT = /* glsl */ `
     float gr = field(p + rx).r - field(p - rx * min(1.0, r / e * 0.5)).r;
     float gy = field(p + vec3(0.0, e, 0.0)).r - field(p - vec3(0.0, e, 0.0)).r;
     return normalize(vec3(out2.x * gr, gy, out2.y * gr) + 1e-6);
+  }
+
+  /** The surface swings as one plane; a knock on the rim sends rings in from the wall. */
+  float levelAt(vec2 at){ return uLevel + dot(at, uTilt); }
+  vec3 surfaceAt(vec2 at){
+    float r = max(length(at), 1e-3);
+    vec2 wave = at / r * sin(r * 5.2 + uTime * 21.0) * 0.16 * uStir * smoothstep(0.2, 2.0, r);
+    return normalize(vec3(-uTilt.x - wave.x, 1.0, -uTilt.y - wave.y));
+  }
+  /** Distance along a ray to the surface, or −1. */
+  float toSurface(vec3 p, vec3 d){
+    float fall = d.y - dot(d.xz, uTilt);
+    return abs(fall) > 1e-5 ? (levelAt(p.xz) - p.y) / fall : -1.0;
   }
 
   /** The world outside: sky, a black line of trees, and the lake giving it back. */
@@ -123,25 +140,30 @@ const FRAGMENT = /* glsl */ `
 
   void main(){
     vec3 d = normalize(vW - cameraPosition);
-    vec3 p = vW - uCentre;
-    float dist = length(vW - cameraPosition);
+    vec3 start = mix(vW, cameraPosition, uInside);
+    vec3 p = start - uCentre;
+    float dist = length(start - cameraPosition);
     float pixel = uPixel * dist;
     float near = 1e3;
     vec3 straight = d;
     float t = reach(p, d, 1.0, 34.0, near);
+    // Looking down through the mouth the first thing met is the wine itself.
+    float down = toSurface(p, d);
+    bool dive = d.y < 0.0 && down > 0.0 && (t < 0.0 || down < t) && field(p + d * down).g < 0.0;
     // A ray that ran out of steps skimming past has met nothing.
-    if (t < 0.0 || field(p + d * t).r > 0.03) discard;
-    p += d * t;
+    if (!dive && (t < 0.0 || field(p + d * t).r > 0.03)) discard;
+    p += d * (dive ? down : t);
     vec3 first = p;
-    vec3 n = normalAt(p);
+    vec3 n = dive ? surfaceAt(p.xz) : normalAt(p);
+    if (dot(n, d) > 0.0) n = -n;
     float cosi = clamp(dot(n, -d), 0.0, 1.0);
     float fresnel = 0.04 + 0.9 * pow(1.0 - cosi, 3.6);
     vec3 gleam = shine(reflect(d, n)) * fresnel;
     vec3 pass = vec3(1.0 - fresnel);
     vec3 glow = vec3(0.0);
-    d = refract(d, n, 1.0 / 1.5);
+    d = refract(d, n, dive ? 1.0 / 1.34 : 1.0 / 1.5);
     p += d * 0.02;
-    int medium = 1; // 0 air, 1 glass, 2 wine
+    int medium = dive ? 2 : 1; // 0 air, 1 glass, 2 wine
     const float IOR[3] = float[3](1.0, 1.5, 1.34);
     float lost = 0.0;
     for (int k = 0; k < BOUNCES; k++){
@@ -154,16 +176,16 @@ const FRAGMENT = /* glsl */ `
         vec3 q = p + d * go;
         m = normalAt(q);
         vec3 beyond = q + m * 0.05;
-        next = field(beyond).g < 0.0 && beyond.y < uLevel ? 2 : 0;
+        next = field(beyond).g < 0.0 && beyond.y < levelAt(beyond.xz) ? 2 : 0;
         pass *= exp(-go * vec3(0.012, 0.005, 0.009));
       } else {
         go = reach(p, d, 1.0, 34.0, lost);
-        float flatAt = d.y != 0.0 ? (uLevel - p.y) / d.y : -1.0;
+        float flatAt = toSurface(p, d);
         bool surface = flatAt > 0.001 && (go < 0.0 || flatAt < go) && field(p + d * flatAt).g < 0.0;
         if (surface) {
           go = flatAt;
           next = medium == 2 ? 0 : 2;
-          m = vec3(0.0, 1.0, 0.0);
+          m = surfaceAt(p.xz + d.xz * go);
         } else {
           if (go < 0.0) break;
           next = 1;
@@ -171,7 +193,9 @@ const FRAGMENT = /* glsl */ `
         }
         if (medium == 2) {
           for (int s = 0; s < 4; s++){
-            float y = p.y + d.y * go * (float(s) + 0.5) * 0.25;
+            vec3 in2 = p + d * go * (float(s) + 0.5) * 0.25;
+            // The layers lean with the surface, less the deeper they lie.
+            float y = in2.y - dot(in2.xz, uTilt) * smoothstep(uBottom, uLevel, in2.y);
             vec3 tone = texture2D(uWine, vec2((y - uBottom) / (uLevel - uBottom), 0.5)).rgb;
             tone = mix(vec3(0.86, 0.93, 0.95), tone * tone, uFull);
             glow += pass * tone * go * 0.0095 * uFull;
@@ -207,7 +231,7 @@ const FRAGMENT = /* glsl */ `
     float az = atan(first.x * reader.y - first.z * reader.x, dot(first.xz, reader));
     float point = (first.y - uBottom) / uPerPoint;
     float half2 = floor(point * 2.0 + 0.5) * 0.5;
-    if (half2 > 0.25 && half2 < 2.75 && first.y > uBottom) {
+    if (half2 > 0.25 && half2 < 2.75 && first.y > uBottom && !dive) {
       float whole = step(abs(fract(half2 + 0.25) - 0.25), 0.01);
       float line = 1.0 - smoothstep(0.35, 1.15, abs(point - half2) * uPerPoint / pixel);
       c += vec3(0.7, 0.74, 0.8) * line * step(abs(az - 0.1), mix(0.09, 0.2, whole)) * 0.55;
@@ -215,7 +239,7 @@ const FRAGMENT = /* glsl */ `
     float cover = 1.0 - clear * dot(pass, vec3(0.3334));
     // At a grazing angle a wall is all reflection, and thinner than a pixel can trace.
     vec3 skim = around(reflect(straight, n)) * 1.1;
-    float graze = 1.0 - smoothstep(0.14, 0.4, cosi);
+    float graze = dive ? 0.0 : 1.0 - smoothstep(0.14, 0.4, cosi);
     // So are the lip of the glass and the ring where the wine meets the wall.
     float lip = smoothstep(26.36, 26.56, first.y);
     // The far side of the lip, seen through the near wall, is finer still.
@@ -227,16 +251,31 @@ const FRAGMENT = /* glsl */ `
     // At eye level that plane runs off to the horizon, and every pixel of it is wide.
     hem *= step(abs(across - 6.33), 1.5);
     lip = max(lip, hem * step(dot(first - eye, straight), dot(over - eye, straight)) * 0.8);
-    float ring = step(uBottom, first.y) * (1.0 - smoothstep(0.6, 1.8, abs(first.y - uLevel) / pixel));
+    float ring = dive
+      ? 1.0 - smoothstep(0.03, 0.03 + pixel * 2.0, -field(first).g)
+      : step(uBottom, first.y) * (1.0 - smoothstep(0.6, 1.8, abs(first.y - levelAt(first.xz)) / pixel));
     vec3 bright = haze(straight) * 1.5 + 0.06;
     c = mix(mix(c, skim, graze), bright, max(lip, ring * 0.8));
     cover = mix(mix(cover, 0.7, graze), 0.75, max(lip, ring * 0.8));
     // The outline is feathered by hand: the box around it has no edge to smooth.
-    float soft = max(smoothstep(0.02, 0.2, cosi), lip * 0.6) * uAmount;
+    float soft = max(dive ? 1.0 : smoothstep(0.02, 0.2, cosi), lip * 0.6) * uAmount;
     c = min(c, vec3(1.1));
     gl_FragColor = vec4(c, cover) * soft;
   }
 `;
+
+export interface Cup {
+  x: number;
+  level: number;
+  /** Slope of the wine's surface, and how fast it is changing. */
+  tilt: Vector2;
+  speed: Vector2;
+  /** Rings on it after a knock, 0–1. */
+  stir: { value: number };
+  inside: { value: number };
+}
+/** Square of the wine's own frequency, rad/s. */
+const SWING = 38;
 
 export function buildGlasses(archive: Archive, world: World, fine: boolean) {
   const group = new Group();
@@ -257,8 +296,19 @@ export function buildGlasses(archive: Archive, world: World, fine: boolean) {
     uBottom: { value: GLASS.bottom },
     uPerPoint: { value: GLASS.perPoint },
   };
+  const cups: Cup[] = [];
+  const meshes: Array<Mesh<BoxGeometry, ShaderMaterial>> = [];
   for (const site of archive.sites) {
     const x = SITE_X[site.site] ?? 0;
+    const cup: Cup = {
+      x,
+      level: levelOf(site.shannon),
+      tilt: new Vector2(),
+      speed: new Vector2(),
+      stir: { value: 0 },
+      inside: { value: 0 },
+    };
+    cups.push(cup);
     const material = new ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -269,7 +319,10 @@ export function buildGlasses(archive: Archive, world: World, fine: boolean) {
       uniforms: {
         ...shared,
         uCentre: { value: new Vector3(x, 0, 0) },
-        uLevel: { value: levelOf(site.shannon) },
+        uLevel: { value: cup.level },
+        uTilt: { value: cup.tilt },
+        uStir: cup.stir,
+        uInside: cup.inside,
         uFull: { value: site.site === 'Purcari' ? 1 : 0 },
       },
       vertexShader: /* glsl */ `
@@ -283,11 +336,37 @@ export function buildGlasses(archive: Archive, world: World, fine: boolean) {
     const mesh = new Mesh(box, material);
     mesh.position.x = x;
     mesh.renderOrder = 4;
+    meshes.push(mesh);
     group.add(mesh);
   }
   return {
     group,
     uniforms: shared,
+    cups,
+    /** A knock on one of them, from the visitor's side. */
+    knock(i: number) {
+      cups[i].stir.value = 1;
+      cups[i].speed.y -= 0.32;
+    },
+    /** Lets the wine swing, and follows a camera that goes inside. */
+    step(delta: number, eye: Vector3, push: number) {
+      const dt = Math.min(delta, 0.05);
+      cups.forEach((cup, i) => {
+        // Pendulum: a bowl this size rocks about once a second.
+        cup.speed.x += push;
+        cup.speed.addScaledVector(cup.tilt, -SWING * dt).multiplyScalar(Math.exp(-dt * 0.9));
+        cup.tilt.addScaledVector(cup.speed, dt).clampLength(0, 0.16);
+        cup.stir.value *= Math.exp(-dt * 1.6);
+        const within =
+          Math.abs(eye.x - cup.x) < GLASS.reach + 0.4 &&
+          Math.abs(eye.z) < GLASS.reach + 0.4 &&
+          eye.y < GLASS.height + 0.6;
+        cup.inside.value = within ? 1 : 0;
+        const m = meshes[i].material;
+        m.side = within ? BackSide : FrontSide;
+        m.depthTest = !within;
+      });
+    },
     dispose: () => {
       field.dispose();
       wine.dispose();

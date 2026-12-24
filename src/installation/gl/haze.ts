@@ -4,11 +4,12 @@
  * ground has no visible end.
  */
 
-import type { Material } from 'three';
+import { Vector4, type Material } from 'three';
 import type { World } from '../world';
 
 export const HAZE = /* glsl */ `
   uniform vec3 uHorizon, uGlow, uSun;
+  uniform float uAir;
   vec3 haze(vec3 dir){
     float az = dot(normalize(dir.xz + vec2(1e-5)), normalize(uSun.xz + vec2(1e-5))) * 0.5 + 0.5;
     return mix(uHorizon, uGlow, pow(az, 5.0) * 0.8);
@@ -23,6 +24,8 @@ export const HAZE = /* glsl */ `
  */
 export const MIST = /* glsl */ `
   uniform float uDrift;
+  uniform vec4 uStand;
+  uniform float uBound;
   float mistHash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float mistNoise(vec2 p){
     vec2 i = floor(p), f = fract(p);
@@ -33,8 +36,9 @@ export const MIST = /* glsl */ `
     vec3 d = normalize(dir);
     vec3 air = haze(d);
     float fall = max(-d.y, 0.0);
-    float t = (cameraPosition.y + 5.0) / max(fall, 0.004);
-    vec2 p = (cameraPosition.xz + d.xz * t) * 0.028;
+    vec3 eye = (cameraPosition - uStand.xyz) / uStand.w;
+    float t = (eye.y + 5.0) / max(fall, 0.004);
+    vec2 p = (eye.xz + d.xz * t) * 0.028;
     p += vec2(uDrift * 0.012, uDrift * 0.005);
     p += (vec2(mistNoise(p * 0.8 + 3.0), mistNoise(p * 0.8 + 17.0)) - 0.5) * 1.6;
     float n = mistNoise(p) * 0.5 + mistNoise(p * 2.1 + 5.0) * 0.28 + mistNoise(p * 4.7 + 9.0) * 0.15 + mistNoise(p * 9.6) * 0.07;
@@ -49,12 +53,21 @@ export const MIST = /* glsl */ `
 
 /** Shared clock for the mist; the sky moves it. */
 export const drift = { value: 0 };
+/** Offset and scale of the valley, so its mist keeps its shape at any size. */
+export const stand = { value: new Vector4(0, 0, 0, 1) };
+/** Distances are multiplied by this before they turn to haze. */
+export const air = { value: 1 };
+/** How far the valley's edges have gone into the mist; the model has a cut edge instead. */
+export const bound = { value: 1 };
 
 export const hazeUniforms = (world: World) => ({
   uHorizon: { value: world.sky.horizon },
   uGlow: { value: world.sky.glow },
   uSun: { value: world.sun },
   uDrift: drift,
+  uStand: stand,
+  uAir: air,
+  uBound: bound,
 });
 
 /** Puts distance between the eye and a stock lit material, as the ground has it. */
@@ -93,7 +106,7 @@ export function hazed<M extends Material>(
         '#include <fog_fragment>',
         /* glsl */ `
         vec3 look = vHazed - cameraPosition;
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, haze(look), smoothstep(70.0, 190.0, length(look)) * 0.72);`
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, haze(look), smoothstep(70.0, 190.0, length(look) * uAir) * 0.72);`
       );
   };
   return material;

@@ -160,7 +160,7 @@ export const ACTS: Act[] = [
     key: 'season',
     title: 'Лето',
     line: a =>
-      `Виток — один день в цвете своего неба. Камеры стояли всё лето, а звук в нашей выгрузке — только ${
+      `Виток — день в цвете своего неба, выступ — его записи. Камеры стояли всё лето, а звук в нашей выгрузке — только ${
         a.meta.acousticSpan[1] - a.meta.acousticSpan[0] + 1
       } дней.`,
     figures: a => [
@@ -170,7 +170,7 @@ export const ACTS: Act[] = [
     ],
     hour: 23.6,
     stage: 'lake',
-    shot: { eye: [74, 19, 34], at: [0, 17.5, 0], fov: 42 },
+    shot: { eye: [78, 20.5, 36], at: [0, 18.4, 0], fov: 42 },
     shift: [0.1, 0],
     sway: 0.3,
     reach: [1.4, 0.45],
@@ -215,7 +215,7 @@ export const ACTS: Act[] = [
     ],
     hour: 2.4,
     stage: 'lake',
-    shot: { eye: [33, 9.5, 50], at: [-1, 3.6, -14], fov: 42 },
+    shot: { eye: [36.5, 9.5, 48.5], at: [-1, 3.6, -14], fov: 42 },
     shift: [0.17, 0],
     sway: 0.05,
     reach: [0.5, 0.25],

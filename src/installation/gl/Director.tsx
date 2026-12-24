@@ -2,18 +2,33 @@
  * Camera and clock.
  *
  * Within a stage the camera travels while the day turns around it. Between stages
- * it looks up until there is nothing in frame but sky, the set changes below, and
- * it comes back down somewhere else. There is no cut and nothing fades to black.
+ * it takes one of the passages in routes.ts. There is no cut and nothing fades to
+ * black.
  *
  * Visitors can take hold of the camera and swing it round the subject. It drifts
  * home after a few seconds, so an unattended wall always recovers its framing.
  */
 
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { MathUtils, PerspectiveCamera, Vector2, Vector3 } from 'three';
+import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import type { Act } from '../acts';
-import { hoursUntil, updateWorld, type World } from '../world';
+import { MODEL } from '../layouts';
+import { DRY, hoursUntil, updateWorld, type World } from '../world';
+import {
+  fly,
+  groundOf,
+  hoursAt,
+  pose,
+  readGround,
+  stageFor,
+  toModel,
+  toValley,
+  ALL,
+  type Ground,
+  type Pose,
+  type Route,
+} from './routes';
 
 export interface Handle {
   /** Visitor's offset, radians. */
@@ -28,6 +43,7 @@ export interface Flight {
   /** 0–1 across a move, 1 at rest. */
   t: number;
   seconds: number;
+  route: Route;
   /** Set to skip easing on the next frame. */
   snap?: boolean;
 }
@@ -42,6 +58,8 @@ interface Props {
   gain: React.MutableRefObject<number>;
   /** Written with the patch of sky the flock crosses between stages. */
   via: Vector3;
+  /** Middle of the wine in Purcari's glass. */
+  bowl: Vector3;
   /** Hour to light the world by while an act plays through the day, or null. */
   hourOverride: React.MutableRefObject<number | null>;
   calm: boolean;
@@ -49,28 +67,6 @@ interface Props {
 
 const ease = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 const SWAY_RATE = 0.075;
-
-interface Pose {
-  eye: Vector3;
-  look: Vector3;
-  fov: number;
-  /** Where the subject sits off centre, as a share of the frame. */
-  shift: Vector2;
-}
-
-/** Heading, elevation and distance of a pose's line of sight. */
-function aim(p: Pose, v: Vector3): [number, number, number] {
-  v.subVectors(p.look, p.eye);
-  const far = v.length();
-  return [Math.atan2(v.x, v.z), Math.asin(v.y / far), far];
-}
-
-const pose = (): Pose => ({
-  eye: new Vector3(),
-  look: new Vector3(),
-  fov: 40,
-  shift: new Vector2(),
-});
 
 export function Director({
   act,
@@ -81,13 +77,14 @@ export function Director({
   flight,
   gain,
   via,
+  bowl,
   hourOverride,
   calm,
 }: Props) {
   const { camera, size } = useThree();
   const from = useRef(act);
   /** The ground underfoot when the move began, whichever act that was. */
-  const left = useRef(act.stage);
+  const left = useRef<Ground>(groundOf(act.stage));
   const startHour = useRef(act.hour);
   const startPose = useRef<Pose | null>(null);
   const live = useRef(pose());
@@ -99,7 +96,9 @@ export function Director({
     v: new Vector3(),
   }).current;
 
-  useEffect(() => {
+  // In the same commit as the new act: a frame drawn in between would already show
+  // the stage this flight has yet to reach.
+  useLayoutEffect(() => {
     if (from.current === act) return;
     // Leave from what is actually on screen, even mid-flight.
     startPose.current = {
@@ -109,7 +108,12 @@ export function Director({
       shift: live.current.shift.clone(),
     };
     startHour.current = world.hour;
-    left.current = world.stage;
+    left.current = readGround(world);
+    if (flight.current.route === 'shrink') {
+      // Same picture, other stage: from here on the valley is the model.
+      toModel(startPose.current);
+      left.current = { aloft: 0, disc: ALL, flood: 0, sunk: 0, air: 1 / MODEL.scale };
+    }
     handle.current.yaw = 0;
     handle.current.pitch = 0;
     flight.current.t = 0;
@@ -165,79 +169,42 @@ export function Director({
 
     rest(act, s.b);
     const now = live.current;
-    const crossing = left.current !== act.stage;
     const a = startPose.current;
+    const flying = f.t < 1 && a !== null;
 
-    if (f.t < 1 && a) {
-      if (crossing) {
-        // Look up until only sky is left, glide to the new ground, look down again.
-        const up = MathUtils.smootherstep(t, 0, 0.4) * (1 - MathUtils.smootherstep(t, 0.6, 1));
-        const glide = MathUtils.smootherstep(t, 0.36, 0.64);
-        const [yawA, pitchA, farA] = aim(a, s.v);
-        const [yawB, pitchB, farB] = aim(s.b, s.v);
-        const turn = MathUtils.euclideanModulo(yawB - yawA + Math.PI, Math.PI * 2) - Math.PI;
-        const yaw = yawA + turn * glide;
-        const pitch = MathUtils.lerp(t < 0.5 ? pitchA : pitchB, 1.42, up);
-        const far = MathUtils.lerp(farA, farB, t);
-        now.eye.lerpVectors(a.eye, s.b.eye, glide);
-        now.eye.y += up * 8;
-        now.look.set(
-          now.eye.x + Math.sin(yaw) * Math.cos(pitch) * far,
-          now.eye.y + Math.sin(pitch) * far,
-          now.eye.z + Math.cos(yaw) * Math.cos(pitch) * far
-        );
-        now.fov = MathUtils.lerp(a.fov, s.b.fov, t) + up * 10;
-        now.shift.lerpVectors(a.shift, s.b.shift, t);
-        if (t >= 0.5) world.stage = act.stage;
-      } else {
-        now.eye.lerpVectors(a.eye, s.b.eye, t);
-        const span = a.eye.distanceTo(s.b.eye);
-        now.eye.y += Math.sin(Math.PI * t) * span * 0.12;
-        // Swing around the subject instead of cutting through it.
-        s.v.set(now.eye.x, 0, now.eye.z);
-        const near = s.v.length();
-        const want = MathUtils.lerp(
-          Math.hypot(a.eye.x, a.eye.z),
-          Math.hypot(s.b.eye.x, s.b.eye.z),
-          t
-        );
-        if (near > 1 && near < want) {
-          now.eye.x *= 1 + (want / near - 1) * 0.8;
-          now.eye.z *= 1 + (want / near - 1) * 0.8;
-        }
-        now.look.lerpVectors(a.look, s.b.look, t);
-        now.fov = MathUtils.lerp(a.fov, s.b.fov, t);
-        now.shift.lerpVectors(a.shift, s.b.shift, t);
-      }
+    if (flying) {
+      if (f.route === 'unfurl') toModel(s.b);
+      fly(now, f.route, t, a, s.b, bowl, world);
+      stageFor(world, f.route, t, left.current, act.stage);
     } else {
+      // The model has filled the frame: it is the valley again.
+      if (world.stage === 'model' && act.stage === 'valley') toValley(now);
       world.stage = act.stage;
+      Object.assign(world, groundOf(act.stage));
+      world.wine.line = DRY;
+      world.wine.full = 0;
       from.current = act;
-      const k = f.snap ? 1 : 1 - Math.exp(-delta * 5);
+      const k = f.snap || !a ? 1 : 1 - Math.exp(-delta * 5);
       f.snap = false;
-      now.eye.lerp(s.b.eye, startPose.current ? k : 1);
-      now.look.lerp(s.b.look, startPose.current ? k : 1);
-      now.fov += (s.b.fov - now.fov) * (startPose.current ? k : 1);
-      now.shift.lerp(s.b.shift, startPose.current ? k : 1);
-      startPose.current ??= {
-        eye: now.eye.clone(),
-        look: now.look.clone(),
-        fov: now.fov,
-        shift: now.shift.clone(),
-      };
+      now.eye.lerp(s.b.eye, k);
+      now.look.lerp(s.b.look, k);
+      now.fov += (s.b.fov - now.fov) * k;
+      now.shift.lerp(s.b.shift, k);
+      startPose.current ??= pose();
     }
 
     // The clock only runs forward: dusk to sunrise goes by way of the night.
     const goal = hourOverride.current ?? act.hour;
     if (f.t < 1)
-      world.hour = (startHour.current + hoursUntil(startHour.current, act.hour) * t) % 24;
+      world.hour =
+        (startHour.current + hoursUntil(startHour.current, act.hour) * hoursAt(f.route, t)) % 24;
     else {
-      const gap = hoursUntil(world.hour, goal);
-      world.hour = (world.hour + (gap > 23.5 ? 0 : gap) * (1 - Math.exp(-delta * 3))) % 24;
+      let gap = hoursUntil(world.hour, goal);
+      // A visitor turning the day may turn it back.
+      if (hourOverride.current !== null && gap > 12) gap -= 24;
+      else if (gap > 23.5) gap = 0;
+      world.hour = (world.hour + gap * (1 - Math.exp(-delta * 3)) + 24) % 24;
     }
-    const aloft = act.stage === 'model' ? 1 : 0;
-    const wasAloft = left.current === 'model' ? 1 : 0;
-    world.aloft =
-      f.t < 1 ? MathUtils.lerp(wasAloft, aloft, MathUtils.smoothstep(t, 0.3, 0.7)) : aloft;
     gain.current = f.t < 1 ? MathUtils.lerp(from.current.skyGain, act.skyGain, t) : act.skyGain;
     updateWorld(world);
 

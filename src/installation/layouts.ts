@@ -10,6 +10,7 @@
 import { Color } from 'three';
 import type { Archive, Species } from './data';
 import { ESTATE_SCALE, estateGround } from './estateModel';
+import { reliefOf } from './relief';
 import { GLASS, innerRadius, levelOf } from './glassModel';
 import { INK, grainColor } from './theme';
 
@@ -191,7 +192,8 @@ export function layoutDial(ctx: LayoutContext): Layout {
   return out;
 }
 
-export const SEASON = { radius: 15, height: 39, base: 2.6 };
+/** `swell` is how far the busiest hour stands out from the bare thread. */
+export const SEASON = { radius: 13.6, height: 39, base: 2.6, swell: 4.6 };
 export const seasonY = (archive: Archive, day: number) =>
   SEASON.base + (day / archive.meta.days) * SEASON.height;
 
@@ -224,12 +226,14 @@ export function layoutSeason(ctx: LayoutContext): Layout {
   const { archive } = ctx;
   const out = start(ctx, 0.4);
   const rnd = mulberry32(2408);
+  const relief = reliefOf(archive);
   for (let i = 0; i < archive.count; i += 1) {
     const src = archive.src[i];
     const spread = src === 0 ? (rnd() - 0.5) * 0.13 : 0;
     const a = hourAngle(archive.minute[i]) + spread;
     // Voices stand off the cloth like nap; whatever was seen is sewn on top.
-    const r = SEASON.radius + (src === 0 ? 0.25 + rnd() * 1.5 : 1.1);
+    const rise = relief.at(archive.minute[i], archive.day[i] + archive.minute[i] / 1440);
+    const r = SEASON.radius + rise * SEASON.swell + (src === 0 ? 0.2 + rnd() * 1.2 : 0.8);
     const y = seasonY(archive, archive.day[i] + archive.minute[i] / 1440);
     put(out, i, Math.cos(a) * r, y + (src === 0 ? (rnd() - 0.5) * 0.3 : 0), Math.sin(a) * r);
     if (src === 1) out.size[i] = 0.62;

@@ -31,20 +31,22 @@ rendering quality.
 
 ### The scenes
 
-|     | Scene           | Hour        | What the records become                                                                                                                   |
-| --- | --------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Живой архив     | 21:03       | A flock over the château and its pond; the photographed animals watch from the grass                                                      |
-| 2   | Долина          | 06:12       | A flock lifting from each station's true coordinate, over the real valley                                                                 |
-| 3   | Станции         | 20:48       | One column per station, height proportional to what it recorded                                                                           |
-| 4   | Сутки           | sweeps 24 h | A model of the valley inside a ring of the sky of 4 August; the sun rides the hand and lights it. Voices inside the ring, cameras outside |
-| 5   | Лето            | night       | A tower woven one turn a day for 80 days, each in the colours of its own sky, with the real phases of the moon beside it                  |
-| 6   | Хор             | night       | 115 bird species seated on a lake by kind of voice, the animals listening from the reeds                                                  |
-| 7   | Редкие и мнимые | night       | Rank abundance; suspect identifications exist only in the reflection                                                                      |
-| 8   | Мера            | 05:06       | Four wine glasses filled to the Shannon index of four E1C sites; only Purcari's holds records, in layers by species                       |
+|     | Scene           | Hour        | What the records become                                                                                                                                           |
+| --- | --------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Живой архив     | 21:03       | A flock over the château and its pond; the photographed animals watch from the grass                                                                              |
+| 2   | Долина          | 06:12       | A flock lifting from each station's true coordinate, over the real valley                                                                                         |
+| 3   | Станции         | 20:48       | One column per station, height proportional to what it recorded                                                                                                   |
+| 4   | Сутки           | sweeps 24 h | A model of the valley inside a ring of the sky of 4 August; the sun rides the hand and lights it. Voices inside the ring, cameras outside                         |
+| 5   | Лето            | night       | A tower woven one turn a day for 80 days, each in the colours of its own sky and swelling where the records crowd (log scale), beside the real phases of the moon |
+| 6   | Хор             | night       | 115 bird species seated on a lake by kind of voice, the animals listening from the reeds                                                                          |
+| 7   | Редкие и мнимые | night       | Rank abundance; suspect identifications exist only in the reflection                                                                                              |
+| 8   | Мера            | 05:06       | Four wine glasses filled to the Shannon index of four E1C sites; only Purcari's holds records, in layers by species                                               |
 
-Time only runs forward. Two scenes on the same ground have a day pass between
-them; otherwise the camera looks up, the flock crosses the night sky, and the next
-place is below when it looks down.
+Neighbouring scenes are joined by a passage of their own, each a single shot
+(`gl/routes.ts`): the valley turns out to be the model as the camera backs away
+from it, a lake rises round the model and swallows it, and the last scene ends in
+Purcari's glass, through the wine and up out of the château's pond. Any other jump
+goes by way of the sky. Left alone, time only runs forward.
 
 ### Reading the data honestly
 
@@ -123,6 +125,9 @@ fifteen WebAudio patches tuned per species in `audio.ts`. The piece says so.
 | Drag                    | Swing the camera; it drifts back                         |
 | Click a bird or eyes    | Read that record                                         |
 | `←` `→`, wheel, `1`–`8` | Change scene                                             |
+| Drag the ring of sky    | Turn the day, in «Сутки»                                 |
+| Point at a turn         | Read that day in «Лето»; click to hear it                |
+| Click a glass           | It rings in «Мера», lower the fuller it is               |
 | `D`                     | Ledger: tables, filters by kind and hour, species search |
 | `S`                     | Sound                                                    |
 | Space                   | Autoplay on or off; it resumes after 14 s without input  |
@@ -133,8 +138,9 @@ fifteen WebAudio patches tuned per species in `audio.ts`. The piece says so.
 `src/installation/`: `acts.ts` is the score, `layouts.ts` places the records,
 `world.ts` turns the hour into light, `gl/baked.ts` unpacks the baked estate,
 `gl/grove.ts` plants the valley, `gl/Lake.tsx` is the night the last four scenes
-share, `gl/glass.ts` traces light through the wine glasses, the rest of `gl/` renders
-and `ui/` is the page around it. Built on `three` through `@react-three/fiber`.
+share, `gl/glass.ts` traces light through the wine glasses, `gl/routes.ts` flies the
+camera between scenes, `gl/touch.ts` finds what a finger lands on, `relief.ts` shapes
+the tower, the rest of `gl/` renders and `ui/` is the page around it. Built on `three` through `@react-three/fiber`.
 
 ## Features
 

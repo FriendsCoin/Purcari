@@ -8,6 +8,7 @@
  */
 
 import { Color, Vector3 } from 'three';
+import { MODEL } from './layouts';
 
 const RAD = Math.PI / 180;
 const LAT = 46.52 * RAD;
@@ -97,7 +98,7 @@ const KEYS: SkyKey[] = [
     horizon: '#a3b7c6',
     glow: '#ffdca4',
     light: '#ffe3bd',
-    power: 3.2,
+    power: 2.8,
     ambient: 1,
   },
   {
@@ -107,7 +108,7 @@ const KEYS: SkyKey[] = [
     horizon: '#abc1cf',
     glow: '#fff0d0',
     light: '#fff3dd',
-    power: 3.3,
+    power: 2.75,
     ambient: 1.05,
   },
 ];
@@ -179,6 +180,16 @@ export interface World {
   stage: Stage;
   /** 0 on the ground, 1 when the act floats free among the stars. */
   aloft: number;
+  /** Radius of ground left around the model's middle, valley units. */
+  disc: number;
+  /** While the model still stands: how much of the lake has come in around it, 0–1. */
+  flood: number;
+  /** How far the model has gone down into that lake, scene units. */
+  sunk: number;
+  /** Multiplies distance for the haze, so a shrinking valley keeps its air. */
+  air: number;
+  /** The camera goes under in a glass: height of the wine in the frame, and how opaque. */
+  wine: { line: number; full: number };
   sky: Sky;
   /** Unit vector toward the sun, or toward the moon once the sun is well down. */
   key: Vector3;
@@ -190,11 +201,19 @@ export interface World {
   time: number;
 }
 
+/** The wine is below the frame. */
+export const DRY = -0.2;
+
 export const makeWorld = (hour: number, stage: Stage): World => {
   const w: World = {
     hour,
     stage,
     aloft: stage === 'model' ? 1 : 0,
+    disc: MODEL.radius,
+    flood: 0,
+    sunk: 0,
+    air: 1,
+    wine: { line: DRY, full: 0 },
     sky: makeSky(),
     key: new Vector3(0, 1, 0),
     sun: new Vector3(0, 1, 0),
@@ -215,6 +234,7 @@ const MOON = new Vector3(-0.45, 0.62, 0.55).normalize();
 /** Over the lake the moon hangs low ahead and lights the woods from behind. */
 export const LAKE_MOON = new Vector3(-0.19, 0.11, -0.975).normalize();
 const OPPOSITE = new Vector3();
+const moon = new Vector3();
 
 export function updateWorld(w: World): void {
   skyAt(w.hour, w.sky);
@@ -222,14 +242,20 @@ export function updateWorld(w: World): void {
   const el = elevation * RAD;
   // Over the model the sun rides the hand of the dial, so the hour and the light
   // come from one place; its height is still the real one.
-  const a = w.stage === 'model' ? (w.hour / 24) * Math.PI * 2 : azimuth - AHEAD[w.stage];
+  // On the way up from the valley the one becomes the other.
+  let a = azimuth - AHEAD[w.stage];
+  if (w.stage === 'model') {
+    const gap = (w.hour / 24) * Math.PI * 2 - a;
+    a += Math.atan2(Math.sin(gap), Math.cos(gap)) * w.aloft;
+  }
   w.sun.set(Math.sin(a) * Math.cos(el), Math.sin(el), -Math.cos(a) * Math.cos(el));
   const dark = smooth(-2, -7, elevation);
   w.key.copy(w.sun);
   // Keep the key light above the ground through the crossover.
   w.key.y = Math.max(w.key.y, 0.045);
   if (w.stage === 'model') OPPOSITE.set(-Math.sin(a), 0.72, Math.cos(a)).normalize();
-  const moon = w.stage === 'model' ? OPPOSITE : w.stage === 'lake' ? LAKE_MOON : MOON;
+  moon.copy(w.stage === 'lake' ? LAKE_MOON : MOON);
+  if (w.stage === 'model') moon.lerp(OPPOSITE, w.aloft).lerp(LAKE_MOON, w.flood).normalize();
   w.key.lerp(moon, dark).normalize();
   w.night = smooth(1, -7, elevation);
   w.fog.copy(w.sky.horizon).lerp(w.sky.mid, 0.25);
@@ -237,3 +263,12 @@ export function updateWorld(w: World): void {
 
 /** Runs the clock forward only; the piece never rewinds. */
 export const hoursUntil = (from: number, to: number) => (((to - from) % 24) + 24) % 24;
+
+/**
+ * Share of the light that reaches the ground. The model floats in the dark with a
+ * lamp on it: full daylight would only bleach it, and its shadows are deeper.
+ */
+export const underSky = (w: World) => {
+  const lamp = w.stage === 'model' ? w.aloft * (1 - w.night * 0.6) : 0;
+  return { key: 1 - 0.3 * lamp, fill: 1 - 0.62 * lamp };
+};

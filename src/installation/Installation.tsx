@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { ACESFilmicToneMapping, PCFSoftShadowMap, Vector2, Vector3 } from 'three';
+import { ACESFilmicToneMapping, PCFSoftShadowMap, Vector2, Vector3, Vector4 } from 'three';
 import '@fontsource/old-standard-tt/cyrillic-400.css';
 import '@fontsource/old-standard-tt/latin-400.css';
 import '@fontsource/old-standard-tt/cyrillic-400-italic.css';
@@ -20,11 +20,13 @@ import './ui/golos.css';
 import './ui/installation.css';
 import { ACTS } from './acts';
 import { Soundscape } from './audio';
-import { clock, formatDate, type Archive } from './data';
-import { SECTIONS, choirSeats, makeContext, tailZ, type Layout } from './layouts';
+import { clock, formatDate, plural, type Archive } from './data';
+import { SECTIONS, SITE_X, choirSeats, makeContext, tailZ, wineY, type Layout } from './layouts';
+import { GLASS, levelOf } from './glassModel';
 import { bodiesFor, labelsFor } from './labels';
 import { makeWorld } from './world';
 import { Director, type Flight, type Handle } from './gl/Director';
+import { SECONDS, routeOf } from './gl/routes';
 import { Estate } from './gl/Estate';
 import { drop, makeRipples } from './gl/ripples';
 import { Hands, type Hover } from './gl/Hands';
@@ -168,8 +170,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const via = useMemo(() => new Vector3(0, 80, 0), []);
   const pointer = useRef({ x: 0, y: 0 });
   const handle = useRef<Handle>({ yaw: 0, pitch: 0, held: false, touched: 0 });
-  const flight = useRef<Flight>({ t: 1, seconds: 5 });
-  const crossing = useRef(false);
+  const flight = useRef<Flight>({ t: 1, seconds: 5, route: 'orbit' });
+  const bowl = useMemo(() => new Vector3(SITE_X.Purcari, wineY(archive, 1), 0), [archive]);
   const progress = useRef(0);
   const gain = useRef(1);
   const hourOverride = useRef<number | null>(null);
@@ -200,6 +202,11 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     ghosts: false,
     sung: Array.from({ length: 8 }, () => new Vector2(-1, -99)),
     chant: new Vector2(-1, -99),
+    tilt: new Vector2(),
+    bowl: new Vector4(),
+    knock: -1,
+    swing: 0,
+    dayPoint: -1,
   });
 
   const c = controls.current;
@@ -262,6 +269,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const summer = useRef(-1);
   /** Minute the dial's hand is on. */
   const hand = useRef(DAWN);
+  /** Minute a visitor is holding it at, or null. */
+  const turned = useRef<number | null>(null);
   const touch = useCallback(() => {
     touched.current = performance.now();
     dwell.current = 0;
@@ -272,9 +281,11 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       const to = (next + ACTS.length) % ACTS.length;
       setIndex(from => {
         if (from === to) return from;
-        crossing.current = world.stage !== ACTS[to].stage;
-        flight.current.seconds = calm ? 1.6 : crossing.current ? 6.8 : 4.6;
-        summer.current = ACTS[to].key === 'season' ? -0.45 : -1;
+        const f = flight.current;
+        f.route = routeOf(world.stage, f.t >= 1 ? ACTS[from] : null, ACTS[to]);
+        f.seconds = calm ? 1.6 : SECONDS[f.route];
+        // Woven from the moment the tower's place comes into view.
+        summer.current = ACTS[to].key === 'season' ? (f.route === 'flood' ? -0.3 : -0.45) : -1;
         return to;
       });
       dwell.current = 0;
@@ -300,6 +311,32 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       if (archive.species[species].voice !== 'none') chant(species);
     },
     [archive, chant]
+  );
+
+  const knock = useCallback(
+    (glass: number) => {
+      const site = archive.sites[glass];
+      const x = SITE_X[site.site] ?? 0;
+      controls.current.knock = glass;
+      drop(ripples.current, x, 0, world.time, 1.4);
+      const fill = (levelOf(site.shannon) - GLASS.bottom) / (GLASS.height - GLASS.bottom);
+      scape.current?.ring(fill, x / 40);
+    },
+    [archive, world]
+  );
+
+  /** The voices of one day, one after another. */
+  const playDay = useCallback(
+    (day: number) => {
+      const today: number[] = [];
+      for (let i = 0; i < archive.count; i += 1) if (archive.day[i] === day) today.push(i);
+      const each = Math.max(1, Math.floor(today.length / 6));
+      today
+        .filter((_, k) => k % each === 0)
+        .slice(0, 6)
+        .forEach((i, k) => sing(i, 0.8, k * 0.22));
+    },
+    [archive, sing]
   );
 
   // Order of retreat for Escape, and for a room that has gone quiet.
@@ -421,12 +458,17 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       let readout = '';
       if (key === 'dial' && progress.current > 0.8) {
         const before = hand.current;
-        const sweep = (before + (dt / SWEEP_SECONDS) * 1440) % 1440;
+        // Held, it goes where it is taken; let go, it carries on from there.
+        const sweep = turned.current ?? (before + (dt / SWEEP_SECONDS) * 1440) % 1440;
         hand.current = sweep;
         ctl.sweep = sweep;
         hourOverride.current = sweep / 60;
         readout = clock(sweep);
-        const passed = sweep > before ? between(before, sweep) : [];
+        const step = ((sweep - before + 2160) % 1440) - 720;
+        const passed =
+          Math.abs(step) < 240 && Math.sign(step) * (sweep - before) > 0
+            ? between(Math.min(before, sweep), Math.max(before, sweep))
+            : [];
         some(passed, 3).forEach((i, k) => sing(i, 0.75, k * 0.05));
       } else {
         ctl.sweep = -1;
@@ -448,6 +490,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         }
         if (summer.current > 1.06) summer.current = -1;
       } else ctl.dayCursor = -1;
+      if (key === 'season' && ctl.dayCursor < 0 && ctl.dayPoint >= 0) {
+        const { audio, camera } = archive.daily[ctl.dayPoint];
+        readout = `${formatDate(archive, ctl.dayPoint)} · ${plural(audio + camera, 'запись', 'записи', 'записей')}`;
+      }
       if (reading.current && reading.current.textContent !== readout)
         reading.current.textContent = readout;
 
@@ -501,6 +547,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     // Lets screenshots land an act without waiting out its flight.
     Object.assign(globalThis, {
       __piece: {
+        ...(globalThis as { __piece?: object }).__piece,
         handle,
         go,
         begin,
@@ -512,6 +559,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         },
         at: (t: number) => {
           flight.current.t = t;
+          flight.current.seconds = 1e6;
           progress.current = t;
         },
         land: () => {
@@ -557,6 +605,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           flight={flight}
           gain={gain}
           via={via}
+          bowl={bowl}
           hourOverride={hourOverride}
           calm={calm}
         />
@@ -588,6 +637,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           world={world}
           act={act.key}
           controls={controls}
+          flight={flight}
           fine={quality.samples > 2}
         />
         <ParticleField
@@ -597,7 +647,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           world={world}
           seconds={flight.current.seconds * 0.94}
           arc={calm ? 0 : 3.4}
-          crossing={crossing.current && !calm}
+          route={calm && flight.current.route === 'sky' ? 'orbit' : flight.current.route}
           via={via}
           progress={progress}
         />
@@ -620,13 +670,18 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           progress={progress}
           ripples={ripples}
           onTouch={touch}
+          onTurn={minute => {
+            turned.current = minute;
+          }}
+          onKnock={knock}
+          onDay={playDay}
           onHover={setHover}
           onPick={i => {
             setRecord(i);
             if (i !== null) sing(i, 1);
           }}
         />
-        <PostFX samples={quality.samples} />
+        <PostFX world={world} samples={quality.samples} />
         <Pace limit={quality.dpr} />
       </Canvas>
       <div className="shade" />

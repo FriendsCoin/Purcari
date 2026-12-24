@@ -1,0 +1,102 @@
+import { Vector3 } from 'three';
+import { ACTS } from '../acts';
+import { MODEL } from '../layouts';
+import { makeWorld } from '../world';
+import {
+  fly,
+  groundOf,
+  pose,
+  readGround,
+  routeOf,
+  stageFor,
+  toModel,
+  toValley,
+  type Pose,
+  type Route,
+} from '../gl/routes';
+
+const act = (key: string) => {
+  const found = ACTS.find(a => a.key === key);
+  if (!found) throw new Error(`no act ${key}`);
+  return found;
+};
+const between = (from: string, to: string) => routeOf(act(from).stage, act(from), act(to));
+const shot = (key: string): Pose => {
+  const { eye, at, fov } = act(key).shot;
+  const p = pose();
+  p.eye.set(...eye);
+  p.look.set(...at);
+  p.fov = fov;
+  return p;
+};
+
+describe('passages', () => {
+  it('give neighbours a shot of their own, and the way back its reverse', () => {
+    expect(between('land', 'stations')).toBe('orbit');
+    expect(between('stations', 'dial')).toBe('shrink');
+    expect(between('dial', 'stations')).toBe('unfurl');
+    expect(between('dial', 'season')).toBe('flood');
+    expect(between('season', 'dial')).toBe('drain');
+    expect(between('index', 'estate')).toBe('wine');
+    expect(between('estate', 'index')).toBe('pour');
+    expect(between('estate', 'choir')).toBe('sky');
+  });
+
+  it('carry a view to the model and back unchanged', () => {
+    const there = toModel(shot('stations'));
+    expect(there.eye.distanceTo(there.look)).toBeCloseTo(
+      shot('stations').eye.distanceTo(shot('stations').look) * MODEL.scale
+    );
+    const back = toValley(there);
+    expect(back.eye.distanceTo(shot('stations').eye)).toBeLessThan(1e-6);
+    expect(back.look.distanceTo(shot('stations').look)).toBeLessThan(1e-6);
+  });
+
+  const all: Array<[Route, string, string]> = [
+    ['orbit', 'land', 'stations'],
+    ['sky', 'estate', 'choir'],
+    ['shrink', 'stations', 'dial'],
+    ['unfurl', 'dial', 'stations'],
+    ['flood', 'dial', 'season'],
+    ['drain', 'season', 'dial'],
+    ['wine', 'index', 'estate'],
+    ['pour', 'estate', 'index'],
+  ];
+
+  it.each(all)('%s arrives where the next act stands', (route, from, to) => {
+    const w = makeWorld(12, act(from).stage);
+    const was = { ...readGround(w), ...groundOf(act(from).stage) };
+    stageFor(w, route, 1, was, act(to).stage);
+    expect(w.stage).toBe(act(to).stage);
+    const ground = readGround(w);
+    if (act(to).stage === 'model') {
+      expect(ground.aloft).toBeCloseTo(1);
+      expect(ground.disc).toBeCloseTo(MODEL.radius);
+      expect(ground.sunk).toBeCloseTo(0);
+      expect(ground.flood).toBeCloseTo(0);
+    } else if (route !== 'unfurl') expect(ground.aloft).toBeCloseTo(0);
+  });
+
+  it.each(all)('%s is one unbroken shot on each side of its cut', (route, from, to) => {
+    const model = route === 'shrink' || route === 'unfurl';
+    const a = model && from === 'stations' ? toModel(shot(from)) : shot(from);
+    const b = model && to === 'stations' ? toModel(shot(to)) : shot(to);
+    const w = makeWorld(12, act(from).stage);
+    const bowl = new Vector3(28.5, 18, 0);
+    const now = pose();
+    const last = pose();
+    fly(last, route, 0, a, b, bowl, w);
+    expect(last.eye.distanceTo(a.eye)).toBeLessThan(1e-3);
+    const length = a.eye.distanceTo(b.eye) + 120;
+    for (let i = 1; i <= 400; i += 1) {
+      fly(now, route, i / 400, a, b, bowl, w);
+      const cut = (route === 'wine' || route === 'pour') && Math.abs(i / 400 - 0.5) < 0.004;
+      // The only cut is taken with the lens full of wine.
+      if (cut) expect(w.wine.full).toBeGreaterThan(0.9);
+      else expect(now.eye.distanceTo(last.eye)).toBeLessThan(length * 0.02);
+      last.eye.copy(now.eye);
+    }
+    expect(now.eye.distanceTo(b.eye)).toBeLessThan(1e-3);
+    expect(w.wine.full).toBe(0);
+  });
+});

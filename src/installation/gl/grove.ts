@@ -21,6 +21,7 @@ import {
 import sheetUrl from '../assets/trees.webp';
 import normalUrl from '../assets/trees-normal.webp';
 import type { World } from '../world';
+import { COVER, coverUniforms } from './clouds';
 import { HAZE, MIST, hazeUniforms } from './haze';
 
 /** Cells on the sheet, by what they are for. */
@@ -52,19 +53,21 @@ const PLACE = /* glsl */ `
   attribute vec3 aTint;
   uniform float uTime;
   uniform vec3 uDisc;
-  varying vec2 vUv;
+  uniform float uStature;
+  varying vec2 vUv, vPlot;
   vec3 place(vec3 right, vec3 up){
     vec2 cell = vec2(mod(aKind.x, 4.0), floor(aKind.x / 4.0));
     vUv = vec2((cell.x + 0.008 + uv.x * 0.984) * 0.25, 1.0 - (cell.y + 1.0 - uv.y * 0.984 - 0.008) * 0.25);
+    vPlot = aAt.xz;
     vec3 foot = (modelMatrix * vec4(aAt.xyz, 1.0)).xyz;
     // A vine leans along its wire; seen down the row it narrows to one plant.
     float along = length(aKind.zw);
     vec3 row = vec3(aKind.z, 0.0, aKind.w);
     float facing = dot(row, right);
     vec3 across = mix(right, row * sign(facing + 1e-4) + right * (0.45 * (1.0 - abs(facing))), step(0.5, along));
-    float stir = sin(uTime * 1.3 + foot.x * 1.7 + foot.z) * 0.02 * uv.y * uv.y;
+    float stir = sin(uTime * 1.3 + aAt.x * 1.7 + aAt.z) * 0.02 * uv.y * uv.y;
     // Cut to the model's round edge, plant by plant.
-    float size = aAt.w * length(modelMatrix[0].xyz) * step(distance(aAt.xz, uDisc.xy), uDisc.z);
+    float size = aAt.w * length(modelMatrix[0].xyz) * step(distance(aAt.xz, uDisc.xy), uDisc.z) * mix(uStature, 1.0 + (uStature - 1.0) * 0.3, step(0.5, along));
     return foot + (across * (position.x + stir) + up * position.y * aKind.y) * size;
   }
 `;
@@ -123,8 +126,12 @@ export class Grove {
       uTime: { value: 0 },
       uHalf: { value: half },
       uDisc: disc,
+      /** Grown size, as a share of the full one; over 1 on the model, as models have it. */
+      uStature: { value: 1 },
       uFogRange: { value: new Vector3(70, 190, 0.72) },
       ...hazeUniforms(world),
+      ...coverUniforms,
+      uShaded: { value: 0 },
     };
     const material = new ShaderMaterial({
       uniforms,
@@ -149,13 +156,19 @@ export class Grove {
         uniform vec3 uKey, uLight, uMid, uFogRange;
         uniform float uPower, uAmbient;
         uniform vec2 uHalf;
+        uniform float uShaded;
         ${HAZE}
         ${MIST}
-        varying vec2 vUv;
+        ${COVER}
+        varying vec2 vUv, vPlot;
         varying vec3 vTint, vW, vRight, vUp, vOut;
         varying float vRise;
         void main(){
           vec4 t = texture2D(uSheet, vUv);
+          // Small in the frame a crown averages out to thin air; give it its body back.
+          vec2 texel = vUv * vec2(textureSize(uSheet, 0));
+          float lod = 0.5 * log2(max(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel))), 1.0));
+          t.a *= 1.0 + lod * 0.24;
           #ifdef SOFT
             float a = clamp((t.a - 0.42) / max(fwidth(t.a), 1e-3) + 0.5, 0.0, 1.0);
           #else
@@ -169,12 +182,13 @@ export class Grove {
           float d = length(look);
           // Leaves pass light: a low sun behind a crown sets its rim on fire.
           float rim = pow(max(dot(look / d, uKey), 0.0), 4.0) * (0.55 - 0.35 * max(m.z, 0.0)) * smoothstep(0.35, 0.9, vRise) * 0.5;
-          vec3 light = uLight * uPower * (lam * lam * 1.9 + rim) + (uMid * 0.7 + uHorizon * 0.3) * uAmbient * (0.68 + 0.32 * n.y) * 3.3;
+          float sunny = mix(1.0, shade(vPlot), uShaded);
+          vec3 light = uLight * uPower * sunny * (lam * lam * 1.9 + rim) + (uMid * 0.7 + uHorizon * 0.3) * uAmbient * (0.68 + 0.32 * n.y) * 3.3;
           vec3 c = t.rgb * vTint * light * mix(0.7, 1.0, smoothstep(0.0, 0.4, vRise));
-          c = mix(c, haze(look), smoothstep(uFogRange.x, uFogRange.y, d) * uFogRange.z);
+          c = mix(c, haze(look), smoothstep(uFogRange.x, uFogRange.y, d * uAir) * uFogRange.z);
           // The model ends here; its trees dissolve with the ground they stand on.
-          vec2 q = abs(vW.xz) / uHalf;
-          float edge = smoothstep(0.74, 0.985, max(q.x, q.y));
+          vec2 q = abs(vPlot) / uHalf;
+          float edge = smoothstep(0.74, 0.985, max(q.x, q.y)) * uBound;
           if (edge > 0.0) c = mix(c, mist(look), edge);
           gl_FragColor = vec4(c, a);
         }`,
