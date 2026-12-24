@@ -1,0 +1,296 @@
+/**
+ * Four measuring glasses, refracted for real: each pixel follows its ray through
+ * wall, wine and wall again and looks up whatever sky it comes out facing. That is
+ * why the shore hangs upside down in them, as it does in any full glass.
+ */
+
+import {
+  BoxGeometry,
+  Color,
+  CustomBlending,
+  DataTexture,
+  DataUtils,
+  Group,
+  HalfFloatType,
+  LinearFilter,
+  Mesh,
+  NearestFilter,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
+  RGBAFormat,
+  RGFormat,
+  ShaderMaterial,
+  Vector3,
+} from 'three';
+import type { Archive } from '../data';
+import { FIELD, GLASS, glassField, levelOf } from '../glassModel';
+import { SITE_X, strata } from '../layouts';
+import { LAKE_MOON, type World } from '../world';
+import { HAZE, hazeUniforms } from './haze';
+
+function fieldTexture() {
+  const data = Uint16Array.from(glassField(), v => DataUtils.toHalfFloat(v));
+  const t = new DataTexture(data, FIELD.w, FIELD.h, RGFormat, HalfFloatType);
+  t.minFilter = LinearFilter;
+  t.magFilter = LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** Colour of the wine by height, one flat tone per species. */
+function wineTexture(archive: Archive) {
+  const N = 256;
+  const data = new Uint8Array(N * 4);
+  const layers = strata(archive);
+  for (let i = 0; i < N; i += 1) {
+    const at = (i + 0.5) / N;
+    const layer = layers.find(l => at < l.to) ?? layers[layers.length - 1];
+    const c = new Color(layer.tone);
+    data.set([c.r * 255, c.g * 255, c.b * 255, 255], i * 4);
+  }
+  const t = new DataTexture(data, N, 1, RGBAFormat);
+  t.minFilter = NearestFilter;
+  t.magFilter = NearestFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+const FRAGMENT = /* glsl */ `
+  uniform sampler2D uField, uWine;
+  uniform vec3 uCentre, uZenith, uMid, uMoon;
+  uniform float uLevel, uFull, uAmount, uTime, uPixel, uBottom, uPerPoint;
+  ${HAZE}
+  varying vec3 vW;
+
+  float hash(float n){ return fract(sin(n * 12.9898) * 43758.5453); }
+  float hill(float x){ float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(hash(i), hash(i + 1.0), f); }
+
+  vec2 field(vec3 p){
+    return texture2D(uField, vec2(length(p.xz) / ${FIELD.r.toFixed(1)}, (p.y - ${FIELD.y0.toFixed(1)}) / ${(FIELD.y1 - FIELD.y0).toFixed(1)})).rg;
+  }
+  vec3 normalAt(vec3 p){
+    const float e = 0.045;
+    float r = max(length(p.xz), 1e-3);
+    vec2 out2 = p.xz / r;
+    vec3 rx = vec3(out2.x, 0.0, out2.y) * e;
+    float gr = field(p + rx).r - field(p - rx * min(1.0, r / e * 0.5)).r;
+    float gy = field(p + vec3(0.0, e, 0.0)).r - field(p - vec3(0.0, e, 0.0)).r;
+    return normalize(vec3(out2.x * gr, gy, out2.y * gr) + 1e-6);
+  }
+
+  /** The world outside: sky, a black line of trees, and the lake giving it back. */
+  vec3 around(vec3 d){
+    bool under = d.y < 0.0;
+    d.y = abs(d.y);
+    float h = d.y;
+    vec3 near = haze(d);
+    vec3 c = mix(near, uMid, smoothstep(0.0, 0.24, h));
+    c = mix(c, uZenith, smoothstep(0.14, 0.75, h));
+    float az = atan(d.x, d.z);
+    float top = 0.05 + 0.05 * hill(az * 9.0) + 0.022 * hill(az * 37.0);
+    c = mix(c, near * 0.3, 0.8 * smoothstep(top + 0.006, top - 0.006, h));
+    // Mist at the foot of the woods.
+    c = mix(c, near * 1.5 + vec3(0.02, 0.028, 0.045), 0.8 * smoothstep(0.055, 0.0, h));
+    c += vec3(1.0, 0.95, 0.85) * 1.2 * smoothstep(0.9993, 0.9996, dot(d, uMoon));
+    return under ? c * (0.82 - 0.4 * h) : c;
+  }
+  /** What the glass itself catches: the moon behind us and the paling east. */
+  vec3 shine(vec3 d){
+    vec3 c = around(d);
+    float az = atan(d.x, d.z);
+    c += vec3(0.75, 0.86, 1.0) * 1.5 * smoothstep(0.16, 0.1, abs(az + 0.95)) * smoothstep(0.08, 0.2, d.y) * smoothstep(0.86, 0.7, d.y);
+    c += vec3(1.0, 0.82, 0.66) * 0.8 * smoothstep(0.1, 0.05, abs(az - 1.2)) * smoothstep(0.1, 0.2, d.y) * smoothstep(0.75, 0.6, d.y);
+    return c;
+  }
+
+  /** Follows a ray to the glass surface from outside (side 1) or inside (−1). */
+  float reach(vec3 p, vec3 d, float side, float far, inout float near){
+    float t = 0.02;
+    for (int i = 0; i < STEPS; i++){
+      vec3 q = p + d * t;
+      float s = field(q).r * side;
+      if (s < 0.0025) {
+        // Land on the surface itself, or the bend is taken from the wrong slope.
+        t += s;
+        return t + field(p + d * t).r * side;
+      }
+      near = min(near, s);
+      t += max(s * 0.96, 0.012);
+      if (t > far) return -1.0;
+    }
+    return t;
+  }
+
+  void main(){
+    vec3 d = normalize(vW - cameraPosition);
+    vec3 p = vW - uCentre;
+    float dist = length(vW - cameraPosition);
+    float pixel = uPixel * dist;
+    float near = 1e3;
+    vec3 straight = d;
+    float t = reach(p, d, 1.0, 34.0, near);
+    // A ray that ran out of steps skimming past has met nothing.
+    if (t < 0.0 || field(p + d * t).r > 0.03) discard;
+    p += d * t;
+    vec3 first = p;
+    vec3 n = normalAt(p);
+    float cosi = clamp(dot(n, -d), 0.0, 1.0);
+    float fresnel = 0.04 + 0.9 * pow(1.0 - cosi, 3.6);
+    vec3 gleam = shine(reflect(d, n)) * fresnel;
+    vec3 pass = vec3(1.0 - fresnel);
+    vec3 glow = vec3(0.0);
+    d = refract(d, n, 1.0 / 1.5);
+    p += d * 0.02;
+    int medium = 1; // 0 air, 1 glass, 2 wine
+    const float IOR[3] = float[3](1.0, 1.5, 1.34);
+    float lost = 0.0;
+    for (int k = 0; k < BOUNCES; k++){
+      float go;
+      int next;
+      vec3 m;
+      if (medium == 1) {
+        go = reach(p, d, -1.0, 16.0, lost);
+        if (go < 0.0) go = 0.02;
+        vec3 q = p + d * go;
+        m = normalAt(q);
+        vec3 beyond = q + m * 0.05;
+        next = field(beyond).g < 0.0 && beyond.y < uLevel ? 2 : 0;
+        pass *= exp(-go * vec3(0.012, 0.005, 0.009));
+      } else {
+        go = reach(p, d, 1.0, 34.0, lost);
+        float flatAt = d.y != 0.0 ? (uLevel - p.y) / d.y : -1.0;
+        bool surface = flatAt > 0.001 && (go < 0.0 || flatAt < go) && field(p + d * flatAt).g < 0.0;
+        if (surface) {
+          go = flatAt;
+          next = medium == 2 ? 0 : 2;
+          m = vec3(0.0, 1.0, 0.0);
+        } else {
+          if (go < 0.0) break;
+          next = 1;
+          m = normalAt(p + d * go);
+        }
+        if (medium == 2) {
+          for (int s = 0; s < 4; s++){
+            float y = p.y + d.y * go * (float(s) + 0.5) * 0.25;
+            vec3 tone = texture2D(uWine, vec2((y - uBottom) / (uLevel - uBottom), 0.5)).rgb;
+            tone = mix(vec3(0.86, 0.93, 0.95), tone * tone, uFull);
+            glow += pass * tone * go * 0.0095 * uFull;
+            pass *= exp(log(max(tone, 0.006)) * go * 0.017);
+            // Clear water still holds some of the morning.
+            glow += pass * (uHorizon * 0.7 + uGlow * 0.3) * go * 0.0055 * (1.0 - uFull);
+          }
+        }
+      }
+      p += d * go;
+      if (dot(m, d) > 0.0) m = -m;
+      vec3 bent = refract(d, m, IOR[medium] / IOR[next]);
+      if (dot(bent, bent) < 0.5) {
+        d = reflect(d, m);
+      } else {
+        // Every surface keeps a little of the light for itself.
+        float f = pow(1.0 - clamp(dot(m, -d), 0.0, 1.0), 5.0);
+        gleam += pass * shine(reflect(d, m)) * (medium == 2 || next == 2 ? 0.02 : 0.04 + 0.4 * f) * 0.6;
+        pass *= 1.0 - 0.3 * f;
+        d = bent;
+        medium = next;
+      }
+      p += d * 0.02;
+    }
+    // Where the walls are thin the ray comes out as it went in, and the real shore
+    // behind shows; where the glass is full it is the bent one that counts.
+    float clear = smoothstep(0.985, 0.9995, dot(d, straight));
+    vec3 c = around(d) * pass * 1.15 * (1.0 - clear) + gleam + glow;
+
+    // Etched marks every half point, longer at the whole ones.
+    // They turn to face whoever is reading.
+    vec2 reader = cameraPosition.xz - uCentre.xz;
+    float az = atan(first.x * reader.y - first.z * reader.x, dot(first.xz, reader));
+    float point = (first.y - uBottom) / uPerPoint;
+    float half2 = floor(point * 2.0 + 0.5) * 0.5;
+    if (half2 > 0.25 && half2 < 2.75 && first.y > uBottom) {
+      float whole = step(abs(fract(half2 + 0.25) - 0.25), 0.01);
+      float line = 1.0 - smoothstep(0.35, 1.15, abs(point - half2) * uPerPoint / pixel);
+      c += vec3(0.7, 0.74, 0.8) * line * step(abs(az - 0.1), mix(0.09, 0.2, whole)) * 0.55;
+    }
+    float cover = 1.0 - clear * dot(pass, vec3(0.3334));
+    // At a grazing angle a wall is all reflection, and thinner than a pixel can trace.
+    vec3 skim = around(reflect(straight, n)) * 1.1;
+    float graze = 1.0 - smoothstep(0.14, 0.4, cosi);
+    // So are the lip of the glass and the ring where the wine meets the wall.
+    float lip = smoothstep(26.36, 26.56, first.y);
+    // The far side of the lip, seen through the near wall, is finer still.
+    vec3 eye = cameraPosition - uCentre;
+    vec3 over = eye + straight * (26.75 - eye.y) / (abs(straight.y) < 1e-4 ? 1e-4 : straight.y);
+    float across = length(over.xz);
+    float fine = max(fwidth(across), 1e-3);
+    float hem = 1.0 - smoothstep(0.3, 0.3 + fine * 1.4, abs(across - 6.33));
+    // At eye level that plane runs off to the horizon, and every pixel of it is wide.
+    hem *= step(abs(across - 6.33), 1.5);
+    lip = max(lip, hem * step(dot(first - eye, straight), dot(over - eye, straight)) * 0.8);
+    float ring = step(uBottom, first.y) * (1.0 - smoothstep(0.6, 1.8, abs(first.y - uLevel) / pixel));
+    vec3 bright = haze(straight) * 1.5 + 0.06;
+    c = mix(mix(c, skim, graze), bright, max(lip, ring * 0.8));
+    cover = mix(mix(cover, 0.7, graze), 0.75, max(lip, ring * 0.8));
+    // The outline is feathered by hand: the box around it has no edge to smooth.
+    float soft = max(smoothstep(0.02, 0.2, cosi), lip * 0.6) * uAmount;
+    c = min(c, vec3(1.1));
+    gl_FragColor = vec4(c, cover) * soft;
+  }
+`;
+
+export function buildGlasses(archive: Archive, world: World, fine: boolean) {
+  const group = new Group();
+  const field = fieldTexture();
+  const wine = wineTexture(archive);
+  const box = new BoxGeometry(GLASS.reach * 2, GLASS.height + 0.2, GLASS.reach * 2);
+  box.translate(0, GLASS.height / 2, 0);
+  const shared = {
+    ...hazeUniforms(world),
+    uField: { value: field },
+    uWine: { value: wine },
+    uZenith: { value: world.sky.zenith },
+    uMid: { value: world.sky.mid },
+    uMoon: { value: LAKE_MOON },
+    uAmount: { value: 0 },
+    uTime: { value: 0 },
+    uPixel: { value: 0.001 },
+    uBottom: { value: GLASS.bottom },
+    uPerPoint: { value: GLASS.perPoint },
+  };
+  for (const site of archive.sites) {
+    const x = SITE_X[site.site] ?? 0;
+    const material = new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: CustomBlending,
+      blendSrc: OneFactor,
+      blendDst: OneMinusSrcAlphaFactor,
+      defines: { STEPS: fine ? 56 : 48, BOUNCES: fine ? 7 : 6 },
+      uniforms: {
+        ...shared,
+        uCentre: { value: new Vector3(x, 0, 0) },
+        uLevel: { value: levelOf(site.shannon) },
+        uFull: { value: site.site === 'Purcari' ? 1 : 0 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec3 vW;
+        void main(){
+          vW = (modelMatrix * vec4(position, 1.0)).xyz;
+          gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
+        }`,
+      fragmentShader: FRAGMENT,
+    });
+    const mesh = new Mesh(box, material);
+    mesh.position.x = x;
+    mesh.renderOrder = 4;
+    group.add(mesh);
+  }
+  return {
+    group,
+    uniforms: shared,
+    dispose: () => {
+      field.dispose();
+      wine.dispose();
+    },
+  };
+}

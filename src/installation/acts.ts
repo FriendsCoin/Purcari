@@ -30,6 +30,12 @@ export type ActKey =
   | 'tail'
   | 'index';
 
+export interface Shot {
+  eye: [number, number, number];
+  at: [number, number, number];
+  fov: number;
+}
+
 export interface Act {
   key: ActKey;
   title: string;
@@ -38,7 +44,9 @@ export interface Act {
   figures: (a: Archive) => Array<[string, string]>;
   hour: number;
   stage: Stage;
-  shot: { eye: [number, number, number]; at: [number, number, number]; fov: number };
+  shot: Shot;
+  /** Framing for a phone held upright, where the wide one would lose the subject. */
+  tall?: Shot;
   /** Moves the subject clear of the caption: right, up, as shares of the frame. */
   shift: [number, number];
   /** Idle sway, radians; charts barely move. */
@@ -138,8 +146,8 @@ export const ACTS: Act[] = [
       ['05:46', 'восход 4 августа'],
     ],
     hour: 22.8,
-    stage: 'sky',
-    shot: { eye: [0, 43, 57], at: [0, 1.5, 3], fov: 40 },
+    stage: 'model',
+    shot: { eye: [0, 37, 60], at: [0, 1, 2.5], fov: 40 },
     shift: [0.13, 0.05],
     sway: 0.12,
     reach: [1.2, 0.4],
@@ -152,7 +160,7 @@ export const ACTS: Act[] = [
     key: 'season',
     title: 'Лето',
     line: a =>
-      `Час по кругу, день вверх: камеры стояли всё лето, а звук в нашей выгрузке — только ${
+      `Виток — один день в цвете своего неба. Камеры стояли всё лето, а звук в нашей выгрузке — только ${
         a.meta.acousticSpan[1] - a.meta.acousticSpan[0] + 1
       } дней.`,
     figures: a => [
@@ -161,14 +169,14 @@ export const ACTS: Act[] = [
       [String(a.daily.filter(d => d.camera).length), 'дней с кадрами'],
     ],
     hour: 23.6,
-    stage: 'sky',
-    shot: { eye: [8, 26, 84], at: [0, 0, 0], fov: 42 },
-    shift: [0.1, 0.02],
-    sway: 0.5,
+    stage: 'lake',
+    shot: { eye: [74, 19, 34], at: [0, 17.5, 0], fov: 42 },
+    shift: [0.1, 0],
+    sway: 0.3,
     reach: [1.4, 0.45],
     creature: 0,
     drift: 0.1,
-    skyGain: 0.7,
+    skyGain: 1,
     build: layoutSeason,
   },
   {
@@ -182,21 +190,21 @@ export const ACTS: Act[] = [
       [String(a.meta.mammals), 'видов зверей'],
     ],
     hour: 1.2,
-    stage: 'sky',
-    shot: { eye: [0, 23, 45], at: [0, 4, -9], fov: 46 },
+    stage: 'lake',
+    shot: { eye: [0, 16, 46], at: [0, 4, -16], fov: 42 },
     shift: [0.07, 0.04],
     sway: 0.1,
     reach: [0.7, 0.3],
     creature: 0.8,
     drift: 0.14,
-    skyGain: 0.75,
+    skyGain: 1,
     build: layoutChoir,
   },
   {
     key: 'tail',
     title: 'Редкие и мнимые',
     line: a =>
-      `Десять видов дают ${top10(a)} % записей. Дальше тянется хвост, где редкость уже не отличить от ошибки распознавания.`,
+      `Десять видов дают ${top10(a)} % записей. Сомнительные виды оставлены только в отражении: над водой их нет.`,
     figures: a => [
       [String(a.species.filter(s => s.count === 1).length), 'видов встречены раз'],
       [String(a.meta.doubtful), 'видов под сомнением'],
@@ -206,21 +214,21 @@ export const ACTS: Act[] = [
       ],
     ],
     hour: 2.4,
-    stage: 'sky',
-    shot: { eye: [31, 15, 50], at: [-1, 9, -14], fov: 42 },
+    stage: 'lake',
+    shot: { eye: [33, 9.5, 50], at: [-1, 3.6, -14], fov: 42 },
     shift: [0.17, 0],
     sway: 0.05,
     reach: [0.5, 0.25],
     creature: 0,
     drift: 0.04,
-    skyGain: 0.7,
+    skyGain: 1,
     build: layoutTail,
   },
   {
     key: 'index',
     title: 'Мера',
     line: () =>
-      'Радиус — индекс Шеннона по камерам. Цветок есть только в Пуркарах: записей с других площадок у нас нет, одни числа.',
+      'Высота в бокале — индекс Шеннона по камерам. Вино только у Пуркар: от других площадок у нас одни числа, без записей.',
     figures: a => {
       const s = a.sites.find(x => x.site === 'Purcari');
       return [
@@ -229,15 +237,17 @@ export const ACTS: Act[] = [
         [String(s?.richness ?? 0), 'видов на камерах'],
       ];
     },
-    hour: 4.1,
-    stage: 'sky',
-    shot: { eye: [0, 0, 78], at: [0, 0, 0], fov: 42 },
-    shift: [0, 0.11],
+    hour: 5.1,
+    stage: 'lake',
+    shot: { eye: [0, 14.5, 89], at: [0, 12.5, 0], fov: 38 },
+    // The row seen from its full end, one glass behind another.
+    tall: { eye: [70, 15, 44], at: [10, 11.5, 0], fov: 39 },
+    shift: [0.03, 0.03],
     sway: 0.05,
     reach: [0.4, 0.25],
-    creature: 0.35,
+    creature: 0,
     drift: 0.12,
-    skyGain: 0.7,
+    skyGain: 1,
     build: layoutIndex,
   },
 ];

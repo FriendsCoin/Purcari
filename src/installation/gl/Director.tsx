@@ -86,6 +86,8 @@ export function Director({
 }: Props) {
   const { camera, size } = useThree();
   const from = useRef(act);
+  /** The ground underfoot when the move began, whichever act that was. */
+  const left = useRef(act.stage);
   const startHour = useRef(act.hour);
   const startPose = useRef<Pose | null>(null);
   const live = useRef(pose());
@@ -107,6 +109,7 @@ export function Director({
       shift: live.current.shift.clone(),
     };
     startHour.current = world.hour;
+    left.current = world.stage;
     handle.current.yaw = 0;
     handle.current.pitch = 0;
     flight.current.t = 0;
@@ -114,7 +117,8 @@ export function Director({
 
   /** An act's resting pose with sway, visitor offset and parallax applied. */
   function rest(target: Act, out: Pose): Pose {
-    const { eye, at, fov } = target.shot;
+    const upright = size.width < size.height * 0.85;
+    const { eye, at, fov } = (upright && target.tall) || target.shot;
     const portrait = MathUtils.clamp(1.25 - size.width / size.height, 0, 0.8);
     out.look.set(at[0], at[1], at[2]);
     s.v.set(eye[0] - at[0], eye[1] - at[1], eye[2] - at[2]);
@@ -161,7 +165,7 @@ export function Director({
 
     rest(act, s.b);
     const now = live.current;
-    const crossing = from.current.stage !== act.stage;
+    const crossing = left.current !== act.stage;
     const a = startPose.current;
 
     if (f.t < 1 && a) {
@@ -230,8 +234,8 @@ export function Director({
       const gap = hoursUntil(world.hour, goal);
       world.hour = (world.hour + (gap > 23.5 ? 0 : gap) * (1 - Math.exp(-delta * 3))) % 24;
     }
-    const aloft = act.stage === 'sky' ? 1 : 0;
-    const wasAloft = from.current.stage === 'sky' ? 1 : 0;
+    const aloft = act.stage === 'model' ? 1 : 0;
+    const wasAloft = left.current === 'model' ? 1 : 0;
     world.aloft =
       f.t < 1 ? MathUtils.lerp(wasAloft, aloft, MathUtils.smoothstep(t, 0.3, 0.7)) : aloft;
     gain.current = f.t < 1 ? MathUtils.lerp(from.current.skyGain, act.skyGain, t) : act.skyGain;

@@ -31,16 +31,16 @@ rendering quality.
 
 ### The scenes
 
-| | Scene | Hour | What the records become |
-|-|-------|------|-------------------------|
-| 1 | Живой архив | 21:03 | A flock over the château and its pond; the photographed animals watch from the grass |
-| 2 | Долина | 06:12 | A flock lifting from each station's true coordinate, over the real valley |
-| 3 | Станции | 20:48 | One column per station, height proportional to what it recorded |
-| 4 | Сутки | sweeps 24 h | A dial: voices inside, cameras outside, the sky of 4 August between them |
-| 5 | Лето | night | The dial drawn out through 80 days, with sunrise and sunset as its seams |
-| 6 | Хор | night | 115 bird species seated by kind of voice, the animals as audience |
-| 7 | Редкие и мнимые | night | Rank abundance, with suspect identifications in violet |
-| 8 | Мера | night | Shannon indices of four E1C sites; only Purcari's is drawn from records |
+|     | Scene           | Hour        | What the records become                                                                                                                   |
+| --- | --------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Живой архив     | 21:03       | A flock over the château and its pond; the photographed animals watch from the grass                                                      |
+| 2   | Долина          | 06:12       | A flock lifting from each station's true coordinate, over the real valley                                                                 |
+| 3   | Станции         | 20:48       | One column per station, height proportional to what it recorded                                                                           |
+| 4   | Сутки           | sweeps 24 h | A model of the valley inside a ring of the sky of 4 August; the sun rides the hand and lights it. Voices inside the ring, cameras outside |
+| 5   | Лето            | night       | A tower woven one turn a day for 80 days, each in the colours of its own sky, with the real phases of the moon beside it                  |
+| 6   | Хор             | night       | 115 bird species seated on a lake by kind of voice, the animals listening from the reeds                                                  |
+| 7   | Редкие и мнимые | night       | Rank abundance; suspect identifications exist only in the reflection                                                                      |
+| 8   | Мера            | 05:06       | Four wine glasses filled to the Shannon index of four E1C sites; only Purcari's holds records, in layers by species                       |
 
 Time only runs forward. Two scenes on the same ground have a day pass between
 them; otherwise the camera looks up, the flock crosses the night sky, and the next
@@ -67,8 +67,10 @@ the result contradicts itself.
 - **Effort.** The recorder listens for the first ten minutes of each hour, the
   cameras wait continuously, and our acoustic export covers only 31 July to
   13 August. The two networks are never put on a common scale.
-- **Sites.** The other three sites in *Мера* are known only by their indices, so
-  they are outlines.
+- **Sites.** The other three sites in _Мера_ are known only by their indices, so
+  their glasses hold clear water.
+- **Moon.** The phases in _Лето_ are the almanac's for summer 2025. The moon over
+  the lake and the one in _Сутки_ are light, not data.
 
 ### The place
 
@@ -84,6 +86,7 @@ Keep these credits wherever the piece is shown; they are in its «О работ�
 The château is modelled from photographs and is a likeness, not a survey. It stands
 larger than life in the valley scenes. The garden and the woods are grown, not
 surveyed: positions of woods, vines and houses come from the map, single trees do not.
+The lake of scenes 5 to 8 is invented, and so are the layers of soil under the model.
 
 ### The baked light
 
@@ -115,22 +118,23 @@ fifteen WebAudio patches tuned per species in `audio.ts`. The piece says so.
 
 ### Controls
 
-| Input | Action |
-|-------|--------|
-| Drag | Swing the camera; it drifts back |
-| Click a bird or eyes | Read that record |
-| `←` `→`, wheel, `1`–`8` | Change scene |
-| `D` | Ledger: tables, filters by kind and hour, species search |
-| `S` | Sound |
-| Space | Autoplay on or off; it resumes after 14 s without input |
-| `Esc` | Close what is open, then clear filters |
+| Input                   | Action                                                   |
+| ----------------------- | -------------------------------------------------------- |
+| Drag                    | Swing the camera; it drifts back                         |
+| Click a bird or eyes    | Read that record                                         |
+| `←` `→`, wheel, `1`–`8` | Change scene                                             |
+| `D`                     | Ledger: tables, filters by kind and hour, species search |
+| `S`                     | Sound                                                    |
+| Space                   | Autoplay on or off; it resumes after 14 s without input  |
+| `Esc`                   | Close what is open, then clear filters                   |
 
 ### Code
 
 `src/installation/`: `acts.ts` is the score, `layouts.ts` places the records,
 `world.ts` turns the hour into light, `gl/baked.ts` unpacks the baked estate,
-`gl/grove.ts` plants the valley, the rest of `gl/` renders and `ui/` is the page
-around it. Built on `three` through `@react-three/fiber`.
+`gl/grove.ts` plants the valley, `gl/Lake.tsx` is the night the last four scenes
+share, `gl/glass.ts` traces light through the wine glasses, the rest of `gl/` renders
+and `ui/` is the page around it. Built on `three` through `@react-three/fiber`.
 
 ## Features
 
@@ -370,6 +374,7 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 ## Contact
 
 For questions or support, please contact:
+
 - Project Repository: https://github.com/FriendsCoin/Purcari
 - Email: biodiversity@purcari.wine
 

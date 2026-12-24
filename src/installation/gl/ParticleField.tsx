@@ -7,7 +7,7 @@
  */
 
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import {
   AddEquation,
   BufferAttribute,
@@ -43,6 +43,8 @@ export interface FieldControls {
   sweep: number;
   creature: number;
   drift: number;
+  /** Leaves the doubtful species only in the mirror. */
+  ghosts: boolean;
   /** Recently sung records: (index, world time). */
   sung: Vector2[];
   /** Species singing as one: (id, world time). */
@@ -87,6 +89,7 @@ export function ParticleField({
   progress,
 }: Props) {
   const n = archive.count;
+  const camera = useThree(s => s.camera);
 
   const field = useMemo(() => {
     const seed = new Float32Array(n);
@@ -121,15 +124,15 @@ export function ParticleField({
     // Packed: WebGL guarantees only sixteen attributes.
     const when = new Float32Array(n * 2);
     const who = new Float32Array(n * 4);
-    const tag = new Float32Array(n * 2);
+    const tag = new Float32Array(n * 3);
     for (let i = 0; i < n; i += 1) {
       when.set([archive.minute[i], archive.day[i]], i * 2);
       who.set([archive.sp[i], archive.st[i], archive.kind[i], archive.src[i]], i * 4);
-      tag.set([seed[i], i], i * 2);
+      tag.set([seed[i], i, archive.species[archive.sp[i]].doubtful ? 1 : 0], i * 3);
     }
     add('aWhen', when, 2);
     add('aWho', who, 4);
-    add('aTag', tag, 2);
+    add('aTag', tag, 3);
 
     const material = new ShaderMaterial({
       vertexShader: PARTICLE_VERTEX,
@@ -159,6 +162,8 @@ export function ParticleField({
         uKind: { value: -1 },
         uPicked: { value: -1 },
         uSweep: { value: -1 },
+        uGhosts: { value: 0 },
+        uMirror: { value: 0 },
         uSung: { value: controls.current.sung },
         uChant: { value: controls.current.chant },
       },
@@ -167,10 +172,16 @@ export function ParticleField({
     points.frustumCulled = false;
     points.renderOrder = 10;
     sizeToTarget(points, material.uniforms.uScale);
+    const size = points.onBeforeRender;
+    points.onBeforeRender = (...call) => {
+      // Water draws the scene through a camera of its own.
+      material.uniforms.uMirror.value = call[2] === camera ? 0 : 1;
+      size.apply(points, call);
+    };
     return { points, material, geometry: g, buffers };
     // The field outlives every act; layouts are written into it below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [archive]);
+  }, [archive, camera]);
 
   useEffect(
     () => () => {
@@ -234,6 +245,9 @@ export function ParticleField({
     u.uKind.value = c.kind;
     u.uPicked.value = c.picked;
     u.uSweep.value = c.sweep;
+    // They sink once the row has settled, so a visitor sees them go.
+    const gone = c.ghosts && f.t >= 1 ? 1 : 0;
+    u.uGhosts.value += (gone - u.uGhosts.value) * ease(gone ? 0.9 : 4);
   });
 
   return <primitive object={field.points} />;

@@ -12,22 +12,26 @@ import {
   BufferGeometry,
   CanvasTexture,
   Color,
+  DoubleSide,
   Group,
   InstancedMesh,
   MathUtils,
   Matrix4,
   Mesh,
+  MeshDepthMaterial,
   MeshLambertMaterial,
   Points,
   PointsMaterial,
   Quaternion,
+  RGBADepthPacking,
   SRGBColorSpace,
   Vector2,
   Vector3,
+  Vector4,
 } from 'three';
 import valleyUrl from '../assets/valley.jpg';
 import type { Archive, GeoShape, Landscape } from '../data';
-import { mulberry32 } from '../layouts';
+import { MODEL, mulberry32 } from '../layouts';
 import type { Projection } from '../projection';
 import type { World } from '../world';
 import { UNIT, facadeGeometry, pictures } from './baked';
@@ -212,7 +216,18 @@ function buildTerrain(p: Projection, land: Landscape): BufferGeometry | null {
   return g;
 }
 
-function terrainMaterial(world: World, p: Projection, map: CanvasTexture, water: CanvasTexture) {
+/** Everything beyond this circle is left out while the valley is a model on a stand. */
+type Disc = { value: Vector3 };
+const WHOLE = new Vector3(0, 0, 1e9);
+const ROUND = new Vector3(MODEL.x, MODEL.z, MODEL.radius);
+
+function terrainMaterial(
+  world: World,
+  p: Projection,
+  map: CanvasTexture,
+  water: CanvasTexture,
+  disc: Disc
+) {
   const material = new MeshLambertMaterial({ map });
   const uniforms = {
     ...hazeUniforms(world),
@@ -221,15 +236,15 @@ function terrainMaterial(world: World, p: Projection, map: CanvasTexture, water:
     uMid: { value: world.sky.mid },
     uTime: { value: 0 },
     uMist: { value: 0 },
+    uDisc: disc,
+    /** Where the whole stage stands: offset and scale. */
+    uPlace: { value: new Vector4(0, 0, 0, 1) },
   };
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vW;')
-      .replace(
-        '#include <project_vertex>',
-        '#include <project_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz;'
-      );
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvW = transformed;');
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
@@ -237,10 +252,13 @@ function terrainMaterial(world: World, p: Projection, map: CanvasTexture, water:
         varying vec3 vW;
         uniform sampler2D uWater;
         uniform vec2 uHalf;
-        uniform vec3 uMid;
+        uniform vec3 uMid, uDisc;
+        uniform vec4 uPlace;
         uniform float uTime, uMist;
         ${HAZE}
         ${MIST}
+        // The eye in the valley's own units, whatever size the valley is shown at.
+        #define EYE ((cameraPosition - uPlace.xyz) / uPlace.w)
         float n2(vec2 p){ return sin(p.x) * sin(p.y); }
         float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         // Value noise with its slope: xy gradient, z height.
@@ -258,12 +276,13 @@ function terrainMaterial(world: World, p: Projection, map: CanvasTexture, water:
       .replace(
         '#include <map_fragment>',
         /* glsl */ `#include <map_fragment>
+        if (distance(vW.xz, uDisc.xy) > uDisc.z) discard;
         // The mosaic is exposed for maps; open it up to sunlight.
         vec3 g = diffuseColor.rgb;
         float l = dot(g, vec3(0.3, 0.6, 0.1));
         // What ten-metre pixels leave out: tussocks, trails and bare patches, finer
         // the nearer the eye, gone before they could shimmer.
-        float eye = distance(cameraPosition, vW);
+        float eye = distance(EYE, vW);
         vec3 k0 = noised(vW.xz * 1.3), k1 = noised(vW.xz * 4.7 + 11.0), k2 = noised(vW.zx * 13.0 + 5.0), k3 = noised(vW.xz * 34.0);
         float near = 1.0 - smoothstep(24.0, 95.0, eye), close = 1.0 - smoothstep(14.0, 48.0, eye);
         soil = k0 * 0.25 + k1 * 0.5 + (k2 * 0.6) * near + (k3 * 0.55) * close;
@@ -287,7 +306,7 @@ function terrainMaterial(world: World, p: Projection, map: CanvasTexture, water:
       .replace(
         '#include <opaque_fragment>',
         /* glsl */ `
-        vec3 toEye = normalize(cameraPosition - vW);
+        vec3 toEye = normalize(EYE - vW);
         vec3 wave = normalize(vec3(n2(vW.xz * 5.0 + uTime * 0.7) * 0.05, 1.0, n2(vW.zx * 6.1 - uTime * 0.6) * 0.05));
         vec3 r = reflect(-toEye, wave);
         vec3 skyward = mix(haze(r), uMid, smoothstep(0.0, 0.5, r.y));
@@ -298,9 +317,9 @@ function terrainMaterial(world: World, p: Projection, map: CanvasTexture, water:
       .replace(
         '#include <fog_fragment>',
         /* glsl */ `
-        vec3 look = vW - cameraPosition;
+        vec3 look = vW - EYE;
         vec3 air = haze(look);
-        float d = length(look);
+        float d = length(look) * uPlace.w;
         float far = smoothstep(70.0, 190.0, d) * 0.72;
         // Night air pools over the flood plain and burns off with the sun.
         float drift = 0.5 + 0.5 * n2(vW.xz * 0.11 + vec2(uTime * 0.05, uTime * 0.03)) * n2(vW.zx * 0.23 - uTime * 0.04);
@@ -311,7 +330,74 @@ function terrainMaterial(world: World, p: Projection, map: CanvasTexture, water:
         if (edge > 0.0) gl_FragColor.rgb = mix(gl_FragColor.rgb, mist(look), edge);`
       );
   };
-  return { material, uniforms };
+  // Hills outside the circle must not shade it either.
+  const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
+  depth.onBeforeCompile = shader => {
+    shader.uniforms.uDisc = disc;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vAt;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvAt = transformed.xz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vAt;\nuniform vec3 uDisc;')
+      .replace(
+        '#include <map_fragment>',
+        '#include <map_fragment>\nif (distance(vAt, uDisc.xy) > uDisc.z) discard;'
+      );
+  };
+  return { material, uniforms, depth };
+}
+
+/** The cut through the ground under the model: topsoil, loess, clay, limestone. */
+const BEDS: Array<[depth: number, tone: string]> = [
+  [0.45, '#4b3c2a'],
+  [1.5, '#a8865a'],
+  [2.1, '#7d5f3e'],
+  [3.7, '#c0a26f'],
+  [4.5, '#8f6b4a'],
+  [6.2, '#94896f'],
+  [6.8, '#6d634e'],
+  [99, '#a0967e'],
+];
+
+function cutaway(p: Projection) {
+  const N = 420;
+  const DOWN = 44;
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const col: number[] = [];
+  const index: number[] = [];
+  const beds = BEDS.map(([depth, tone]) => ({ depth, tone: new Color(tone) }));
+  const c = new Color();
+  const grain = mulberry32(1903);
+  for (let i = 0; i <= N; i += 1) {
+    const a = (i / N) * Math.PI * 2;
+    const x = MODEL.x + Math.cos(a) * MODEL.radius;
+    const z = MODEL.z + Math.sin(a) * MODEL.radius;
+    const top = p.groundAt(x, z);
+    for (let j = 0; j <= DOWN; j += 1) {
+      const y = top + ((MODEL.floor - top) * j) / DOWN;
+      // Beds wander a little, and more so near the surface.
+      const wave = 0.35 * Math.sin(a * 5 + 1) + 0.2 * Math.sin(a * 13 + y) + 0.1 * Math.sin(a * 37);
+      const depth = top - y + wave * Math.min(1, (top - y) * 1.5);
+      const bed = beds.find(b => depth < b.depth) ?? beds[beds.length - 1];
+      c.copy(bed.tone).multiplyScalar(0.72 + grain() * 0.3 + 0.12 * Math.sin(y * 21 + a * 3));
+      pos.push(x, y, z);
+      nor.push(Math.cos(a), 0, Math.sin(a));
+      col.push(c.r, c.g, c.b);
+      if (i < N && j < DOWN) {
+        const k = i * (DOWN + 1) + j;
+        index.push(k, k + DOWN + 1, k + 1, k + 1, k + DOWN + 1, k + DOWN + 2);
+      }
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
+  g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
+  g.setIndex(index);
+  const wall = new Mesh(g, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
+  wall.visible = false;
+  return wall;
 }
 
 /** Thins planting and houses out before the ground dissolves under them. */
@@ -506,6 +592,9 @@ function buildMeadow(
   }
 }
 
+/** Reach of a window's glow, scene units. */
+const LAMP = 0.34;
+
 function houseGeometry(): BufferGeometry {
   const pos: number[] = [];
   const nor: number[] = [];
@@ -566,7 +655,13 @@ function houseGeometry(): BufferGeometry {
   return g;
 }
 
-function buildVillages(world: World, p: Projection, land: Landscape, evening: { value: number }) {
+function buildVillages(
+  world: World,
+  p: Projection,
+  land: Landscape,
+  evening: { value: number },
+  disc: Disc
+) {
   const rnd = mulberry32(77);
   const homes = land.buildings.filter(b => {
     if (b.pts.length < 4) return false;
@@ -576,12 +671,13 @@ function buildVillages(world: World, p: Projection, land: Landscape, evening: { 
   const mesh = new InstancedMesh(
     houseGeometry(),
     hazed(new MeshLambertMaterial({ vertexColors: true }), world, {
-      uniforms: { uEvening: evening },
-      vertex: 'attribute float aGlass; varying float vGlass;',
+      uniforms: { uEvening: evening, uDisc: disc },
+      vertex: 'attribute float aGlass; varying float vGlass; uniform vec3 uDisc;',
       // Two houses in three have somebody home, and nobody's lamp is the same.
       body: /* glsl */ `
         float home = fract(sin(dot(instanceMatrix[3].xz, vec2(12.99, 78.23))) * 43758.5);
-        vGlass = aGlass * step(0.36, home) * (0.5 + fract(home * 17.0));`,
+        vGlass = aGlass * step(0.36, home) * (0.5 + fract(home * 17.0));
+        if (distance(instanceMatrix[3].xz, uDisc.xy) > uDisc.z) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`,
       fragment: 'uniform float uEvening; varying float vGlass;',
       glow: 'totalEmissiveRadiance += vec3(1.0, 0.56, 0.22) * vGlass * uEvening * 1.7;',
     }),
@@ -622,18 +718,26 @@ function buildVillages(world: World, p: Projection, land: Landscape, evening: { 
   mesh.castShadow = true;
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(lamps), 3));
-  const lights = new Points(
-    g,
-    new PointsMaterial({
-      color: '#ffb066',
-      size: 0.34,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      blending: AdditiveBlending,
-      map: softDot(),
-    })
-  );
+  const glow = new PointsMaterial({
+    color: '#ffb066',
+    size: LAMP,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    map: softDot(),
+  });
+  glow.onBeforeCompile = shader => {
+    shader.uniforms.uDisc = disc;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uDisc;')
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        if (distance(transformed.xz, uDisc.xy) > uDisc.z) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`
+      );
+  };
+  const lights = new Points(g, glow);
   return { mesh, lights };
 }
 
@@ -677,9 +781,10 @@ export function Valley({
     if (!land || !terrain) return null;
     const root = new Group();
     const half = new Vector2(p.extent.width / 2, p.extent.depth / 2);
+    const disc: Disc = { value: WHOLE };
     const plants: ReturnType<Grove['build']>[] = [];
     const grow = (grove: Grove) => {
-      const mesh = grove.build(world, half, soft);
+      const mesh = grove.build(world, half, soft, disc);
       plants.push(mesh);
       root.add(mesh);
     };
@@ -688,16 +793,18 @@ export function Valley({
       buildMeadow(p, land, x, tufts, meadow);
       grow(meadow);
     });
-    const { material, uniforms } = terrainMaterial(world, p, map, water);
+    const { material, uniforms, depth } = terrainMaterial(world, p, map, water, disc);
     const ground = new Mesh(terrain, material);
+    ground.customDepthMaterial = depth;
     ground.castShadow = true;
     ground.receiveShadow = true;
     const planting = new Grove();
     buildPlanting(p, land, planting);
     grow(planting);
     const evening = { value: 0 };
-    const { mesh: village, lights } = buildVillages(world, p, land, evening);
-    root.add(ground, village, lights);
+    const { mesh: village, lights } = buildVillages(world, p, land, evening, disc);
+    const cut = cutaway(p);
+    root.add(ground, village, lights, cut);
 
     let lamps: MeshLambertMaterial | null = null;
     if (land.chateau) {
@@ -731,7 +838,7 @@ export function Valley({
       landmark.add(body);
       root.add(landmark);
     }
-    return { root, plants, lights, lamps, uniforms, evening };
+    return { root, plants, lights, lamps, uniforms, evening, disc, cut };
   }, [archive, world, tufts, detail, soft]);
 
   useEffect(
@@ -747,9 +854,23 @@ export function Valley({
 
   useFrame(() => {
     if (!set) return;
-    const on = world.stage === 'valley';
+    const model = world.stage === 'model';
+    const on = model || world.stage === 'valley';
     set.root.visible = on;
     if (!on) return;
+    if (set.cut.visible !== model) {
+      const k = model ? MODEL.scale : 1;
+      set.cut.visible = model;
+      set.disc.value = model ? ROUND : WHOLE;
+      set.root.scale.setScalar(k);
+      if (model) set.root.position.set(-MODEL.x * k, -MODEL.level * k, -MODEL.z * k);
+      else set.root.position.set(0, 0, 0);
+      const at = set.root.position;
+      set.uniforms.uPlace.value.set(at.x, at.y, at.z, k);
+      (set.lights.material as PointsMaterial).size = LAMP * k;
+      // Tufts of grass are smaller than a pixel at this size.
+      set.plants[0].visible = !model;
+    }
     for (const grove of set.plants) lightGrove(grove, world);
     const e = world.sky.elevation;
     set.uniforms.uTime.value = world.time;

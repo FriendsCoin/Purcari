@@ -338,6 +338,11 @@
   opacity: 0.55;
 }
 
+.label--hung::after {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
 .tip {
   position: absolute;
   top: 0;

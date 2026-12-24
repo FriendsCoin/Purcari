@@ -5,17 +5,20 @@ import {
   BackSide,
   BufferAttribute,
   BufferGeometry,
+  MathUtils,
   Mesh,
   Points,
   ShaderMaterial,
   SphereGeometry,
+  Vector2,
   Vector3,
 } from 'three';
 import { mulberry32 } from '../layouts';
-import type { World } from '../world';
+import { LAKE_MOON, type World } from '../world';
 import { HAZE, MIST, drift, hazeUniforms } from './haze';
 
 const RADIUS = 700;
+const ESTATE_MOON = new Vector3(0.1, 0.27, -0.95).normalize();
 /** Pole of the galactic band. */
 const POLE = new Vector3(0.62, 0.36, -0.7).normalize();
 
@@ -35,7 +38,9 @@ function buildDome(world: World) {
         uNight: { value: 0 },
         uStars: { value: 0 },
         uPole: { value: POLE },
-        uMoon: { value: new Vector3(0.1, 0.27, -0.95).normalize() },
+        uMoon: { value: ESTATE_MOON },
+        /** Apparent size, and how far past half it has waxed; 0 is the thin crescent. */
+        uFace: { value: new Vector2(1, 0) },
         uTime: { value: 0 },
       },
       vertexShader: /* glsl */ `
@@ -49,6 +54,7 @@ function buildDome(world: World) {
         ${MIST}
         uniform vec3 uZenith, uMid, uMoon, uPole;
         uniform float uAloft, uGain, uNight, uStars, uTime;
+        uniform vec2 uFace;
         varying vec3 vDir;
         float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         float h3(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
@@ -97,10 +103,23 @@ function buildDome(world: World) {
           float dust = smoothstep(0.42, 0.62, noise(d * 5.0 + 3.7)) * exp(-lane * lane * 260.0);
           float milky = exp(-lane * lane * 34.0) * (0.35 + cloud) * (1.0 - 0.75 * dust);
           c += vec3(0.034, 0.033, 0.052) * milky * uStars * mix(smoothstep(0.05, 0.4, d.y), 1.0, uAloft);
-          float m = acos(clamp(dot(d, uMoon), -1.0, 1.0));
-          float lit = smoothstep(0.0135, 0.0125, m)
-                    * smoothstep(0.0118, 0.0135, acos(clamp(dot(d, normalize(uMoon + vec3(-0.0062, 0.0058, 0.0))), -1.0, 1.0)));
+          float m = acos(clamp(dot(d, uMoon), -1.0, 1.0)) / uFace.x;
+          float lit = smoothstep(0.0135, 0.0125, m);
+          if (uFace.y > 0.0) {
+            // Waxing toward full, lit from the right; the terminator is half an ellipse.
+            vec3 side = normalize(cross(uMoon, vec3(0.0, 1.0, 0.0)));
+            vec2 q = vec2(dot(d, side), dot(d, cross(side, uMoon))) / (uFace.x * 0.0131);
+            q = mat2(0.9, 0.43, -0.43, 0.9) * q;
+            float x = q.x / sqrt(max(1.0 - q.y * q.y, 0.03));
+            lit *= smoothstep(-0.1, 0.1, x + uFace.y);
+            lit *= 0.8 + 0.2 * noise(vec3(q * 2.3, 4.0));
+          } else {
+            lit *= smoothstep(0.0118, 0.0135, acos(clamp(dot(d, normalize(uMoon + vec3(-0.0062, 0.0058, 0.0))), -1.0, 1.0)));
+          }
           c += vec3(1.0, 0.95, 0.85) * lit * uNight * (1.0 - uAloft) * 1.4;
+          // A fuller moon lights the air around itself.
+          float ring = uNight * (1.0 - uAloft) * step(0.01, uFace.y);
+          c += vec3(0.62, 0.7, 0.9) * ring * (exp(-m * 16.0) * 0.1 + exp(-m * 3.4) * 0.02);
           c *= uGain;
           c += (hash(gl_FragCoord.xy) - 0.5) * 0.004;
           gl_FragColor = vec4(max(c, 0.0), 1.0);
@@ -183,7 +202,12 @@ export function Sky({ world, gain }: { world: World; gain: React.MutableRefObjec
     stars.position.copy(camera.position);
     const u = dome.material.uniforms;
     u.uAloft.value = world.aloft;
-    u.uNight.value = world.stage === 'estate' ? world.night : 0;
+    const lake = world.stage === 'lake';
+    u.uNight.value = lake || world.stage === 'estate' ? world.night : 0;
+    u.uMoon.value = lake ? LAKE_MOON : ESTATE_MOON;
+    u.uFace.value.set(lake ? 1.8 : 1, lake ? 0.8 : 0);
+    // By first light it pales.
+    if (lake) u.uNight.value *= 1 - 0.55 * MathUtils.smoothstep(world.sky.elevation, -10, -5);
     u.uStars.value = Math.max(world.night, world.aloft * 0.8);
     u.uGain.value = gain.current;
     u.uTime.value = world.time;

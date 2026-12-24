@@ -21,13 +21,14 @@ import './ui/installation.css';
 import { ACTS } from './acts';
 import { Soundscape } from './audio';
 import { clock, formatDate, type Archive } from './data';
-import { SECTIONS, makeContext, type Layout } from './layouts';
+import { SECTIONS, choirSeats, makeContext, tailZ, type Layout } from './layouts';
 import { bodiesFor, labelsFor } from './labels';
 import { makeWorld } from './world';
 import { Director, type Flight, type Handle } from './gl/Director';
 import { Estate } from './gl/Estate';
-import { makeRipples } from './gl/ripples';
+import { drop, makeRipples } from './gl/ripples';
 import { Hands, type Hover } from './gl/Hands';
+import { Lake } from './gl/Lake';
 import { Labels, type Insets, type LabelNodes } from './gl/Labels';
 import { Lights } from './gl/Lights';
 import { ParticleField, type FieldControls } from './gl/ParticleField';
@@ -46,6 +47,8 @@ const IDLE = 14;
 const IDLE_READING = 75;
 const SWEEP_SECONDS = 34;
 const SUMMER_SECONDS = 15;
+/** The dial starts a little before the birds do. */
+const DAWN = 5 * 60;
 
 const query = new URLSearchParams(globalThis.location?.search ?? '');
 const KIOSK = query.has('kiosk');
@@ -194,6 +197,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     sweep: -1,
     creature: ACTS[0].creature,
     drift: ACTS[0].drift,
+    ghosts: false,
     sung: Array.from({ length: 8 }, () => new Vector2(-1, -99)),
     chant: new Vector2(-1, -99),
   });
@@ -205,6 +209,11 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   c.creature = act.creature;
   c.drift = calm ? act.drift * 0.3 : act.drift;
   c.species = held;
+  c.ghosts = act.key === 'tail';
+
+  /** The page's state as the loops and listeners see it. */
+  const live = useRef({ ledger, notes, record, held, filters, auto, started, index });
+  live.current = { ledger, notes, record, held, filters, auto, started, index };
 
   // ------------------------------------------------------------------ sound
   const scape = useRef<Soundscape | null>(null);
@@ -219,6 +228,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   }, []);
   useEffect(() => () => void (scape.current?.ctx as AudioContext | undefined)?.close(), []);
 
+  const seats = useMemo(() => choirSeats(archive).seats, [archive]);
   const slot = useRef(0);
   const sing = useCallback(
     (i: number, near = 0.6, delay = 0) => {
@@ -237,14 +247,21 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       controls.current.chant.set(species, world.time);
       const s = scape.current;
       s?.sing(archive.species[species], 0, near);
+      // On the lake a voice is also a ring on the water, where its singer stands.
+      const at = ACTS[live.current.index].key;
+      const seat = at === 'choir' ? seats.get(species) : undefined;
+      if (seat) drop(ripples.current, seat.x, seat.z, world.time, 1.2);
+      else if (at === 'tail') drop(ripples.current, 0, tailZ(archive, species), world.time, 1.2);
     },
-    [archive, world]
+    [archive, world, seats]
   );
 
   // -------------------------------------------------------------- navigation
   const touched = useRef(performance.now());
   const dwell = useRef(0);
   const summer = useRef(-1);
+  /** Minute the dial's hand is on. */
+  const hand = useRef(DAWN);
   const touch = useCallback(() => {
     touched.current = performance.now();
     dwell.current = 0;
@@ -255,7 +272,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       const to = (next + ACTS.length) % ACTS.length;
       setIndex(from => {
         if (from === to) return from;
-        crossing.current = ACTS[from].stage !== ACTS[to].stage;
+        crossing.current = world.stage !== ACTS[to].stage;
         flight.current.seconds = calm ? 1.6 : crossing.current ? 6.8 : 4.6;
         summer.current = ACTS[to].key === 'season' ? -0.45 : -1;
         return to;
@@ -264,7 +281,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       setRecord(null);
       setHover(null);
     },
-    [calm]
+    [calm, world]
   );
 
   const begin = useCallback(
@@ -286,8 +303,6 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   );
 
   // Order of retreat for Escape, and for a room that has gone quiet.
-  const live = useRef({ ledger, notes, record, held, filters, auto, started, index });
-  live.current = { ledger, notes, record, held, filters, auto, started, index };
   const reset = useCallback(() => {
     setLedger(false);
     setNotes(false);
@@ -358,7 +373,6 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
 
   useEffect(() => {
     let last = performance.now();
-    let sweep = 5 * 60;
     let due = 0;
     const sections = SECTIONS.map(s => archive.species.filter(x => s.voices.includes(x.voice)));
     const passes = (i: number) => {
@@ -406,8 +420,9 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       const ctl = controls.current;
       let readout = '';
       if (key === 'dial' && progress.current > 0.8) {
-        const before = sweep;
-        sweep = (sweep + (dt / SWEEP_SECONDS) * 1440) % 1440;
+        const before = hand.current;
+        const sweep = (before + (dt / SWEEP_SECONDS) * 1440) % 1440;
+        hand.current = sweep;
         ctl.sweep = sweep;
         hourOverride.current = sweep / 60;
         readout = clock(sweep);
@@ -416,7 +431,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       } else {
         ctl.sweep = -1;
         hourOverride.current = null;
-        sweep = 5 * 60;
+        hand.current = DAWN;
       }
 
       // Summer fills from the bottom once on arrival, or when asked.
@@ -491,6 +506,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         begin,
         world,
         controls,
+        hand,
         still: () => {
           summer.current = -1;
         },
@@ -560,7 +576,20 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           detail={quality.detail}
           soft={quality.samples > 0}
         />
-        <Scenery archive={archive} world={world} act={act.key} controls={controls} />
+        <Lake
+          world={world}
+          act={act.key}
+          mirror={quality.mirror}
+          soft={quality.samples > 0}
+          ripples={ripples}
+        />
+        <Scenery
+          archive={archive}
+          world={world}
+          act={act.key}
+          controls={controls}
+          fine={quality.samples > 2}
+        />
         <ParticleField
           archive={archive}
           layout={layout}
@@ -572,7 +601,14 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           via={via}
           progress={progress}
         />
-        <Labels labels={labels} bodies={bodies} nodes={nodes} progress={progress} insets={insets} />
+        <Labels
+          labels={labels}
+          bodies={bodies}
+          nodes={nodes}
+          progress={progress}
+          insets={insets}
+          controls={controls}
+        />
         <Hands
           archive={archive}
           act={act}
@@ -581,7 +617,6 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           controls={controls}
           handle={handle}
           pointer={pointer}
-          pointerWorld={pointerWorld}
           progress={progress}
           ripples={ripples}
           onTouch={touch}
@@ -600,7 +635,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         {labels.map(l => (
           <div
             key={`${act.key}-${l.id}`}
-            className={`label${l.tone ? ` label--${l.tone}` : ''}${l.side === 'centre' || l.side === 'above' || l.lifts ? ' label--center' : ''}${l.lifts ? ' label--lifted' : ''}`}
+            className={`label${l.tone ? ` label--${l.tone}` : ''}${l.side === 'centre' || l.side === 'above' || l.lifts ? ' label--center' : ''}${l.lifts ? ' label--lifted' : ''}${(l.lifts?.[0] ?? 0) < 0 ? ' label--hung' : ''}`}
             ref={el => {
               if (el) nodes.current.set(l.id, el);
             }}

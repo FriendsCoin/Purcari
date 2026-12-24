@@ -7,6 +7,7 @@ import { useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Vector3 } from 'three';
 import type { Body, Label, Side } from '../labels';
+import type { FieldControls } from './ParticleField';
 
 export type LabelNodes = Map<string, HTMLElement>;
 
@@ -28,7 +29,8 @@ interface Shown {
   way: number;
 }
 
-/** A way to stand by a point; `lift` floats the words above it on a hairline. */
+/** A way to stand by a point; `lift` floats the words above it on a hairline, or
+ *  hangs them below it when negative. */
 interface Spot {
   side: Side;
   lift: number;
@@ -68,11 +70,11 @@ const TRY: Record<Side, Side[]> = {
 const options = (label: Label): Spot[] =>
   label.lifts
     ? label.lifts.map(lift => ({ side: 'above', lift }))
-    : TRY[label.side ?? 'right'].map(side => ({ side, lift: 0 }));
+    : TRY[label.side ?? 'right'].slice(0, label.stay ? 1 : 3).map(side => ({ side, lift: 0 }));
 
 function place({ side, lift }: Spot, px: number, py: number, w: number, h: number): Box {
   const x = side === 'right' ? px + 12 : side === 'left' ? px - w - 12 : px - w / 2;
-  const y = side === 'above' ? py - h - 4 - lift : py - h / 2;
+  const y = side !== 'above' ? py - h / 2 : lift < 0 ? py + 4 - lift : py - h - 4 - lift;
   return [x, y, x + w, y + h];
 }
 
@@ -82,12 +84,14 @@ export function Labels({
   nodes,
   progress,
   insets,
+  controls,
 }: {
   labels: Label[];
   bodies: Body[];
   nodes: React.MutableRefObject<LabelNodes>;
   progress: React.MutableRefObject<number>;
   insets: React.MutableRefObject<Insets>;
+  controls: React.MutableRefObject<FieldControls>;
 }) {
   const { camera, size } = useThree();
   const v = useRef(new Vector3()).current;
@@ -96,6 +100,7 @@ export function Labels({
   useFrame((_, delta) => {
     const ready = progress.current >= 0.9;
     const m = insets.current;
+    const cursor = controls.current.dayCursor;
     const screen = (): [number, number] => {
       v.project(camera);
       return [(v.x * 0.5 + 0.5) * size.width, (0.5 - v.y * 0.5) * size.height];
@@ -132,11 +137,14 @@ export function Labels({
       const { w, h, ways } = box;
       v.set(...label.at);
       const [px, py] = screen();
-      const stem = (b: Box): Box => [px - 1, b[3], px + 1, Math.max(b[3], py - 4)];
+      const stem = (b: Box): Box =>
+        b[1] > py
+          ? [px - 1, Math.min(b[1], py + 4), px + 1, b[1]]
+          : [px - 1, b[3], px + 1, Math.max(b[3], py - 4)];
       const held = box.way;
       // Moving back to a better spot needs room to spare, or words hop as the camera sways.
       const way =
-        ready && v.z < 1
+        ready && v.z < 1 && !(cursor >= 0 && (label.day ?? 0) > cursor)
           ? ways.findIndex((option, i) => {
               const b = place(option, px, py, w, h);
               return (
@@ -152,10 +160,10 @@ export function Labels({
       const spot = place(ways[box.way], px, py, w, h);
       if (way >= 0) {
         taken.push(spot);
-        if (ways[way].lift > 0) taken.push(stem(spot));
+        if (ways[way].lift !== 0) taken.push(stem(spot));
       }
       if (box.level === 0)
-        el.style.setProperty('--stem', `${Math.max(0, ways[box.way].lift - 4)}px`);
+        el.style.setProperty('--stem', `${Math.max(0, Math.abs(ways[box.way].lift) - 4)}px`);
       const [x0, y0] = spot;
       const clear = way >= 0;
       box.level += ((clear ? 1 : 0) - box.level) * (1 - Math.exp(-delta * 7));

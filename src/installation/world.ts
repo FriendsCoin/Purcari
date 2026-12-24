@@ -161,19 +161,23 @@ export function skyAt(hour: number, out: Sky = makeSky()): Sky {
   return out;
 }
 
-export type Stage = 'estate' | 'valley' | 'sky';
+/**
+ * `model` is the valley again, cut out round and set on a stand among the stars;
+ * `lake` is the still water every chart of the piece is reflected in.
+ */
+export type Stage = 'estate' | 'valley' | 'model' | 'lake';
 
 /**
  * Which compass bearing lies straight ahead (−z) on each stage. The château is
  * filmed looking west across its pond, so the sun goes down behind it; the
  * valley keeps north up.
  */
-const AHEAD: Record<Stage, number> = { estate: 268 * RAD, valley: 0, sky: 0 };
+const AHEAD: Record<Stage, number> = { estate: 268 * RAD, valley: 0, model: 0, lake: 60 * RAD };
 
 export interface World {
   hour: number;
   stage: Stage;
-  /** 0 on the ground, 1 when the act floats free in the night sky. */
+  /** 0 on the ground, 1 when the act floats free among the stars. */
   aloft: number;
   sky: Sky;
   /** Unit vector toward the sun, or toward the moon once the sun is well down. */
@@ -190,7 +194,7 @@ export const makeWorld = (hour: number, stage: Stage): World => {
   const w: World = {
     hour,
     stage,
-    aloft: stage === 'sky' ? 1 : 0,
+    aloft: stage === 'model' ? 1 : 0,
     sky: makeSky(),
     key: new Vector3(0, 1, 0),
     sun: new Vector3(0, 1, 0),
@@ -208,18 +212,25 @@ const smooth = (a: number, b: number, x: number) => {
 };
 
 const MOON = new Vector3(-0.45, 0.62, 0.55).normalize();
+/** Over the lake the moon hangs low ahead and lights the woods from behind. */
+export const LAKE_MOON = new Vector3(-0.19, 0.11, -0.975).normalize();
+const OPPOSITE = new Vector3();
 
 export function updateWorld(w: World): void {
   skyAt(w.hour, w.sky);
   const { elevation, azimuth } = solarAt(w.hour);
   const el = elevation * RAD;
-  const a = azimuth - AHEAD[w.stage];
+  // Over the model the sun rides the hand of the dial, so the hour and the light
+  // come from one place; its height is still the real one.
+  const a = w.stage === 'model' ? (w.hour / 24) * Math.PI * 2 : azimuth - AHEAD[w.stage];
   w.sun.set(Math.sin(a) * Math.cos(el), Math.sin(el), -Math.cos(a) * Math.cos(el));
   const dark = smooth(-2, -7, elevation);
   w.key.copy(w.sun);
   // Keep the key light above the ground through the crossover.
   w.key.y = Math.max(w.key.y, 0.045);
-  w.key.lerp(MOON, dark).normalize();
+  if (w.stage === 'model') OPPOSITE.set(-Math.sin(a), 0.72, Math.cos(a)).normalize();
+  const moon = w.stage === 'model' ? OPPOSITE : w.stage === 'lake' ? LAKE_MOON : MOON;
+  w.key.lerp(moon, dark).normalize();
   w.night = smooth(1, -7, elevation);
   w.fog.copy(w.sky.horizon).lerp(w.sky.mid, 0.25);
 }

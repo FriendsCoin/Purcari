@@ -4,7 +4,7 @@
  */
 
 import type { ActKey } from './acts';
-import { clock, dateOf, formatDate, nf, type Archive } from './data';
+import { clock, dateOf, formatDate, nf, plural, type Archive } from './data';
 import {
   CHOIR_STEP,
   COLUMN_HEIGHT,
@@ -14,13 +14,15 @@ import {
   SITE_RU,
   SITE_X,
   TAIL,
+  moons,
+  strata,
+  wineY,
   choirSeats,
   hourAngle,
-  petals,
   seasonY,
-  siteRadius,
   tailZ,
 } from './layouts';
+import { GLASS, levelOf } from './glassModel';
 
 export type Side = 'right' | 'left' | 'above' | 'centre';
 
@@ -39,14 +41,20 @@ export interface Label {
   tone?: 'place' | 'lost' | 'quiet';
   /** Where the words prefer to stand; they step aside if that spot is taken. */
   side?: Side;
-  /** Or: heights in pixels to float above the point, best first, on a hairline. */
+  /** Or: heights in pixels to float above the point (below it, if negative), best
+   *  first, on a hairline. */
   lifts?: number[];
+  /** Day of the survey it belongs to: unseen until the summer has got that far. */
+  day?: number;
+  /** Never step aside: shown there or not at all. */
+  stay?: boolean;
   species?: number;
   station?: number;
 }
 
 const PLACES: Record<string, string> = { Purcari: 'Пуркары', Antonești: 'Антонешты' };
 
+const GENITIVE: Record<string, string> = { июнь: 'июня', июль: 'июля', август: 'августа' };
 const IN_MONTH: Record<string, string> = { июнь: 'июне', август: 'августе' };
 
 /** The choir is made of voices only; a pheasant's portraits do not sing. */
@@ -139,7 +147,7 @@ function dial(a: Archive): Label[] {
   for (let h = 0; h < 24; h += 3) {
     out.push({
       id: `h${h}`,
-      at: pin(h * 60, 12.4),
+      at: pin(h * 60, 15.1),
       text: `${String(h).padStart(2, '0')}`,
       tone: 'quiet',
       side: 'centre',
@@ -151,30 +159,52 @@ function dial(a: Archive): Label[] {
 function season(a: Archive): Label[] {
   const month = new Intl.DateTimeFormat('ru-RU', { month: 'long', timeZone: 'UTC' });
   const [from, to] = a.meta.acousticSpan;
-  const r = SEASON.radius + 4;
+  // Midnight is at the right edge of the frame, noon at the left.
+  const night = -(SEASON.radius + 6.2);
+  const noon = SEASON.radius + 2;
   const out: Label[] = [
     {
       id: 'sound',
-      at: [r, seasonY(a, (from + to) / 2), 0],
+      at: [0, seasonY(a, (from + to + 1) / 2), noon],
       text: 'Здесь есть звук',
       note: `${formatDate(a, from)} – ${formatDate(a, to)}`,
+      day: to,
       tone: 'place',
+      side: 'left',
+      stay: true,
     },
     {
       id: 'cams',
-      at: [r, seasonY(a, 26), 0],
+      at: [0, seasonY(a, 48), noon],
       text: 'Только камеры',
       note: 'звук за эти недели в выгрузку не попал',
+      day: 48,
+      side: 'left',
+      stay: true,
     },
   ];
+  for (const q of moons(a)) {
+    if (q.phase !== 0.5) continue;
+    out.push({
+      id: `moon${Math.round(q.day)}`,
+      at: [0, seasonY(a, q.day), night],
+      text: 'Полнолуние',
+      note: formatDate(a, Math.floor(q.day)),
+      day: q.day,
+      tone: 'quiet',
+      stay: true,
+    });
+  }
   a.daily.forEach((d, i) => {
     if (d.date.endsWith('-01')) {
       out.push({
         id: d.date,
-        at: [-r, seasonY(a, i), 0],
-        text: month.format(dateOf(a, i)),
+        at: [0, seasonY(a, i), noon],
+        day: i,
+        text: `1 ${GENITIVE[month.format(dateOf(a, i))] ?? ''}`,
         tone: 'quiet',
         side: 'left',
+        stay: true,
       });
     }
   });
@@ -182,25 +212,20 @@ function season(a: Archive): Label[] {
 }
 
 function choir(a: Archive): Label[] {
-  const { seats, arcs } = choirSeats(a);
-  const outer = SECTIONS.map(() => ({ r: 0, y: 0 }));
-  for (const s of seats.values()) {
-    const r = Math.hypot(s.x, s.z);
-    if (r > outer[s.section].r) outer[s.section] = { r, y: s.y };
-  }
-  const sections = SECTIONS.map(
-    (s, i): Label => ({
+  const { seats } = choirSeats(a);
+  // Names lie on the water in front of their section.
+  const sections = SECTIONS.map((s, i): Label => {
+    const own = [...seats.values()].filter(x => x.section === i);
+    const mean = (pick: 'x' | 'z') => own.reduce((n, x) => n + x[pick], 0) / (own.length || 1);
+    const near = Math.max(...own.map(x => x.z));
+    return {
       id: `sec${i}`,
-      at: [
-        Math.cos(arcs[i]) * (outer[i].r + 3),
-        outer[i].y + 3.4,
-        -Math.sin(arcs[i]) * (outer[i].r + 3),
-      ],
+      at: [mean('x'), 0, (mean('z') + near) / 2 + 4.6],
       text: s.name,
       tone: 'place',
       side: 'centre',
-    })
-  );
+    };
+  });
   const loud = [...seats.values()]
     .sort((x, y) => heard(y.species) - heard(x.species))
     .slice(0, 12)
@@ -220,7 +245,7 @@ function choir(a: Archive): Label[] {
     ...loud,
     {
       id: 'listeners',
-      at: [0, 0.6, 24],
+      at: [-3.5, 3.4, 14],
       text: 'Слушатели',
       note: `${a.meta.camera} снимков`,
       tone: 'quiet',
@@ -230,51 +255,62 @@ function choir(a: Archive): Label[] {
 }
 
 function tail(a: Archive): Label[] {
-  const pick = (id: number, note?: string, lift?: number): Label => {
+  const pick = (id: number, note?: string, drop?: number): Label => {
     const s = a.species[id];
+    // A doubtful species is only there upside down.
+    const y = 0.6 + s.count * TAIL.perRecord;
     return {
       id: `sp${id}`,
-      at: [0, 0.6 + s.count * TAIL.perRecord, tailZ(a, id)],
+      at: [0, drop ? -y : y, tailZ(a, id)],
       text: s.ru,
       note: note ?? nf.format(s.count),
       species: id,
-      tone: lift ? 'lost' : undefined,
-      lifts: lift ? [lift, lift + 34] : undefined,
+      tone: drop ? 'lost' : undefined,
+      lifts: drop ? [-drop, -drop - 30] : undefined,
     };
   };
   const doubtful = a.species.filter(s => s.doubtful);
   const swan = doubtful.find(s => s.sci === 'Cygnus cygnus');
   const eider = doubtful.find(s => s.sci === 'Somateria mollissima');
   const out = [pick(0), pick(5)];
-  if (swan) out.push(pick(swan.id, `${swan.count} — зимний гость, в августе вряд ли`, 74));
-  if (eider) out.push(pick(eider.id, 'арктическая утка в степи', 30));
+  if (swan) out.push(pick(swan.id, `${swan.count} — зимний гость, в августе вряд ли`, 58));
+  if (eider) out.push(pick(eider.id, 'арктическая утка в степи', 34));
   return [...out, pick(1), pick(2), pick(10), pick(16)];
 }
 
 function index(a: Archive): Label[] {
-  const home = a.sites.find(s => s.site === 'Purcari');
-  const reach = home ? siteRadius(home) : 11;
-  const out: Label[] = a.sites.map(s => ({
+  const own = [...a.sites].sort((x, y) => y.shannon - x.shannon);
+  const out: Label[] = own.map(s => ({
     id: s.site,
-    at: [SITE_X[s.site] ?? 0, siteRadius(s) + 2.6, 0],
+    at: [SITE_X[s.site] ?? 0, GLASS.height + 2.4, 0],
     text: SITE_RU[s.site] ?? s.site,
-    note: `${s.shannon.toFixed(2).replace('.', ',')} · ${s.richness} видов`,
+    note: `${s.shannon.toFixed(2).replace('.', ',')} при ${plural(s.richness, 'виде', 'видах', 'видах')}`,
     tone: s.site === 'Purcari' ? 'place' : undefined,
     side: 'centre',
   }));
-  petals(a)
+  const first = Math.min(...Object.values(SITE_X));
+  for (const n of [1, 2]) {
+    out.push({
+      id: `mark${n}`,
+      at: [first - GLASS.reach, levelOf(n), 0],
+      text: String(n),
+      tone: 'quiet',
+      side: 'left',
+    });
+  }
+  // Thin layers push the names above them up a little, so all of them can be read.
+  let floor = 0;
+  strata(a)
     .slice(0, 7)
-    .forEach(p => {
-      const r = 1.6 + (reach - 1.6) * (0.25 + 0.75 * p.share) + 0.6;
+    .forEach(l => {
+      floor = Math.max(wineY(a, (l.from + l.to) / 2), floor + 1.5);
       out.push({
-        id: `sp${p.species.id}`,
-        at: [SITE_X.Purcari + Math.cos(p.angle) * r, Math.sin(p.angle) * r, 1],
-        text: short(p.species.ru),
-        note: String(p.species.camera),
-        species: p.species.id,
+        id: `sp${l.species.id}`,
+        at: [SITE_X.Purcari + GLASS.reach, floor, 0],
+        stay: true,
+        text: `${short(l.species.ru)}, ${l.species.camera}`,
+        species: l.species.id,
         tone: 'quiet',
-        side:
-          Math.abs(Math.cos(p.angle)) < 0.45 ? 'above' : Math.cos(p.angle) > 0 ? 'right' : 'left',
       });
     });
   return out;

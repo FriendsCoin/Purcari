@@ -51,6 +51,7 @@ const PLACE = /* glsl */ `
   attribute vec4 aKind; // cell, height over width, row direction (0,0 for a free tree)
   attribute vec3 aTint;
   uniform float uTime;
+  uniform vec3 uDisc;
   varying vec2 vUv;
   vec3 place(vec3 right, vec3 up){
     vec2 cell = vec2(mod(aKind.x, 4.0), floor(aKind.x / 4.0));
@@ -62,7 +63,9 @@ const PLACE = /* glsl */ `
     float facing = dot(row, right);
     vec3 across = mix(right, row * sign(facing + 1e-4) + right * (0.45 * (1.0 - abs(facing))), step(0.5, along));
     float stir = sin(uTime * 1.3 + foot.x * 1.7 + foot.z) * 0.02 * uv.y * uv.y;
-    return foot + (across * (position.x + stir) + up * position.y * aKind.y) * aAt.w;
+    // Cut to the model's round edge, plant by plant.
+    float size = aAt.w * length(modelMatrix[0].xyz) * step(distance(aAt.xz, uDisc.xy), uDisc.z);
+    return foot + (across * (position.x + stir) + up * position.y * aKind.y) * size;
   }
 `;
 
@@ -91,7 +94,12 @@ export class Grove {
     this.tint.push(tint.r, tint.g, tint.b);
   }
 
-  build(world: World, half: Vector2, soft: boolean): Mesh<InstancedBufferGeometry, ShaderMaterial> {
+  build(
+    world: World,
+    half: Vector2,
+    soft: boolean,
+    disc = { value: new Vector3(0, 0, 1e9) }
+  ): Mesh<InstancedBufferGeometry, ShaderMaterial> {
     sheet ??= loadSheet();
     const g = new InstancedBufferGeometry();
     g.setAttribute(
@@ -114,6 +122,7 @@ export class Grove {
       uAmbient: { value: 1 },
       uTime: { value: 0 },
       uHalf: { value: half },
+      uDisc: disc,
       uFogRange: { value: new Vector3(70, 190, 0.72) },
       ...hazeUniforms(world),
     };
@@ -197,9 +206,14 @@ export class Grove {
 }
 
 /** The valley is lit for legibility: a stop and a half over the sky's own exposure. */
-export function lightGrove(mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>, world: World) {
+export function lightGrove(
+  mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>,
+  world: World,
+  power = 1.1,
+  ambient = 1
+) {
   const u = mesh.material.uniforms;
-  u.uPower.value = world.sky.power * 1.1;
-  u.uAmbient.value = world.sky.ambient;
+  u.uPower.value = world.sky.power * power;
+  u.uAmbient.value = world.sky.ambient * ambient;
   u.uTime.value = world.time;
 }

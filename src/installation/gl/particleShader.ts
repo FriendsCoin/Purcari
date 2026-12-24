@@ -57,7 +57,8 @@ float snoise(vec3 v){
 export const PARTICLE_VERTEX = /* glsl */ `
 attribute vec3 aTo, aColorFrom, aColorTo, aScatter;
 attribute float aSizeFrom, aSizeTo;
-attribute vec2 aWhen, aTag;
+attribute vec2 aWhen;
+attribute vec3 aTag;
 attribute vec4 aWho;
 
 uniform float uMorph, uArc, uTime, uScale, uDrift, uCreature, uPush;
@@ -65,7 +66,7 @@ uniform float uDayCursor, uSpecies, uStation, uKind, uPicked, uSweep;
 uniform vec2 uWindow, uChant;
 uniform vec2 uSung[8];
 uniform vec3 uPointer, uVia;
-uniform float uCross;
+uniform float uCross, uGhosts, uMirror;
 
 varying vec3 vColor;
 varying float vAlpha, vShape, vSeen, vSeed, vTurn, vHot;
@@ -139,7 +140,7 @@ void main(){
   for (int i = 0; i < 8; i++){
     if (abs(aIndex - uSung[i].x) < 0.5) hot = max(hot, exp(-max(uTime - uSung[i].y, 0.0) * 2.2) * 1.6);
   }
-  if (abs(aSpecies - uChant.x) < 0.5) hot = max(hot, exp(-max(uTime - uChant.y, 0.0) * 1.5));
+  if (abs(aSpecies - uChant.x) < 0.5) hot = max(hot, 0.6 * exp(-max(uTime - uChant.y, 0.0) * 1.2));
   size *= 1.0 + hot * 0.45;
 
   if (uPicked >= 0.0 && abs(aIndex - uPicked) < 0.5) {
@@ -147,6 +148,10 @@ void main(){
     alpha = 1.4;
     size *= 2.2;
   }
+
+  // A doubtful record keeps its image in the water and loses its place above it.
+  alpha *= 1.0 - aTag.z * uGhosts * (1.0 - uMirror);
+  size *= 1.0 + 0.5 * aTag.z * uGhosts;
 
   vColor = mix(aColorFrom, aColorTo, e);
   vAlpha = alpha;

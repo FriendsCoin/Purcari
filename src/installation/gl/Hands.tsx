@@ -13,6 +13,7 @@ import { snoise } from '../noise';
 import type { World } from '../world';
 import type { Handle } from './Director';
 import type { FieldControls } from './ParticleField';
+import { drop } from './ripples';
 
 export interface Hover {
   index: number;
@@ -28,7 +29,6 @@ interface Props {
   controls: React.MutableRefObject<FieldControls>;
   handle: React.MutableRefObject<Handle>;
   pointer: React.MutableRefObject<{ x: number; y: number }>;
-  pointerWorld: Vector3;
   progress: React.MutableRefObject<number>;
   ripples: React.MutableRefObject<Vector4[]>;
   onPick: (index: number | null) => void;
@@ -37,21 +37,11 @@ interface Props {
 }
 
 export function Hands(props: Props) {
-  const {
-    archive,
-    act,
-    layout,
-    world,
-    controls,
-    handle,
-    pointer,
-    pointerWorld,
-    progress,
-    ripples,
-  } = props;
+  const { archive, act, layout, world, controls, handle, pointer, progress, ripples } = props;
   const { camera, gl, size } = useThree();
   const at = useRef<{ x: number; y: number; type: string } | null>(null);
-  const last = useRef({ hover: -1, scan: 0, ripple: 0, slot: 0, rx: 0, rz: 0 });
+  const last = useRef({ hover: -1, scan: 0, ripple: 0, rx: 0, rz: 0 });
+  const water = useRef(new Vector3()).current;
   const v = useRef(new Vector3()).current;
   const latest = useRef(props);
   latest.current = props;
@@ -68,7 +58,9 @@ export function Hands(props: Props) {
       if (c.species >= 0 && archive.sp[i] !== c.species) continue;
       if (archive.minute[i] < c.window[0] || archive.minute[i] > c.window[1]) continue;
       const x = layout.position[i * 3];
-      const y = layout.position[i * 3 + 1];
+      // A species that lives in the mirror is found where the mirror shows it.
+      const flip = c.ghosts && archive.species[archive.sp[i]].doubtful ? -1 : 1;
+      const y = layout.position[i * 3 + 1] * flip;
       const z = layout.position[i * 3 + 2];
       const k = drift * (1 - archive.src[i] * act.creature);
       v.set(x, y, z);
@@ -162,19 +154,19 @@ export function Hands(props: Props) {
     const l = last.current;
     const p = at.current;
 
-    if (p && world.stage === 'estate' && now - l.ripple > 130) {
-      const moved = Math.hypot(pointerWorld.x - l.rx, pointerWorld.z - l.rz);
-      if (moved > 0.8 && pointerWorld.z > 28 && pointerWorld.z < 72) {
-        ripples.current[l.slot].set(
-          pointerWorld.x,
-          pointerWorld.z,
-          world.time,
-          Math.min(1, moved / 3)
-        );
-        l.slot = (l.slot + 1) % ripples.current.length;
+    const wet = world.stage === 'estate' || world.stage === 'lake';
+    if (p && wet && now - l.ripple > 130) {
+      // Where the hand meets the water, whatever the act is about.
+      v.set(pointer.current.x, pointer.current.y, 0.5).unproject(camera).sub(camera.position);
+      const far = -camera.position.y / v.y;
+      water.copy(camera.position).addScaledVector(v, far);
+      const moved = Math.hypot(water.x - l.rx, water.z - l.rz);
+      const pond = world.stage === 'lake' || (water.z > 28 && water.z < 72);
+      if (far > 0 && moved > 0.8 && pond && camera.position.distanceTo(water) < 150) {
+        drop(ripples.current, water.x, water.z, world.time, Math.min(1, moved / 3));
         l.ripple = now;
-        l.rx = pointerWorld.x;
-        l.rz = pointerWorld.z;
+        l.rx = water.x;
+        l.rz = water.z;
       }
     }
 
