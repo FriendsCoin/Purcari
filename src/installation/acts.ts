@@ -190,7 +190,7 @@ export const ACTS: Act[] = [
     key: 'choir',
     title: 'Хор',
     line: a =>
-      `${plural(a.meta.birds, 'вид', 'вида', 'видов')} птиц рассажены по голосам; звери молчат и слушают из темноты.`,
+      `${plural(a.meta.birds, 'вид', 'вида', 'видов')} птиц отлиты в стекле. Снизу вверх идут сутки: где фигура шире, в тот час вид пел чаще.`,
     figures: a => [
       [String(a.meta.birds), 'видов птиц'],
       [String(a.species[0].count), 'записей зеленушки'],
@@ -198,7 +198,9 @@ export const ACTS: Act[] = [
     ],
     hour: 1.2,
     stage: 'lake',
-    shot: { eye: [0, 16, 46], at: [0, 4, -16], fov: 42 },
+    shot: { eye: [0, 12.5, 43], at: [0, 5, -16], fov: 42 },
+    // Upright there is room for the loudest four.
+    tall: { eye: [9, 12, 36], at: [9.5, 5, -16], fov: 42 },
     shift: [0.07, 0.04],
     sway: 0.1,
     reach: [0.7, 0.3],

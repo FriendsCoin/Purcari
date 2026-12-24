@@ -29,6 +29,7 @@ import { STANDS } from './routes';
 import { buildHarp } from './harp';
 import { callUniforms, lightPools } from './calls';
 import { buildLanterns } from './lanterns';
+import { buildSingers } from './singers';
 import { buildSpiral } from './spiral';
 
 function stationMarks(archive: Archive) {
@@ -83,6 +84,7 @@ export function Scenery({
     const spiral = buildSpiral(archive);
     const harp = buildHarp(archive, controls.current.chant);
     const glasses = buildGlasses(archive, world, fine);
+    const singers = buildSingers(archive, world, controls.current.chant, fine);
     const piece = (group: Group, stage: Stage, ...acts: ActKey[]): Piece => ({
       group,
       stage,
@@ -97,10 +99,13 @@ export function Scenery({
     const thread = piece(spiral.group, 'lake', 'season');
     const row = piece(harp.group, 'lake', 'tail');
     const cups = piece(glasses.group, 'lake', 'index');
+    const choir = piece(singers.group, 'lake', 'choir');
     const home = glasses.cups.find(cup => cup.x === SITE_X.Purcari) ?? glasses.cups[0];
     return {
       home,
-      pieces: [marks, lamps, round, thread, row, cups],
+      pieces: [marks, lamps, round, thread, choir, row, cups],
+      choir,
+      singers,
       strung,
       lamps,
       row,
@@ -127,6 +132,7 @@ export function Scenery({
       set.strung.dispose();
       set.spiral.dispose();
       set.glasses.dispose();
+      set.singers.dispose();
     },
     [set]
   );
@@ -187,6 +193,12 @@ export function Scenery({
     harp.uTime.value = world.time;
     harp.uOnly.value = c.species;
     set.harp.seen.by = camera;
+
+    const choir = set.singers.uniforms;
+    choir.uLevel.value = set.choir.level;
+    choir.uTime.value = world.time;
+    choir.uOnly.value = c.species;
+    choir.uBaton.value.lerp(c.baton, 1 - Math.exp(-delta * 5));
 
     const cups = set.glasses.uniforms;
     cups.uAmount.value = set.cups.level;

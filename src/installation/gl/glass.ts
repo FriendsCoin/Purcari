@@ -20,7 +20,6 @@ import {
   OneFactor,
   OneMinusSrcAlphaFactor,
   RGBAFormat,
-  RGFormat,
   ShaderMaterial,
   Vector2,
   Vector3,
@@ -33,7 +32,7 @@ import { HAZE, hazeUniforms } from './haze';
 
 function fieldTexture() {
   const data = Uint16Array.from(glassField(), v => DataUtils.toHalfFloat(v));
-  const t = new DataTexture(data, FIELD.w, FIELD.h, RGFormat, HalfFloatType);
+  const t = new DataTexture(data, FIELD.w, FIELD.h, RGBAFormat, HalfFloatType);
   t.minFilter = LinearFilter;
   t.magFilter = LinearFilter;
   t.needsUpdate = true;
@@ -69,17 +68,14 @@ const FRAGMENT = /* glsl */ `
   float hash(float n){ return fract(sin(n * 12.9898) * 43758.5453); }
   float hill(float x){ float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(hash(i), hash(i + 1.0), f); }
 
-  vec2 field(vec3 p){
-    return texture2D(uField, vec2(length(p.xz) / ${FIELD.r.toFixed(1)}, (p.y - ${FIELD.y0.toFixed(1)}) / ${(FIELD.y1 - FIELD.y0).toFixed(1)})).rg;
+  vec4 shape(vec3 p){
+    return texture2D(uField, vec2(length(p.xz) / ${FIELD.r.toFixed(1)}, (p.y - ${FIELD.y0.toFixed(1)}) / ${(FIELD.y1 - FIELD.y0).toFixed(1)}));
   }
+  vec2 field(vec3 p){ return shape(p).rg; }
   vec3 normalAt(vec3 p){
-    const float e = 0.045;
-    float r = max(length(p.xz), 1e-3);
-    vec2 out2 = p.xz / r;
-    vec3 rx = vec3(out2.x, 0.0, out2.y) * e;
-    float gr = field(p + rx).r - field(p - rx * min(1.0, r / e * 0.5)).r;
-    float gy = field(p + vec3(0.0, e, 0.0)).r - field(p - vec3(0.0, e, 0.0)).r;
-    return normalize(vec3(out2.x * gr, gy, out2.y * gr) + 1e-6);
+    vec2 out2 = p.xz / max(length(p.xz), 1e-3);
+    vec2 wall = shape(p).ba;
+    return normalize(vec3(out2.x * wall.x, wall.y, out2.y * wall.x) + 1e-6);
   }
 
   /** The surface swings as one plane; a knock on the rim sends rings in from the wall. */
@@ -111,7 +107,9 @@ const FRAGMENT = /* glsl */ `
     return under ? c * (0.82 - 0.4 * h) : c;
   }
   vec3 around(vec3 d){
-    return scene(d) + vec3(1.0, 0.95, 0.85) * 1.2 * smoothstep(0.9993, 0.9996, dot(d, uMoon));
+    // Curved glass draws the moon out into a soft drop, with its glow around it.
+    float near = max(dot(d, uMoon), 0.0);
+    return scene(d) + vec3(1.0, 0.95, 0.85) * (0.85 * smoothstep(0.9982, 0.9997, near) + 0.22 * pow(near, 220.0));
   }
   /** What the glass itself catches: the moon behind us and the paling east. */
   vec3 shine(vec3 d){
@@ -168,6 +166,7 @@ const FRAGMENT = /* glsl */ `
     int medium = dive ? 2 : 1; // 0 air, 1 glass, 2 wine
     const float IOR[3] = float[3](1.0, 1.5, 1.34);
     float lost = 0.0;
+    float wet = dive ? 1.0 : 0.0;
     for (int k = 0; k < BOUNCES; k++){
       float go;
       int next;
@@ -194,6 +193,7 @@ const FRAGMENT = /* glsl */ `
           m = normalAt(p + d * go);
         }
         if (medium == 2) {
+          wet = 1.0;
           for (int s = 0; s < 4; s++){
             vec3 in2 = p + d * go * (float(s) + 0.5) * 0.25;
             // The layers lean with the surface, less the deeper they lie.
@@ -224,7 +224,8 @@ const FRAGMENT = /* glsl */ `
     }
     // Where the walls are thin the ray comes out as it went in, and the real shore
     // behind shows; where the glass is full it is the bent one that counts.
-    float clear = smoothstep(0.985, 0.9995, dot(d, straight));
+    // Not through water: there even a straight ray belongs to the picture it hangs in.
+    float clear = smoothstep(0.985, 0.9995, dot(d, straight)) * (1.0 - wet);
     vec3 c = around(d) * pass * 1.15 * (1.0 - clear) + gleam + glow;
 
     // Just inside the lip a ray can lose its way among the walls and come back black.

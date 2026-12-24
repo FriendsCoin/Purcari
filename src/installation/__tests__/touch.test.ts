@@ -15,11 +15,14 @@ import {
   type Stand,
 } from '../gl/touch';
 import {
+  CHOIR_STEP,
   COLUMN_HEIGHT,
   DIAL,
+  FIGURE,
   PETAL,
   SEASON,
   choirSeats,
+  figureOf,
   heardOf,
   hourAngle,
   lanterns,
@@ -40,6 +43,7 @@ import {
   tipBack,
   turnAbout,
 } from '../layouts';
+import { FIELD, glassField, innerRadius } from '../glassModel';
 import { reliefOf } from '../relief';
 
 const archive = widen(payload as unknown as Payload, landscape as unknown as Landscape);
@@ -129,6 +133,53 @@ describe('touch', () => {
     }
   });
 
+  it('turns each singer by the hours it was heard at', () => {
+    const at = (hour: number) =>
+      Math.round((((hour - FIGURE.dawn + 24) % 24) / 24) * (FIGURE.steps - 1));
+    for (const { species } of choirSeats(archive).seats.values()) {
+      const shape = figureOf(archive, species);
+      expect(Math.min(...shape)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(...shape)).toBeLessThanOrEqual(1);
+      expect(shape[FIGURE.steps - 1]).toBe(0);
+      const hours = new Array<number>(24).fill(0);
+      for (let i = 0; i < archive.count; i += 1)
+        if (archive.sp[i] === species.id && archive.src[i] === 0)
+          hours[Math.floor(archive.minute[i] / 60)] += 1;
+      const heard = hours.reduce((a, b) => a + b, 0);
+      expect(heard).toBe(heardOf(species));
+      // Where it was silent for hours on end it is no more than a stem.
+      for (let h = 4; h < 24; h += 1) {
+        const near = [-4, -3, -2, -1, 0, 1, 2, 3, 4].map(d => hours[(h + d + 24) % 24]);
+        if (heard && near.every(n => n === 0)) expect(shape[at(h)]).toBeLessThan(0.21);
+      }
+    }
+    const owl = archive.species.find(s => s.ru.includes('плюшка'));
+    const finch = archive.species[0];
+    if (!owl) throw new Error('no scops owl');
+    const [night, day] = [at(23), at(12)];
+    expect(figureOf(archive, owl)[night]).toBeGreaterThan(0.6);
+    expect(figureOf(archive, owl)[day]).toBeLessThan(0.21);
+    expect(figureOf(archive, finch)[day]).toBeGreaterThan(figureOf(archive, finch)[night]);
+  });
+
+  it('knows which way the wall of a glass faces, without facets', () => {
+    const field = glassField();
+    const at = (r: number, y: number) => {
+      const i = Math.floor((r / FIELD.r) * FIELD.w);
+      const j = Math.floor(((y - FIELD.y0) / (FIELD.y1 - FIELD.y0)) * FIELD.h);
+      return field.subarray((j * FIELD.w + i) * 4, (j * FIELD.w + i) * 4 + 4);
+    };
+    let last = 0;
+    for (let y = 13; y < 24; y += 0.04) {
+      const inside = at(innerRadius(y) - 0.02, y);
+      // The inner wall looks at the axis.
+      expect(inside[2]).toBeLessThan(-0.5);
+      expect(Math.hypot(inside[2], inside[3])).toBeCloseTo(1, 1);
+      if (last) expect(Math.abs(inside[3] - last)).toBeLessThan(0.04);
+      last = inside[3];
+    }
+  });
+
   it('finds the glass in front and no glass between them', () => {
     const places = [-28.5, -9.5, 9.5, 28.5];
     const eye = new Vector3(0, 14.5, 89);
@@ -181,9 +232,8 @@ describe('choir', () => {
   });
 
   // The column's shape is free; how tall it is, is the number of records.
-  it('keeps each column as tall as its count and off its neighbours', () => {
+  it('keeps each voice at the height of its hour and off its neighbours', () => {
     const { position, axis } = layoutChoir(makeContext(archive));
-    const top = new Map<number, number>();
     for (let i = 0; i < archive.count; i += 1) {
       if (archive.src[i] === 1) continue;
       const seat = seats.get(archive.sp[i]);
@@ -192,11 +242,18 @@ describe('choir', () => {
       expect(axis[i * 3 + 2]).not.toBe(0);
       const r = Math.hypot(position[i * 3] - seat.x, position[i * 3 + 2] - seat.z);
       expect(r).toBeLessThan(1.7);
-      top.set(archive.sp[i], Math.max(top.get(archive.sp[i]) ?? 0, position[i * 3 + 1]));
+      const tall = singerHeight(seat.species);
+      const hour = (archive.minute[i] / 60 - FIGURE.dawn + 24) % 24;
+      const y = position[i * 3 + 1];
+      expect(y).toBeLessThan(tall);
+      if (hour > 6 && hour < 23) {
+        expect((y / tall) * 24).toBeGreaterThan(hour - 1e-3);
+        expect((y / tall) * 24).toBeLessThan(hour + 0.51);
+      }
     }
     for (const { species } of seats.values()) {
-      if (heardOf(species) > 0)
-        expect(top.get(species.id)).toBeCloseTo(singerHeight(species) - 0.05, 3);
+      // The figure itself is as tall as the count.
+      expect(singerHeight(species) - 0.5).toBeCloseTo(heardOf(species) * CHOIR_STEP, 6);
     }
   });
 

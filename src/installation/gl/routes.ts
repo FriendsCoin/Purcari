@@ -285,5 +285,8 @@ export function fly(
 }
 
 /** How far the clock has run at `t`. Hours that would only flicker pass unseen. */
-export const hoursAt = (route: Route, t: number) =>
-  route === 'wine' || route === 'pour' ? smoothstep(t, 0.44, 0.54) : t;
+export const hoursAt = (route: Route, t: number) => {
+  // The eye is all the way under only for a moment on the glass's side of the cut.
+  if (route === 'wine') return smoothstep(t, 0.495, 0.535);
+  return route === 'pour' ? smoothstep(t, 0.465, 0.505) : t;
+};

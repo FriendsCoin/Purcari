@@ -10,9 +10,11 @@ import {
   Points,
   ShaderMaterial,
   SphereGeometry,
+  TextureLoader,
   Vector2,
   Vector3,
 } from 'three';
+import moonUrl from '../assets/moon.webp';
 import { MODEL, mulberry32 } from '../layouts';
 import { LAKE_MOON, type World } from '../world';
 import { HAZE, MIST, air, bound, drift, hazeUniforms, stand } from './haze';
@@ -21,6 +23,12 @@ const RADIUS = 700;
 const ESTATE_MOON = new Vector3(0.1, 0.27, -0.95).normalize();
 /** Pole of the galactic band. */
 const POLE = new Vector3(0.62, 0.36, -0.7).normalize();
+
+/**
+ * The Moon as it faces the Earth, turned from the flat map of NASA's Lunar
+ * Reconnaissance Orbiter (public domain).
+ */
+const seas = () => new TextureLoader().load(moonUrl);
 
 function buildDome(world: World) {
   return new Mesh(
@@ -41,6 +49,9 @@ function buildDome(world: World) {
         uStars: { value: 0 },
         uPole: { value: POLE },
         uMoon: { value: ESTATE_MOON },
+        /** Where the lens points: the visitor's, or the water's. */
+        uAhead: { value: new Vector3(0, 0, -1) },
+        uSeas: { value: seas() },
         /** Apparent size, and how far past half it has waxed; 0 is the thin crescent. */
         uFace: { value: new Vector2(1, 0) },
         uTime: { value: 0 },
@@ -54,7 +65,8 @@ function buildDome(world: World) {
       fragmentShader: /* glsl */ `
         ${HAZE}
         ${MIST}
-        uniform vec3 uZenith, uMid, uMoon, uPole;
+        uniform vec3 uZenith, uMid, uMoon, uPole, uAhead;
+        uniform sampler2D uSeas;
         uniform float uAloft, uGain, uNight, uStars, uTime, uMirror;
         uniform vec2 uFace;
         varying vec3 vDir;
@@ -111,18 +123,22 @@ function buildDome(world: World) {
           c += vec3(0.034, 0.033, 0.052) * milky * uStars * mix(smoothstep(0.05, 0.4, d.y), 1.0, uAloft);
           float m = acos(clamp(dot(d, uMoon), -1.0, 1.0)) / uFace.x;
           float lit = smoothstep(0.0135, 0.0125, m);
+          // Laid out on the picture and not on the dome, or a wide lens would pull it
+          // into an egg near the edge of the frame.
+          vec3 right = normalize(cross(uAhead, vec3(0.0, 1.0, 0.0)));
+          vec3 flat1 = d / max(dot(d, uAhead), 0.05) - uMoon / max(dot(uMoon, uAhead), 0.05);
+          vec2 face = vec2(dot(flat1, right), dot(flat1, cross(right, uAhead))) / (uFace.x * 0.0131);
           if (uFace.y > 0.0) {
+            float wide = fwidth(face.x) + fwidth(face.y);
+            lit = smoothstep(1.0, 1.0 - max(wide, 0.01), length(face)) * step(0.0, dot(d, uMoon));
             // Waxing toward full, lit from the right; the terminator is half an ellipse.
-            vec3 side = normalize(cross(uMoon, vec3(0.0, 1.0, 0.0)));
-            vec2 q = vec2(dot(d, side), dot(d, cross(side, uMoon))) / (uFace.x * 0.0131);
-            q = mat2(0.9, 0.43, -0.43, 0.9) * q;
+            vec2 q = mat2(0.9, 0.43, -0.43, 0.9) * face;
             float x = q.x / sqrt(max(1.0 - q.y * q.y, 0.03));
-            lit *= smoothstep(-0.1, 0.1, x + uFace.y);
-            // Seas, highlands, and one young crater with its rays.
-            float sea = noise(vec3(q * 1.6 + 0.4, 4.0)) * 0.62 + noise(vec3(q * 4.3, 9.0)) * 0.28 + noise(vec3(q * 11.0, 2.0)) * 0.1;
-            vec2 k = q - vec2(0.12, -0.66);
-            lit *= mix(0.4, 0.95, smoothstep(0.36, 0.6, sea)) + 0.35 * exp(-dot(k, k) * 38.0);
-            lit *= 0.68 + 0.32 * sqrt(max(1.0 - dot(q, q), 0.0));
+            lit *= smoothstep(-0.12, 0.16, x + uFace.y);
+            // Its real face, from the maps of the Lunar Reconnaissance Orbiter.
+            float seas = texture2D(uSeas, q * 0.485 + 0.5).r;
+            lit *= 0.3 + 0.85 * seas;
+            lit *= 0.75 + 0.25 * sqrt(max(1.0 - dot(q, q), 0.0));
           } else {
             lit *= smoothstep(0.0118, 0.0135, acos(clamp(dot(d, normalize(uMoon + vec3(-0.0062, 0.0058, 0.0))), -1.0, 1.0)));
           }
@@ -215,6 +231,7 @@ export function Sky({ world, gain }: { world: World; gain: React.MutableRefObjec
       (stars.material as ShaderMaterial).uniforms.uMirror.value = eye === camera ? 0 : 1;
     };
     dome.onBeforeRender = (_r, _s, eye) => {
+      eye.getWorldDirection(dome.material.uniforms.uAhead.value);
       dome.material.uniforms.uMirror.value =
         eye !== camera && (world.stage === 'lake' || world.flood > 0) ? 1 : 0;
     };

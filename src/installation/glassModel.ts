@@ -85,14 +85,31 @@ export function innerRadius(y: number): number {
 export const FIELD = { w: 224, h: 736, r: 8.6, y0: -0.6, y1: 27.6 };
 
 /**
- * Signed distance to the glass (first channel) and to the hollow of the bowl
- * (second), over the half-plane the outline is drawn in.
+ * Which way the outline faces at each of its points, leaning on both neighbours. The
+ * outline is made of straight pieces, and light bent by those comes out in stripes.
+ */
+function facing(shape: P[]): P[] {
+  return shape.map((_, i) => {
+    const [ar, ay] = shape[Math.max(0, i - 1)];
+    const [br, by] = shape[Math.min(shape.length - 1, i + 1)];
+    const long = Math.hypot(br - ar, by - ay) || 1;
+    return [(by - ay) / long, -(br - ar) / long];
+  });
+}
+
+/**
+ * Over the half-plane the outline is drawn in: signed distance to the glass, to the
+ * hollow of the bowl, and (last two) which way the nearest wall of the glass faces.
  */
 export function glassField(): Float32Array {
   const { w, h, r: R, y0, y1 } = FIELD;
   const solid: P[] = [[0, 0], ...outer, ...inner];
   const hollow: P[] = [...inner, [0, GLASS.height]];
-  const out = new Float32Array(w * h * 2);
+  const out = new Float32Array(w * h * 4);
+  const normal = facing(solid);
+  /** Where the last measured point was nearest to. */
+  let piece = 0;
+  let share = 0;
   const measure = (shape: P[], r: number, y: number) => {
     let best = 1e9;
     let inside = false;
@@ -110,7 +127,12 @@ export function glassField(): Float32Array {
       );
       const er = r - ar - dr * t;
       const ey = y - ay - dy * t;
-      best = Math.min(best, er * er + ey * ey);
+      const far = er * er + ey * ey;
+      if (far < best) {
+        best = far;
+        piece = i;
+        share = t;
+      }
     }
     return Math.sqrt(best) * (inside ? -1 : 1);
   };
@@ -138,7 +160,13 @@ export function glassField(): Float32Array {
         const q = (di: number, dj: number) => rough[((j0 + dj) * W + i0 + di) * 2 + c];
         const near =
           (q(0, 0) * (1 - fu) + q(1, 0) * fu) * (1 - fv) + (q(0, 1) * (1 - fu) + q(1, 1) * fu) * fv;
-        out[(j * w + i) * 2 + c] = Math.abs(near) < 0.55 ? measure(shape, r, y) : near;
+        const k = (j * w + i) * 4;
+        out[k + c] = Math.abs(near) < 0.55 ? measure(shape, r, y) : near;
+        if (c === 0 && Math.abs(near) < 0.55) {
+          const [a, b] = [normal[piece], normal[(piece + 1) % normal.length]];
+          out[k + 2] = a[0] + (b[0] - a[0]) * share;
+          out[k + 3] = a[1] + (b[1] - a[1]) * share;
+        }
       }
     }
   }

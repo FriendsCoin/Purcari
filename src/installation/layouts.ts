@@ -451,7 +451,7 @@ export function choirSeats(archive: Archive): { seats: Map<number, Seat>; arcs: 
 }
 
 /** Height one record adds to a singer's column. */
-export const CHOIR_STEP = 0.05;
+export const CHOIR_STEP = 0.064;
 /** Reed beds in front of the choir: (x, z, radius). */
 export const ISLETS: Array<[x: number, z: number, r: number]> = [
   [-27, 9, 3.4],
@@ -465,6 +465,43 @@ export const ISLETS: Array<[x: number, z: number, r: number]> = [
 /** Records of a species that were heard, which is what a singer is made of. */
 export const heardOf = (s: Species) => s.count - s.camera;
 export const singerHeight = (s: Species) => 0.5 + heardOf(s) * CHOIR_STEP;
+
+/** A singer's figure: the day goes up it, from `dawn` at the foot to `dawn` at the top. */
+export const FIGURE = {
+  steps: 64,
+  dawn: 3,
+  // Seats are 3.4 apart: two loud neighbours still leave room for their voices.
+  girth: (many: number) => 0.34 + 1.14 * Math.min(1, Math.sqrt(many / 130)),
+};
+const figures = new WeakMap<Archive, Map<number, Float32Array>>();
+/** Its width by height, as a share of its girth: how much it was heard at each hour. */
+export function figureOf(archive: Archive, species: Species): Float32Array {
+  let own = figures.get(archive);
+  if (!own) figures.set(archive, (own = new Map()));
+  const known = own.get(species.id);
+  if (known) return known;
+  const hours = new Float32Array(24);
+  for (let i = 0; i < archive.count; i += 1)
+    if (archive.sp[i] === species.id && archive.src[i] === 0)
+      hours[Math.floor(archive.minute[i] / 60)] += 1;
+  const out = new Float32Array(FIGURE.steps);
+  for (let k = 0; k < FIGURE.steps; k += 1) {
+    const at = FIGURE.dawn + (k / (FIGURE.steps - 1)) * 24;
+    for (let h = 0; h < 24; h += 1) {
+      // Recorders run for the first ten minutes of an hour.
+      const gap = Math.abs(((at - h - 5 / 60 + 36) % 24) - 12);
+      out[k] += hours[h] * Math.exp(-(gap * gap) / 1.7);
+    }
+  }
+  const most = Math.max(...out, 1e-6);
+  out.forEach((v, k) => {
+    const t = k / (FIGURE.steps - 1);
+    // Never thinner than a stem, and rounded off at the crown.
+    out[k] = (0.2 + 0.8 * (v / most) ** 0.85) * Math.sqrt(Math.max(0, 1 - t ** 14));
+  });
+  own.set(species.id, out);
+  return out;
+}
 
 export function layoutChoir(ctx: LayoutContext): Layout {
   const { archive } = ctx;
@@ -485,16 +522,16 @@ export function layoutChoir(ctx: LayoutContext): Layout {
       out.size[i] = 0.46;
       continue;
     }
-    const j = seen[archive.sp[i]]++;
-    // Birds circling up a thermal: narrow at the water, widest halfway, thinning out
-    // at the top. The height is still the count.
-    const many = heardOf(seat.species);
-    const u = (j + 0.5) / Math.max(many, 1);
-    const full = 0.28 + 1.05 * Math.min(1, Math.sqrt(many / 130));
-    const a = j * 2.39996 + rnd() * 0.5;
-    const r =
-      0.12 + full * Math.sin(Math.PI * (0.1 + 0.82 * u)) ** 0.8 * (0.45 + 0.55 * Math.sqrt(rnd()));
-    put(out, i, seat.x + Math.cos(a) * r, 0.5 + j * CHOIR_STEP, seat.z + Math.sin(a) * r);
+    // Each voice circles its singer at the height of the hour it was heard.
+    const full = FIGURE.girth(heardOf(seat.species));
+    const hours = (archive.minute[i] / 60 - FIGURE.dawn + 24) % 24;
+    const t = Math.min(0.985, (hours + rnd() * 0.5) / 24);
+    const shape = figureOf(archive, seat.species)[Math.round(t * (FIGURE.steps - 1))];
+    const a = seen[archive.sp[i]]++ * 2.39996 + rnd() * 0.5;
+    const r = full * shape + 0.06 + 0.15 * rnd();
+    const y = Math.max(0.1, t * singerHeight(seat.species));
+    put(out, i, seat.x + Math.cos(a) * r, y, seat.z + Math.sin(a) * r);
+    out.size[i] = 0.3;
     const way = seat.section % 2 ? 1 : -1;
     out.axis.set([seat.x, seat.z, way * (0.36 + 0.2 / (0.4 + full))], i * 3);
   }

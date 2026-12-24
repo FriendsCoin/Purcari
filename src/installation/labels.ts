@@ -341,7 +341,7 @@ export function bodiesFor(a: Archive, act: ActKey): Body[] {
       .map(s => ({
         foot: [s.x, s.y + 0.3, s.z],
         height: singerHeight(s.species),
-        girth: 1,
+        girth: 1.5,
       }));
   }
   if (act === 'tail') {
