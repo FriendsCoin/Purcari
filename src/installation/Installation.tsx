@@ -20,9 +20,9 @@ import './ui/golos.css';
 import './ui/installation.css';
 import { ACTS } from './acts';
 import { Soundscape } from './audio';
-import { clock, formatDate, useArchive, type Archive } from './data';
+import { clock, formatDate, type Archive } from './data';
 import { SECTIONS, makeContext, type Layout } from './layouts';
-import { labelsFor } from './labels';
+import { bodiesFor, labelsFor } from './labels';
 import { makeWorld } from './world';
 import { Director, type Flight, type Handle } from './gl/Director';
 import { Estate } from './gl/Estate';
@@ -38,6 +38,7 @@ import { Valley } from './gl/Valley';
 import { Ledger, type Filters } from './ui/Ledger';
 import { Notes } from './ui/Notes';
 import { Record } from './ui/Record';
+import { useArchive } from './useArchive';
 
 const ACT_SECONDS = 22;
 /** Quiet time before the show takes over again; longer with something open. */
@@ -148,6 +149,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     return made;
   }, [index, context, built]);
   const labels = useMemo(() => labelsFor(archive, act.key), [archive, act.key]);
+  const bodies = useMemo(() => bodiesFor(archive, act.key), [archive, act.key]);
 
   // Everything the render loop reads lives in refs; React only handles the page.
   const world = useMemo(() => makeWorld(ACTS[0].hour, ACTS[0].stage), []);
@@ -455,7 +457,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       const r = caption.current?.getBoundingClientRect();
       const wide = globalThis.innerWidth > 820;
       insets.current = {
-        top: 74,
+        top: wide ? 74 : 56,
         right: wide ? (ledger ? 424 : 18) + (record !== null ? 400 : 0) : 18,
         bottom: wide ? 92 : 120,
         captionWidth: r ? r.right + 20 : 0,
@@ -550,7 +552,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           via={via}
           progress={progress}
         />
-        <Labels labels={labels} nodes={nodes} progress={progress} insets={insets} />
+        <Labels labels={labels} bodies={bodies} nodes={nodes} progress={progress} insets={insets} />
         <Hands
           archive={archive}
           act={act}
@@ -578,7 +580,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         {labels.map(l => (
           <div
             key={`${act.key}-${l.id}`}
-            className={`label${l.tone ? ` label--${l.tone}` : ''}${l.align === 'center' ? ' label--center' : ''}`}
+            className={`label${l.tone ? ` label--${l.tone}` : ''}${l.side === 'centre' || l.side === 'above' || l.lifts ? ' label--center' : ''}${l.lifts ? ' label--lifted' : ''}`}
             ref={el => {
               if (el) nodes.current.set(l.id, el);
             }}

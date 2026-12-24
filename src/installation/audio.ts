@@ -428,7 +428,17 @@ export class Soundscape {
     const limit = ctx.createDynamicsCompressor();
     limit.threshold.value = -14;
     limit.ratio.value = 8;
-    this.master.connect(limit).connect(ctx.destination);
+    // The compressor adds make-up gain and lets attacks through, so a dawn chorus
+    // could still clip. A soft ceiling after it is inaudible on single voices.
+    const half = ctx.createGain();
+    half.gain.value = 0.5;
+    const ceiling = ctx.createWaveShaper();
+    ceiling.curve = Float32Array.from(
+      { length: 2049 },
+      (_, i) => 0.92 * Math.tanh(((i / 1024 - 1) * 2) / 0.92)
+    );
+    ceiling.oversample = '2x';
+    this.master.connect(limit).connect(half).connect(ceiling).connect(ctx.destination);
     this.dry = ctx.createGain();
     this.wet = ctx.createGain();
     this.wet.gain.value = 0.5;

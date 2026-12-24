@@ -6,6 +6,7 @@
 import type { ActKey } from './acts';
 import { clock, dateOf, formatDate, nf, type Archive } from './data';
 import {
+  CHOIR_STEP,
   COLUMN_HEIGHT,
   DIAL,
   SEASON,
@@ -21,18 +22,35 @@ import {
   tailZ,
 } from './layouts';
 
+export type Side = 'right' | 'left' | 'above' | 'centre';
+
+/** A lit column. Words may stand beside or on top of one, never across it. */
+export interface Body {
+  foot: [number, number, number];
+  height: number;
+  girth: number;
+}
+
 export interface Label {
   id: string;
   at: [number, number, number];
   text: string;
   note?: string;
   tone?: 'place' | 'lost' | 'quiet';
-  align?: 'center' | 'left';
+  /** Where the words prefer to stand; they step aside if that spot is taken. */
+  side?: Side;
+  /** Or: heights in pixels to float above the point, best first, on a hairline. */
+  lifts?: number[];
   species?: number;
   station?: number;
 }
 
-const PLACES: Record<string, string> = { Purcari: 'Пуркарь', Antonești: 'Антонешты' };
+const PLACES: Record<string, string> = { Purcari: 'Пуркары', Antonești: 'Антонешты' };
+
+const IN_MONTH: Record<string, string> = { июнь: 'июне', август: 'августе' };
+
+/** The choir is made of voices only; a pheasant's portraits do not sing. */
+const heard = (s: { count: number; camera: number }) => s.count - s.camera;
 
 /** A name without the adjective every field guide starts with. */
 const short = (ru: string) => {
@@ -66,10 +84,10 @@ function stations(a: Archive, columns: boolean): Label[] {
     .map(({ s, i }) => {
       const [x, z] = a.projection.project(s.lat, s.lng);
       const y = a.projection.ground(s.lat, s.lng);
-      const top = columns ? 1.6 + (s.total / max) * COLUMN_HEIGHT : 8 + 11 * (s.total / max);
+      const top = columns ? 1.1 + (s.total / max) * COLUMN_HEIGHT : 8 + 11 * (s.total / max);
       const fate =
         s.status === 'lost'
-          ? `потеряна в ${s.since}е`
+          ? `потеряна в ${IN_MONTH[s.since ?? ''] ?? s.since}`
           : s.status === 'moved'
             ? 'перенесена в августе'
             : '';
@@ -81,6 +99,7 @@ function stations(a: Archive, columns: boolean): Label[] {
           .filter(Boolean)
           .join(', '),
         tone: columns && s.status === 'lost' ? ('lost' as const) : undefined,
+        side: columns ? ('above' as const) : undefined,
         station: i,
       };
     });
@@ -93,19 +112,28 @@ function dial(a: Archive): Label[] {
   };
   const [rise, set] = a.sun[Math.min(67, a.sun.length - 1)];
   const out: Label[] = [
-    { id: 'rise', at: pin(rise, 32.5), text: 'Восход', note: clock(rise), tone: 'place' },
-    { id: 'set', at: pin(set, 32.5), text: 'Закат', note: clock(set), tone: 'place' },
+    {
+      id: 'rise',
+      at: pin(rise, 29.5),
+      text: 'Восход',
+      note: clock(rise),
+      tone: 'place',
+      lifts: [6],
+    },
+    { id: 'set', at: pin(set, 32.5), text: 'Закат', note: clock(set), tone: 'place', side: 'left' },
     {
       id: 'heard',
       at: pin(7 * 60 + 5, DIAL.inner, 12.4),
       text: 'Услышано',
       note: 'по 10 минут в час',
+      lifts: [4, 24],
     },
     {
       id: 'seen',
-      at: pin(4 * 60 + 5, DIAL.outer + 1, 6),
+      at: pin(100, DIAL.outer + 1, 2),
       text: 'Увидено',
       note: 'камеры, без перерыва',
+      lifts: [2, 20],
     },
   ];
   for (let h = 0; h < 24; h += 3) {
@@ -114,7 +142,7 @@ function dial(a: Archive): Label[] {
       at: pin(h * 60, 12.4),
       text: `${String(h).padStart(2, '0')}`,
       tone: 'quiet',
-      align: 'center',
+      side: 'centre',
     });
   }
   return out;
@@ -146,6 +174,7 @@ function season(a: Archive): Label[] {
         at: [-r, seasonY(a, i), 0],
         text: month.format(dateOf(a, i)),
         tone: 'quiet',
+        side: 'left',
       });
     }
   });
@@ -169,19 +198,20 @@ function choir(a: Archive): Label[] {
       ],
       text: s.name,
       tone: 'place',
-      align: 'center',
+      side: 'centre',
     })
   );
   const loud = [...seats.values()]
-    .sort((x, y) => y.species.count - x.species.count)
-    .slice(0, 9)
+    .sort((x, y) => heard(y.species) - heard(x.species))
+    .slice(0, 12)
     .map(
-      (s): Label => ({
+      (s, i): Label => ({
         id: `sp${s.species.id}`,
-        at: [s.x, s.y + 1.9 + s.species.count * 0.036, s.z],
-        align: 'center',
+        at: [s.x, s.y + 0.9 + heard(s.species) * CHOIR_STEP, s.z],
+        // Only the three loudest stand clear of the small flocks around them.
+        lifts: i < 3 ? [0, 20, 40, 60, 80, 100] : [20, 40, 60, 80, 100],
         text: short(s.species.ru),
-        note: nf.format(s.species.count),
+        note: nf.format(heard(s.species)),
         species: s.species.id,
       })
     );
@@ -194,29 +224,30 @@ function choir(a: Archive): Label[] {
       text: 'Слушатели',
       note: `${a.meta.camera} снимков`,
       tone: 'quiet',
-      align: 'center',
+      side: 'centre',
     },
   ];
 }
 
 function tail(a: Archive): Label[] {
-  const pick = (id: number, tone?: Label['tone'], note?: string): Label => {
+  const pick = (id: number, note?: string, lift?: number): Label => {
     const s = a.species[id];
     return {
       id: `sp${id}`,
-      at: [0, 1.2 + s.count * TAIL.perRecord, tailZ(a, id)],
+      at: [0, 0.6 + s.count * TAIL.perRecord, tailZ(a, id)],
       text: s.ru,
       note: note ?? nf.format(s.count),
       species: id,
-      tone,
+      tone: lift ? 'lost' : undefined,
+      lifts: lift ? [lift, lift + 34] : undefined,
     };
   };
   const doubtful = a.species.filter(s => s.doubtful);
   const swan = doubtful.find(s => s.sci === 'Cygnus cygnus');
   const eider = doubtful.find(s => s.sci === 'Somateria mollissima');
   const out = [pick(0), pick(5)];
-  if (swan) out.push(pick(swan.id, 'lost', `${swan.count} — зимний гость, в августе вряд ли`));
-  if (eider) out.push(pick(eider.id, 'lost', 'арктическая утка в степи'));
+  if (swan) out.push(pick(swan.id, `${swan.count} — зимний гость, в августе вряд ли`, 74));
+  if (eider) out.push(pick(eider.id, 'арктическая утка в степи', 30));
   return [...out, pick(1), pick(2), pick(10), pick(16)];
 }
 
@@ -229,10 +260,10 @@ function index(a: Archive): Label[] {
     text: SITE_RU[s.site] ?? s.site,
     note: `${s.shannon.toFixed(2).replace('.', ',')} · ${s.richness} видов`,
     tone: s.site === 'Purcari' ? 'place' : undefined,
-    align: 'center',
+    side: 'centre',
   }));
   petals(a)
-    .slice(0, 8)
+    .slice(0, 7)
     .forEach(p => {
       const r = 1.6 + (reach - 1.6) * (0.25 + 0.75 * p.share) + 0.6;
       out.push({
@@ -242,9 +273,43 @@ function index(a: Archive): Label[] {
         note: String(p.species.camera),
         species: p.species.id,
         tone: 'quiet',
+        side:
+          Math.abs(Math.cos(p.angle)) < 0.45 ? 'above' : Math.cos(p.angle) > 0 ? 'right' : 'left',
       });
     });
   return out;
+}
+
+/** What the words must not cover, act by act. */
+export function bodiesFor(a: Archive, act: ActKey): Body[] {
+  if (act === 'stations') {
+    const max = Math.max(...a.stations.map(s => s.total));
+    return a.stations.map(s => {
+      const [x, z] = a.projection.project(s.lat, s.lng);
+      return {
+        foot: [x, a.projection.ground(s.lat, s.lng), z],
+        height: 0.5 + (s.total / max) * COLUMN_HEIGHT,
+        girth: 0.9,
+      };
+    });
+  }
+  if (act === 'choir') {
+    return [...choirSeats(a).seats.values()]
+      .filter(s => heard(s.species) > 12)
+      .map(s => ({
+        foot: [s.x, s.y + 0.3, s.z],
+        height: 0.4 + heard(s.species) * CHOIR_STEP,
+        girth: 0.7,
+      }));
+  }
+  if (act === 'tail') {
+    return a.species.map(s => ({
+      foot: [0, 0, tailZ(a, s.id)],
+      height: 0.5 + s.count * TAIL.perRecord,
+      girth: 0.3,
+    }));
+  }
+  return [];
 }
 
 export function labelsFor(a: Archive, act: ActKey): Label[] {

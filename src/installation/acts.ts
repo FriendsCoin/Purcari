@@ -96,7 +96,7 @@ export const ACTS: Act[] = [
     hour: 6.2,
     stage: 'valley',
     shot: { eye: [-34, 27, 55], at: [2, 3.5, -8], fov: 38 },
-    shift: [0.05, 0.02],
+    shift: [0.05, -0.015],
     sway: 0.16,
     reach: [0.7, 0.3],
     creature: 1,
@@ -119,9 +119,9 @@ export const ACTS: Act[] = [
     },
     hour: 20.8,
     stage: 'valley',
-    shot: { eye: [38, 25, 62], at: [-2, 9.5, 1], fov: 38 },
-    shift: [0.15, -0.03],
-    sway: 0.14,
+    shot: { eye: [-6, 25, 74], at: [-2, 9.5, 1], fov: 38 },
+    shift: [0.12, -0.03],
+    sway: 0.09,
     reach: [0.8, 0.3],
     creature: 0,
     drift: 0.12,
@@ -208,7 +208,7 @@ export const ACTS: Act[] = [
     hour: 2.4,
     stage: 'sky',
     shot: { eye: [31, 15, 50], at: [-1, 9, -14], fov: 42 },
-    shift: [0.17, 0.03],
+    shift: [0.17, 0],
     sway: 0.05,
     reach: [0.5, 0.25],
     creature: 0,
@@ -220,7 +220,7 @@ export const ACTS: Act[] = [
     key: 'index',
     title: 'Мера',
     line: () =>
-      'Радиус — индекс Шеннона по камерам. Цветок есть только у Пуркарь: записей с других площадок у нас нет, одни числа.',
+      'Радиус — индекс Шеннона по камерам. Цветок есть только в Пуркарах: записей с других площадок у нас нет, одни числа.',
     figures: a => {
       const s = a.sites.find(x => x.site === 'Purcari');
       return [

@@ -303,7 +303,7 @@
   display: block;
   margin-top: 2px;
   font-size: 12.5px;
-  color: var(--soft);
+  color: rgba(244, 238, 226, 0.86);
 }
 
 .label--place {
@@ -325,6 +325,17 @@
 
 .label--center {
   text-align: center;
+}
+
+.label--lifted::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 4px);
+  width: 1px;
+  height: var(--stem, 0);
+  background: currentColor;
+  opacity: 0.55;
 }
 
 .tip {

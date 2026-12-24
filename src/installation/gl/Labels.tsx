@@ -6,7 +6,7 @@
 import { useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Vector3 } from 'three';
-import type { Label } from '../labels';
+import type { Body, Label, Side } from '../labels';
 
 export type LabelNodes = Map<string, HTMLElement>;
 
@@ -23,52 +23,141 @@ interface Shown {
   w: number;
   h: number;
   level: number;
+  ways: Spot[];
+  /** Which of them is in use. */
+  way: number;
+}
+
+/** A way to stand by a point; `lift` floats the words above it on a hairline. */
+interface Spot {
+  side: Side;
+  lift: number;
+}
+
+type Box = [x0: number, y0: number, x1: number, y1: number];
+
+const hits = (a: Box, b: Box, x: number, y: number) =>
+  a[0] < b[2] + x && a[2] > b[0] - x && a[1] < b[3] + y && a[3] > b[1] - y;
+
+/** A column on screen. Perspective leans it, so it is a slanted bar, not a box. */
+interface Bar {
+  top: [x: number, y: number];
+  foot: [x: number, y: number];
+  girth: number;
+}
+
+function crosses(a: Box, b: Bar, gap: number) {
+  const from = Math.max(a[1] - gap, b.top[1]);
+  const to = Math.min(a[3] + gap, b.foot[1]);
+  if (from >= to) return false;
+  const lean = (b.foot[0] - b.top[0]) / Math.max(1, b.foot[1] - b.top[1]);
+  const x0 = b.top[0] + (from - b.top[1]) * lean;
+  const x1 = b.top[0] + (to - b.top[1]) * lean;
+  const pad = b.girth + gap;
+  return a[0] < Math.max(x0, x1) + pad && a[2] > Math.min(x0, x1) - pad;
+}
+
+/** Second and third choices for each preferred side. */
+const TRY: Record<Side, Side[]> = {
+  right: ['right', 'left', 'above'],
+  left: ['left', 'right', 'above'],
+  above: ['above', 'right', 'left'],
+  centre: ['centre'],
+};
+
+const options = (label: Label): Spot[] =>
+  label.lifts
+    ? label.lifts.map(lift => ({ side: 'above', lift }))
+    : TRY[label.side ?? 'right'].map(side => ({ side, lift: 0 }));
+
+function place({ side, lift }: Spot, px: number, py: number, w: number, h: number): Box {
+  const x = side === 'right' ? px + 12 : side === 'left' ? px - w - 12 : px - w / 2;
+  const y = side === 'above' ? py - h - 4 - lift : py - h / 2;
+  return [x, y, x + w, y + h];
 }
 
 export function Labels({
   labels,
+  bodies,
   nodes,
   progress,
   insets,
 }: {
   labels: Label[];
+  bodies: Body[];
   nodes: React.MutableRefObject<LabelNodes>;
   progress: React.MutableRefObject<number>;
   insets: React.MutableRefObject<Insets>;
 }) {
   const { camera, size } = useThree();
   const v = useRef(new Vector3()).current;
-  const seen = useRef(new Map<HTMLElement, Shown>()).current;
+  const seen = useRef(new WeakMap<Label, Shown>()).current;
 
   useFrame((_, delta) => {
     const ready = progress.current >= 0.9;
-    const taken: Array<[number, number, number, number]> = [];
     const m = insets.current;
+    const screen = (): [number, number] => {
+      v.project(camera);
+      return [(v.x * 0.5 + 0.5) * size.width, (0.5 - v.y * 0.5) * size.height];
+    };
+    const bars = bodies.map((b): Bar => {
+      const reach = v.set(...b.foot).distanceTo(camera.position);
+      const girth = (b.girth * camera.projectionMatrix.elements[5] * size.height) / 2 / reach;
+      const foot = screen();
+      v.set(b.foot[0], b.foot[1] + b.height, b.foot[2]);
+      return { foot, top: screen(), girth };
+    });
+    const taken: Box[] = [];
+    const free = (b: Box, gap: number) =>
+      b[0] > 12 &&
+      b[2] < size.width - m.right &&
+      b[1] > m.top &&
+      b[3] < size.height - m.bottom &&
+      !(b[0] < m.captionWidth && b[3] > size.height - m.captionHeight) &&
+      !bars.some(o => crosses(b, o, gap)) &&
+      !taken.some(o => hits(b, o, 8 + gap, 3 + gap));
     for (const label of labels) {
       const el = nodes.current.get(label.id);
       if (!el) continue;
-      let box = seen.get(el);
-      if (!box || box.w === 0) {
-        box = { w: el.offsetWidth, h: el.offsetHeight, level: 0 };
-        seen.set(el, box);
+      let box = seen.get(label);
+      if (!box) {
+        const ways = options(label);
+        box = { w: 0, h: 0, level: 0, ways, way: 0 };
+        seen.set(label, box);
       }
-      v.set(...label.at).project(camera);
-      const px = (v.x * 0.5 + 0.5) * size.width;
-      const py = (0.5 - v.y * 0.5) * size.height;
-      const x0 = label.align === 'center' ? px - box.w / 2 : px + 8;
-      const y0 = py - box.h / 2;
-      const x1 = x0 + box.w;
-      const y1 = y0 + box.h;
-      const clear =
-        ready &&
-        v.z < 1 &&
-        x0 > 12 &&
-        x1 < size.width - m.right &&
-        y0 > m.top &&
-        y1 < size.height - m.bottom &&
-        !(x0 < m.captionWidth && y1 > size.height - m.captionHeight) &&
-        !taken.some(([a, b, c, d]) => x0 < c + 8 && x1 > a - 8 && y0 < d + 3 && y1 > b - 3);
-      if (clear) taken.push([x0, y0, x1, y1]);
+      if (box.w === 0) {
+        box.w = el.offsetWidth;
+        box.h = el.offsetHeight;
+      }
+      const { w, h, ways } = box;
+      v.set(...label.at);
+      const [px, py] = screen();
+      const stem = (b: Box): Box => [px - 1, b[3], px + 1, Math.max(b[3], py - 4)];
+      const held = box.way;
+      // Moving back to a better spot needs room to spare, or words hop as the camera sways.
+      const way =
+        ready && v.z < 1
+          ? ways.findIndex((option, i) => {
+              const b = place(option, px, py, w, h);
+              return (
+                free(b, i < held ? 10 : 0) &&
+                (option.lift === 0 || !taken.some(o => hits(stem(b), o, 2, 0)))
+              );
+            })
+          : -1;
+      if (way >= 0 && way !== held) {
+        box.way = way;
+        box.level = 0;
+      }
+      const spot = place(ways[box.way], px, py, w, h);
+      if (way >= 0) {
+        taken.push(spot);
+        if (ways[way].lift > 0) taken.push(stem(spot));
+      }
+      if (box.level === 0)
+        el.style.setProperty('--stem', `${Math.max(0, ways[box.way].lift - 4)}px`);
+      const [x0, y0] = spot;
+      const clear = way >= 0;
       box.level += ((clear ? 1 : 0) - box.level) * (1 - Math.exp(-delta * 7));
       el.style.transform = `translate3d(${x0.toFixed(1)}px, ${y0.toFixed(1)}px, 0)`;
       el.style.opacity = box.level.toFixed(2);

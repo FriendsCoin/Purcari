@@ -265,6 +265,9 @@ export function choirSeats(archive: Archive): { seats: Map<number, Seat>; arcs: 
   return { seats, arcs };
 }
 
+/** Height one record adds to a singer's column. */
+export const CHOIR_STEP = 0.036;
+
 export function layoutChoir(ctx: LayoutContext): Layout {
   const { archive } = ctx;
   const out = start(ctx, 0.5);
@@ -284,7 +287,7 @@ export function layoutChoir(ctx: LayoutContext): Layout {
     const j = seen[archive.sp[i]]++;
     const a = j * 2.39996;
     const r = 0.16 + 0.055 * Math.sqrt(j);
-    put(out, i, seat.x + Math.cos(a) * r, seat.y + 0.5 + j * 0.036, seat.z + Math.sin(a) * r);
+    put(out, i, seat.x + Math.cos(a) * r, seat.y + 0.5 + j * CHOIR_STEP, seat.z + Math.sin(a) * r);
   }
   return out;
 }
@@ -313,7 +316,7 @@ export function layoutTail(ctx: LayoutContext): Layout {
 // ------------------------------------------------------------------- measure
 
 export const SITE_RU: Record<string, string> = {
-  Purcari: 'Пуркарь',
+  Purcari: 'Пуркары',
   'Organic vineyard': 'Органический виноградник',
   'Hotel park': 'Парк при отеле',
   'Peri-urban area': 'Пригород',
