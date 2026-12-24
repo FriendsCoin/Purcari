@@ -28,6 +28,8 @@ export interface Flight {
   /** 0–1 across a move, 1 at rest. */
   t: number;
   seconds: number;
+  /** Set to skip easing on the next frame. */
+  snap?: boolean;
 }
 
 interface Props {
@@ -63,10 +65,24 @@ function aim(p: Pose, v: Vector3): [number, number, number] {
   return [Math.atan2(v.x, v.z), Math.asin(v.y / far), far];
 }
 
-const pose = (): Pose => ({ eye: new Vector3(), look: new Vector3(), fov: 40, shift: new Vector2() });
+const pose = (): Pose => ({
+  eye: new Vector3(),
+  look: new Vector3(),
+  fov: 40,
+  shift: new Vector2(),
+});
 
 export function Director({
-  act, world, handle, pointer, pointerWorld, flight, gain, via, hourOverride, calm,
+  act,
+  world,
+  handle,
+  pointer,
+  pointerWorld,
+  flight,
+  gain,
+  via,
+  hourOverride,
+  calm,
 }: Props) {
   const { camera, size } = useThree();
   const from = useRef(act);
@@ -74,14 +90,20 @@ export function Director({
   const startPose = useRef<Pose | null>(null);
   const live = useRef(pose());
   const s = useRef({
-    a: pose(), b: pose(), dir: new Vector3(), n: new Vector3(), v: new Vector3(),
+    a: pose(),
+    b: pose(),
+    dir: new Vector3(),
+    n: new Vector3(),
+    v: new Vector3(),
   }).current;
 
   useEffect(() => {
     if (from.current === act) return;
     // Leave from what is actually on screen, even mid-flight.
     startPose.current = {
-      eye: live.current.eye.clone(), look: live.current.look.clone(), fov: live.current.fov,
+      eye: live.current.eye.clone(),
+      look: live.current.look.clone(),
+      fov: live.current.fov,
       shift: live.current.shift.clone(),
     };
     startHour.current = world.hour;
@@ -102,7 +124,11 @@ export function Director({
     const yaw = Math.atan2(s.v.x, s.v.z) + sway + h.yaw + pointer.current.x * 0.025;
     const base = Math.asin(s.v.y / s.v.length());
     // On the pond the camera must never dip under water.
-    const pitch = MathUtils.clamp(base + h.pitch - pointer.current.y * 0.014, target.stage === 'estate' ? base - 0.03 : 0.02, 1.45);
+    const pitch = MathUtils.clamp(
+      base + h.pitch - pointer.current.y * 0.014,
+      target.stage === 'estate' ? base - 0.03 : 0.02,
+      1.45
+    );
     out.eye.set(
       at[0] + Math.sin(yaw) * Math.cos(pitch) * r,
       at[1] + Math.sin(pitch) * r,
@@ -166,7 +192,11 @@ export function Director({
         // Swing around the subject instead of cutting through it.
         s.v.set(now.eye.x, 0, now.eye.z);
         const near = s.v.length();
-        const want = MathUtils.lerp(Math.hypot(a.eye.x, a.eye.z), Math.hypot(s.b.eye.x, s.b.eye.z), t);
+        const want = MathUtils.lerp(
+          Math.hypot(a.eye.x, a.eye.z),
+          Math.hypot(s.b.eye.x, s.b.eye.z),
+          t
+        );
         if (near > 1 && near < want) {
           now.eye.x *= 1 + (want / near - 1) * 0.8;
           now.eye.z *= 1 + (want / near - 1) * 0.8;
@@ -177,26 +207,33 @@ export function Director({
       }
     } else {
       world.stage = act.stage;
-      const k = 1 - Math.exp(-delta * 5);
+      from.current = act;
+      const k = f.snap ? 1 : 1 - Math.exp(-delta * 5);
+      f.snap = false;
       now.eye.lerp(s.b.eye, startPose.current ? k : 1);
       now.look.lerp(s.b.look, startPose.current ? k : 1);
       now.fov += (s.b.fov - now.fov) * (startPose.current ? k : 1);
       now.shift.lerp(s.b.shift, startPose.current ? k : 1);
       startPose.current ??= {
-        eye: now.eye.clone(), look: now.look.clone(), fov: now.fov, shift: now.shift.clone(),
+        eye: now.eye.clone(),
+        look: now.look.clone(),
+        fov: now.fov,
+        shift: now.shift.clone(),
       };
     }
 
     // The clock only runs forward: dusk to sunrise goes by way of the night.
     const goal = hourOverride.current ?? act.hour;
-    if (f.t < 1) world.hour = (startHour.current + hoursUntil(startHour.current, act.hour) * t) % 24;
+    if (f.t < 1)
+      world.hour = (startHour.current + hoursUntil(startHour.current, act.hour) * t) % 24;
     else {
       const gap = hoursUntil(world.hour, goal);
       world.hour = (world.hour + (gap > 23.5 ? 0 : gap) * (1 - Math.exp(-delta * 3))) % 24;
     }
     const aloft = act.stage === 'sky' ? 1 : 0;
     const wasAloft = from.current.stage === 'sky' ? 1 : 0;
-    world.aloft = f.t < 1 ? MathUtils.lerp(wasAloft, aloft, MathUtils.smoothstep(t, 0.3, 0.7)) : aloft;
+    world.aloft =
+      f.t < 1 ? MathUtils.lerp(wasAloft, aloft, MathUtils.smoothstep(t, 0.3, 0.7)) : aloft;
     gain.current = f.t < 1 ? MathUtils.lerp(from.current.skyGain, act.skyGain, t) : act.skyGain;
     updateWorld(world);
 
@@ -207,22 +244,30 @@ export function Director({
     cam.near = 0.3;
     cam.far = 1000;
     cam.setViewOffset(
-      size.width, size.height,
-      -now.shift.x * size.width, now.shift.y * size.height,
-      size.width, size.height
+      size.width,
+      size.height,
+      -now.shift.x * size.width,
+      now.shift.y * size.height,
+      size.width,
+      size.height
     );
     cam.updateMatrixWorld();
     via.subVectors(now.look, now.eye).normalize().multiplyScalar(64).add(now.eye);
 
     // Where the hand is in the scene: on the water at the château, otherwise on
     // the plane through the subject.
-    s.dir.set(pointer.current.x, pointer.current.y, 0.5).unproject(cam).sub(cam.position).normalize();
+    s.dir
+      .set(pointer.current.x, pointer.current.y, 0.5)
+      .unproject(cam)
+      .sub(cam.position)
+      .normalize();
     if (world.stage === 'estate' && s.dir.y < -0.01) {
       pointerWorld.copy(cam.position).addScaledVector(s.dir, -cam.position.y / s.dir.y);
     } else {
       s.n.subVectors(cam.position, now.look).normalize();
       const denom = s.dir.dot(s.n);
-      const dist = s.v.subVectors(now.look, cam.position).dot(s.n) / (Math.abs(denom) > 1e-4 ? denom : -1);
+      const dist =
+        s.v.subVectors(now.look, cam.position).dot(s.n) / (Math.abs(denom) > 1e-4 ? denom : -1);
       if (dist > 0) pointerWorld.copy(cam.position).addScaledVector(s.dir, dist);
     }
   }, -10);

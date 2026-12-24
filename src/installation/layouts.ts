@@ -35,8 +35,7 @@ export function mulberry32(seed: number) {
 }
 
 const TAU = Math.PI * 2;
-const gauss = (rnd: () => number) =>
-  Math.sqrt(-2 * Math.log(rnd() + 1e-9)) * Math.cos(TAU * rnd());
+const gauss = (rnd: () => number) => Math.sqrt(-2 * Math.log(rnd() + 1e-9)) * Math.cos(TAU * rnd());
 
 export function makeContext(archive: Archive): LayoutContext {
   const color = new Float32Array(archive.count * 3);
@@ -102,7 +101,7 @@ export function layoutLand(ctx: LayoutContext): Layout {
   const { projection, stations } = archive;
   const out = start(ctx, 0.5);
   const rnd = mulberry32(4401);
-  const max = Math.max(...stations.map((s) => s.total));
+  const max = Math.max(...stations.map(s => s.total));
   for (let i = 0; i < archive.count; i += 1) {
     const s = stations[archive.st[i]];
     const [x, z] = projection.project(s.lat, s.lng);
@@ -141,7 +140,7 @@ export function layoutStations(ctx: LayoutContext): Layout {
   const { archive } = ctx;
   const { projection, stations } = archive;
   const out = start(ctx, 0.36);
-  const max = Math.max(...stations.map((s) => s.total));
+  const max = Math.max(...stations.map(s => s.total));
   const seen = new Int32Array(stations.length);
   for (let i = 0; i < archive.count; i += 1) {
     const s = stations[archive.st[i]];
@@ -230,9 +229,9 @@ export interface Seat {
 }
 
 export function choirSeats(archive: Archive): { seats: Map<number, Seat>; arcs: number[] } {
-  const members = SECTIONS.map((sec) => archive.species.filter((s) => sec.voices.includes(s.voice)));
+  const members = SECTIONS.map(sec => archive.species.filter(s => sec.voices.includes(s.voice)));
   // Arc length by section size, with a floor so the small sections stay legible.
-  const weight = members.map((m) => Math.sqrt(m.length) + 0.9);
+  const weight = members.map(m => Math.sqrt(m.length) + 0.9);
   const total = weight.reduce((a, b) => a + b, 0);
   const seats = new Map<number, Seat>();
   const arcs: number[] = [];
@@ -251,7 +250,11 @@ export function choirSeats(archive: Archive): { seats: Map<number, Seat>; arcs: 
         const a = from - span / 2 + (here > 1 ? (k / (here - 1) - 0.5) * usable : 0);
         const species = group[placed + k];
         seats.set(species.id, {
-          species, section, x: Math.cos(a) * r, y: row * 2.1, z: -Math.sin(a) * r,
+          species,
+          section,
+          x: Math.cos(a) * r,
+          y: row * 2.1,
+          z: -Math.sin(a) * r,
         });
       }
       placed += here;
@@ -326,9 +329,13 @@ export const SITE_X: Record<string, number> = {
 /** Petal length for each species the cameras saw, longest for the commonest. */
 export function petals(archive: Archive) {
   return archive.species
-    .filter((s) => s.camera > 0)
+    .filter(s => s.camera > 0)
     .sort((a, b) => b.camera - a.camera)
-    .map((s, i, all) => ({ species: s, angle: (i / all.length) * TAU, share: s.camera / all[0].camera }));
+    .map((s, i, all) => ({
+      species: s,
+      angle: (i / all.length) * TAU,
+      share: s.camera / all[0].camera,
+    }));
 }
 
 /**
@@ -339,9 +346,9 @@ export function layoutIndex(ctx: LayoutContext): Layout {
   const { archive } = ctx;
   const out = start(ctx, 0.5);
   const rnd = mulberry32(5150);
-  const home = archive.sites.find((s) => s.site === 'Purcari');
+  const home = archive.sites.find(s => s.site === 'Purcari');
   const reach = home ? siteRadius(home) : 11;
-  const by = new Map(petals(archive).map((p) => [p.species.id, p]));
+  const by = new Map(petals(archive).map(p => [p.species.id, p]));
   const seen = new Map<number, number>();
   for (let i = 0; i < archive.count; i += 1) {
     const petal = by.get(archive.sp[i]);

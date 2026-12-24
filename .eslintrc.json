@@ -31,6 +31,14 @@
     "react/prop-types": "off",
     "no-console": ["warn", { "allow": ["warn", "error"] }]
   },
+  "overrides": [
+    {
+      "files": ["src/installation/**/*.tsx", "src/components/three/**/*.tsx"],
+      "rules": {
+        "react/no-unknown-property": "off"
+      }
+    }
+  ],
   "settings": {
     "react": {
       "version": "detect"

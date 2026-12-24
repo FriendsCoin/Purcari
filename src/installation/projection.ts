@@ -108,7 +108,7 @@ export function makeProjection(bbox: GeoBox, terrain: TerrainGrid | null): Proje
       const [lat, lng] = unproject(x, z);
       return (metres(lat, lng) - base) * scale * VERTICAL_EXAGGERATION;
     },
-    metresToUnits: (m) => m * scale,
+    metresToUnits: m => m * scale,
     extent: { width: widthMetres * scale, depth: depthMetres * scale },
   };
 }

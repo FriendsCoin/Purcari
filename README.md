@@ -9,155 +9,104 @@ An interactive data visualization dashboard for analyzing biodiversity monitorin
 
 ## Living Archive — the installation
 
-The front door of the app is **Живой архив**, a WebGL installation piece built on
-the same monitoring data. It renders one particle per real detection — 3 015 of
-them — as a single cloud of light that reorganises itself into eight readings of
-the 2025 season, and any grain of it can be clicked and read back. It is meant to run unattended on a wall or projector as much as
-in a browser tab, so it plays itself when nobody is driving.
+The front door of the app is **Живой архив**, a WebGL piece built on the
+monitoring data. Every bird on screen is one sound a microphone picked up; every
+pair of eyes is one photograph. There are 2,999 of them, and any one can be
+clicked and read back. They move through eight scenes over one night and one day
+at the place they were recorded, on their own when nobody is driving.
 
-Open it at `/`; the analytical dashboard lives at `/#dashboard`.
+It opens at `/`; the analytical dashboard lives at `/#dashboard`.
 
 ```bash
 npm install
-npm run dev              # installation on http://localhost:3000
+npm run dev              # http://localhost:3000
 npm run build:standalone # one self-contained HTML file, no server needed
 ```
 
-`build:standalone` writes `dist-standalone/purcari-living-archive.html` — about
-1.6 MB with the code, the styles and both data payloads inlined. It opens from a
-`file://` URL and makes no network requests at all, which is what you want on a
-gallery machine.
+`build:standalone` writes `dist-standalone/purcari-living-archive.html`, about
+2 MB with code, fonts, data and satellite image inlined. It opens from `file://`
+and makes no network requests, which is what you want on a gallery machine. For
+unattended use add `?kiosk` to skip the entrance; `?q=low` or `?q=min` lowers the
+rendering quality.
 
-### Publishing
+### The scenes
 
-`.github/workflows/pages.yml` builds and deploys to GitHub Pages on every push
-to `main`. It needs the repository setting **Settings → Pages → Source: GitHub
-Actions** turned on once; after that the site is at
-`https://<owner>.github.io/<repo>/`, with the single-file version alongside it at
-`/purcari-living-archive.html`.
+| | Scene | Hour | What the records become |
+|-|-------|------|-------------------------|
+| 1 | Живой архив | 21:03 | A flock over the château and its pond; the photographed animals watch from the grass |
+| 2 | Долина | 06:12 | A flock lifting from each station's true coordinate, over the real valley |
+| 3 | Станции | 20:48 | One column per station, height proportional to what it recorded |
+| 4 | Сутки | sweeps 24 h | A dial: voices inside, cameras outside, the sky of 4 August between them |
+| 5 | Лето | night | The dial drawn out through 80 days, with sunrise and sunset as its seams |
+| 6 | Хор | night | 115 bird species seated by kind of voice, the animals as audience |
+| 7 | Редкие и мнимые | night | Rank abundance, with suspect identifications in violet |
+| 8 | Мера | night | Shannon indices of four E1C sites; only Purcari's is drawn from records |
 
-A project site is served from a subdirectory, so the build takes its prefix from
-`VITE_BASE_PATH` and every data path resolves through `import.meta.env.BASE_URL`.
-For any other static host, build with the prefix that host uses — `VITE_BASE_PATH=/
-npm run build` for a domain root — and upload `dist/`.
+Time only runs forward. Two scenes on the same ground have a day pass between
+them; otherwise the camera looks up, the flock crosses the night sky, and the next
+place is below when it looks down.
 
-### The eight acts
+### Reading the data honestly
 
-They run in four pairs — place, time, community, measure — so the landscape
-stays on stage across two consecutive acts instead of appearing twice.
+`npm run data` builds `public/installation.json` from the E1C exports and fails if
+the result contradicts itself.
 
-| # | Act | What the cloud becomes |
-|---|-----|------------------------|
-| 00 | Пролог | A dormant shell of grains behind the title |
-| I | Земля | Plumes of light at the ten stations' true coordinates, over the real relief of the estate |
-| II | Станции | Helical columns per station; the five silenced ones burn down to ember and ash |
-| III | Хронос | A 24-hour dial — acoustic inside, camera traps outside |
-| IV | Сезон | The same dial extruded through 80 days: hour around, day up the axis |
-| V | Голоса | 136 species as a spiral galaxy, common at the core, single records at the rim, linked where they share a station |
-| VI | Хвост | Rank abundance running away from the camera, each column built from that species' own grains |
-| VII | Индекс | Four land uses as blooms, sized and shaped by their Shannon and Simpson indices |
+- **Clock.** The exports carry no time zone. Read as local time, nightjars call in
+  sunshine. Shifted hour by hour against the sun's position, the records agree with
+  bird behaviour only at **UTC+1**, so everything is converted from that to local
+  summer time. Voices peak at 07:00, animals at 04:00. This is inferred, not
+  documented: confirm it with Every1Counts.
+- **Duplicates.** Fourteen camera records appear in both exports and are counted
+  once. Species are keyed by scientific name, which merges those listed twice
+  under different common names: 126 species, 115 of them birds.
+- **Doubtful species.** The acoustic identifications come from BirdNET and nothing
+  in the export says they were reviewed. Seventeen species (70 records) are
+  implausible here in August, common eider among them, and are marked as such. The
+  list in `scripts/species-book.mjs` is an editorial judgement for an ornithologist
+  to correct. So is the grouping by voice.
+- **Effort.** The recorder listens for the first ten minutes of each hour, the
+  cameras wait continuously, and our acoustic export covers only 31 July to
+  13 August. The two networks are never put on a common scale.
+- **Sites.** The other three sites in *Мера* are known only by their indices, so
+  they are outlines.
 
-### The place is the real one
+### The place
 
-Acts I and IV are staged on an actual basemap of the estate, not a diagram:
+`npm run landscape` bakes `public/landscape.json` and the satellite image. It is
+manual because it goes to the network; its results are committed.
 
-- **Relief** from SRTM-derived terrain tiles — the 170 m drop from the vineyard
-  plateau to the Dniester floodplain, exaggerated 5.5× so it reads at all.
-- **Chateau Purcari** itself, at 46.5295 N 29.8719 E, with the eight buildings of
-  the estate around it picked out in gold and lit window by window. The two
-  loudest acoustic stations, CT44 and CT47, stand within 200 m of it.
-- **192 vineyard parcels**, ~360 ha, each filled with rows running along its own
-  long axis — the planting direction, recovered from the parcel's principal axis.
-- The **Dniester**, the ponds, the roads and the two villages the estate sits
-  between, Purcari and Antonești.
+- Ground colour: [Sentinel-2 cloudless 2016](https://s2maps.eu) by EOX IT Services
+  GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0
+- Relief: Terrain Tiles (Mapzen, AWS Open Data), exaggerated 3×
+- Vineyards, buildings, roads, water: © OpenStreetMap contributors, ODbL
 
-Everything comes from OpenStreetMap and public elevation tiles, is baked once by
-`npm run landscape`, and is committed — the app never touches the network. The
-map dissolves into haze at the edge of the surveyed area rather than ending in a
-cut slab of ground.
+Keep these credits wherever the piece is shown; they are in its «О работе» panel.
+The château is modelled from photographs and is a likeness, not a survey. It stands
+larger than life in the valley scenes.
 
-Stations sit on the DEM rather than on their recorded altitudes: the field
-figures run a consistent ~28 m above the terrain model, which is the usual
-geoid-versus-ellipsoid offset for this region. Labels quote the recorded value;
-the geometry uses the DEM so nothing floats.
+### Sound
 
-### What the data says
-
-- Two networks, two rhythms: birds peak at **05:00**, mammals at **02:00** — the
-  same landscape running two shifts.
-- The dial shows **24 discrete tufts** because the acoustic recorder listens for
-  ten minutes at the top of each hour. Sampling effort is not equal between the
-  networks, and the piece says so rather than smoothing it away.
-- Five of ten stations fell silent in June and August 2025. The gap is rendered,
-  not hidden.
-- The two networks did not cover the same season at all: the camera traps ran 69
-  days, the microphones 14. August looks like an explosion of life only because
-  that is when the microphone was switched on, and Сезон says so on its face.
-- **69 of 136 species were recorded five times or fewer**, 33 exactly once, while
-  the top ten account for half the archive. That long tail is what the Shannon
-  and Simpson indices are measuring.
+The archive holds names and times, not recordings, so the voices are synthesised:
+fifteen WebAudio patches tuned per species in `audio.ts`. The piece says so.
 
 ### Controls
 
 | Input | Action |
 |-------|--------|
-| `←` `→`, scroll, swipe | Previous / next act |
-| `0`–`7` | Jump to an act |
-| Click a grain | Read that detection back: species, station, date, minute, instrument |
-| Space | Toggle autoplay |
-| `P` | Play the season back day by day |
-| Drag the 24 h track | Narrow the cloud to a slice of the day |
-| Птицы / Звери / Домашние | Keep one group, dim the rest |
-| `Esc` | Peel back one layer: selection, then filter, then the time slice |
-| `?` | Controls overlay |
-| Hover a panel row | Focus those grains in the cloud |
+| Drag | Swing the camera; it drifts back |
+| Click a bird or eyes | Read that record |
+| `←` `→`, wheel, `1`–`8` | Change scene |
+| `D` | Ledger: tables, filters by kind and hour, species search |
+| `S` | Sound |
+| Space | Autoplay on or off; it resumes after 14 s without input |
+| `Esc` | Close what is open, then clear filters |
 
-Picking projects the act's layout positions and takes the nearest to the pointer
-rather than raycasting — GL points have no geometry to hit, and a two-pixel
-sprite is a cruel target. Drags never select, and picking waits for the cloud to
-settle rather than chasing a moving grain.
+### Code
 
-Left idle for 45 seconds the piece resumes autoplay on its own.
-
-### How it is built
-
-No new dependencies: `@react-three/fiber` drives raw `three`, with a custom GLSL
-point shader doing the morphing, drift, pointer repulsion, time filtering and the
-act II radar sweep on the GPU. Post-processing is three's own `EffectComposer` —
-bloom, then a film pass for grain, vignette and chromatic aberration. Labels are
-DOM elements projected each frame, so the typography is real text rather than
-textures.
-
-The camera never cuts. Between acts it flies a bowed Bézier around the subject
-while bloom, exposure and lens aberration lift on a `sin(πt)` bell, so a move
-reads as travel rather than a dissolve. Nothing is mounted or unmounted mid-
-transition — every layer cross-fades.
-
-At rest the camera sways rather than orbits. An orbit that accumulates looks
-fine for a minute and then quietly ruins every act that is a comparison: after
-half an hour the four diversity blooms are edge-on and the rank curve faces
-backwards. A bounded sway keeps the frame alive and the composition intact at
-hour three as well as minute one — which is the case that matters for a piece
-left running on a wall.
-
-Terrain, parcels and buildings are triangulated and draped at load time by
-`landscapeGeometry.ts`, including an ear-clipping triangulator and a scanline row
-filler, both dependency-free. `scripts/fetch-landscape.mjs` decodes the DEM
-tiles' PNGs by hand (zlib plus the five PNG filters) for the same reason.
-
-Two build steps, both committed so a clone runs offline:
-
-```
-npm run data       # public/installation.json from the E1C exports
-npm run landscape  # public/landscape.json from OSM + elevation tiles
-```
-
-`data` runs automatically before `dev` and `build`; `landscape` is manual, since
-it goes out to the network and its result rarely changes.
-
-Source lives in `src/installation/` — `layouts.ts` holds the act geometry,
-`acts.ts` the score, `projection.ts` the single shared geo projection, `gl/` the
-renderer, `ui/` the chrome.
+`src/installation/`: `acts.ts` is the score, `layouts.ts` places the records,
+`world.ts` turns the hour into light, `estateModel.ts` builds the château, `gl/`
+renders, `ui/` is the page around it. Built on `three` through
+`@react-three/fiber`; no model or texture files besides the satellite image.
 
 ## Features
 

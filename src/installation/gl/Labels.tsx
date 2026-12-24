@@ -25,7 +25,12 @@ interface Shown {
   level: number;
 }
 
-export function Labels({ labels, nodes, progress, insets }: {
+export function Labels({
+  labels,
+  nodes,
+  progress,
+  insets,
+}: {
   labels: Label[];
   nodes: React.MutableRefObject<LabelNodes>;
   progress: React.MutableRefObject<number>;
@@ -57,7 +62,10 @@ export function Labels({ labels, nodes, progress, insets }: {
       const clear =
         ready &&
         v.z < 1 &&
-        x0 > 12 && x1 < size.width - m.right && y0 > m.top && y1 < size.height - m.bottom &&
+        x0 > 12 &&
+        x1 < size.width - m.right &&
+        y0 > m.top &&
+        y1 < size.height - m.bottom &&
         !(x0 < m.captionWidth && y1 > size.height - m.captionHeight) &&
         !taken.some(([a, b, c, d]) => x0 < c + 8 && x1 > a - 8 && y0 < d + 3 && y1 > b - 3);
       if (clear) taken.push([x0, y0, x1, y1]);

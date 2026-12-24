@@ -76,7 +76,15 @@ const aloft = (e: number) =>
 const SKY_SPREAD = [30, 9, 24];
 
 export function ParticleField({
-  archive, layout, controls, world, seconds, arc, crossing, via, progress,
+  archive,
+  layout,
+  controls,
+  world,
+  seconds,
+  arc,
+  crossing,
+  via,
+  progress,
 }: Props) {
   const n = archive.count;
 
@@ -94,10 +102,14 @@ export function ParticleField({
     const add = (name: string, data: Float32Array, size: number) =>
       g.setAttribute(name, new BufferAttribute(data, size));
     const buffers = {
-      from: Float32Array.from(layout.position), to: Float32Array.from(layout.position),
-      colorFrom: Float32Array.from(layout.color), colorTo: Float32Array.from(layout.color),
-      sizeFrom: Float32Array.from(layout.size), sizeTo: Float32Array.from(layout.size),
-      seed, scatter,
+      from: Float32Array.from(layout.position),
+      to: Float32Array.from(layout.position),
+      colorFrom: Float32Array.from(layout.color),
+      colorTo: Float32Array.from(layout.color),
+      sizeFrom: Float32Array.from(layout.size),
+      sizeTo: Float32Array.from(layout.size),
+      seed,
+      scatter,
     };
     add('position', buffers.from, 3);
     add('aTo', buffers.to, 3);
@@ -129,12 +141,26 @@ export function ParticleField({
       blendSrc: OneFactor,
       blendDst: OneMinusSrcAlphaFactor,
       uniforms: {
-        uMorph: { value: 1 }, uVia: { value: via }, uCross: { value: 0 }, uArc: { value: 3 }, uTime: { value: 0 }, uScale: { value: 500 },
-        uDrift: { value: 0 }, uCreature: { value: 0 }, uDay: { value: 0 },
-        uPointer: { value: new Vector3(0, -999, 0) }, uPush: { value: 0 },
-        uWindow: { value: [0, 1440] }, uDayCursor: { value: -1 }, uSpecies: { value: -1 },
-        uStation: { value: -1 }, uKind: { value: -1 }, uPicked: { value: -1 }, uSweep: { value: -1 },
-        uSung: { value: controls.current.sung }, uChant: { value: controls.current.chant },
+        uMorph: { value: 1 },
+        uVia: { value: via },
+        uCross: { value: 0 },
+        uArc: { value: 3 },
+        uTime: { value: 0 },
+        uScale: { value: 500 },
+        uDrift: { value: 0 },
+        uCreature: { value: 0 },
+        uDay: { value: 0 },
+        uPointer: { value: new Vector3(0, -999, 0) },
+        uPush: { value: 0 },
+        uWindow: { value: [0, 1440] },
+        uDayCursor: { value: -1 },
+        uSpecies: { value: -1 },
+        uStation: { value: -1 },
+        uKind: { value: -1 },
+        uPicked: { value: -1 },
+        uSweep: { value: -1 },
+        uSung: { value: controls.current.sung },
+        uChant: { value: controls.current.chant },
       },
     });
     const points = new Points(g, material);

@@ -64,7 +64,16 @@ class Mason {
     this.tri(a, c, d, hex, shade);
   }
 
-  box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, hex: string, vary = 0) {
+  box(
+    x0: number,
+    y0: number,
+    z0: number,
+    x1: number,
+    y1: number,
+    z1: number,
+    hex: string,
+    vary = 0
+  ) {
     const s = 1 + (this.rnd() - 0.5) * vary;
     this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], hex, s);
     this.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], hex, s);
@@ -75,7 +84,15 @@ class Mason {
   }
 
   /** Coursed stone facing on a front (z) or side (x) plane. */
-  courses(axis: 'x' | 'z', from: number, to: number, y0: number, y1: number, plane: number, out: number) {
+  courses(
+    axis: 'x' | 'z',
+    from: number,
+    to: number,
+    y0: number,
+    y1: number,
+    plane: number,
+    out: number
+  ) {
     const h = 0.46;
     for (let y = y0, row = 0; y < y1 - 0.05; y += h, row += 1) {
       let u = from - (row % 2) * 0.4;
@@ -86,7 +103,8 @@ class Mason {
         if (b > a) {
           const d = plane + out * (0.05 + this.rnd() * 0.07);
           const top = Math.min(y1, y + h - 0.03);
-          if (axis === 'z') this.box(a, y, Math.min(plane, d), b, top, Math.max(plane, d), '#bfa77f', 0.42);
+          if (axis === 'z')
+            this.box(a, y, Math.min(plane, d), b, top, Math.max(plane, d), '#bfa77f', 0.42);
           else this.box(Math.min(plane, d), y, a, Math.max(plane, d), top, b, '#bfa77f', 0.42);
         }
         u += w;
@@ -108,13 +126,18 @@ class Mason {
         const ya = y0 + (y1 - y0) * a;
         const yb = y0 + (y1 - y0) * b;
         const corner = (r: number, y: number, q: number): V => [
-          cx + (q === 0 || q === 3 ? -r : r), y, cz + (q < 2 ? r : -r),
+          cx + (q === 0 || q === 3 ? -r : r),
+          y,
+          cz + (q < 2 ? r : -r),
         ];
         for (let q = 0; q < 4; q += 1) {
           this.quad(
-            corner(ra, ya, q), corner(ra, ya, (q + 1) % 4),
-            corner(rb, yb, (q + 1) % 4), corner(rb, yb, q),
-            '#9c4a33', 0.82 + this.rnd() * 0.3
+            corner(ra, ya, q),
+            corner(ra, ya, (q + 1) % 4),
+            corner(rb, yb, (q + 1) % 4),
+            corner(rb, yb, q),
+            '#9c4a33',
+            0.82 + this.rnd() * 0.3
           );
         }
       }
@@ -122,7 +145,15 @@ class Mason {
   }
 
   /** Two-slope tiled roof with its ridge along x or z. */
-  gableRoof(x0: number, x1: number, z0: number, z1: number, y: number, rise: number, ridge: 'x' | 'z') {
+  gableRoof(
+    x0: number,
+    x1: number,
+    z0: number,
+    z1: number,
+    y: number,
+    rise: number,
+    ridge: 'x' | 'z'
+  ) {
     const rows = Math.max(4, Math.round(rise / 0.4));
     for (let k = 0; k < rows; k += 1) {
       const a = k / rows;
@@ -132,12 +163,40 @@ class Mason {
       const s = 0.8 + this.rnd() * 0.32;
       if (ridge === 'x') {
         const m = (z0 + z1) / 2;
-        this.quad([x0, ya, z1 + (m - z1) * a], [x1, ya, z1 + (m - z1) * a], [x1, yb, z1 + (m - z1) * b], [x0, yb, z1 + (m - z1) * b], '#a04c34', s);
-        this.quad([x1, ya, z0 + (m - z0) * a], [x0, ya, z0 + (m - z0) * a], [x0, yb, z0 + (m - z0) * b], [x1, yb, z0 + (m - z0) * b], '#a04c34', s);
+        this.quad(
+          [x0, ya, z1 + (m - z1) * a],
+          [x1, ya, z1 + (m - z1) * a],
+          [x1, yb, z1 + (m - z1) * b],
+          [x0, yb, z1 + (m - z1) * b],
+          '#a04c34',
+          s
+        );
+        this.quad(
+          [x1, ya, z0 + (m - z0) * a],
+          [x0, ya, z0 + (m - z0) * a],
+          [x0, yb, z0 + (m - z0) * b],
+          [x1, yb, z0 + (m - z0) * b],
+          '#a04c34',
+          s
+        );
       } else {
         const m = (x0 + x1) / 2;
-        this.quad([x0 + (m - x0) * a, ya, z0], [x0 + (m - x0) * a, ya, z1], [x0 + (m - x0) * b, yb, z1], [x0 + (m - x0) * b, yb, z0], '#a04c34', s);
-        this.quad([x1 + (m - x1) * a, ya, z1], [x1 + (m - x1) * a, ya, z0], [x1 + (m - x1) * b, yb, z0], [x1 + (m - x1) * b, yb, z1], '#a04c34', s);
+        this.quad(
+          [x0 + (m - x0) * a, ya, z0],
+          [x0 + (m - x0) * a, ya, z1],
+          [x0 + (m - x0) * b, yb, z1],
+          [x0 + (m - x0) * b, yb, z0],
+          '#a04c34',
+          s
+        );
+        this.quad(
+          [x1 + (m - x1) * a, ya, z1],
+          [x1 + (m - x1) * a, ya, z0],
+          [x1 + (m - x1) * b, yb, z0],
+          [x1 + (m - x1) * b, yb, z1],
+          '#a04c34',
+          s
+        );
       }
     }
   }
@@ -148,11 +207,22 @@ class Mason {
     const p = (u: number, w: number): V => {
       const a = (u / U) * Math.PI * 2;
       const e = (w / W) * (Math.PI / 2);
-      return [cx + Math.cos(a) * Math.cos(e) * r, cy + Math.sin(e) * r * 0.86, cz + Math.sin(a) * Math.cos(e) * r];
+      return [
+        cx + Math.cos(a) * Math.cos(e) * r,
+        cy + Math.sin(e) * r * 0.86,
+        cz + Math.sin(a) * Math.cos(e) * r,
+      ];
     };
     for (let w = 0; w < W; w += 1) {
       for (let u = 0; u < U; u += 1) {
-        this.quad(p(u + 1, w), p(u, w), p(u, w + 1), p(u + 1, w + 1), hex, 0.86 + this.rnd() * 0.26);
+        this.quad(
+          p(u + 1, w),
+          p(u, w),
+          p(u, w + 1),
+          p(u + 1, w + 1),
+          hex,
+          0.86 + this.rnd() * 0.26
+        );
       }
     }
   }
@@ -161,7 +231,13 @@ class Mason {
     for (let k = 0; k < sides; k += 1) {
       const a = (k / sides) * Math.PI * 2;
       const b = ((k + 1) / sides) * Math.PI * 2;
-      this.tri([cx + Math.cos(b) * r, y, cz + Math.sin(b) * r], [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r], [cx, y + h, cz], hex, 0.84 + this.rnd() * 0.3);
+      this.tri(
+        [cx + Math.cos(b) * r, y, cz + Math.sin(b) * r],
+        [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r],
+        [cx, y + h, cz],
+        hex,
+        0.84 + this.rnd() * 0.3
+      );
     }
   }
 
@@ -179,11 +255,23 @@ const COPING = '#c4ae88';
 const WOOD = '#4a3226';
 
 /** An arched pane on a z-plane, with its stone surround sitting proud of the wall. */
-function arch(stone: Mason, glass: Mason, x: number, y: number, z: number, w: number, h: number, warm = 1) {
+function arch(
+  stone: Mason,
+  glass: Mason,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  warm = 1
+) {
   const R = w / 2;
   const straight = h - R;
   const outline = (grow: number): V[] => {
-    const pts: V[] = [[x - R - grow, y - grow, 0], [x + R + grow, y - grow, 0]];
+    const pts: V[] = [
+      [x - R - grow, y - grow, 0],
+      [x + R + grow, y - grow, 0],
+    ];
     for (let i = 0; i <= 10; i += 1) {
       const a = (i / 10) * Math.PI;
       pts.push([x + Math.cos(a) * (R + grow), y + straight + Math.sin(a) * (R + grow), 0]);
@@ -201,12 +289,31 @@ function arch(stone: Mason, glass: Mason, x: number, y: number, z: number, w: nu
   fan(glass, outline(0), 0.1, '#ffb45e', warm);
 }
 
-function rose(stone: Mason, glass: Mason, x: number, y: number, z: number, r: number, warm: number) {
+function rose(
+  stone: Mason,
+  glass: Mason,
+  x: number,
+  y: number,
+  z: number,
+  r: number,
+  warm: number
+) {
   for (let i = 0; i < 22; i += 1) {
     const a = (i / 22) * Math.PI * 2;
     const b = ((i + 1) / 22) * Math.PI * 2;
-    const at = (t: number, q: number, d: number): V => [x + Math.cos(t) * q, y + Math.sin(t) * q, z + d];
-    stone.quad(at(a, r, 0.12), at(a, r * 1.32, 0.12), at(b, r * 1.32, 0.12), at(b, r, 0.12), COPING, i % 2 ? 1 : 0.86);
+    const at = (t: number, q: number, d: number): V => [
+      x + Math.cos(t) * q,
+      y + Math.sin(t) * q,
+      z + d,
+    ];
+    stone.quad(
+      at(a, r, 0.12),
+      at(a, r * 1.32, 0.12),
+      at(b, r * 1.32, 0.12),
+      at(b, r, 0.12),
+      COPING,
+      i % 2 ? 1 : 0.86
+    );
     glass.tri([x, y, z + 0.08], at(a, r, 0.08), at(b, r, 0.08), '#ffb45e', warm);
   }
 }
@@ -227,21 +334,63 @@ export function buildChateau(): EstateModel {
   m.box(-18, F, -8, -10, F + 17, 0, LIME);
   m.courses('z', -18, -10, F, F + 6.4, 0, 1);
   m.courses('x', -8, 0, F, F + 6.4, -18, -1);
-  for (const [z0, z1] of [[-2.6, 0.5], [-8, -5.6]]) {
-    m.quad([-22.6, F - 1, z1], [-18, F - 1, z1], [-18, F + 7.4, z1], [-18.5, F + 7.4, z1], '#bfa77f', 0.95);
-    m.quad([-22.6, F - 1, z0], [-22.6, F - 1, z1], [-18.5, F + 7.4, z1], [-18.5, F + 7.4, z0], '#bfa77f', 1.05);
+  for (const [z0, z1] of [
+    [-2.6, 0.5],
+    [-8, -5.6],
+  ]) {
+    m.quad(
+      [-22.6, F - 1, z1],
+      [-18, F - 1, z1],
+      [-18, F + 7.4, z1],
+      [-18.5, F + 7.4, z1],
+      '#bfa77f',
+      0.95
+    );
+    m.quad(
+      [-22.6, F - 1, z0],
+      [-22.6, F - 1, z1],
+      [-18.5, F + 7.4, z1],
+      [-18.5, F + 7.4, z0],
+      '#bfa77f',
+      1.05
+    );
   }
   m.box(-19.9, F + 16.7, -9.9, -8.1, F + 17, 1.9, WOOD);
   for (let k = 0; k < 6; k += 1) {
     const u = -17.4 + k * 1.36;
-    m.quad([u, F + 15, 0.02], [u + 0.26, F + 15, 0.02], [u + 0.26, F + 16.7, 1.6], [u, F + 16.7, 1.6], WOOD);
+    m.quad(
+      [u, F + 15, 0.02],
+      [u + 0.26, F + 15, 0.02],
+      [u + 0.26, F + 16.7, 1.6],
+      [u, F + 16.7, 1.6],
+      WOOD
+    );
     const v = -7.4 + k * 1.36;
-    m.quad([-18.02, F + 15, v], [-18.02, F + 15, v + 0.26], [-19.6, F + 16.7, v + 0.26], [-19.6, F + 16.7, v], WOOD);
+    m.quad(
+      [-18.02, F + 15, v],
+      [-18.02, F + 15, v + 0.26],
+      [-19.6, F + 16.7, v + 0.26],
+      [-19.6, F + 16.7, v],
+      WOOD
+    );
   }
-  m.flaredRoof(-14, -4, [[6.1, F + 16.9], [4.7, F + 18.1], [3.5, F + 19.9], [2, F + 22.7], [0.05, F + 25.8]]);
+  m.flaredRoof(-14, -4, [
+    [6.1, F + 16.9],
+    [4.7, F + 18.1],
+    [3.5, F + 19.9],
+    [2, F + 22.7],
+    [0.05, F + 25.8],
+  ]);
   for (const x of [-15.7, -12.3]) {
     m.box(x - 0.8, F + 11.8, 0, x + 0.8, F + 14.9, 0.07, COPING);
-    g.quad([x - 0.55, F + 12, 0.1], [x + 0.55, F + 12, 0.1], [x + 0.55, F + 14.6, 0.1], [x - 0.55, F + 14.6, 0.1], '#ffb45e', 0.32);
+    g.quad(
+      [x - 0.55, F + 12, 0.1],
+      [x + 0.55, F + 12, 0.1],
+      [x + 0.55, F + 14.6, 0.1],
+      [x - 0.55, F + 14.6, 0.1],
+      '#ffb45e',
+      0.32
+    );
     arch(m, g, x, F + 6.7, 0.02, 1.05, 2.1, 0.95);
   }
   rose(m, g, -14, F + 10.2, 0.02, 1.2, 0.5);
@@ -286,7 +435,14 @@ export function buildChateau(): EstateModel {
     const x = -43 + k * 5.4;
     m.box(x, F + 5.6, -11.4, x + 1.9, F + 7.2, -9.2, LIME);
     m.gableRoof(x - 0.3, x + 2.2, -12.4, -8.9, F + 7.2, 1.1, 'z');
-    g.quad([x + 0.4, F + 5.9, -9.15], [x + 1.5, F + 5.9, -9.15], [x + 1.5, F + 6.9, -9.15], [x + 0.4, F + 6.9, -9.15], '#ffb45e', 0.8);
+    g.quad(
+      [x + 0.4, F + 5.9, -9.15],
+      [x + 1.5, F + 5.9, -9.15],
+      [x + 1.5, F + 6.9, -9.15],
+      [x + 0.4, F + 6.9, -9.15],
+      '#ffb45e',
+      0.8
+    );
     arch(m, g, x + 1, F + 0.9, -8.96, 1.4, 2.4, 0.9);
   }
 
@@ -313,7 +469,13 @@ export function buildChateau(): EstateModel {
     const z = AZ + Math.sin(a) * 3.9;
     m.box(x - 0.13, -1.5, z - 0.13, x + 0.13, 5.4, z + 0.13, WOOD);
     const b = ((k + 1) / 8) * Math.PI * 2;
-    m.quad([x, 3.1, z], [AX + Math.cos(b) * 3.9, 3.1, AZ + Math.sin(b) * 3.9], [AX + Math.cos(b) * 3.9, 3.35, AZ + Math.sin(b) * 3.9], [x, 3.35, z], WOOD);
+    m.quad(
+      [x, 3.1, z],
+      [AX + Math.cos(b) * 3.9, 3.1, AZ + Math.sin(b) * 3.9],
+      [AX + Math.cos(b) * 3.9, 3.35, AZ + Math.sin(b) * 3.9],
+      [x, 3.35, z],
+      WOOD
+    );
   }
   m.box(AX - 4.2, 2, AZ - 4.2, AX + 4.2, 2.25, AZ + 4.2, '#6a4a36');
   m.box(AX - 0.9, 1.7, 44, AX + 0.9, 1.95, AZ - 4, '#6a4a36');
@@ -348,7 +510,15 @@ export function estatePlanting(rnd: () => number): Tree[] {
     // Nothing tall in front of the tower, or between the pond and the door.
     if (Math.abs(x - 15) < 7 || Math.abs(x + 7) < 10 || z > shoreline(x) - 4) continue;
     const r = 1.3 + rnd() * 1.9;
-    trees.push({ x, z, r, h: r * 1.55, lift: 0.3, tint: rnd() < 0.12 ? '#7a4a44' : pick(), kind: 'round' });
+    trees.push({
+      x,
+      z,
+      r,
+      h: r * 1.55,
+      lift: 0.3,
+      tint: rnd() < 0.12 ? '#7a4a44' : pick(),
+      kind: 'round',
+    });
   }
   for (const z of [9, 14, 19.5, 25, 31]) {
     for (const x of [11.6, 18.6]) {
@@ -359,10 +529,23 @@ export function estatePlanting(rnd: () => number): Tree[] {
   for (let x = 21; x < 58; x += 6.5) {
     trees.push({ x, z: 2.2, r: 1.9, h: 1.7, lift: 2, tint: '#5f7d3c', kind: 'round' });
   }
-  for (const [x, z, r] of [[-54, 38, 5.5], [-44, 44, 4.2], [58, 38, 6], [71, 30, 6.5], [46, 43, 3.6], [-70, 28, 7]]) {
+  for (const [x, z, r] of [
+    [-54, 38, 5.5],
+    [-44, 44, 4.2],
+    [58, 38, 6],
+    [71, 30, 6.5],
+    [46, 43, 3.6],
+    [-70, 28, 7],
+  ]) {
     trees.push({ x, z, r, h: r * 1.7, lift: 1.4, tint: '#8b9a4a', kind: 'willow' });
   }
-  for (const [x, z, r] of [[-30, 6, 4.4], [-37, 3, 5.2], [-52, 0, 6.4], [68, -2, 6.2], [79, 6, 7]]) {
+  for (const [x, z, r] of [
+    [-30, 6, 4.4],
+    [-37, 3, 5.2],
+    [-52, 0, 6.4],
+    [68, -2, 6.2],
+    [79, 6, 7],
+  ]) {
     trees.push({ x, z, r, h: r * 1.5, lift: 2, tint: '#4f6638', kind: 'forest' });
   }
   // The wooded hill.
@@ -375,7 +558,15 @@ export function estatePlanting(rnd: () => number): Tree[] {
   for (let k = 0; k < 190; k += 1) {
     const x = -95 + rnd() * 190;
     if (Math.abs(x - 15) < 4 || Math.abs(x - 20) < 2) continue;
-    trees.push({ x, z: shoreline(x) - 0.6 + rnd() * 2.6, r: 0.9, h: 1.9 + rnd() * 1.1, lift: 0, tint: '#8d8a4c', kind: 'reed' });
+    trees.push({
+      x,
+      z: shoreline(x) - 0.6 + rnd() * 2.6,
+      r: 0.9,
+      h: 1.9 + rnd() * 1.1,
+      lift: 0,
+      tint: '#8d8a4c',
+      kind: 'reed',
+    });
   }
   return trees;
 }

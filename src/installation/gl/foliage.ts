@@ -58,7 +58,14 @@ export class LeafCloud {
       const d = 0.72 + 0.34 * Math.cbrt(rnd()) + 0.12 * Math.sin(a * 5 + u * 7);
       const n: [number, number, number] = [Math.cos(a) * s, u, Math.sin(a) * s];
       this.c.set(tint).multiplyScalar((0.62 + 0.42 * (u * 0.5 + 0.5)) * (0.78 + rnd() * 0.44));
-      this.leaf(at[0] + n[0] * r * d, at[1] + h / 2 + (u * h * d) / 2, at[2] + n[2] * r * d, n, this.c, size * (0.7 + rnd() * 0.6));
+      this.leaf(
+        at[0] + n[0] * r * d,
+        at[1] + h / 2 + (u * h * d) / 2,
+        at[2] + n[2] * r * d,
+        n,
+        this.c,
+        size * (0.7 + rnd() * 0.6)
+      );
     }
   }
 

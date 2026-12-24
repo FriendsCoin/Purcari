@@ -12,7 +12,7 @@
   --amber: #ffb65c;
   --ember: #ff8a5e;
   --doubt: #bfa3e6;
-  --page: rgba(13, 14, 22, 0.9);
+  --page: rgba(13, 14, 22, 0.95);
   --book: 'Old Standard TT', 'Times New Roman', serif;
   --sans: 'Golos', system-ui, sans-serif;
   --edge: clamp(18px, 3vw, 44px);
@@ -192,7 +192,10 @@
   padding: 14px 24px;
   border: 1px solid var(--rule);
   font-size: 16px;
-  transition: background 0.25s, color 0.25s, border-color 0.25s;
+  transition:
+    background 0.25s,
+    color 0.25s,
+    border-color 0.25s;
 }
 
 .caption__enter button:hover {
@@ -291,7 +294,9 @@
   font-size: 14px;
   line-height: 1.2;
   white-space: nowrap;
-  text-shadow: 0 0 10px rgba(8, 9, 18, 0.95), 0 0 3px rgba(8, 9, 18, 0.9);
+  text-shadow:
+    0 0 10px rgba(8, 9, 18, 0.95),
+    0 0 3px rgba(8, 9, 18, 0.9);
 }
 
 .label small {
@@ -731,6 +736,20 @@
   margin-bottom: 16px;
 }
 
+.has-ledger .top__do {
+  visibility: hidden;
+}
+
+@media (min-width: 821px) {
+  .has-ledger .score {
+    right: calc(400px + var(--edge));
+  }
+
+  .has-ledger .score__auto {
+    display: none;
+  }
+}
+
 /* ----------------------------------------------------------------- notes */
 
 .notes {
@@ -795,7 +814,9 @@
   }
 
   .shade {
-    background: linear-gradient(to top, rgba(8, 9, 18, 0.86) 20%, transparent 62%), linear-gradient(to bottom, rgba(8, 9, 18, 0.5), transparent 14%);
+    background:
+      linear-gradient(to top, rgba(8, 9, 18, 0.86) 20%, transparent 62%),
+      linear-gradient(to bottom, rgba(8, 9, 18, 0.5), transparent 14%);
   }
 
   .top__name {

@@ -52,9 +52,15 @@ function inside(poly: P2[], x: number, z: number): boolean {
 }
 
 function bounds(poly: P2[]) {
-  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  let x0 = Infinity,
+    x1 = -Infinity,
+    z0 = Infinity,
+    z1 = -Infinity;
   for (const [x, z] of poly) {
-    x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+    z0 = Math.min(z0, z);
+    z1 = Math.max(z1, z);
   }
   return { x0, x1, z0, z1 };
 }
@@ -64,9 +70,13 @@ function longAxis(poly: P2[]): { cx: number; cz: number; angle: number } {
   const n = poly.length;
   const cx = poly.reduce((a, p) => a + p[0], 0) / n;
   const cz = poly.reduce((a, p) => a + p[1], 0) / n;
-  let xx = 0, zz = 0, xz = 0;
+  let xx = 0,
+    zz = 0,
+    xz = 0;
   for (const [x, z] of poly) {
-    xx += (x - cx) ** 2; zz += (z - cz) ** 2; xz += (x - cx) * (z - cz);
+    xx += (x - cx) ** 2;
+    zz += (z - cz) ** 2;
+    xz += (x - cx) * (z - cz);
   }
   return { cx, cz, angle: 0.5 * Math.atan2(2 * xz, xx - zz) };
 }
@@ -74,8 +84,11 @@ function longAxis(poly: P2[]): { cx: number; cz: number; angle: number } {
 /** Segments where parallel lines at `spacing` cross a parcel. */
 function rows(poly: P2[], spacing: number): Array<[number, number, number, number]> {
   const { cx, cz, angle } = longAxis(poly);
-  const ux = Math.cos(angle), uz = Math.sin(angle);
-  const local = poly.map(([x, z]): P2 => [(x - cx) * ux + (z - cz) * uz, -(x - cx) * uz + (z - cz) * ux]);
+  const ux = Math.cos(angle),
+    uz = Math.sin(angle);
+  const local = poly.map(
+    ([x, z]): P2 => [(x - cx) * ux + (z - cz) * uz, -(x - cx) * uz + (z - cz) * ux]
+  );
   const { z0, z1 } = bounds(local);
   const out: Array<[number, number, number, number]> = [];
   for (let v = z0 + spacing / 2; v < z1; v += spacing) {
@@ -209,11 +222,14 @@ function terrainMaterial(world: World, p: Projection, map: CanvasTexture, water:
     uTime: { value: 0 },
     uMist: { value: 0 },
   };
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vW;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace(
+        '#include <project_vertex>',
+        '#include <project_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
@@ -277,7 +293,7 @@ function buildVegetation(world: World, p: Projection, land: Landscape): Points {
   const cloud = new LeafCloud();
   const c = new Color();
   const up: [number, number, number] = [0, 1, 0];
-  const woods = land.wood.map((w) => ring(p, w));
+  const woods = land.wood.map(w => ring(p, w));
   for (const poly of woods) {
     const b = bounds(poly);
     const count = Math.min(5200, Math.round((b.x1 - b.x0) * (b.z1 - b.z0) * 5));
@@ -291,7 +307,11 @@ function buildVegetation(world: World, p: Projection, land: Landscape): Points {
       for (let k = 0; k < 5; k += 1) {
         const a = rnd() * 6.283;
         const e = rnd() * 1.2 - 0.2;
-        const n: [number, number, number] = [Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)];
+        const n: [number, number, number] = [
+          Math.cos(a) * Math.cos(e),
+          Math.sin(e),
+          Math.sin(a) * Math.cos(e),
+        ];
         c.set(tint).multiplyScalar(0.55 + 0.5 * Math.max(n[1], 0) + rnd() * 0.25);
         cloud.leaf(x + n[0] * 0.15, y + h * 0.5 + n[1] * h * 0.5, z + n[2] * 0.15, n, c, 0.17);
       }
@@ -319,14 +339,18 @@ function buildVegetation(world: World, p: Projection, land: Landscape): Points {
  * from this height; the same pixel as a handful of tufts is a field.
  */
 function buildMeadow(
-  world: World, p: Projection, land: Landscape, x: CanvasRenderingContext2D, count: number
+  world: World,
+  p: Projection,
+  land: Landscape,
+  x: CanvasRenderingContext2D,
+  count: number
 ): Points {
   const { width: W, height: H } = x.canvas;
   const { data } = x.getImageData(0, 0, W, H);
   const { width, depth } = p.extent;
   // Bare where there is water, and where the vines have rows of their own.
-  const bare = [...land.water, ...land.vineyards].map((r) => ring(p, r));
-  const pools = bare.map((poly) => ({ poly, b: bounds(poly) }));
+  const bare = [...land.water, ...land.vineyards].map(r => ring(p, r));
+  const pools = bare.map(poly => ({ poly, b: bounds(poly) }));
   const rnd = mulberry32(2016);
   const cloud = new LeafCloud();
   const c = new Color();
@@ -337,7 +361,12 @@ function buildMeadow(
     const px = (u - 0.5) * width;
     const pz = (v - 0.5) * depth;
     if (!onStage(p, px, pz, rnd())) continue;
-    if (pools.some(({ poly, b }) => px > b.x0 && px < b.x1 && pz > b.z0 && pz < b.z1 && inside(poly, px, pz))) continue;
+    if (
+      pools.some(
+        ({ poly, b }) => px > b.x0 && px < b.x1 && pz > b.z0 && pz < b.z1 && inside(poly, px, pz)
+      )
+    )
+      continue;
     const k = (Math.floor(v * H) * W + Math.floor(u * W)) * 4;
     c.setRGB(data[k] / 255, data[k + 1] / 255, data[k + 2] / 255, SRGBColorSpace);
     const l = c.r * 0.3 + c.g * 0.6 + c.b * 0.1;
@@ -368,8 +397,22 @@ function houseGeometry(): BufferGeometry {
   face(wall, [0, 0, -1], [0.5, 0, -0.5], [-0.5, 0, -0.5], [-0.5, 0.6, -0.5], [0.5, 0.6, -0.5]);
   face(wall, [1, 0, 0], [0.5, 0, 0.5], [0.5, 0, -0.5], [0.5, 0.6, -0.5], [0.5, 0.6, 0.5]);
   face(wall, [-1, 0, 0], [-0.5, 0, -0.5], [-0.5, 0, 0.5], [-0.5, 0.6, 0.5], [-0.5, 0.6, -0.5]);
-  face(roof, [0, 0.8, 0.6], [-0.55, 0.58, 0.58], [0.55, 0.58, 0.58], [0.55, 1.05, 0], [-0.55, 1.05, 0]);
-  face(roof, [0, 0.8, -0.6], [0.55, 0.58, -0.58], [-0.55, 0.58, -0.58], [-0.55, 1.05, 0], [0.55, 1.05, 0]);
+  face(
+    roof,
+    [0, 0.8, 0.6],
+    [-0.55, 0.58, 0.58],
+    [0.55, 0.58, 0.58],
+    [0.55, 1.05, 0],
+    [-0.55, 1.05, 0]
+  );
+  face(
+    roof,
+    [0, 0.8, -0.6],
+    [0.55, 0.58, -0.58],
+    [-0.55, 0.58, -0.58],
+    [-0.55, 1.05, 0],
+    [0.55, 1.05, 0]
+  );
   face(wall, [1, 0, 0], [0.5, 0.6, 0.5], [0.5, 0.6, -0.5], [0.5, 1.02, 0]);
   face(wall, [-1, 0, 0], [-0.5, 0.6, -0.5], [-0.5, 0.6, 0.5], [-0.5, 1.02, 0]);
   const g = new BufferGeometry();
@@ -381,12 +424,16 @@ function houseGeometry(): BufferGeometry {
 
 function buildVillages(p: Projection, land: Landscape) {
   const rnd = mulberry32(77);
-  const homes = land.buildings.filter((b) => {
+  const homes = land.buildings.filter(b => {
     if (b.pts.length < 4) return false;
     const { cx, cz } = longAxis(ring(p, b));
     return onStage(p, cx, cz, rnd());
   });
-  const mesh = new InstancedMesh(houseGeometry(), new MeshLambertMaterial({ vertexColors: true }), homes.length);
+  const mesh = new InstancedMesh(
+    houseGeometry(),
+    new MeshLambertMaterial({ vertexColors: true }),
+    homes.length
+  );
   const m = new Matrix4();
   const q = new Quaternion();
   const up = new Vector3(0, 1, 0);
@@ -394,13 +441,20 @@ function buildVillages(p: Projection, land: Landscape) {
   homes.forEach((b, i) => {
     const poly = ring(p, b);
     const { cx, cz, angle } = longAxis(poly);
-    const cos = Math.cos(angle), sin = Math.sin(angle);
-    const e = bounds(poly.map(([x, z]): P2 => [(x - cx) * cos + (z - cz) * sin, -(x - cx) * sin + (z - cz) * cos]));
+    const cos = Math.cos(angle),
+      sin = Math.sin(angle);
+    const e = bounds(
+      poly.map(([x, z]): P2 => [(x - cx) * cos + (z - cz) * sin, -(x - cx) * sin + (z - cz) * cos])
+    );
     // Half again life size, or a village is dust.
     const w = Math.max(0.16, (e.x1 - e.x0) * 1.5);
     const d = Math.max(0.13, (e.z1 - e.z0) * 1.5);
     const y = p.groundAt(cx, cz);
-    m.compose(new Vector3(cx, y, cz), q.setFromAxisAngle(up, -angle), new Vector3(w, 0.2 + Math.min(w, d) * 0.35, d));
+    m.compose(
+      new Vector3(cx, y, cz),
+      q.setFromAxisAngle(up, -angle),
+      new Vector3(w, 0.2 + Math.min(w, d) * 0.35, d)
+    );
     mesh.setMatrixAt(i, m);
     if (rnd() < 0.55) lamps.push(cx + (rnd() - 0.5) * 0.2, y + 0.16, cz + (rnd() - 0.5) * 0.2);
   });
@@ -409,7 +463,15 @@ function buildVillages(p: Projection, land: Landscape) {
   g.setAttribute('position', new BufferAttribute(new Float32Array(lamps), 3));
   const lights = new Points(
     g,
-    new PointsMaterial({ color: '#ffb066', size: 0.34, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, map: softDot() })
+    new PointsMaterial({
+      color: '#ffb066',
+      size: 0.34,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      map: softDot(),
+    })
   );
   return { mesh, lights };
 }
@@ -433,7 +495,15 @@ function softDot() {
   return dot;
 }
 
-export function Valley({ archive, world, tufts }: { archive: Archive; world: World; tufts: number }) {
+export function Valley({
+  archive,
+  world,
+  tufts,
+}: {
+  archive: Archive;
+  world: World;
+  tufts: number;
+}) {
   const set = useMemo(() => {
     const land = archive.landscape;
     const p = archive.projection;
@@ -445,7 +515,7 @@ export function Valley({ archive, world, tufts }: { archive: Archive; world: Wor
       plants.push(cloud);
       root.add(cloud);
     };
-    const { map, water } = paintGround(p, land, (x) => grow(buildMeadow(world, p, land, x, tufts)));
+    const { map, water } = paintGround(p, land, x => grow(buildMeadow(world, p, land, x, tufts)));
     const { material, uniforms } = terrainMaterial(world, p, map, water);
     const ground = new Mesh(terrain, material);
     ground.castShadow = true;
@@ -459,7 +529,11 @@ export function Valley({ archive, world, tufts }: { archive: Archive; world: Wor
       const { solid, glass: panes } = buildChateau();
       const landmark = new Group();
       const [x, z] = p.project(land.chateau.lat, land.chateau.lng);
-      landmark.position.set(x, p.ground(land.chateau.lat, land.chateau.lng) - 6 * LANDMARK + 0.1, z);
+      landmark.position.set(
+        x,
+        p.ground(land.chateau.lat, land.chateau.lng) - 6 * LANDMARK + 0.1,
+        z
+      );
       landmark.scale.setScalar(LANDMARK);
       landmark.rotation.y = -0.45;
       const body = new Mesh(solid, new MeshLambertMaterial({ vertexColors: true }));
@@ -473,7 +547,7 @@ export function Valley({ archive, world, tufts }: { archive: Archive; world: Wor
 
   useEffect(
     () => () => {
-      set?.root.traverse((o) => {
+      set?.root.traverse(o => {
         const m = o as Mesh;
         m.geometry?.dispose();
         (m.material as MeshLambertMaterial | undefined)?.dispose?.();

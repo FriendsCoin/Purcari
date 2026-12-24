@@ -19,7 +19,7 @@ import {
   SRGBColorSpace,
   ShaderMaterial,
   Vector3,
-  Vector4,
+  type Vector4,
 } from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import {
@@ -32,8 +32,7 @@ import {
 import { mulberry32 } from '../layouts';
 import type { World } from '../world';
 import { LeafCloud, lightLeaves } from './foliage';
-
-const RIPPLES = 10;
+import { RIPPLES, makeRipples } from './ripples';
 
 const WATER = {
   name: 'PondShader',
@@ -43,7 +42,7 @@ const WATER = {
     textureMatrix: { value: null },
     uTime: { value: 0 },
     uDeep: { value: new Color('#04080a') },
-    uRipples: { value: Array.from({ length: RIPPLES }, () => new Vector4(0, 0, -99, 0)) },
+    uRipples: { value: makeRipples() },
   },
   vertexShader: /* glsl */ `
     uniform mat4 textureMatrix;
@@ -106,7 +105,9 @@ function buildGround() {
     const z = 58 - Math.pow(v, 1.7) * 270;
     pos.setXYZ(i, x, estateGround(x, z), z);
     const k = 0.5 + 0.5 * Math.sin(x * 0.09 + Math.sin(z * 0.13) * 2);
-    c.copy(grass[0]).lerp(grass[1], k).lerp(grass[2], 0.4 * Math.max(0, Math.sin(x * 0.21 - z * 0.17)));
+    c.copy(grass[0])
+      .lerp(grass[1], k)
+      .lerp(grass[2], 0.4 * Math.max(0, Math.sin(x * 0.21 - z * 0.17)));
     if (z > shoreline(x) - 2.4) c.set('#5f5a48');
     if (z < 4 && z > -9 && x > -30 && x < 64) c.set('#a08a68');
     c.toArray(color, i * 3);
@@ -127,13 +128,28 @@ function buildPlanting(world: World): Points {
       for (let k = 0; k < 7; k += 1) {
         const a = k / 6;
         c.set(t.tint).multiplyScalar(0.5 + a * 0.6);
-        cloud.leaf(t.x + (rnd() - 0.5) * 0.5, Math.max(y, -0.2) + a * t.h, t.z + (rnd() - 0.5) * 0.4, up, c, 0.2);
+        cloud.leaf(
+          t.x + (rnd() - 0.5) * 0.5,
+          Math.max(y, -0.2) + a * t.h,
+          t.z + (rnd() - 0.5) * 0.4,
+          up,
+          c,
+          0.2
+        );
       }
       continue;
     }
     const far = t.z < -24;
     const leaves = far ? 80 : Math.round(70 + t.r * t.r * 46);
-    cloud.crown(rnd, [t.x, y + t.lift, t.z], t.r, t.h, t.tint, Math.min(leaves, 900), far ? 1.5 : 0.26 + t.r * 0.055);
+    cloud.crown(
+      rnd,
+      [t.x, y + t.lift, t.z],
+      t.r,
+      t.h,
+      t.tint,
+      Math.min(leaves, 900),
+      far ? 1.5 : 0.26 + t.r * 0.055
+    );
     if (t.lift > 1 && !far) {
       c.set('#4a3a2c');
       for (let k = 0; k < 14; k += 1) cloud.leaf(t.x, y + (k / 13) * t.lift, t.z, up, c, 0.24);
@@ -178,7 +194,11 @@ function buildSign() {
   return mesh;
 }
 
-export function Estate({ world, mirror, ripples }: {
+export function Estate({
+  world,
+  mirror,
+  ripples,
+}: {
   world: World;
   /** Reflection resolution; 0 drops the mirror pass altogether. */
   mirror: number;
@@ -199,7 +219,14 @@ export function Estate({ world, mirror, ripples }: {
     root.add(ground, solid, glass, planting, sign);
 
     const lamps: PointLight[] = [];
-    for (const [x, y, z, reach] of [[-14, 8.5, 4, 22], [-4, 8, 4, 18], [14, 7, 3, 20], [32, 7, 3, 22], [49, 7, 3, 20], [20, 6, 60, 16]]) {
+    for (const [x, y, z, reach] of [
+      [-14, 8.5, 4, 22],
+      [-4, 8, 4, 18],
+      [14, 7, 3, 20],
+      [32, 7, 3, 22],
+      [49, 7, 3, 20],
+      [20, 6, 60, 16],
+    ]) {
       const lamp = new PointLight('#ff9d4d', 0, reach * ESTATE_SCALE, 1.6);
       lamp.position.set(x, y, z);
       lamps.push(lamp);
@@ -222,7 +249,7 @@ export function Estate({ world, mirror, ripples }: {
 
   useEffect(
     () => () => {
-      set.root.traverse((o) => {
+      set.root.traverse(o => {
         const m = o as Mesh;
         m.geometry?.dispose();
         (m.material as MeshBasicMaterial | undefined)?.dispose?.();
@@ -251,5 +278,3 @@ export function Estate({ world, mirror, ripples }: {
 
   return <primitive object={set.root} />;
 }
-
-export const makeRipples = () => Array.from({ length: RIPPLES }, () => new Vector4(0, 0, -99, 0));

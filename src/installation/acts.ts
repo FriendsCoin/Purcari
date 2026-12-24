@@ -21,7 +21,14 @@ import {
 import type { Stage } from './world';
 
 export type ActKey =
-  | 'estate' | 'land' | 'stations' | 'dial' | 'season' | 'choir' | 'tail' | 'index';
+  | 'estate'
+  | 'land'
+  | 'stations'
+  | 'dial'
+  | 'season'
+  | 'choir'
+  | 'tail'
+  | 'index';
 
 export interface Act {
   key: ActKey;
@@ -55,8 +62,9 @@ export const ACTS: Act[] = [
   {
     key: 'estate',
     title: 'Живой архив',
-    line: () => 'Каждая птица над прудом и каждая пара глаз в траве — одна настоящая запись лета 2025 года.',
-    figures: (a) => [
+    line: () =>
+      'Каждая птица над прудом и каждая пара глаз в траве — одна настоящая запись лета 2025 года.',
+    figures: a => [
       [nf.format(a.meta.records), 'записей'],
       [nf.format(a.meta.acoustic), 'услышано'],
       [nf.format(a.meta.camera), 'увидено'],
@@ -75,11 +83,15 @@ export const ACTS: Act[] = [
   {
     key: 'land',
     title: 'Долина',
-    line: () => 'Стая поднимается там, где стоял микрофон; глаза светятся там, где сработала камера.',
-    figures: (a) => [
+    line: () =>
+      'Стая поднимается там, где стоял микрофон; глаза светятся там, где сработала камера.',
+    figures: a => [
       [String(a.stations.length), 'станций'],
       ['170 м', 'перепад до Днестра'],
-      [plural(a.landscape?.vineyards.length ?? 0, 'участок', 'участка', 'участков').split(' ')[0], 'участка лоз'],
+      [
+        plural(a.landscape?.vineyards.length ?? 0, 'участок', 'участка', 'участков').split(' ')[0],
+        'участка лоз',
+      ],
     ],
     hour: 6.2,
     stage: 'valley',
@@ -95,13 +107,14 @@ export const ACTS: Act[] = [
   {
     key: 'stations',
     title: 'Станции',
-    line: () => 'Высота столба — сколько станция успела записать. Четыре потеряны, одна перенесена.',
-    figures: (a) => {
+    line: () =>
+      'Высота столба — сколько станция успела записать. Четыре потеряны, одна перенесена.',
+    figures: a => {
       const best = [...a.stations].sort((x, y) => y.total - x.total)[0];
       return [
         [nf.format(best.total), `записей на ${best.id}`],
-        [String(a.stations.filter((s) => s.status === 'lost').length), 'потеряны'],
-        [String(a.stations.filter((s) => s.total === 0).length), 'не прислали ничего'],
+        [String(a.stations.filter(s => s.status === 'lost').length), 'потеряны'],
+        [String(a.stations.filter(s => s.total === 0).length), 'не прислали ничего'],
       ];
     },
     hour: 20.8,
@@ -119,7 +132,7 @@ export const ACTS: Act[] = [
     key: 'dial',
     title: 'Сутки',
     line: () => 'Птицы вступают с восходом, звери уходят с ним: одна земля работает в две смены.',
-    figures: (a) => [
+    figures: a => [
       [peak(a.hourly.audio), 'пик голосов'],
       [peak(a.hourly.camera), 'пик зверей'],
       ['05:46', 'восход 4 августа'],
@@ -138,14 +151,14 @@ export const ACTS: Act[] = [
   {
     key: 'season',
     title: 'Лето',
-    line: (a) =>
+    line: a =>
       `Час по кругу, день вверх: камеры стояли всё лето, а звук в нашей выгрузке — только ${
         a.meta.acousticSpan[1] - a.meta.acousticSpan[0] + 1
       } дней.`,
-    figures: (a) => [
+    figures: a => [
       [String(a.meta.days), 'дней наблюдений'],
-      [String(a.daily.filter((d) => d.audio).length), 'дней со звуком'],
-      [String(a.daily.filter((d) => d.camera).length), 'дней с кадрами'],
+      [String(a.daily.filter(d => d.audio).length), 'дней со звуком'],
+      [String(a.daily.filter(d => d.camera).length), 'дней с кадрами'],
     ],
     hour: 23.6,
     stage: 'sky',
@@ -161,9 +174,9 @@ export const ACTS: Act[] = [
   {
     key: 'choir',
     title: 'Хор',
-    line: (a) =>
+    line: a =>
       `${plural(a.meta.birds, 'вид', 'вида', 'видов')} птиц рассажены по голосам; звери молчат и слушают из темноты.`,
-    figures: (a) => [
+    figures: a => [
       [String(a.meta.birds), 'видов птиц'],
       [String(a.species[0].count), 'записей зеленушки'],
       [String(a.meta.mammals), 'видов зверей'],
@@ -182,12 +195,15 @@ export const ACTS: Act[] = [
   {
     key: 'tail',
     title: 'Редкие и мнимые',
-    line: (a) =>
+    line: a =>
       `Десять видов дают ${top10(a)} % записей. Дальше тянется хвост, где редкость уже не отличить от ошибки распознавания.`,
-    figures: (a) => [
-      [String(a.species.filter((s) => s.count === 1).length), 'видов встречены раз'],
+    figures: a => [
+      [String(a.species.filter(s => s.count === 1).length), 'видов встречены раз'],
       [String(a.meta.doubtful), 'видов под сомнением'],
-      [String([...a.species].map((s) => s.count).sort((x, y) => x - y)[a.species.length >> 1]), 'записей — медиана'],
+      [
+        String([...a.species].map(s => s.count).sort((x, y) => x - y)[a.species.length >> 1]),
+        'записей — медиана',
+      ],
     ],
     hour: 2.4,
     stage: 'sky',
@@ -205,8 +221,8 @@ export const ACTS: Act[] = [
     title: 'Мера',
     line: () =>
       'Радиус — индекс Шеннона по камерам. Цветок есть только у Пуркарь: записей с других площадок у нас нет, одни числа.',
-    figures: (a) => {
-      const s = a.sites.find((x) => x.site === 'Purcari');
+    figures: a => {
+      const s = a.sites.find(x => x.site === 'Purcari');
       return [
         [(s?.shannon ?? 0).toFixed(2).replace('.', ','), 'индекс Шеннона'],
         [(s?.simpson ?? 0).toFixed(2).replace('.', ','), 'индекс Симпсона'],
@@ -216,7 +232,7 @@ export const ACTS: Act[] = [
     hour: 4.1,
     stage: 'sky',
     shot: { eye: [0, 0, 78], at: [0, 0, 0], fov: 42 },
-    shift: [0, 0.13],
+    shift: [0, 0.11],
     sway: 0.05,
     reach: [0.4, 0.25],
     creature: 0.35,

@@ -37,7 +37,18 @@ interface Props {
 }
 
 export function Hands(props: Props) {
-  const { archive, act, layout, world, controls, handle, pointer, pointerWorld, progress, ripples } = props;
+  const {
+    archive,
+    act,
+    layout,
+    world,
+    controls,
+    handle,
+    pointer,
+    pointerWorld,
+    progress,
+    ripples,
+  } = props;
   const { camera, gl, size } = useThree();
   const at = useRef<{ x: number; y: number; type: string } | null>(null);
   const last = useRef({ hover: -1, scan: 0, ripple: 0, slot: 0, rx: 0, rz: 0 });
@@ -62,7 +73,9 @@ export function Hands(props: Props) {
       const k = drift * (1 - archive.src[i] * act.creature);
       v.set(x, y, z);
       if (k > 0.3) {
-        const a = x * 0.034 + t * 0.05, b = y * 0.034 + t * 0.02, d = z * 0.034 - t * 0.035;
+        const a = x * 0.034 + t * 0.05,
+          b = y * 0.034 + t * 0.02,
+          d = z * 0.034 - t * 0.035;
         v.x += snoise(a, b, d) * k;
         v.y += 0.55 * snoise(a + 31.4, b + 31.4, d + 31.4) * k;
         v.z += snoise(a + 67.1, b + 67.1, d + 67.1) * k;
@@ -152,7 +165,12 @@ export function Hands(props: Props) {
     if (p && world.stage === 'estate' && now - l.ripple > 130) {
       const moved = Math.hypot(pointerWorld.x - l.rx, pointerWorld.z - l.rz);
       if (moved > 0.8 && pointerWorld.z > 28 && pointerWorld.z < 72) {
-        ripples.current[l.slot].set(pointerWorld.x, pointerWorld.z, world.time, Math.min(1, moved / 3));
+        ripples.current[l.slot].set(
+          pointerWorld.x,
+          pointerWorld.z,
+          world.time,
+          Math.min(1, moved / 3)
+        );
         l.slot = (l.slot + 1) % ripples.current.length;
         l.ripple = now;
         l.rx = pointerWorld.x;

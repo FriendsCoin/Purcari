@@ -34,7 +34,7 @@ const Finish = {
 
 export function PostFX({ samples, exposure = 1 }: { samples: number; exposure?: number }) {
   const { gl, scene, camera, size } = useThree();
-  const dpr = useThree((s) => s.viewport.dpr);
+  const dpr = useThree(s => s.viewport.dpr);
 
   const chain = useMemo(() => {
     const target = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples });
@@ -55,7 +55,7 @@ export function PostFX({ samples, exposure = 1 }: { samples: number; exposure?: 
 
   useEffect(
     () => () => {
-      chain.composer.passes.forEach((p) => p.dispose());
+      chain.composer.passes.forEach(p => p.dispose());
       chain.composer.dispose();
     },
     [chain]

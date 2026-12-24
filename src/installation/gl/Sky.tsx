@@ -115,7 +115,12 @@ function buildStars() {
     depthWrite: false,
     depthTest: false,
     blending: AdditiveBlending,
-    uniforms: { uNight: { value: 0 }, uAloft: { value: 0 }, uTime: { value: 0 }, uPx: { value: 1 } },
+    uniforms: {
+      uNight: { value: 0 },
+      uAloft: { value: 0 },
+      uTime: { value: 0 },
+      uPx: { value: 1 },
+    },
     vertexShader: /* glsl */ `
       attribute float aMag;
       uniform float uNight, uAloft, uTime, uPx;

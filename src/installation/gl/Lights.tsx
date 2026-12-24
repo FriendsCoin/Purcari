@@ -18,13 +18,21 @@ export function Lights({ world, shadows }: { world: World; shadows: number }) {
     key.shadow.normalBias = 0.12;
     const fill = new HemisphereLight();
     root.add(key as never, key.target, fill as never);
-    return { root, key, fill, stage: '' };
+    return { root, key, fill, stage: '', hour: -1, fresh: 0 };
   }, [shadows]);
 
   useEffect(() => () => rig.key.dispose(), [rig]);
 
-  useFrame(() => {
+  useFrame(({ gl }) => {
     const { key, fill } = rig;
+    // Only the hour moves a shadow, so a held act does not pay for them.
+    if (rig.stage !== world.stage) rig.fresh = 12;
+    gl.shadowMap.autoUpdate = false;
+    if (rig.fresh > 0 || Math.abs(world.hour - rig.hour) > 0.004) {
+      gl.shadowMap.needsUpdate = true;
+      rig.hour = world.hour;
+      rig.fresh -= 1;
+    }
     if (rig.stage !== world.stage) {
       rig.stage = world.stage;
       const r = REACH[world.stage];

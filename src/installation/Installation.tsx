@@ -25,7 +25,8 @@ import { SECTIONS, makeContext, type Layout } from './layouts';
 import { labelsFor } from './labels';
 import { makeWorld } from './world';
 import { Director, type Flight, type Handle } from './gl/Director';
-import { Estate, makeRipples } from './gl/Estate';
+import { Estate } from './gl/Estate';
+import { makeRipples } from './gl/ripples';
 import { Hands, type Hover } from './gl/Hands';
 import { Labels, type Insets, type LabelNodes } from './gl/Labels';
 import { Lights } from './gl/Lights';
@@ -56,11 +57,13 @@ const TIERS: { [k: string]: Tier } = {
 };
 const tier = (): Tier =>
   TIERS[query.get('q') ?? ''] ??
-  (globalThis.matchMedia?.('(pointer: coarse), (max-width: 820px)').matches ? TIERS.low : TIERS.high);
+  (globalThis.matchMedia?.('(pointer: coarse), (max-width: 820px)').matches
+    ? TIERS.low
+    : TIERS.high);
 
 /** Gives up resolution, never frame rate. */
 function Pace({ limit }: { limit: number }) {
-  const setDpr = useThree((s) => s.setDpr);
+  const setDpr = useThree(s => s.setDpr);
   const m = useRef({ t: 0, n: 0, dpr: 0, wait: 2 });
   useFrame((_, delta) => {
     const s = m.current;
@@ -95,16 +98,35 @@ export function Installation({ onExit }: { onExit?: () => void }) {
   const { archive, error } = useArchive();
   const [webgl] = useState(supportsWebGL);
   if (!webgl) {
-    return <div className="piece piece--still"><p>Эта работа рисуется в WebGL 2, а браузер его не поддерживает или отключил. Попробуйте свежий Chrome, Safari или Firefox.</p></div>;
+    return (
+      <div className="piece piece--still">
+        <p>
+          Эта работа рисуется в WebGL 2, а браузер его не поддерживает или отключил. Попробуйте
+          свежий Chrome, Safari или Firefox.
+        </p>
+      </div>
+    );
   }
-  if (error) return <div className="piece piece--still"><p>Архив не загрузился ({error}). Обновите страницу.</p></div>;
-  if (!archive) return <div className="piece piece--still"><p>Открываем архив…</p></div>;
+  if (error)
+    return (
+      <div className="piece piece--still">
+        <p>Архив не загрузился ({error}). Обновите страницу.</p>
+      </div>
+    );
+  if (!archive)
+    return (
+      <div className="piece piece--still">
+        <p>Открываем архив…</p>
+      </div>
+    );
   return <Piece archive={archive} onExit={onExit} />;
 }
 
 function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const [quality] = useState(tier);
-  const [calm] = useState(() => Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
+  const [calm] = useState(() =>
+    Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  );
   const [index, setIndex] = useState(0);
   const [started, setStarted] = useState(KIOSK);
   const [auto, setAuto] = useState(true);
@@ -140,14 +162,30 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const hourOverride = useRef<number | null>(null);
   const ripples = useRef(makeRipples());
   const nodes = useRef<LabelNodes>(new Map());
-  const insets = useRef<Insets>({ top: 70, right: 24, bottom: 90, captionWidth: 0, captionHeight: 0 });
+  const insets = useRef<Insets>({
+    top: 70,
+    right: 24,
+    bottom: 90,
+    captionWidth: 0,
+    captionHeight: 0,
+  });
   const caption = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLSpanElement>(null);
   const reading = useRef<HTMLSpanElement>(null);
   const controls = useRef<FieldControls>({
-    pointer: pointerWorld, pointerStrength: 0, window: [0, 1440], dayCursor: -1, species: -1,
-    station: -1, kind: -1, picked: -1, sweep: -1, creature: ACTS[0].creature, drift: ACTS[0].drift,
-    sung: Array.from({ length: 8 }, () => new Vector2(-1, -99)), chant: new Vector2(-1, -99),
+    pointer: pointerWorld,
+    pointerStrength: 0,
+    window: [0, 1440],
+    dayCursor: -1,
+    species: -1,
+    station: -1,
+    kind: -1,
+    picked: -1,
+    sweep: -1,
+    creature: ACTS[0].creature,
+    drift: ACTS[0].drift,
+    sung: Array.from({ length: 8 }, () => new Vector2(-1, -99)),
+    chant: new Vector2(-1, -99),
   });
 
   const c = controls.current;
@@ -172,20 +210,26 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   useEffect(() => () => void (scape.current?.ctx as AudioContext | undefined)?.close(), []);
 
   const slot = useRef(0);
-  const sing = useCallback((i: number, near = 0.6, delay = 0) => {
-    const s = controls.current.sung;
-    s[slot.current].set(i, world.time + delay);
-    slot.current = (slot.current + 1) % s.length;
-    const scapeNow = scape.current;
-    if (!scapeNow) return;
-    const x = Math.sin(i * 2.4) * 0.8;
-    scapeNow.sing(archive.species[archive.sp[i]], x, near, scapeNow.ctx.currentTime + delay);
-  }, [archive, world]);
-  const chant = useCallback((species: number, near = 0.9) => {
-    controls.current.chant.set(species, world.time);
-    const s = scape.current;
-    s?.sing(archive.species[species], 0, near);
-  }, [archive, world]);
+  const sing = useCallback(
+    (i: number, near = 0.6, delay = 0) => {
+      const s = controls.current.sung;
+      s[slot.current].set(i, world.time + delay);
+      slot.current = (slot.current + 1) % s.length;
+      const scapeNow = scape.current;
+      if (!scapeNow) return;
+      const x = Math.sin(i * 2.4) * 0.8;
+      scapeNow.sing(archive.species[archive.sp[i]], x, near, scapeNow.ctx.currentTime + delay);
+    },
+    [archive, world]
+  );
+  const chant = useCallback(
+    (species: number, near = 0.9) => {
+      controls.current.chant.set(species, world.time);
+      const s = scape.current;
+      s?.sing(archive.species[species], 0, near);
+    },
+    [archive, world]
+  );
 
   // -------------------------------------------------------------- navigation
   const touched = useRef(performance.now());
@@ -196,31 +240,40 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     dwell.current = 0;
   }, []);
 
-  const go = useCallback((next: number) => {
-    const to = (next + ACTS.length) % ACTS.length;
-    setIndex((from) => {
-      if (from === to) return from;
-      crossing.current = ACTS[from].stage !== ACTS[to].stage;
-      flight.current.seconds = calm ? 1.6 : crossing.current ? 6.8 : 4.6;
-      summer.current = ACTS[to].key === 'season' ? -0.45 : -1;
-      return to;
-    });
-    dwell.current = 0;
-    setRecord(null);
-    setHover(null);
-  }, [calm]);
+  const go = useCallback(
+    (next: number) => {
+      const to = (next + ACTS.length) % ACTS.length;
+      setIndex(from => {
+        if (from === to) return from;
+        crossing.current = ACTS[from].stage !== ACTS[to].stage;
+        flight.current.seconds = calm ? 1.6 : crossing.current ? 6.8 : 4.6;
+        summer.current = ACTS[to].key === 'season' ? -0.45 : -1;
+        return to;
+      });
+      dwell.current = 0;
+      setRecord(null);
+      setHover(null);
+    },
+    [calm]
+  );
 
-  const begin = useCallback((withSound: boolean) => {
-    if (withSound) toggleSound(true);
-    setStarted(true);
-    touch();
-    go(1);
-  }, [go, toggleSound, touch]);
+  const begin = useCallback(
+    (withSound: boolean) => {
+      if (withSound) toggleSound(true);
+      setStarted(true);
+      touch();
+      go(1);
+    },
+    [go, toggleSound, touch]
+  );
 
-  const hold = useCallback((species: number) => {
-    setHeld((now) => (now === species ? -1 : species));
-    if (archive.species[species].voice !== 'none') chant(species);
-  }, [archive, chant]);
+  const hold = useCallback(
+    (species: number) => {
+      setHeld(now => (now === species ? -1 : species));
+      if (archive.species[species].voice !== 'none') chant(species);
+    },
+    [archive, chant]
+  );
 
   // Order of retreat for Escape, and for a room that has gone quiet.
   const live = useRef({ ledger, notes, record, held, filters, auto, started, index });
@@ -244,10 +297,14 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       if (key === 'arrowright' || key === 'pagedown') go(s.index + 1);
       else if (key === 'arrowleft' || key === 'pageup') go(s.index - 1);
       else if (/^[1-8]$/.test(key)) go(Number(key) - 1);
-      else if (key === ' ' && !onButton) setAuto((a) => !a);
-      else if (key === 'd' || key === 'в') setLedger((v) => !v);
-      else if (key === 's' || key === 'ы') setSound((on) => { toggleSound(!on); return !on; });
-      else if (key === '?' || key === '/') setNotes((v) => !v);
+      else if (key === ' ' && !onButton) setAuto(a => !a);
+      else if (key === 'd' || key === 'в') setLedger(v => !v);
+      else if (key === 's' || key === 'ы')
+        setSound(on => {
+          toggleSound(!on);
+          return !on;
+        });
+      else if (key === '?' || key === '/') setNotes(v => !v);
       else if (key === 'escape') {
         if (s.notes) setNotes(false);
         else if (s.record !== null) setRecord(null);
@@ -293,19 +350,22 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     let last = performance.now();
     let sweep = 5 * 60;
     let due = 0;
-    const sections = SECTIONS.map((s) => archive.species.filter((x) => s.voices.includes(x.voice)));
+    const sections = SECTIONS.map(s => archive.species.filter(x => s.voices.includes(x.voice)));
     const passes = (i: number) => {
       const f = live.current.filters;
       return (
         (f.kind < 0 || archive.kind[i] === f.kind) &&
         (live.current.held < 0 || archive.sp[i] === live.current.held) &&
-        archive.minute[i] >= f.window[0] && archive.minute[i] <= f.window[1]
+        archive.minute[i] >= f.window[0] &&
+        archive.minute[i] <= f.window[1]
       );
     };
     const between = (from: number, to: number) =>
-      byMinute.filter((i) => archive.minute[i] > from && archive.minute[i] <= to && passes(i));
+      byMinute.filter(i => archive.minute[i] > from && archive.minute[i] <= to && passes(i));
     const some = <T,>(list: T[], n: number) =>
-      list.length <= n ? list : Array.from({ length: n }, () => list[Math.floor(Math.random() * list.length)]);
+      list.length <= n
+        ? list
+        : Array.from({ length: n }, () => list[Math.floor(Math.random() * list.length)]);
 
     const tick = () => {
       const now = performance.now();
@@ -318,15 +378,19 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       // Show.
       const busy = s.ledger || s.notes || s.record !== null;
       const quiet = (now - touched.current) / 1000;
-      const running = s.started && s.auto && quiet > (busy ? IDLE_READING : IDLE) && !document.hidden;
-      setShowing((v) => (v === running ? v : running));
+      const running =
+        s.started && s.auto && quiet > (busy ? IDLE_READING : IDLE) && !document.hidden;
+      setShowing(v => (v === running ? v : running));
       if (running && busy) reset();
       if (running && arrived) dwell.current += dt;
       if (dwell.current > ACT_SECONDS) {
         reset();
         go(s.index + 1);
       }
-      bar.current?.style.setProperty('transform', `scaleX(${running ? Math.min(1, dwell.current / ACT_SECONDS) : 0})`);
+      bar.current?.style.setProperty(
+        'transform',
+        `scaleX(${running ? Math.min(1, dwell.current / ACT_SECONDS) : 0})`
+      );
 
       // Dial: the hand goes round, the sky goes with it.
       const ctl = controls.current;
@@ -351,14 +415,16 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         summer.current = before + dt / SUMMER_SECONDS;
         const day = Math.max(0, summer.current) * archive.meta.days;
         ctl.dayCursor = day;
-        if (summer.current >= 0) readout = formatDate(archive, Math.min(archive.meta.days - 1, Math.floor(day)));
+        if (summer.current >= 0)
+          readout = formatDate(archive, Math.min(archive.meta.days - 1, Math.floor(day)));
         if (Math.floor(day) !== Math.floor(Math.max(0, before) * archive.meta.days)) {
-          const today = byMinute.filter((i) => archive.day[i] === Math.floor(day) && passes(i));
+          const today = byMinute.filter(i => archive.day[i] === Math.floor(day) && passes(i));
           some(today, 3).forEach((i, k) => sing(i, 0.7, k * 0.06));
         }
         if (summer.current > 1.06) summer.current = -1;
       } else ctl.dayCursor = -1;
-      if (reading.current && reading.current.textContent !== readout) reading.current.textContent = readout;
+      if (reading.current && reading.current.textContent !== readout)
+        reading.current.textContent = readout;
 
       // At the place itself the birds of this very hour are heard.
       due -= dt;
@@ -369,11 +435,12 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           due = (0.5 + Math.random()) / rate;
           const m = world.hour * 60;
           const near = between(m - 40, m + 40);
-          some(near, 1).forEach((i) => sing(i, 0.25 + Math.random() * 0.7));
+          some(near, 1).forEach(i => sing(i, 0.25 + Math.random() * 0.7));
         } else if (key === 'choir' && s.held < 0) {
           const section = sections[Math.floor(world.time / 4.5) % sections.length];
           due = 0.75 + Math.random() * 0.5;
-          if (section.length) chant(section[Math.floor(Math.random() ** 1.7 * section.length)].id, 0.6);
+          if (section.length)
+            chant(section[Math.floor(Math.random() ** 1.7 * section.length)].id, 0.6);
         } else due = 0.4;
       }
       scape.current?.weather(world.night, world.aloft);
@@ -389,7 +456,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       const wide = globalThis.innerWidth > 820;
       insets.current = {
         top: 74,
-        right: ledger && wide ? 424 : 18,
+        right: wide ? (ledger ? 424 : 18) + (record !== null ? 400 : 0) : 18,
         bottom: wide ? 92 : 120,
         captionWidth: r ? r.right + 20 : 0,
         captionHeight: r ? globalThis.innerHeight - r.top + 18 : 0,
@@ -402,13 +469,35 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       globalThis.clearTimeout(id);
       globalThis.removeEventListener('resize', measure);
     };
-  }, [index, ledger, started]);
+  }, [index, ledger, record, started]);
 
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     // Lets screenshots land an act without waiting out its flight.
     Object.assign(globalThis, {
-      __piece: { go, begin, world, controls, still: () => { summer.current = -1; }, at: (t: number) => { flight.current.t = t; progress.current = t; }, land: () => { flight.current.t = 1; progress.current = 1; world.hour = hourOverride.current ?? ACTS[live.current.index].hour; }, setFilters, setLedger, setRecord },
+      __piece: {
+        handle,
+        go,
+        begin,
+        world,
+        controls,
+        still: () => {
+          summer.current = -1;
+        },
+        at: (t: number) => {
+          flight.current.t = t;
+          progress.current = t;
+        },
+        land: () => {
+          flight.current.t = 1;
+          flight.current.snap = true;
+          progress.current = 1;
+          world.hour = hourOverride.current ?? ACTS[live.current.index].hour;
+        },
+        setFilters,
+        setLedger,
+        setRecord,
+      },
     });
   }, [go, begin, world]);
 
@@ -420,50 +509,96 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const hovered = hover && archive.species[archive.sp[hover.index]];
 
   return (
-    <div className={`piece${showing ? ' is-showing' : ''}${ledger ? ' has-ledger' : ''}${started ? '' : ' is-closed'}`}>
+    <div
+      className={`piece${showing ? ' is-showing' : ''}${ledger ? ' has-ledger' : ''}${started ? '' : ' is-closed'}`}
+    >
       <Canvas
         dpr={[0.7, quality.dpr]}
         gl={{ antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false }}
         camera={{ fov: ACTS[0].shot.fov, position: ACTS[0].shot.eye, near: 0.3, far: 1000 }}
         shadows={quality.shadows > 0 ? { type: PCFSoftShadowMap } : false}
-        onCreated={({ gl }) => { gl.toneMapping = ACESFilmicToneMapping; }}
+        onCreated={({ gl }) => {
+          gl.toneMapping = ACESFilmicToneMapping;
+        }}
         aria-label="Трёхмерная сцена архива"
       >
-        <Director act={act} world={world} handle={handle} pointer={pointer} pointerWorld={pointerWorld}
-          flight={flight} gain={gain} via={via} hourOverride={hourOverride} calm={calm} />
+        <Director
+          act={act}
+          world={world}
+          handle={handle}
+          pointer={pointer}
+          pointerWorld={pointerWorld}
+          flight={flight}
+          gain={gain}
+          via={via}
+          hourOverride={hourOverride}
+          calm={calm}
+        />
         <Sky world={world} gain={gain} />
         <Lights world={world} shadows={quality.shadows} />
         <Estate world={world} mirror={quality.mirror} ripples={ripples} />
         <Valley archive={archive} world={world} tufts={quality.tufts} />
         <Scenery archive={archive} world={world} act={act.key} controls={controls} />
-        <ParticleField archive={archive} layout={layout} controls={controls} world={world}
-          seconds={flight.current.seconds * 0.94} arc={calm ? 0 : 3.4} crossing={crossing.current && !calm}
-          via={via} progress={progress} />
+        <ParticleField
+          archive={archive}
+          layout={layout}
+          controls={controls}
+          world={world}
+          seconds={flight.current.seconds * 0.94}
+          arc={calm ? 0 : 3.4}
+          crossing={crossing.current && !calm}
+          via={via}
+          progress={progress}
+        />
         <Labels labels={labels} nodes={nodes} progress={progress} insets={insets} />
-        <Hands archive={archive} act={act} layout={layout} world={world} controls={controls} handle={handle}
-          pointer={pointer} pointerWorld={pointerWorld} progress={progress} ripples={ripples} onTouch={touch}
+        <Hands
+          archive={archive}
+          act={act}
+          layout={layout}
+          world={world}
+          controls={controls}
+          handle={handle}
+          pointer={pointer}
+          pointerWorld={pointerWorld}
+          progress={progress}
+          ripples={ripples}
+          onTouch={touch}
           onHover={setHover}
-          onPick={(i) => {
+          onPick={i => {
             setRecord(i);
             if (i !== null) sing(i, 1);
-          }} />
+          }}
+        />
         <PostFX samples={quality.samples} />
         <Pace limit={quality.dpr} />
       </Canvas>
       <div className="shade" />
 
       <div className="labels" aria-hidden="true">
-        {labels.map((l) => (
-          <div key={`${act.key}-${l.id}`} className={`label${l.tone ? ` label--${l.tone}` : ''}${l.align === 'center' ? ' label--center' : ''}`}
-            ref={(el) => { if (el) nodes.current.set(l.id, el); }}>
-            {l.text}{l.note && <small>{l.note}</small>}
+        {labels.map(l => (
+          <div
+            key={`${act.key}-${l.id}`}
+            className={`label${l.tone ? ` label--${l.tone}` : ''}${l.align === 'center' ? ' label--center' : ''}`}
+            ref={el => {
+              if (el) nodes.current.set(l.id, el);
+            }}
+          >
+            {l.text}
+            {l.note && <small>{l.note}</small>}
           </div>
         ))}
       </div>
 
       {hover && hovered && record !== hover.index && (
-        <div className="tip" style={{ transform: `translate(${hover.x + 16}px, ${hover.y + 14}px)` }}>
-          {hovered.ru}<small>{archive.src[hover.index] === 1 ? 'увидено' : 'услышано'} {formatDate(archive, archive.day[hover.index])}, {clock(archive.minute[hover.index])}</small>
+        <div
+          className="tip"
+          style={{ transform: `translate(${hover.x + 16}px, ${hover.y + 14}px)` }}
+        >
+          {hovered.ru}
+          <small>
+            {archive.src[hover.index] === 1 ? 'увидено' : 'услышано'}{' '}
+            {formatDate(archive, archive.day[hover.index])}, {clock(archive.minute[hover.index])}
+          </small>
         </div>
       )}
 
@@ -471,10 +606,20 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         <p className="top__name">Château Purcari</p>
         {started && (
           <div className="top__do">
-            <button type="button" aria-pressed={sound} onClick={() => toggleSound(!sound)}>{sound ? 'Звук включён' : 'Включить звук'}</button>
-            <button type="button" aria-pressed={ledger} onClick={() => setLedger((v) => !v)}>Книга записей</button>
-            <button type="button" onClick={() => setNotes(true)}>О работе</button>
-            {onExit && <button type="button" className="top__exit" onClick={onExit}>Дэшборд</button>}
+            <button type="button" aria-pressed={sound} onClick={() => toggleSound(!sound)}>
+              {sound ? 'Звук включён' : 'Включить звук'}
+            </button>
+            <button type="button" aria-pressed={ledger} onClick={() => setLedger(v => !v)}>
+              Книга записей
+            </button>
+            <button type="button" onClick={() => setNotes(true)}>
+              О работе
+            </button>
+            {onExit && (
+              <button type="button" className="top__exit" onClick={onExit}>
+                Дэшборд
+              </button>
+            )}
           </div>
         )}
       </header>
@@ -483,11 +628,22 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         <h1>{act.title}</h1>
         <p className="caption__line">{act.line(archive)}</p>
         {started ? (
-          <dl>{act.figures(archive).map(([n, what]) => <div key={what}><dt>{n}</dt><dd>{what}</dd></div>)}</dl>
+          <dl>
+            {act.figures(archive).map(([n, what]) => (
+              <div key={what}>
+                <dt>{n}</dt>
+                <dd>{what}</dd>
+              </div>
+            ))}
+          </dl>
         ) : (
           <div className="caption__enter">
-            <button type="button" className="primary" onClick={() => begin(true)}>Войти со звуком</button>
-            <button type="button" onClick={() => begin(false)}>Войти без звука</button>
+            <button type="button" className="primary" onClick={() => begin(true)}>
+              Войти со звуком
+            </button>
+            <button type="button" onClick={() => begin(false)}>
+              Войти без звука
+            </button>
           </div>
         )}
         <span className="reading" ref={reading} aria-hidden="true" />
@@ -496,24 +652,55 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       {started && (
         <nav className="score" aria-label="Сцены">
           {ACTS.map((a, i) => (
-            <button key={a.key} type="button" aria-current={i === index ? 'step' : undefined} onClick={() => { touch(); go(i); }}>
+            <button
+              key={a.key}
+              type="button"
+              aria-current={i === index ? 'step' : undefined}
+              onClick={() => {
+                touch();
+                go(i);
+              }}
+            >
               <span>{a.title}</span>
               {i === index && <span className="score__bar" ref={bar} />}
             </button>
           ))}
-          <button type="button" className="score__auto" aria-pressed={auto} onClick={() => setAuto((v) => !v)}>
+          <button
+            type="button"
+            className="score__auto"
+            aria-pressed={auto}
+            onClick={() => setAuto(v => !v)}
+          >
             {auto ? 'Автопоказ включён' : 'Автопоказ выключен'}
           </button>
         </nav>
       )}
 
       {record !== null && (
-        <Record archive={archive} index={record} held={held === archive.sp[record]} sound={sound}
-          onHold={() => hold(archive.sp[record])} onSing={() => sing(record, 1)} onClose={() => setRecord(null)} />
+        <Record
+          archive={archive}
+          index={record}
+          held={held === archive.sp[record]}
+          sound={sound}
+          onHold={() => hold(archive.sp[record])}
+          onSing={() => sing(record, 1)}
+          onClose={() => setRecord(null)}
+        />
       )}
       {ledger && (
-        <Ledger archive={archive} act={act} filters={filters} onFilters={setFilters} onPeek={peek} onHold={hold} held={held}
-          onPlaySummer={() => { summer.current = 0; }} onClose={() => setLedger(false)} />
+        <Ledger
+          archive={archive}
+          act={act}
+          filters={filters}
+          onFilters={setFilters}
+          onPeek={peek}
+          onHold={hold}
+          held={held}
+          onPlaySummer={() => {
+            summer.current = 0;
+          }}
+          onClose={() => setLedger(false)}
+        />
       )}
       {notes && <Notes archive={archive} onClose={() => setNotes(false)} />}
     </div>

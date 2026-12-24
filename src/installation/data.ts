@@ -133,7 +133,7 @@ export function widen(p: Payload, landscape: Landscape | null): Archive {
     minute: Uint16Array.from(detections.min),
     day: Uint16Array.from(detections.day),
     src: Uint8Array.from(detections.src),
-    kind: Uint8Array.from(detections.sp, (id) => KIND_CODE[p.species[id].kind]),
+    kind: Uint8Array.from(detections.sp, id => KIND_CODE[p.species[id].kind]),
   };
 }
 

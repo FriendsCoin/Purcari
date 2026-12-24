@@ -22,7 +22,16 @@ import {
 import type { ActKey } from '../acts';
 import type { Archive } from '../data';
 import {
-  DIAL, SEASON, SECTIONS, SITE_X, TAIL, choirSeats, hourAngle, seasonY, siteRadius, tailZ,
+  DIAL,
+  SEASON,
+  SECTIONS,
+  SITE_X,
+  TAIL,
+  choirSeats,
+  hourAngle,
+  seasonY,
+  siteRadius,
+  tailZ,
 } from '../layouts';
 import { INK } from '../theme';
 import { skyAt, type World } from '../world';
@@ -52,14 +61,24 @@ class Lines {
     g.setAttribute('color', new BufferAttribute(new Float32Array(this.c), 3));
     return new LineSegments(
       g,
-      new LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false })
+      new LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        depthWrite: false,
+        blending: AdditiveBlending,
+        fog: false,
+      })
     );
   }
 }
 
-const circle = (r: number, y = 0, cx = 0, cz = 0) => (t: number): [number, number, number] => [
-  cx + Math.cos(t * Math.PI * 2) * r, y, cz + Math.sin(t * Math.PI * 2) * r,
-];
+const circle =
+  (r: number, y = 0, cx = 0, cz = 0) =>
+  (t: number): [number, number, number] => [
+    cx + Math.cos(t * Math.PI * 2) * r,
+    y,
+    cz + Math.sin(t * Math.PI * 2) * r,
+  ];
 
 function stationMarks(archive: Archive) {
   const group = new Group();
@@ -69,7 +88,13 @@ function stationMarks(archive: Archive) {
     const tone = s.status === 'active' ? INK.lime : s.status === 'moved' ? INK.amber : INK.doubt;
     const ring = new Mesh(
       new RingGeometry(1.42, 1.5, 72),
-      new MeshBasicMaterial({ color: tone, transparent: true, side: DoubleSide, depthWrite: false, depthTest: false })
+      new MeshBasicMaterial({
+        color: tone,
+        transparent: true,
+        side: DoubleSide,
+        depthWrite: false,
+        depthTest: false,
+      })
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(x, y + 0.35, z);
@@ -99,8 +124,12 @@ function dialPlate(archive: Archive) {
     const inner = sky.mid.clone().lerp(sky.zenith, 0.35).multiplyScalar(0.36).add(DEEP);
     const outer = sky.glow.clone().lerp(sky.horizon, 0.45).multiplyScalar(0.32).add(DEEP);
     const quad: Array<[[number, number, number], Color]> = [
-      [at(i, R0), inner], [at(i, R1), outer], [at(i + 1, R1), outer],
-      [at(i, R0), inner], [at(i + 1, R1), outer], [at(i + 1, R0), inner],
+      [at(i, R0), inner],
+      [at(i, R1), outer],
+      [at(i + 1, R1), outer],
+      [at(i, R0), inner],
+      [at(i + 1, R1), outer],
+      [at(i + 1, R0), inner],
     ];
     for (const [p, c] of quad) {
       pos.push(...p);
@@ -110,19 +139,37 @@ function dialPlate(archive: Archive) {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
   g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
-  const plate = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, transparent: true, side: DoubleSide, depthWrite: false }));
+  const plate = new Mesh(
+    g,
+    new MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      side: DoubleSide,
+      depthWrite: false,
+    })
+  );
   group.add(plate);
 
   const lines = new Lines();
   for (let h = 0; h < 24; h += 1) {
     const a = hourAngle(h * 60);
     const long = h % 3 === 0;
-    lines.add([Math.cos(a) * 14.2, 0, Math.sin(a) * 14.2], [Math.cos(a) * (long ? 15.6 : 14.8), 0, Math.sin(a) * (long ? 15.6 : 14.8)], INK.lime, long ? 0.8 : 0.35);
+    lines.add(
+      [Math.cos(a) * 14.2, 0, Math.sin(a) * 14.2],
+      [Math.cos(a) * (long ? 15.6 : 14.8), 0, Math.sin(a) * (long ? 15.6 : 14.8)],
+      INK.lime,
+      long ? 0.8 : 0.35
+    );
   }
   const [rise, set] = archive.sun[Math.min(67, archive.sun.length - 1)];
   for (const m of [rise, set]) {
     const a = hourAngle(m);
-    lines.add([Math.cos(a) * 14.2, 0.03, Math.sin(a) * 14.2], [Math.cos(a) * 29.4, 0.03, Math.sin(a) * 29.4], INK.amber, 1);
+    lines.add(
+      [Math.cos(a) * 14.2, 0.03, Math.sin(a) * 14.2],
+      [Math.cos(a) * 29.4, 0.03, Math.sin(a) * 29.4],
+      INK.amber,
+      1
+    );
   }
   lines.path(circle(DIAL.inner - 1.6), 160, INK.lime, 0.16);
   lines.path(circle(DIAL.outer + 0.9), 200, INK.lime, 0.16);
@@ -131,7 +178,10 @@ function dialPlate(archive: Archive) {
   const hand = new Group();
   const needle = new Lines();
   needle.add([13, 0.1, 0], [30.5, 0.1, 0], INK.lime, 0.9);
-  const sun = new Mesh(new CircleGeometry(0.75, 32), new MeshBasicMaterial({ color: '#fff3d8', transparent: true, side: DoubleSide }));
+  const sun = new Mesh(
+    new CircleGeometry(0.75, 32),
+    new MeshBasicMaterial({ color: '#fff3d8', transparent: true, side: DoubleSide })
+  );
   sun.rotation.x = -Math.PI / 2;
   sun.position.set((R0 + R1) / 2, 0.12, 0);
   hand.add(needle.build(), sun);
@@ -157,8 +207,10 @@ function seasonCage(archive: Archive) {
     for (let k = 0; k < SLICES; k += 1) {
       const m0 = (t: number) => s0 + (r0 + 1440 - s0) * t;
       const m1 = (t: number) => s1 + (r1 + 1440 - s1) * t;
-      const a = at(d, m0(k / SLICES)), b = at(d, m0((k + 1) / SLICES));
-      const c = at(d + 1, m1((k + 1) / SLICES)), e = at(d + 1, m1(k / SLICES));
+      const a = at(d, m0(k / SLICES)),
+        b = at(d, m0((k + 1) / SLICES));
+      const c = at(d + 1, m1((k + 1) / SLICES)),
+        e = at(d + 1, m1(k / SLICES));
       pos.push(...a, ...b, ...c, ...a, ...c, ...e);
     }
     lines.add(at(d, r0), at(d + 1, r1), INK.amber, 1);
@@ -166,7 +218,16 @@ function seasonCage(archive: Archive) {
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  const night = new Mesh(g, new MeshBasicMaterial({ color: '#4c4aa8', transparent: true, side: DoubleSide, depthWrite: false, blending: AdditiveBlending }));
+  const night = new Mesh(
+    g,
+    new MeshBasicMaterial({
+      color: '#4c4aa8',
+      transparent: true,
+      side: DoubleSide,
+      depthWrite: false,
+      blending: AdditiveBlending,
+    })
+  );
   night.userData.level = 0.075;
   group.add(night);
 
@@ -194,12 +255,24 @@ function choirStage(archive: Archive) {
     const [, r, y] = key.split('|').map(Number);
     const a0 = Math.min(...angles) - 0.05;
     const a1 = Math.max(...angles) + 0.05;
-    lines.path((t) => {
-      const a = a0 + (a1 - a0) * t;
-      return [Math.cos(a) * r, y + 0.3, -Math.sin(a) * r];
-    }, 56, INK.stone, 0.26);
+    lines.path(
+      t => {
+        const a = a0 + (a1 - a0) * t;
+        return [Math.cos(a) * r, y + 0.3, -Math.sin(a) * r];
+      },
+      56,
+      INK.stone,
+      0.26
+    );
   }
-  arcs.forEach((a) => lines.add([Math.cos(a) * 9, 0, -Math.sin(a) * 9], [Math.cos(a) * 11.5, 0, -Math.sin(a) * 11.5], INK.stone, 0.5));
+  arcs.forEach(a =>
+    lines.add(
+      [Math.cos(a) * 9, 0, -Math.sin(a) * 9],
+      [Math.cos(a) * 11.5, 0, -Math.sin(a) * 11.5],
+      INK.stone,
+      0.5
+    )
+  );
   const group = new Group();
   group.add(lines.build());
   return group;
@@ -209,7 +282,8 @@ function tailFloor(archive: Archive) {
   const lines = new Lines();
   const N = archive.species.length;
   lines.add([0, 0, TAIL.near + 2], [0, 0, TAIL.far - 4], INK.stone, 0.5);
-  for (let i = 0; i < N; i += 10) lines.add([-1.6, 0, tailZ(archive, i)], [1.6, 0, tailZ(archive, i)], INK.stone, 0.4);
+  for (let i = 0; i < N; i += 10)
+    lines.add([-1.6, 0, tailZ(archive, i)], [1.6, 0, tailZ(archive, i)], INK.stone, 0.4);
   const group = new Group();
   group.add(lines.build());
   return group;
@@ -221,21 +295,36 @@ function siteOutlines(archive: Archive) {
     const cx = SITE_X[s.site] ?? 0;
     const r = siteRadius(s);
     const home = s.site === 'Purcari';
-    lines.path((t) => [cx + Math.cos(t * Math.PI * 2) * r, Math.sin(t * Math.PI * 2) * r, 0], 160, INK.lime, home ? 0.55 : 0.4);
+    lines.path(
+      t => [cx + Math.cos(t * Math.PI * 2) * r, Math.sin(t * Math.PI * 2) * r, 0],
+      160,
+      INK.lime,
+      home ? 0.55 : 0.4
+    );
     if (home) continue;
     // One empty petal per species: a shape, with nothing recorded inside it.
-    lines.path((t) => {
-      const a = t * Math.PI * 2;
-      const q = r * (0.3 + 0.7 * Math.abs(Math.cos((a * s.richness) / 2)));
-      return [cx + Math.cos(a) * q, Math.sin(a) * q, 0];
-    }, s.richness * 26, INK.dusk, 0.5);
+    lines.path(
+      t => {
+        const a = t * Math.PI * 2;
+        const q = r * (0.3 + 0.7 * Math.abs(Math.cos((a * s.richness) / 2)));
+        return [cx + Math.cos(a) * q, Math.sin(a) * q, 0];
+      },
+      s.richness * 26,
+      INK.dusk,
+      0.5
+    );
   }
   const group = new Group();
   group.add(lines.build());
   return group;
 }
 
-export function Scenery({ archive, act, world, controls }: {
+export function Scenery({
+  archive,
+  act,
+  world,
+  controls,
+}: {
   archive: Archive;
   world: World;
   act: ActKey;
@@ -257,7 +346,7 @@ export function Scenery({ archive, act, world, controls }: {
   useEffect(
     () => () =>
       set.pieces.forEach(({ group }) =>
-        group.traverse((o) => {
+        group.traverse(o => {
           const m = o as Mesh;
           m.geometry?.dispose();
           (m.material as Fading | undefined)?.dispose?.();
@@ -275,7 +364,7 @@ export function Scenery({ archive, act, world, controls }: {
       p.level += (goal - p.level) * (first.current ? 1 : 1 - Math.exp(-delta * (goal ? 1.3 : 3.2)));
       p.group.visible = p.level > 0.004;
       if (!p.group.visible) continue;
-      p.group.traverse((o) => {
+      p.group.traverse(o => {
         const m = (o as Mesh).material as Fading | undefined;
         if (m) m.opacity = p.level * (o.userData.level ?? 1);
       });
@@ -288,7 +377,7 @@ export function Scenery({ archive, act, world, controls }: {
 
   return (
     <>
-      {set.pieces.map((p) => (
+      {set.pieces.map(p => (
         <primitive key={p.acts.join()} object={p.group} />
       ))}
     </>
