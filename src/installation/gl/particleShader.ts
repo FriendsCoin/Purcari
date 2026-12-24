@@ -1,14 +1,7 @@
 /**
- * Particle shader for the Living Archive.
- *
- * One vertex = one recorded detection. The vertex stage does four things:
- *   1. morphs between two act layouts with a per-particle delay (aSeed),
- *   2. adds a continuous simplex-noise drift so the cloud never sits still,
- *   3. pushes grains away from the pointer,
- *   4. dims anything outside the active time window / focused species.
- *
- * Filtering happens here rather than on the CPU so that scrubbing 3000 points
- * costs nothing per frame.
+ * One record, drawn as what it was: something heard is a bird on the wing,
+ * something photographed is the pair of eyes that looked back at the flash.
+ * Both collapse to points of light once they are too small to have a shape.
  */
 
 const SIMPLEX_3D = /* glsl */ `
@@ -62,160 +55,153 @@ float snoise(vec3 v){
 `;
 
 export const PARTICLE_VERTEX = /* glsl */ `
-attribute vec3 aTo;
-attribute vec3 aColorFrom;
-attribute vec3 aColorTo;
-attribute float aSizeFrom;
-attribute float aSizeTo;
-attribute float aSeed;
-attribute vec3 aJitter;
-attribute float aMinute;
-attribute float aDay;
-attribute float aSpecies;
-attribute float aStation;
-attribute float aKind;
-attribute float aIndex;
+attribute vec3 aTo, aColorFrom, aColorTo, aScatter;
+attribute float aSizeFrom, aSizeTo;
+attribute vec2 aWhen, aTag;
+attribute vec4 aWho;
 
-uniform float uMorph;
-uniform float uTime;
-uniform float uPixelRatio;
-uniform float uSizeScale;
-uniform float uPerspective;
-uniform float uDrift;
-uniform vec3  uPointer;
-uniform float uPointerStrength;
-uniform float uPointerRadius;
-uniform float uWindowMin;
-uniform float uWindowMax;
-uniform float uDayCursor;
-uniform float uFocusSpecies;
-uniform float uFocusStation;
-uniform float uArc;
-uniform float uSweep;
-uniform float uFocusKind;
-uniform float uPicked;
+uniform float uMorph, uArc, uTime, uScale, uDrift, uCreature, uPush;
+uniform float uDayCursor, uSpecies, uStation, uKind, uPicked, uSweep;
+uniform vec2 uWindow, uChant;
+uniform vec2 uSung[8];
+uniform vec3 uPointer;
 
 varying vec3 vColor;
-varying float vAlpha;
-varying float vFlare;
+varying float vAlpha, vShape, vSeen, vSeed, vTurn, vHot;
 
 ${SIMPLEX_3D}
 
-/** Per-particle eased progress: later seeds leave later, so the cloud unfurls. */
-float staggered(float m, float seed){
+float eased(float m, float seed){
   const float SPREAD = 0.55;
   float t = clamp(m * (1.0 + SPREAD) - seed * SPREAD, 0.0, 1.0);
   return t * t * (3.0 - 2.0 * t);
 }
 
+vec3 stream(vec3 p, float t){
+  vec3 q = p * 0.034 + vec3(t * 0.05, t * 0.02, -t * 0.035);
+  return vec3(snoise(q), 0.55 * snoise(q + 31.4), snoise(q + 67.1));
+}
+
 void main(){
-  float e = staggered(uMorph, aSeed);
+  float aMinute = aWhen.x, aDay = aWhen.y;
+  float aSpecies = aWho.x, aStation = aWho.y, aKind = aWho.z, aSeen = aWho.w;
+  float aSeed = aTag.x, aIndex = aTag.y;
+  float e = eased(uMorph, aSeed);
+  float mid = sin(e * 3.14159265);
+  vec3 pos = mix(position, aTo, e) + aScatter * mid * uArc;
 
-  vec3 pos = mix(position, aTo, e);
-  // Bow the flight path outward so travelling grains read as motion, not a slide.
-  pos += aJitter * sin(e * 3.14159265) * uArc;
+  // Birds ride a shared current, so neighbours turn together; animals sit still.
+  float still = aSeen * uCreature;
+  vec3 flow = stream(pos, uTime) * uDrift * (1.0 - still);
+  vec3 next = stream(pos, uTime + 0.35) * uDrift * (1.0 - still);
+  pos += flow;
 
-  // Living drift — slow, large scale, never fully at rest.
-  vec3 np = pos * 0.045 + vec3(0.0, uTime * 0.045, 0.0);
-  vec3 drift = vec3(snoise(np), snoise(np + 31.4), snoise(np + 67.1));
-  pos += drift * uDrift * (0.55 + aSeed * 0.9);
-
-  // Pointer repulsion in world space.
   vec3 away = pos - uPointer;
-  float dist = length(away);
-  float push = uPointerStrength * exp(-(dist * dist) / (2.0 * uPointerRadius * uPointerRadius));
-  pos += normalize(away + vec3(1e-4)) * push;
+  float d2 = dot(away, away);
+  pos += normalize(away + 1e-4) * uPush * exp(-d2 / 60.0) * (1.0 - still);
 
   float alpha = 1.0;
-  float sizeMul = 1.0;
+  float size = mix(aSizeFrom, aSizeTo, e);
+  float hot = 0.0;
 
-  // Time-of-day window (wraps across midnight).
-  float inWindow = uWindowMin <= uWindowMax
-    ? step(uWindowMin, aMinute) * step(aMinute, uWindowMax)
-    : max(step(uWindowMin, aMinute), step(aMinute, uWindowMax));
-  alpha *= mix(0.05, 1.0, inWindow);
-  sizeMul *= mix(0.55, 1.0, inWindow);
+  float within = uWindow.x <= uWindow.y
+    ? step(uWindow.x, aMinute) * step(aMinute, uWindow.y)
+    : max(step(uWindow.x, aMinute), step(aMinute, uWindow.y));
+  alpha *= mix(0.05, 1.0, within);
 
-  // Day cursor: the archive fills up as the season plays back.
-  float flare = 0.0;
   if (uDayCursor >= 0.0) {
-    float arrived = 1.0 - smoothstep(uDayCursor, uDayCursor + 1.2, aDay);
-    alpha *= arrived;
-    flare = arrived * exp(-max(uDayCursor - aDay, 0.0) * 0.9);
-    sizeMul *= 1.0 + flare * 2.2;
+    alpha *= 1.0 - smoothstep(uDayCursor, uDayCursor + 1.0, aDay);
+    hot = max(hot, exp(-max(uDayCursor - aDay, 0.0) * 0.9));
   }
-
-  // Focus dimming for hovered species / station.
-  if (uFocusSpecies >= 0.0) {
-    float hit = step(abs(aSpecies - uFocusSpecies), 0.5);
-    alpha *= mix(0.07, 1.0, hit);
-    sizeMul *= mix(0.7, 1.7, hit);
+  if (uSpecies >= 0.0) {
+    float hit = step(abs(aSpecies - uSpecies), 0.5);
+    alpha *= mix(0.06, 1.0, hit);
+    size *= mix(0.8, 1.5, hit);
   }
-  if (uFocusStation >= 0.0) {
-    float hit = step(abs(aStation - uFocusStation), 0.5);
-    alpha *= mix(0.07, 1.0, hit);
-    sizeMul *= mix(0.7, 1.5, hit);
-  }
-
-  // Group filter: birds, mammals or domestic animals only.
-  if (uFocusKind >= 0.0) {
-    float hit = step(abs(aKind - uFocusKind), 0.5);
-    alpha *= mix(0.04, 1.0, hit);
-    sizeMul *= mix(0.6, 1.0, hit);
-  }
-
-  // The grain the visitor clicked: held bright so the card and the cloud agree.
-  if (uPicked >= 0.0 && abs(aIndex - uPicked) < 0.5) {
-    flare = 1.0;
-    alpha = 1.0;
-    sizeMul *= 3.4;
-  }
-
-  // Radar sweep across the 24 hour dial: each hour lights as the hand passes.
+  if (uStation >= 0.0) alpha *= mix(0.07, 1.0, step(abs(aStation - uStation), 0.5));
+  if (uKind >= 0.0) alpha *= mix(0.04, 1.0, step(abs(aKind - uKind), 0.5));
   if (uSweep >= 0.0) {
     float gap = abs(aMinute - uSweep);
     gap = min(gap, 1440.0 - gap);
-    float hit = exp(-gap * gap / 1800.0);
-    flare = max(flare, hit);
-    sizeMul *= 1.0 + hit * 1.4;
-    alpha = max(alpha, alpha * (1.0 + hit * 1.5));
+    float hit = exp(-gap * gap / 1500.0);
+    hot = max(hot, hit);
+    alpha *= 0.62 + 0.55 * hit;
+    size *= 1.0 + hit * 0.7;
+  }
+  // Whoever is singing lights up: a single record, or a whole species in the choir.
+  for (int i = 0; i < 8; i++){
+    if (abs(aIndex - uSung[i].x) < 0.5) hot = max(hot, exp(-max(uTime - uSung[i].y, 0.0) * 2.2) * 1.6);
+  }
+  if (abs(aSpecies - uChant.x) < 0.5) hot = max(hot, exp(-max(uTime - uChant.y, 0.0) * 1.5));
+  size *= 1.0 + hot * 0.45;
+
+  if (uPicked >= 0.0 && abs(aIndex - uPicked) < 0.5) {
+    hot = 1.0;
+    alpha = 1.4;
+    size *= 2.2;
   }
 
   vColor = mix(aColorFrom, aColorTo, e);
   vAlpha = alpha;
-  vFlare = flare;
+  vHot = hot;
+  vSeen = aSeen;
+  vSeed = aSeed;
 
-  vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+  vec4 mv = viewMatrix * modelMatrix * vec4(pos, 1.0);
   gl_Position = projectionMatrix * mv;
-  float grain = mix(aSizeFrom, aSizeTo, e) * sizeMul;
-  gl_PointSize = grain * uSizeScale * uPixelRatio * (uPerspective / max(-mv.z, 0.1));
+  // Bank into the turn: the sprite leans the way its neighbours are going.
+  vec3 heading = (viewMatrix * vec4(next - flow, 0.0)).xyz;
+  vTurn = clamp(heading.x * 1.6, -0.7, 0.7) + (aSeed - 0.5) * 0.5;
+
+  float px = size * uScale / max(-mv.z, 0.1);
+  vShape = uCreature * smoothstep(5.0, 10.0, px) * (1.0 - mid * 0.6 * step(0.5, aSeen));
+  gl_PointSize = clamp(px * mix(1.0, 1.7, vShape * (1.0 - aSeen)), 1.6, 220.0);
 }
 `;
 
 export const PARTICLE_FRAGMENT = /* glsl */ `
-precision highp float;
-
+uniform float uTime, uDay;
 varying vec3 vColor;
-varying float vAlpha;
-varying float vFlare;
+varying float vAlpha, vShape, vSeen, vSeed, vTurn, vHot;
 
-uniform float uOpacity;
+float bird(vec2 p){
+  float c = cos(vTurn), s = sin(vTurn);
+  p = mat2(c, -s, s, c) * p;
+  // Wingbeats with a glide between them.
+  float beat = uTime * (7.0 + vSeed * 5.0) + vSeed * 60.0;
+  float flap = sin(beat) * smoothstep(-0.25, 0.45, sin(uTime * 0.7 + vSeed * 40.0)) * 0.55 + 0.12;
+  float x = abs(p.x);
+  float y = p.y + 0.08;
+  float wing = flap * x * 1.5 - (0.35 + flap) * x * x;
+  float thick = mix(0.13, 0.015, smoothstep(0.0, 0.92, x));
+  float w = smoothstep(thick + 0.05, thick - 0.03, abs(y - wing)) * smoothstep(0.98, 0.86, x);
+  float body = smoothstep(0.17, 0.09, length(p * vec2(1.7, 0.95) + vec2(0.0, 0.08)));
+  return max(w, body);
+}
+
+float eyes(vec2 p){
+  float blink = step(0.035, fract(uTime * (0.09 + vSeed * 0.08) + vSeed * 9.0));
+  float l = length(p - vec2(-0.34, 0.0));
+  float r = length(p - vec2(0.34, 0.0));
+  float dotted = exp(-l * l * 60.0) + exp(-r * r * 60.0);
+  float halo = 0.22 * (exp(-l * l * 9.0) + exp(-r * r * 9.0));
+  return (dotted * 1.5 + halo) * mix(0.12, 1.0, blink);
+}
 
 void main(){
-  vec2 uv = gl_PointCoord - vec2(0.5);
-  float d = length(uv);
-  if (d > 0.5) discard;
+  vec2 p = (gl_PointCoord - 0.5) * vec2(2.0, -2.0);
+  float d = length(p);
+  if (d > 1.0) discard;
+  float k = 1.0 - d;
+  float glow = pow(k, 2.4) * 0.42 + pow(k, 9.0) * 0.8;
+  float form = vSeen > 0.5 ? eyes(p) : bird(p);
+  float a = mix(glow, form, vShape);
 
-  float k = 1.0 - d * 2.0;
-  float halo = pow(k, 2.2);   // soft body
-  float core = pow(k, 9.0);   // hot centre that bloom picks up
-
-  // Additive blending multiplies rgb by alpha, so the falloff lives in alpha
-  // alone — putting it in both would square it and wash the grains out.
-  float intensity = (halo * 0.34 + core * 0.62) * vAlpha * uOpacity;
-  // Only a whisper of white in the core — additive stacking will push dense
-  // regions toward white on its own, and the hour ramp is the point.
-  vec3 tint = mix(vColor, vec3(1.0), vFlare * 0.5 + core * 0.14);
-  gl_FragColor = vec4(tint, intensity);
+  vec3 c = mix(vColor, vec3(1.0, 0.97, 0.9), vHot * 0.45) * (1.0 + vHot * 1.1);
+  // By daylight a bird is a silhouette, not a spark.
+  float ink = uDay * vShape * (1.0 - vSeen) * 0.85;
+  vec3 lit = mix(c, c * 0.34, ink);
+  float cover = a * clamp(vAlpha, 0.0, 1.0);
+  gl_FragColor = vec4(lit * a * vAlpha, cover * mix(0.0, 0.95, ink));
 }
 `;

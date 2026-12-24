@@ -1,231 +1,198 @@
 /**
- * The cloud itself: 3015 grains of light, one per recorded detection.
+ * The archive itself: one sprite per record, never more and never fewer.
  *
- * The component owns two sets of buffers — where each grain is coming from and
- * where it is going — and drives a single `uMorph` uniform between them. When an
- * act change interrupts a transition, the current interpolated state is snapped
- * back into the "from" buffers using the same easing the shader uses, so the
- * cloud redirects mid-flight instead of jumping.
+ * Up close a voice is a bird and a photograph is a pair of eyes; far away both
+ * are light. Act changes redirect the same grains, picking up from wherever an
+ * interrupted flight had got to.
  */
 
-import { useEffect, useMemo, useRef } from 'react';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
 import {
-  AdditiveBlending,
+  AddEquation,
   BufferAttribute,
   BufferGeometry,
+  CustomBlending,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
   Points,
   ShaderMaterial,
+  Vector2,
   Vector3,
 } from 'three';
 import type { Archive } from '../data';
 import type { Layout } from '../layouts';
+import type { World } from '../world';
+import { sizeToTarget } from './foliage';
 import { PARTICLE_FRAGMENT, PARTICLE_VERTEX } from './particleShader';
-
-const MORPH_SPREAD = 0.55;
-
-/** Mirrors `staggered()` in the vertex shader. */
-function staggered(morph: number, seed: number): number {
-  const t = Math.min(1, Math.max(0, morph * (1 + MORPH_SPREAD) - seed * MORPH_SPREAD));
-  return t * t * (3 - 2 * t);
-}
 
 export interface FieldControls {
   pointer: Vector3;
   pointerStrength: number;
+  /** Visible slice of the day, minutes. */
   window: [number, number];
+  /** Season playback head in days, or -1. */
   dayCursor: number;
-  focusSpecies: number;
-  focusStation: number;
-  /** Minute-of-day the chronos hand is passing, or -1 when it is parked. */
-  sweep: number;
-  /** 0 bird / 1 mammal / 2 domestic, or -1 for everything. */
-  focusKind: number;
-  /** Index of the inspected grain, or -1. */
+  species: number;
+  station: number;
+  /** 0 birds, 1 wild mammals, or -1 for everything. */
+  kind: number;
   picked: number;
+  /** Minute the dial's hand is on, or -1. */
+  sweep: number;
+  creature: number;
   drift: number;
-  opacity: number;
+  /** Recently sung records: (index, world time). */
+  sung: Vector2[];
+  /** Species singing as one: (id, world time). */
+  chant: Vector2;
 }
+
+const SPREAD = 0.55;
+const eased = (morph: number, seed: number) => {
+  const t = Math.min(1, Math.max(0, morph * (1 + SPREAD) - seed * SPREAD));
+  return t * t * (3 - 2 * t);
+};
 
 interface Props {
   archive: Archive;
   layout: Layout;
   controls: React.MutableRefObject<FieldControls>;
-  morphSeconds?: number;
-  onMorphProgress?: (t: number) => void;
-  /** Written true once the cloud has finished rearranging. */
-  settled?: React.MutableRefObject<boolean>;
+  world: World;
+  seconds: number;
+  /** How high grains arc in flight; crossings between stages go through the sky. */
+  arc: number;
+  /** Written with morph progress, 0–1. */
+  progress: React.MutableRefObject<number>;
 }
 
-export function ParticleField({
-  archive,
-  layout,
-  controls,
-  morphSeconds = 2.4,
-  onMorphProgress,
-  settled,
-}: Props) {
-  const { size } = useThree();
+export function ParticleField({ archive, layout, controls, world, seconds, arc, progress }: Props) {
   const n = archive.count;
 
-  const { points, material, geometry, buffers } = useMemo(() => {
-    const geo = new BufferGeometry();
-
-    const from = new Float32Array(layout.position);
-    const to = new Float32Array(layout.position);
-    const colorFrom = new Float32Array(layout.color);
-    const colorTo = new Float32Array(layout.color);
-    const sizeFrom = new Float32Array(layout.size);
-    const sizeTo = new Float32Array(layout.size);
+  const field = useMemo(() => {
     const seed = new Float32Array(n);
-    const jitter = new Float32Array(n * 3);
-
+    const scatter = new Float32Array(n * 3);
     for (let i = 0; i < n; i += 1) {
-      seed[i] = (Math.sin(i * 12.9898) * 43758.5453) % 1;
-      if (seed[i] < 0) seed[i] += 1;
-      const a = i * 0.7351;
-      jitter[i * 3] = Math.cos(a * 3.1) * (0.4 + seed[i]);
-      jitter[i * 3 + 1] = 0.6 + seed[i] * 1.4;
-      jitter[i * 3 + 2] = Math.sin(a * 2.7) * (0.4 + seed[i]);
+      const s = Math.sin(i * 12.9898) * 43758.5453;
+      seed[i] = s - Math.floor(s);
+      scatter[i * 3] = Math.cos(i * 2.279) * (0.3 + seed[i]);
+      scatter[i * 3 + 1] = 0.7 + seed[i] * 0.6;
+      scatter[i * 3 + 2] = Math.sin(i * 1.985) * (0.3 + seed[i]);
     }
+    const g = new BufferGeometry();
+    const add = (name: string, data: Float32Array, size: number) =>
+      g.setAttribute(name, new BufferAttribute(data, size));
+    const buffers = {
+      from: Float32Array.from(layout.position), to: Float32Array.from(layout.position),
+      colorFrom: Float32Array.from(layout.color), colorTo: Float32Array.from(layout.color),
+      sizeFrom: Float32Array.from(layout.size), sizeTo: Float32Array.from(layout.size),
+      seed, scatter,
+    };
+    add('position', buffers.from, 3);
+    add('aTo', buffers.to, 3);
+    add('aColorFrom', buffers.colorFrom, 3);
+    add('aColorTo', buffers.colorTo, 3);
+    add('aSizeFrom', buffers.sizeFrom, 1);
+    add('aSizeTo', buffers.sizeTo, 1);
+    add('aScatter', scatter, 3);
+    // Packed: WebGL guarantees only sixteen attributes.
+    const when = new Float32Array(n * 2);
+    const who = new Float32Array(n * 4);
+    const tag = new Float32Array(n * 2);
+    for (let i = 0; i < n; i += 1) {
+      when.set([archive.minute[i], archive.day[i]], i * 2);
+      who.set([archive.sp[i], archive.st[i], archive.kind[i], archive.src[i]], i * 4);
+      tag.set([seed[i], i], i * 2);
+    }
+    add('aWhen', when, 2);
+    add('aWho', who, 4);
+    add('aTag', tag, 2);
 
-    geo.setAttribute('position', new BufferAttribute(from, 3));
-    geo.setAttribute('aTo', new BufferAttribute(to, 3));
-    geo.setAttribute('aColorFrom', new BufferAttribute(colorFrom, 3));
-    geo.setAttribute('aColorTo', new BufferAttribute(colorTo, 3));
-    geo.setAttribute('aSizeFrom', new BufferAttribute(sizeFrom, 1));
-    geo.setAttribute('aSizeTo', new BufferAttribute(sizeTo, 1));
-    geo.setAttribute('aSeed', new BufferAttribute(seed, 1));
-    geo.setAttribute('aJitter', new BufferAttribute(jitter, 3));
-    geo.setAttribute('aMinute', new BufferAttribute(Float32Array.from(archive.minute), 1));
-    geo.setAttribute('aDay', new BufferAttribute(Float32Array.from(archive.day), 1));
-    geo.setAttribute('aSpecies', new BufferAttribute(Float32Array.from(archive.sp), 1));
-    geo.setAttribute('aStation', new BufferAttribute(Float32Array.from(archive.st), 1));
-    geo.setAttribute('aKind', new BufferAttribute(Float32Array.from(archive.kind), 1));
-    geo.setAttribute(
-      'aIndex',
-      new BufferAttribute(Float32Array.from({ length: n }, (_, i) => i), 1)
-    );
-    geo.boundingSphere = null;
-
-    const mat = new ShaderMaterial({
+    const material = new ShaderMaterial({
       vertexShader: PARTICLE_VERTEX,
       fragmentShader: PARTICLE_FRAGMENT,
       transparent: true,
       depthWrite: false,
-      blending: AdditiveBlending,
+      blending: CustomBlending,
+      blendEquation: AddEquation,
+      blendSrc: OneFactor,
+      blendDst: OneMinusSrcAlphaFactor,
       uniforms: {
-        uMorph: { value: 1 },
-        uTime: { value: 0 },
-        uPixelRatio: { value: 1 },
-        uSizeScale: { value: 1 },
-        uPerspective: { value: 500 },
-        uDrift: { value: 0.5 },
-        uPointer: { value: new Vector3(0, -999, 0) },
-        uPointerStrength: { value: 0 },
-        uPointerRadius: { value: 7 },
-        uWindowMin: { value: 0 },
-        uWindowMax: { value: 1439 },
-        uDayCursor: { value: -1 },
-        uFocusSpecies: { value: -1 },
-        uFocusStation: { value: -1 },
-        uArc: { value: 3.2 },
-        uSweep: { value: -1 },
-        uFocusKind: { value: -1 },
-        uPicked: { value: -1 },
-        uOpacity: { value: 1 },
+        uMorph: { value: 1 }, uArc: { value: 3 }, uTime: { value: 0 }, uScale: { value: 500 },
+        uDrift: { value: 0 }, uCreature: { value: 0 }, uDay: { value: 0 },
+        uPointer: { value: new Vector3(0, -999, 0) }, uPush: { value: 0 },
+        uWindow: { value: [0, 1440] }, uDayCursor: { value: -1 }, uSpecies: { value: -1 },
+        uStation: { value: -1 }, uKind: { value: -1 }, uPicked: { value: -1 }, uSweep: { value: -1 },
+        uSung: { value: controls.current.sung }, uChant: { value: controls.current.chant },
       },
     });
-
-    const pts = new Points(geo, mat);
-    pts.frustumCulled = false;
-
-    return {
-      points: pts,
-      material: mat,
-      geometry: geo,
-      buffers: { from, to, colorFrom, colorTo, sizeFrom, sizeTo, seed, jitter },
-    };
-    // Buffers are allocated once for the lifetime of the field.
+    const points = new Points(g, material);
+    points.frustumCulled = false;
+    points.renderOrder = 10;
+    sizeToTarget(points, material.uniforms.uScale);
+    return { points, material, geometry: g, buffers };
+    // The field outlives every act; layouts are written into it below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [archive]);
 
-  useEffect(() => () => {
-    geometry.dispose();
-    material.dispose();
-  }, [geometry, material]);
+  useEffect(
+    () => () => {
+      field.geometry.dispose();
+      field.material.dispose();
+    },
+    [field]
+  );
 
-  const morph = useRef({ t: 1, arc: 3.2 });
+  const flight = useRef({ t: 1, arc: 3 });
 
-  // Retarget: snapshot the visible state, then aim at the new layout.
-  useEffect(() => {
-    const { from, to, colorFrom, colorTo, sizeFrom, sizeTo, seed, jitter } = buffers;
-    const t = morph.current.t;
-    const arc = morph.current.arc;
-
-    if (t < 1) {
-      for (let i = 0; i < n; i += 1) {
-        const e = staggered(t, seed[i]);
-        const bow = Math.sin(e * Math.PI) * arc;
-        for (let k = 0; k < 3; k += 1) {
-          const j = i * 3 + k;
-          from[j] = from[j] + (to[j] - from[j]) * e + jitter[j] * bow;
-          colorFrom[j] = colorFrom[j] + (colorTo[j] - colorFrom[j]) * e;
-        }
-        sizeFrom[i] = sizeFrom[i] + (sizeTo[i] - sizeFrom[i]) * e;
+  useLayoutEffect(() => {
+    const b = field.buffers;
+    const { t, arc: bow } = flight.current;
+    for (let i = 0; i < n; i += 1) {
+      const e = eased(t, b.seed[i]);
+      const lift = Math.sin(e * Math.PI) * bow;
+      for (let k = i * 3; k < i * 3 + 3; k += 1) {
+        b.from[k] += (b.to[k] - b.from[k]) * e + b.scatter[k] * lift;
+        b.colorFrom[k] += (b.colorTo[k] - b.colorFrom[k]) * e;
       }
-    } else {
-      from.set(to);
-      colorFrom.set(colorTo);
-      sizeFrom.set(sizeTo);
+      b.sizeFrom[i] += (b.sizeTo[i] - b.sizeFrom[i]) * e;
     }
-
-    to.set(layout.position);
-    colorTo.set(layout.color);
-    sizeTo.set(layout.size);
-
+    b.to.set(layout.position);
+    b.colorTo.set(layout.color);
+    b.sizeTo.set(layout.size);
     for (const name of ['position', 'aTo', 'aColorFrom', 'aColorTo', 'aSizeFrom', 'aSizeTo']) {
-      (geometry.getAttribute(name) as BufferAttribute).needsUpdate = true;
+      field.geometry.getAttribute(name).needsUpdate = true;
     }
-
-    morph.current.t = 0;
-    material.uniforms.uMorph.value = 0;
-    if (settled) settled.current = false;
-  }, [layout, buffers, geometry, material, n, settled]);
-
-  useEffect(() => {
-    material.uniforms.uPixelRatio.value = Math.min(window.devicePixelRatio, 2);
-    // Perspective divisor in CSS pixels: a grain of size 1 covers roughly half a
-    // world unit at the camera's working distance, whatever the viewport.
-    material.uniforms.uPerspective.value = size.height * 0.34;
-    material.uniforms.uSizeScale.value = size.height < 600 ? 0.85 : 1;
-  }, [material, size.height]);
+    flight.current = { t: 0, arc };
+    progress.current = 0;
+  }, [layout, field, n, arc, progress]);
 
   useFrame((_, delta) => {
-    const u = material.uniforms;
+    const u = field.material.uniforms;
     const c = controls.current;
-
-    if (morph.current.t < 1) {
-      morph.current.t = Math.min(1, morph.current.t + delta / morphSeconds);
-      u.uMorph.value = morph.current.t;
-      onMorphProgress?.(morph.current.t);
-      if (settled && morph.current.t >= 1) settled.current = true;
+    const f = flight.current;
+    if (f.t < 1) {
+      // `progress` may be pushed to 1 from outside to land everything at once.
+      f.t = Math.min(1, Math.max(progress.current, f.t + delta / seconds));
+      progress.current = f.t;
     }
-
-    u.uTime.value += delta;
+    const ease = (rate: number) => 1 - Math.exp(-delta * rate);
+    u.uMorph.value = f.t;
+    u.uArc.value = f.arc;
+    u.uTime.value = world.time;
+    u.uDay.value = 1 - world.night;
     u.uPointer.value.copy(c.pointer);
-    u.uPointerStrength.value += (c.pointerStrength - u.uPointerStrength.value) * Math.min(1, delta * 4);
-    u.uWindowMin.value = c.window[0];
-    u.uWindowMax.value = c.window[1];
+    u.uPush.value += (c.pointerStrength - u.uPush.value) * ease(4);
+    u.uDrift.value += (c.drift - u.uDrift.value) * ease(1.4);
+    u.uCreature.value += (c.creature - u.uCreature.value) * ease(1.6);
+    u.uWindow.value = c.window;
     u.uDayCursor.value = c.dayCursor;
-    u.uFocusSpecies.value = c.focusSpecies;
-    u.uFocusStation.value = c.focusStation;
-    u.uSweep.value = c.sweep;
-    u.uFocusKind.value = c.focusKind;
+    u.uSpecies.value = c.species;
+    u.uStation.value = c.station;
+    u.uKind.value = c.kind;
     u.uPicked.value = c.picked;
-    u.uDrift.value += (c.drift - u.uDrift.value) * Math.min(1, delta * 2);
-    u.uOpacity.value += (c.opacity - u.uOpacity.value) * Math.min(1, delta * 3);
+    u.uSweep.value = c.sweep;
   });
 
-  return <primitive object={points} />;
+  return <primitive object={field.points} />;
 }

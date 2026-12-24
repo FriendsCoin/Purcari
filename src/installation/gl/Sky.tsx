@@ -1,0 +1,157 @@
+import { useEffect, useMemo } from 'react';
+import { useFrame } from '@react-three/fiber';
+import {
+  AdditiveBlending,
+  BackSide,
+  BufferAttribute,
+  BufferGeometry,
+  Mesh,
+  Points,
+  ShaderMaterial,
+  SphereGeometry,
+  Vector3,
+} from 'three';
+import { mulberry32 } from '../layouts';
+import type { World } from '../world';
+import { HAZE, hazeUniforms } from './haze';
+
+const RADIUS = 700;
+
+function buildDome(world: World) {
+  return new Mesh(
+    new SphereGeometry(RADIUS, 48, 32),
+    new ShaderMaterial({
+      side: BackSide,
+      depthWrite: false,
+      depthTest: false,
+      uniforms: {
+        ...hazeUniforms(world),
+        uZenith: { value: world.sky.zenith },
+        uMid: { value: world.sky.mid },
+        uAloft: { value: 0 },
+        uGain: { value: 1 },
+        uNight: { value: 0 },
+        uMoon: { value: new Vector3(0.34, 0.3, -0.9).normalize() },
+      },
+      vertexShader: /* glsl */ `
+        varying vec3 vDir;
+        void main(){
+          vDir = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        ${HAZE}
+        uniform vec3 uZenith, uMid, uMoon;
+        uniform float uAloft, uGain, uNight;
+        varying vec3 vDir;
+        float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+        void main(){
+          vec3 d = normalize(vDir);
+          float h = max(d.y, 0.0);
+          vec3 near = haze(d);
+          vec3 c = mix(near, uMid, smoothstep(0.0, 0.24, h));
+          c = mix(c, uZenith, smoothstep(0.14, 0.75, h));
+          float s = max(dot(d, uSun), 0.0);
+          float up = smoothstep(-0.03, 0.02, uSun.y);
+          c += uGlow * (pow(s, 1800.0) * 9.0 + pow(s, 40.0) * 0.3) * up;
+          // Floating acts have no ground: the night closes underneath as well.
+          vec3 air = mix(uMid * 0.75, uZenith, smoothstep(-0.7, 0.45, d.y));
+          c = mix(c, air, uAloft);
+          float m = acos(clamp(dot(d, uMoon), -1.0, 1.0));
+          float lit = smoothstep(0.0135, 0.0125, m)
+                    * smoothstep(0.0118, 0.0135, acos(clamp(dot(d, normalize(uMoon + vec3(-0.0072, 0.0035, 0.0))), -1.0, 1.0)));
+          c += vec3(1.0, 0.95, 0.85) * lit * uNight * (1.0 - uAloft) * 1.4;
+          c *= uGain;
+          c += (hash(gl_FragCoord.xy) - 0.5) * 0.004;
+          gl_FragColor = vec4(max(c, 0.0), 1.0);
+        }`,
+    })
+  );
+}
+
+function buildStars() {
+  const rnd = mulberry32(88);
+  const N = 2600;
+  const pos = new Float32Array(N * 3);
+  const mag = new Float32Array(N);
+  const v = new Vector3();
+  const pole = new Vector3(0.5, 0.62, -0.6).normalize();
+  for (let i = 0; i < N; i += 1) {
+    v.set(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1).normalize();
+    // Two in five are pulled toward a band: a galaxy seen from inside.
+    if (i % 5 < 2) v.addScaledVector(pole, -v.dot(pole) * (0.82 + rnd() * 0.18)).normalize();
+    v.multiplyScalar(RADIUS * 0.96).toArray(pos, i * 3);
+    mag[i] = Math.pow(rnd(), 5) * 1.9 + (i % 5 < 2 ? 0.35 : 0.55);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(pos, 3));
+  g.setAttribute('aMag', new BufferAttribute(mag, 1));
+  const material = new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    blending: AdditiveBlending,
+    uniforms: { uNight: { value: 0 }, uAloft: { value: 0 }, uTime: { value: 0 }, uPx: { value: 1 } },
+    vertexShader: /* glsl */ `
+      attribute float aMag;
+      uniform float uNight, uAloft, uTime, uPx;
+      varying float vA;
+      void main(){
+        float y = normalize(position).y;
+        float clear = mix(smoothstep(0.02, 0.34, y), 1.0, uAloft);
+        vA = uNight * clear * min(aMag, 1.0) * (0.78 + 0.22 * sin(uTime * (0.6 + aMag) + position.x));
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = (1.0 + aMag * 1.25) * uPx;
+      }`,
+    fragmentShader: /* glsl */ `
+      varying float vA;
+      void main(){
+        float d = length(gl_PointCoord - 0.5) * 2.0;
+        gl_FragColor = vec4(vec3(0.86, 0.9, 1.0) * vA * smoothstep(1.0, 0.1, d), 1.0);
+      }`,
+  });
+  return new Points(g, material);
+}
+
+export function Sky({ world, gain }: { world: World; gain: React.MutableRefObject<number> }) {
+  const { dome, stars } = useMemo(() => {
+    const d = buildDome(world);
+    const s = buildStars();
+    d.renderOrder = -100;
+    s.renderOrder = -99;
+    d.frustumCulled = false;
+    s.frustumCulled = false;
+    return { dome: d, stars: s };
+  }, [world]);
+
+  useEffect(
+    () => () => {
+      for (const o of [dome, stars]) {
+        o.geometry.dispose();
+        (o.material as ShaderMaterial).dispose();
+      }
+    },
+    [dome, stars]
+  );
+
+  useFrame(({ camera, gl }) => {
+    dome.position.copy(camera.position);
+    stars.position.copy(camera.position);
+    const u = dome.material.uniforms;
+    u.uAloft.value = world.aloft;
+    u.uNight.value = world.night;
+    u.uGain.value = gain.current;
+    const s = (stars.material as ShaderMaterial).uniforms;
+    s.uNight.value = Math.max(world.night, world.aloft * 0.5) * (0.4 + 0.6 * gain.current);
+    s.uAloft.value = world.aloft;
+    s.uTime.value = world.time;
+    s.uPx.value = gl.getPixelRatio();
+  });
+
+  return (
+    <>
+      <primitive object={dome} />
+      <primitive object={stars} />
+    </>
+  );
+}

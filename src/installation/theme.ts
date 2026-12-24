@@ -1,74 +1,57 @@
 /**
- * Visual language for the Living Archive installation.
+ * Colour comes from the place: lime plaster, tile, vine, pond, and the hour.
  *
- * Colour carries meaning here rather than decoration: every particle is tinted
- * by the hour it was recorded at, so a night detection reads cold and a dawn
- * detection reads gold no matter which act it is arranged into. Mammals are
- * pulled toward wine red, the estate's own colour, to separate the camera
- * network from the acoustic one at a glance.
+ * Voices take the colour of the sky at the minute they were recorded. Animals
+ * caught by a camera are ember whatever the hour, because that is the other half
+ * of the archive — the half that was seen rather than heard.
  */
 
 import { Color } from 'three';
 
-export const PALETTE = {
-  void: '#04060a',
-  ink: '#080c12',
-  bone: '#ece7dc',
-  ash: '#7d8894',
-  wine: '#b31f42',
-  wineDeep: '#5e0f24',
-  gold: '#f0b429',
-  amber: '#e8853c',
-  cyan: '#4fd2e8',
-  night: '#2f5fd0',
-  moss: '#6f9a5a',
-} as const;
-
-/** Hour-of-day colour ramp: midnight → dawn → noon → dusk → midnight. */
-const DAY_RAMP: Array<[number, string]> = [
-  [0, '#1e3fa8'],
-  [3.5, '#3f6fd8'],
-  [5, '#f0b429'],
-  [7, '#f6d08a'],
-  [12, '#ece7dc'],
-  [17, '#f3c169'],
-  [19.5, '#e8703c'],
-  [21.5, '#3a4fb8'],
-  [24, '#1e3fa8'],
-];
-
-const rampColors = DAY_RAMP.map(([stop, hex]) => ({ stop, color: new Color(hex) }));
-
-/** Samples the day ramp at a given hour (0–24, wraps). */
-export function hourColor(hour: number, target = new Color()): Color {
-  const h = ((hour % 24) + 24) % 24;
-  for (let i = 0; i < rampColors.length - 1; i += 1) {
-    const a = rampColors[i];
-    const b = rampColors[i + 1];
-    if (h >= a.stop && h <= b.stop) {
-      const t = (h - a.stop) / (b.stop - a.stop || 1);
-      return target.copy(a.color).lerp(b.color, t);
-    }
-  }
-  return target.copy(rampColors[0].color);
-}
-
-const WINE = new Color(PALETTE.wine);
-const ASH = new Color(PALETTE.ash);
-
-/**
- * Final particle tint: the hour ramp, pulled toward wine for mammals and
- * desaturated for domestic animals so livestock never reads as wildlife.
- */
-export function detectionColor(hour: number, kind: string, target = new Color()): Color {
-  hourColor(hour, target);
-  if (kind === 'mammal') target.lerp(WINE, 0.62);
-  else if (kind === 'domestic') target.lerp(ASH, 0.72);
-  return target;
-}
-
-export const ZONE_COLOR: Record<string, string> = {
-  core: PALETTE.gold,
-  edge: PALETTE.cyan,
-  matrix: PALETTE.ash,
+export const INK = {
+  lime: '#f1ebdf',
+  stone: '#c9b28c',
+  tile: '#a8472f',
+  ember: '#ff7546',
+  amber: '#ffb65c',
+  vine: '#8fae6a',
+  dusk: '#8d9bd6',
+  ash: '#8c8f96',
+  doubt: '#8a6fb0',
 };
+
+/** Tuned to 4 August: sunrise 05:46, sunset 20:28. */
+const HOURS: Array<[number, string]> = [
+  [0, '#5570d6'],
+  [4.2, '#6f7fe0'],
+  [5.4, '#d58fb4'],
+  [6.2, '#ffab5e'],
+  [8, '#ffd08a'],
+  [13, '#fff0d6'],
+  [18, '#ffd596'],
+  [20.2, '#ff9560'],
+  [21.2, '#b47fd0'],
+  [22.5, '#5f76dc'],
+  [24, '#5570d6'],
+];
+const stops = HOURS.map(([at, hex]) => ({ at, color: new Color(hex) }));
+
+export function hourColor(hour: number, out = new Color()): Color {
+  const h = ((hour % 24) + 24) % 24;
+  let i = 0;
+  while (h > stops[i + 1].at) i += 1;
+  return out.lerpColors(
+    stops[i].color,
+    stops[i + 1].color,
+    (h - stops[i].at) / (stops[i + 1].at - stops[i].at)
+  );
+}
+
+const EMBER = new Color(INK.ember);
+const ASH = new Color(INK.ash);
+
+export function grainColor(minute: number, seen: boolean, kind: number, out = new Color()): Color {
+  if (kind === 2) return out.copy(ASH);
+  if (seen) return out.copy(EMBER);
+  return hourColor(minute / 60, out);
+}

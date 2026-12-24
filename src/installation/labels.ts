@@ -1,260 +1,174 @@
 /**
- * Anchors for the on-screen typography.
- *
- * Labels live in the DOM, not in the canvas: real text rendering, real font
- * metrics, selectable and readable at projector scale. Each anchor carries a
- * world position that the projector converts to screen coordinates every frame.
+ * Names pinned to places in the scene. Order is priority: when two would collide
+ * on screen the earlier one stays.
  */
 
-import { dateOf, type Archive } from './data';
-import { CHRONOS_RINGS, GROUND_SPAN, SEASON, TAIL, bloomSites, geoProjector, speciesNodes, tailColumn } from './layouts';
-import { SITE_RU } from './layouts';
-import { VERTICAL_EXAGGERATION } from './projection';
+import type { ActKey } from './acts';
+import { clock, dateOf, formatDate, nf, type Archive } from './data';
+import {
+  COLUMN_HEIGHT, DIAL, SEASON, SECTIONS, SITE_RU, SITE_X, TAIL, choirSeats, hourAngle, petals,
+  seasonY, siteRadius, tailZ,
+} from './layouts';
 
-export interface LabelAnchor {
+export interface Label {
   id: string;
-  world: [number, number, number];
-  title: string;
-  meta?: string;
-  tone?: 'default' | 'warn' | 'accent';
-  /** Optional payload so hovering a label can focus the matching grains. */
+  at: [number, number, number];
+  text: string;
+  note?: string;
+  tone?: 'place' | 'lost' | 'quiet';
+  align?: 'center' | 'left';
   species?: number;
   station?: number;
 }
 
-export function labelsForAct(archive: Archive, act: string): LabelAnchor[] {
-  switch (act) {
-    case 'land':
-      return [...placeLabels(archive), ...stationLabels(archive, 'terrain')];
-    case 'stations':
-      return [...placeLabels(archive), ...stationLabels(archive, 'columns')];
-    case 'chronos':
-      return clockLabels();
-    case 'season':
-      return seasonLabels(archive);
-    case 'voices':
-      return speciesLabels(archive);
-    case 'tail':
-      return tailLabels(archive);
-    case 'index':
-      return siteLabels(archive);
-    default:
-      return [];
+const PLACES: Record<string, string> = { Purcari: 'Пуркарь', 'Antonești': 'Антонешты' };
+
+function places(a: Archive): Label[] {
+  const p = a.projection;
+  const out: Label[] = [];
+  for (const s of a.landscape?.places ?? []) {
+    const [x, z] = p.project(s.lat, s.lng);
+    if (Math.abs(x) > p.extent.width * 0.4 || Math.abs(z) > p.extent.depth * 0.42) continue;
+    const y = p.ground(s.lat, s.lng);
+    if (s.kind === 'winery') out.push({ id: 'chateau', at: [x, y + 3.6, z], text: 'Château Purcari', tone: 'place' });
+    else if (s.kind === 'village') out.push({ id: s.name, at: [x, y + 1.4, z], text: PLACES[s.name] ?? s.name, tone: 'quiet' });
   }
-}
-
-/** Month rings up the season cylinder, plus what each instrument covered. */
-function seasonLabels(archive: Archive): LabelAnchor[] {
-  const out: LabelAnchor[] = [];
-  const maxDay = Math.max(archive.meta.window.days - 1, 1);
-  const yOf = (day: number) => (day / maxDay) * SEASON.height - SEASON.height / 2;
-  const monthName = new Intl.DateTimeFormat('ru-RU', { month: 'long', timeZone: 'UTC' });
-
-  let previous = '';
-  for (let day = 0; day <= maxDay; day += 1) {
-    const date = dateOf(archive, day);
-    const name = monthName.format(date);
-    if (name === previous) continue;
-    previous = name;
-    out.push({
-      id: `month-${name}`,
-      world: [-SEASON.radius - 7, yOf(day), 0],
-      title: name,
-      meta: date.toISOString().slice(0, 10),
-    });
-  }
-
-  const span = (src: 0 | 1) => {
-    let lo = Infinity;
-    let hi = -Infinity;
-    for (let i = 0; i < archive.count; i += 1) {
-      if (archive.src[i] !== src) continue;
-      lo = Math.min(lo, archive.day[i]);
-      hi = Math.max(hi, archive.day[i]);
-    }
-    return { lo, hi };
-  };
-
-  const acoustic = span(0);
-  const camera = span(1);
-  out.push(
-    {
-      id: 'season-audio',
-      world: [SEASON.radius + 6, yOf((acoustic.lo + acoustic.hi) / 2), 0],
-      title: 'Акустика',
-      meta: `${acoustic.hi - acoustic.lo + 1} дней`,
-      tone: 'accent',
-    },
-    {
-      id: 'season-camera',
-      world: [SEASON.radius + 6, yOf((camera.lo + camera.hi) / 2) - 6, 0],
-      title: 'Фотоловушки',
-      meta: `${camera.hi - camera.lo + 1} дней`,
-    }
-  );
+  const [dx, dz] = p.project(46.5395, 29.8895);
+  out.push({ id: 'dniester', at: [dx, 0.8, dz], text: 'Днестр', tone: 'quiet' });
   return out;
 }
 
-/** Names the head of the rank curve and marks where the tail begins. */
-function tailLabels(archive: Archive): LabelAnchor[] {
-  const maxCount = Math.max(...archive.species.map((s) => s.count), 1);
-  const barOf = (count: number) =>
-    1.5 + TAIL.height * (Math.log(count + 1) / Math.log(maxCount + 1)) - 6;
-
-  const out: LabelAnchor[] = archive.species.slice(0, 4).map((s) => ({
-    id: `tail-${s.id}`,
-    world: [0, barOf(s.count) + 1.8, tailColumn(archive, s.rank)] as [number, number, number],
-    title: s.ru,
-    meta: String(s.count),
-    species: s.id,
-  }));
-
-  const once = archive.species.find((s) => s.count === 1);
-  if (once) {
-    out.push({
-      id: 'tail-once',
-      world: [0, barOf(1) + 5, tailColumn(archive, once.rank)],
-      title: `${archive.species.filter((s) => s.count === 1).length} вида — по одной записи`,
-      meta: 'дальше только единичные',
-      tone: 'accent',
-    });
-  }
-  return out;
-}
-
-/**
- * The place itself: the winery the estate is named after, and the two villages
- * it sits between. Without them the relief is just a shape.
- */
-function placeLabels(archive: Archive): LabelAnchor[] {
-  const landscape = archive.landscape;
-  if (!landscape) return [];
-  const geo = geoProjector(archive);
-
-  const RU: Record<string, string> = {
-    'Chateau Purcari': 'Chateau Purcari',
-    Purcari: 'Пуркарь',
-    Antonești: 'Антонешты',
-  };
-
-  return landscape.places
-    .filter((p) => p.name && (p.kind === 'winery' || p.kind === 'village'))
-    .map((p) => {
-      const [x, z] = geo.project(p.lat, p.lng);
-      const winery = p.kind === 'winery';
+function stations(a: Archive, columns: boolean): Label[] {
+  const max = Math.max(...a.stations.map((s) => s.total));
+  return a.stations
+    .map((s, i) => ({ s, i }))
+    .filter(({ s }) => columns || s.total > 30)
+    .sort((x, y) => y.s.total - x.s.total)
+    .map(({ s, i }) => {
+      const [x, z] = a.projection.project(s.lat, s.lng);
+      const y = a.projection.ground(s.lat, s.lng);
+      const top = columns ? 1.6 + (s.total / max) * COLUMN_HEIGHT : 8 + 11 * (s.total / max);
+      const fate = s.status === 'lost' ? `потеряна в ${s.since}е` : s.status === 'moved' ? 'перенесена в августе' : '';
       return {
-        id: `place-${p.name}`,
-        world: [x, geo.ground(p.lat, p.lng) + (winery ? 6 : 3.5), z] as [number, number, number],
-        title: RU[p.name] ?? p.name,
-        meta: winery ? 'винодельня · 1827' : 'село',
-        tone: winery ? ('accent' as const) : ('default' as const),
+        id: s.id,
+        at: [x, y + top, z] as [number, number, number],
+        text: s.id,
+        note: [s.total ? `${nf.format(s.total)} зап.` : 'пусто', columns ? fate : ''].filter(Boolean).join(', '),
+        tone: columns && s.status === 'lost' ? ('lost' as const) : undefined,
+        station: i,
       };
     });
 }
 
-function stationLabels(archive: Archive, mode: 'terrain' | 'columns'): LabelAnchor[] {
-  const geo = geoProjector(archive);
-  const maxTotal = Math.max(...archive.stations.map((s) => s.total), 1);
-
-  // Act I is about where the life is, so stations that never recorded anything
-  // stay unlabelled there; act IV is about the network itself and names them all.
-  const shown = archive.stations
-    .map((s, i) => ({ s, i }))
-    .filter(({ s }) => mode === 'columns' || s.total > 0);
-
-  return shown.map(({ s, i }) => {
-    const [x, z] = geo.project(s.lat, s.lng);
-    const ground = geo.ground(s.lat, s.lng);
-    const top =
-      mode === 'terrain'
-        ? ground + 3 + 16 * (s.total / maxTotal) ** 0.55 + 2
-        : ground + 5 + 17 * (s.total / maxTotal) ** 0.5 + 2.5;
-
-    const silenced = s.status !== 'active';
-    // Act I annotates lightly — the plumes are the subject. Act IV is the
-    // network audit and carries the full line.
-    const meta =
-      mode === 'terrain'
-        ? `${s.total} рег. · ${s.alt} м`
-        : s.total
-          ? `${s.total} рег. · ${s.richness} видов · H′ ${s.shannon.toFixed(2)} · ${s.alt} м`
-          : `нет данных · ${s.alt} м`;
-
-    return {
-      id: `st-${s.id}`,
-      world: [x, top, z] as [number, number, number],
-      title: `${s.id} · ${s.plot}`,
-      meta: silenced ? `${meta} · ${s.status === 'moved' ? 'перенесена' : 'потеряна'} ${s.lostAt ?? ''}`.trim() : meta,
-      tone: silenced ? 'warn' : 'default',
-      station: i,
-    };
-  });
-}
-
-function clockLabels(): LabelAnchor[] {
-  const out: LabelAnchor[] = [];
-  // Hours sit inside the acoustic ring, like the face of a clock — outside they
-  // collided with the title on one side and the readout panel on the other.
-  const r = CHRONOS_RINGS.inner - 5.5;
+function dial(a: Archive): Label[] {
+  const pin = (minute: number, r: number, y = 0): [number, number, number] => {
+    const t = hourAngle(minute);
+    return [Math.cos(t) * r, y, Math.sin(t) * r];
+  };
+  const [rise, set] = a.sun[Math.min(67, a.sun.length - 1)];
+  const out: Label[] = [
+    { id: 'rise', at: pin(rise, 32.5), text: 'Восход', note: clock(rise), tone: 'place' },
+    { id: 'set', at: pin(set, 32.5), text: 'Закат', note: clock(set), tone: 'place' },
+    { id: 'heard', at: pin(7 * 60 + 5, DIAL.inner, 12.4), text: 'Услышано', note: 'по 10 минут в час' },
+    { id: 'seen', at: pin(4 * 60 + 5, DIAL.outer + 1, 6), text: 'Увидено', note: 'камеры, без перерыва' },
+  ];
   for (let h = 0; h < 24; h += 3) {
-    const a = (h / 24) * Math.PI * 2 - Math.PI / 2;
-    out.push({
-      id: `h-${h}`,
-      world: [Math.cos(a) * r, 0, Math.sin(a) * r],
-      title: `${String(h).padStart(2, '0')}:00`,
-      tone: h >= 21 || h < 5 ? 'accent' : 'default',
-    });
+    out.push({ id: `h${h}`, at: pin(h * 60, 12.4), text: `${String(h).padStart(2, '0')}`, tone: 'quiet', align: 'center' });
   }
-  // Ring names go where the data is thinnest — the 20:00 quadrant.
-  const quiet = (20 / 24) * Math.PI * 2 - Math.PI / 2;
-  out.push(
-    {
-      id: 'ring-audio',
-      world: [Math.cos(quiet) * CHRONOS_RINGS.inner, 1.2, Math.sin(quiet) * CHRONOS_RINGS.inner],
-      title: 'Акустика',
-      meta: 'BirdNET · внутреннее кольцо',
-    },
-    {
-      id: 'ring-camera',
-      world: [Math.cos(quiet) * CHRONOS_RINGS.outer, 1.2, Math.sin(quiet) * CHRONOS_RINGS.outer],
-      title: 'Фотоловушки',
-      meta: 'внешнее кольцо',
-    }
-  );
   return out;
 }
 
-function speciesLabels(archive: Archive): LabelAnchor[] {
-  const nodes = speciesNodes(archive);
-  const chosen = new Set<number>();
-
-  archive.species.slice(0, 8).forEach((s) => chosen.add(s.id));
-  archive.species.filter((s) => s.iucn).forEach((s) => chosen.add(s.id));
-  const topMammal = archive.species.find((s) => s.kind === 'mammal');
-  if (topMammal) chosen.add(topMammal.id);
-
-  return [...chosen].map((id) => {
-    const s = archive.species[id];
-    return {
-      id: `sp-${id}`,
-      world: [nodes[id * 3], nodes[id * 3 + 1] + 1.6, nodes[id * 3 + 2]] as [number, number, number],
-      title: s.ru,
-      meta: s.iucn ? `${s.count} · ${s.iucn.status}` : `${s.count}`,
-      tone: s.iucn ? 'accent' : 'default',
-      species: id,
-    };
+function season(a: Archive): Label[] {
+  const month = new Intl.DateTimeFormat('ru-RU', { month: 'long', timeZone: 'UTC' });
+  const [from, to] = a.meta.acousticSpan;
+  const r = SEASON.radius + 4;
+  const out: Label[] = [
+    { id: 'sound', at: [r, seasonY(a, (from + to) / 2), 0], text: 'Здесь есть звук', note: `${formatDate(a, from)} – ${formatDate(a, to)}`, tone: 'place' },
+    { id: 'cams', at: [r, seasonY(a, 26), 0], text: 'Только камеры', note: 'звук за эти недели в выгрузку не попал' },
+  ];
+  a.daily.forEach((d, i) => {
+    if (d.date.endsWith('-01')) {
+      out.push({ id: d.date, at: [-r, seasonY(a, i), 0], text: month.format(dateOf(a, i)), tone: 'quiet' });
+    }
   });
+  return out;
 }
 
-function siteLabels(archive: Archive): LabelAnchor[] {
-  return bloomSites(archive).map((s) => ({
-    id: `site-${s.site}`,
-    world: [s.center[0], -10, s.center[2]] as [number, number, number],
-    title: SITE_RU[s.site] ?? s.site,
-    meta: `H′ ${s.shannon.toFixed(2)} · 1−D ${s.simpson.toFixed(2)} · S ${s.richness}`,
-    tone: s.site === 'Purcari' ? 'accent' : 'default',
+function choir(a: Archive): Label[] {
+  const { seats, arcs } = choirSeats(a);
+  const outer = SECTIONS.map(() => ({ r: 0, y: 0 }));
+  for (const s of seats.values()) {
+    const r = Math.hypot(s.x, s.z);
+    if (r > outer[s.section].r) outer[s.section] = { r, y: s.y };
+  }
+  const sections = SECTIONS.map((s, i): Label => ({
+    id: `sec${i}`,
+    at: [Math.cos(arcs[i]) * (outer[i].r + 3), outer[i].y + 3.4, -Math.sin(arcs[i]) * (outer[i].r + 3)],
+    text: s.name,
+    tone: 'place',
+    align: 'center',
   }));
+  const loud = [...seats.values()]
+    .sort((x, y) => y.species.count - x.species.count)
+    .slice(0, 9)
+    .map((s): Label => ({
+      id: `sp${s.species.id}`,
+      at: [s.x, s.y + 1.2 + s.species.count * 0.036, s.z],
+      text: s.species.ru.replace(/^Обыкновенн\S+ /, (m) => m[0].toUpperCase() + m.slice(1)),
+      note: nf.format(s.species.count),
+      species: s.species.id,
+    }));
+  return [...sections, ...loud, { id: 'listeners', at: [0, 0.6, 24], text: 'Слушатели', note: `${a.meta.camera} снимков`, tone: 'quiet', align: 'center' }];
 }
 
-/** Scene extent, used to keep labels from drifting off at extreme angles. */
-export const SCENE_RADIUS = Math.max(GROUND_SPAN, CHRONOS_RINGS.outer * 2, VERTICAL_EXAGGERATION * 6);
+function tail(a: Archive): Label[] {
+  const pick = (id: number, tone?: Label['tone'], note?: string): Label => {
+    const s = a.species[id];
+    return { id: `sp${id}`, at: [0, 1.2 + s.count * TAIL.perRecord, tailZ(a, id)], text: s.ru, note: note ?? nf.format(s.count), species: id, tone };
+  };
+  const doubtful = a.species.filter((s) => s.doubtful);
+  const swan = doubtful.find((s) => s.sci === 'Cygnus cygnus');
+  const eider = doubtful.find((s) => s.sci === 'Somateria mollissima');
+  const out = [pick(0), pick(5)];
+  if (swan) out.push(pick(swan.id, 'lost', `${swan.count} — зимний гость, в августе вряд ли`));
+  if (eider) out.push(pick(eider.id, 'lost', 'арктическая утка в степи'));
+  return [...out, pick(1), pick(2), pick(10), pick(16)];
+}
+
+function index(a: Archive): Label[] {
+  const home = a.sites.find((s) => s.site === 'Purcari');
+  const reach = home ? siteRadius(home) : 11;
+  const out: Label[] = a.sites.map((s) => ({
+    id: s.site,
+    at: [SITE_X[s.site] ?? 0, -siteRadius(s) - 1.9, 0],
+    text: SITE_RU[s.site] ?? s.site,
+    note: `${s.shannon.toFixed(2).replace('.', ',')} · ${s.richness} видов`,
+    tone: s.site === 'Purcari' ? 'place' : undefined,
+    align: 'center',
+  }));
+  petals(a).slice(0, 8).forEach((p) => {
+    const r = 1.6 + (reach - 1.6) * (0.25 + 0.75 * p.share) + 0.6;
+    out.push({
+      id: `sp${p.species.id}`,
+      at: [SITE_X.Purcari + Math.cos(p.angle) * r, Math.sin(p.angle) * r, 1],
+      text: p.species.ru.replace(/^(Обыкновенный|Обыкновенная|Европейская) /, ''),
+      note: String(p.species.camera),
+      species: p.species.id,
+      tone: 'quiet',
+    });
+  });
+  return out;
+}
+
+export function labelsFor(a: Archive, act: ActKey): Label[] {
+  switch (act) {
+    case 'land': return [...places(a), ...stations(a, false)];
+    case 'stations': return [...stations(a, true), ...places(a)];
+    case 'dial': return dial(a);
+    case 'season': return season(a);
+    case 'choir': return choir(a);
+    case 'tail': return tail(a);
+    case 'index': return index(a);
+    default: return [];
+  }
+}

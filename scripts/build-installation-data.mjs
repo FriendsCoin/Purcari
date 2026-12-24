@@ -1,465 +1,289 @@
 #!/usr/bin/env node
 /**
- * Builds the runtime payload for the Living Archive installation.
+ * Builds public/installation.json from the raw Every1Counts exports.
  *
- * Sources:
- *   data.geojson            E1C export: 2649 BirdNET acoustic + 16 camera detections
- *   20251110_100018.csv     camera trap detections (mammals, 8 stations)
- *   20251110_100109.csv     monthly richness trend
- *   20251110_100135.csv     Shannon per site
- *   20251110_100150.csv     Shannon / Simpson / richness per site and filter
- *   STATIONS (below)        field reference: altitude, biodiversity zone, equipment status
+ *   data.geojson         acoustic detections (BirdNET) + 16 camera triggers
+ *   20251110_100018.csv  camera traps, 350 triggers
+ *   20251110_100150.csv  indices at Purcari and at three other E1C sites
  *
- * Outputs:
- *   public/installation.json  compact payload consumed by the WebGL runtime
- *   public/data.geojson       slimmed copy so the legacy dashboard loader resolves
+ * Three things about these files are not obvious and all three used to be wrong
+ * here:
  *
- * Timestamps are treated as station-local wall clock (Europe/Chisinau). The E1C
- * acoustic export carries a "Z" suffix but the camera CSV from the same platform
- * is naive local time; reading both as local keeps them on one comparable 24h
- * clock, which every act of the installation depends on.
+ * THE FILES OVERLAP. 14 of the 16 camera triggers in the GeoJSON are the same
+ * records, by id, as rows in the CSV. Counting both inflated the total and split
+ * the fox, the hare and the pheasant into a French and an English species each.
+ * The other two are "Inconnu" — a trigger nobody could name — and are left out.
+ *
+ * THE CLOCK IS UTC+1. The acoustic stamps end in "Z" and the camera stamps carry
+ * no zone, but neither UTC nor local time fits the animals: read either way,
+ * nightjars churr in full sun. At UTC+1 every independent check agrees at once —
+ * see `auditClock`, which runs on every build and fails it if that stops holding.
+ * Everything downstream is Moldovan summer time, UTC+3.
+ *
+ * THE ACOUSTIC FILE IS PARTIAL. It covers 31 July – 13 August only. That is the
+ * extent of the export, not of the recording, so nothing may be concluded from
+ * the empty weeks.
  */
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BOOK, DOUBTFUL, IUCN } from './species-book.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT_DIR = join(ROOT, 'public');
+const OUT = join(ROOT, 'public');
+const EXPORT_UTC_OFFSET = 1;
+const LOCAL_UTC_OFFSET = 3; // EEST; the whole survey falls inside summer time
+const SITE = { lat: 46.52, lng: 29.873 };
 
-/** Field reference for the monitoring network (see vineyard analysis protocol). */
+/**
+ * Field reference for the network. `lost` covers stolen and missing equipment;
+ * CT47 was relocated rather than lost, which is not the same thing.
+ */
 const STATIONS = {
-  CT41: { plot: 'H1', lat: 46.5229, lng: 29.87434, alt: 105, zone: 'core', status: 'active' },
-  CT42: { plot: 'H10', lat: 46.52783, lng: 29.86744, alt: 129, zone: 'edge', status: 'lost', lostAt: '2025-06' },
-  CT43: { plot: 'H12', lat: 46.51911, lng: 29.86366, alt: 168, zone: 'core', status: 'lost', lostAt: '2025-08' },
-  CT44: { plot: 'H13', lat: 46.53128, lng: 29.86926, alt: 64, zone: 'core', status: 'active' },
-  CT45: { plot: 'H6', lat: 46.50326, lng: 29.8767, alt: 190, zone: 'matrix', status: 'active' },
-  CT46: { plot: 'H7', lat: 46.51381, lng: 29.87948, alt: 127, zone: 'edge', status: 'active' },
-  CT47: { plot: 'HC', lat: 46.53061, lng: 29.87206, alt: 53, zone: 'matrix', status: 'moved', lostAt: '2025-08' },
-  CT48: { plot: 'H5', lat: 46.50836, lng: 29.87452, alt: 171, zone: 'edge', status: 'active' },
-  CT49: { plot: 'H9', lat: 46.51642, lng: 29.87586, alt: 79, zone: 'core', status: 'lost', lostAt: '2025-08' },
-  CT50: { plot: 'H4', lat: 46.52168, lng: 29.85947, alt: 174, zone: 'matrix', status: 'lost', lostAt: '2025-06' },
+  CT41: { lat: 46.5229, lng: 29.87434, alt: 105, status: 'active' },
+  CT42: { lat: 46.52783, lng: 29.86744, alt: 129, status: 'lost', since: 'июнь' },
+  CT43: { lat: 46.51911, lng: 29.86366, alt: 168, status: 'lost', since: 'август' },
+  CT44: { lat: 46.53128, lng: 29.86926, alt: 64, status: 'active' },
+  CT45: { lat: 46.50326, lng: 29.8767, alt: 190, status: 'active' },
+  CT46: { lat: 46.51381, lng: 29.87948, alt: 127, status: 'active' },
+  CT47: { lat: 46.53061, lng: 29.87206, alt: 53, status: 'moved', since: 'август' },
+  CT48: { lat: 46.50836, lng: 29.87452, alt: 171, status: 'active' },
+  CT49: { lat: 46.51642, lng: 29.87586, alt: 79, status: 'lost', since: 'август' },
+  CT50: { lat: 46.52168, lng: 29.85947, alt: 174, status: 'lost', since: 'июнь' },
 };
 
-/**
- * Curated names for the species the installation labels on screen. The source
- * export only carries a French common name; the long tail falls back to it.
- * `sci` is filled from the camera CSV where that export provides it.
- */
-const SPECIES_BOOK = {
-  "Verdier d'Europe": ['Обыкновенная зеленушка', 'European Greenfinch', 'Chloris chloris', 'bird'],
-  'Tourterelle turque': ['Кольчатая горлица', 'Eurasian Collared Dove', 'Streptopelia decaocto', 'bird'],
-  'Hirondelle rustique': ['Деревенская ласточка', 'Barn Swallow', 'Hirundo rustica', 'bird'],
-  'Hirondelle de fenêtre': ['Городская ласточка', 'Common House Martin', 'Delichon urbicum', 'bird'],
-  'Chardonneret élégant': ['Черноголовый щегол', 'European Goldfinch', 'Carduelis carduelis', 'bird'],
-  "Guêpier d'Europe": ['Золотистая щурка', 'European Bee-eater', 'Merops apiaster', 'bird'],
-  "Loriot d'Europe": ['Обыкновенная иволга', 'Eurasian Golden Oriole', 'Oriolus oriolus', 'bird'],
-  'Gobemouche gris': ['Серая мухоловка', 'Spotted Flycatcher', 'Muscicapa striata', 'bird'],
-  'Pigeon ramier': ['Вяхирь', 'Common Wood Pigeon', 'Columba palumbus', 'bird'],
-  "Engoulevent d'Europe": ['Обыкновенный козодой', 'European Nightjar', 'Caprimulgus europaeus', 'bird'],
-  'Chouette hulotte': ['Серая неясыть', 'Tawny Owl', 'Strix aluco', 'bird'],
-  'Petit-duc scops': ['Обыкновенная сплюшка', 'Eurasian Scops Owl', 'Otus scops', 'bird'],
-  'Pic syriaque': ['Сирийский дятел', 'Syrian Woodpecker', 'Dendrocopos syriacus', 'bird'],
-  'Tourterelle des bois': ['Обыкновенная горлица', 'European Turtle Dove', 'Streptopelia turtur', 'bird'],
-  'Linotte mélodieuse': ['Коноплянка', 'Common Linnet', 'Linaria cannabina', 'bird'],
-  'Pic épeiche': ['Большой пёстрый дятел', 'Great Spotted Woodpecker', 'Dendrocopos major', 'bird'],
-  'Gobemouche noir': ['Мухоловка-пеструшка', 'European Pied Flycatcher', 'Ficedula hypoleuca', 'bird'],
-  'Bihoreau gris': ['Кваква', 'Black-crowned Night Heron', 'Nycticorax nycticorax', 'bird'],
-  'Coucou gris': ['Обыкновенная кукушка', 'Common Cuckoo', 'Cuculus canorus', 'bird'],
-  'Pouillot véloce': ['Пеночка-теньковка', 'Common Chiffchaff', 'Phylloscopus collybita', 'bird'],
-  'Faisan de Colchide': ['Обыкновенный фазан', 'Common Pheasant', 'Phasianus colchicus', 'bird'],
-  'Blongios nain': ['Малая выпь', 'Little Bittern', 'Ixobrychus minutus', 'bird'],
-  'Rougequeue à front blanc': ['Обыкновенная горихвостка', 'Common Redstart', 'Phoenicurus phoenicurus', 'bird'],
-  'Buse variable': ['Обыкновенный канюк', 'Common Buzzard', 'Buteo buteo', 'bird'],
-  'Merle noir': ['Чёрный дрозд', 'Common Blackbird', 'Turdus merula', 'bird'],
-  'Bergeronnette printanière': ['Жёлтая трясогузка', 'Western Yellow Wagtail', 'Motacilla flava', 'bird'],
-  'Pinson des arbres': ['Зяблик', 'Common Chaffinch', 'Fringilla coelebs', 'bird'],
-  'Rossignol progné': ['Южный соловей', 'Thrush Nightingale', 'Luscinia luscinia', 'bird'],
-  'Cygne chanteur': ['Лебедь-кликун', 'Whooper Swan', 'Cygnus cygnus', 'bird'],
-  "Chevêche d'Athéna": ['Домовый сыч', 'Little Owl', 'Athene noctua', 'bird'],
-  'Gros-bec casse-noyaux': ['Обыкновенный дубонос', 'Hawfinch', 'Coccothraustes coccothraustes', 'bird'],
-  'Mésange charbonnière': ['Большая синица', 'Great Tit', 'Parus major', 'bird'],
-  'Grand Corbeau': ['Ворон', 'Northern Raven', 'Corvus corax', 'bird'],
-  'Effraie des clochers': ['Сипуха', 'Western Barn Owl', 'Tyto alba', 'bird'],
-  'Sizerin flammé': ['Обыкновенная чечётка', 'Common Redpoll', 'Acanthis flammea', 'bird'],
-  'Chevalier cul-blanc': ['Черныш', 'Green Sandpiper', 'Tringa ochropus', 'bird'],
-  'Huppe fasciée': ['Удод', 'Eurasian Hoopoe', 'Upupa epops', 'bird'],
-  'Grue cendrée': ['Серый журавль', 'Common Crane', 'Grus grus', 'bird'],
-  'Butor étoilé': ['Большая выпь', 'Eurasian Bittern', 'Botaurus stellaris', 'bird'],
-  "Grand-duc d'Europe": ['Филин', 'Eurasian Eagle-Owl', 'Bubo bubo', 'bird'],
-  'Pie-grièche écorcheur': ['Обыкновенный жулан', 'Red-backed Shrike', 'Lanius collurio', 'bird'],
-  'Courlis cendré': ['Большой кроншнеп', 'Eurasian Curlew', 'Numenius arquata', 'bird'],
-  'Cigogne blanche': ['Белый аист', 'White Stork', 'Ciconia ciconia', 'bird'],
-  'Aigle botté': ['Орёл-карлик', 'Booted Eagle', 'Hieraaetus pennatus', 'bird'],
-  'Héron cendré': ['Серая цапля', 'Grey Heron', 'Ardea cinerea', 'bird'],
-  'Mésange bleue': ['Лазоревка', 'Eurasian Blue Tit', 'Cyanistes caeruleus', 'bird'],
-  'Rougegorge familier': ['Зарянка', 'European Robin', 'Erithacus rubecula', 'bird'],
-  'Pie bavarde': ['Сорока', 'Eurasian Magpie', 'Pica pica', 'bird'],
-  'Geai des chênes': ['Сойка', 'Eurasian Jay', 'Garrulus glandarius', 'bird'],
-  'Rossignol philomèle': ['Западный соловей', 'Common Nightingale', 'Luscinia megarhynchos', 'bird'],
-  'Grive musicienne': ['Певчий дрозд', 'Song Thrush', 'Turdus philomelos', 'bird'],
-  'Caille des blés': ['Перепел', 'Common Quail', 'Coturnix coturnix', 'bird'],
-  'Hibou moyen-duc': ['Ушастая сова', 'Long-eared Owl', 'Asio otus', 'bird'],
-  // Mammals — appear in both exports, French in the acoustic file, English in the CSV.
-  Renard: ['Обыкновенная лисица', 'Red Fox', 'Vulpes vulpes', 'mammal'],
-  Lievre: ['Заяц-русак', 'Brown Hare', 'Lepus europaeus', 'mammal'],
-  'Red fox': ['Обыкновенная лисица', 'Red Fox', 'Vulpes vulpes', 'mammal'],
-  'Brown Hare': ['Заяц-русак', 'Brown Hare', 'Lepus europaeus', 'mammal'],
-  'Common Pheasant': ['Обыкновенный фазан', 'Common Pheasant', 'Phasianus colchicus', 'bird'],
-  'Golden jackal': ['Обыкновенный шакал', 'Golden Jackal', 'Canis aureus', 'mammal'],
-  'Eurasian Wild Pig': ['Кабан', 'Wild Boar', 'Sus scrofa', 'mammal'],
-  Badger: ['Барсук', 'European Badger', 'Meles meles', 'mammal'],
-  'European Roe': ['Европейская косуля', 'Roe Deer', 'Capreolus capreolus', 'mammal'],
-  'European Pine Marten': ['Лесная куница', 'European Pine Marten', 'Martes martes', 'mammal'],
-  Wildcat: ['Лесной кот', 'European Wildcat', 'Felis silvestris', 'mammal'],
-  'Great Tit': ['Большая синица', 'Great Tit', 'Parus major', 'bird'],
-  'Red-backed Shrike': ['Обыкновенный жулан', 'Red-backed Shrike', 'Lanius collurio', 'bird'],
-  'European Robin': ['Зарянка', 'European Robin', 'Erithacus rubecula', 'bird'],
-  Dog: ['Собака', 'Domestic Dog', 'Canis familiaris', 'domestic'],
-  '3 Chiens': ['Собаки', 'Domestic Dogs', 'Canis familiaris', 'domestic'],
-  '2 Chiens': ['Собаки', 'Domestic Dogs', 'Canis familiaris', 'domestic'],
-  Cat: ['Домашняя кошка', 'Domestic Cat', 'Felis catus', 'domestic'],
-  Horse: ['Лошадь', 'Horse', 'Equus caballus', 'domestic'],
-  Inconnu: ['Не определён', 'Unidentified', '', 'unknown'],
-};
+// --------------------------------------------------------------------- sun
 
-/** Conservation flags worth surfacing on screen. */
-const IUCN = {
-  'Tourterelle des bois': { status: 'VU', note: 'Уязвимый вид, глобальное сокращение популяции' },
-  'Courlis cendré': { status: 'NT', note: 'Близок к уязвимому положению' },
-  Wildcat: { status: 'LC*', note: 'Локально редок — индикатор качества местообитаний' },
-  'Grue cendrée': { status: 'LC', note: 'Пролётный вид, редкая регистрация на винограднике' },
-  'Butor étoilé': { status: 'LC', note: 'Скрытный вид тростниковых зарослей' },
-  'Aigle botté': { status: 'LC', note: 'Единственная регистрация за весь период' },
-  'Cigogne blanche': { status: 'LC', note: 'Индикатор открытых влажных лугов' },
-};
-
-const MAMMAL_HINTS = ['renard', 'lievre', 'fox', 'hare', 'jackal', 'boar', 'pig', 'badger', 'roe', 'marten', 'wildcat', 'deer'];
-const DOMESTIC_HINTS = ['chien', 'dog', 'cat', 'horse', 'chat', 'cheval'];
-
-/** Reads a naive wall-clock timestamp, ignoring any timezone suffix. */
-function parseLocal(raw) {
-  const m = String(raw).match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})/);
-  if (!m) return null;
-  const [, y, mo, d, h, mi, s] = m.map(Number);
-  return {
-    y, mo, d, h, mi, s,
-    dayKey: `${m[1]}-${m[2]}-${m[3]}`,
-    monthKey: `${m[1]}-${m[2]}`,
-    minuteOfDay: h * 60 + mi,
-    ordinal: Date.UTC(y, mo - 1, d) / 86400000,
-  };
+/** Solar elevation in degrees at a UTC instant; good to a few hundredths. */
+export function solarElevation(ms) {
+  const rad = Math.PI / 180;
+  const n = ms / 86400000 + 2440587.5 - 2451545;
+  const L = (280.46 + 0.9856474 * n) % 360;
+  const g = ((357.528 + 0.9856003 * n) % 360) * rad;
+  const lambda = (L + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * rad;
+  const eps = (23.439 - 4e-7 * n) * rad;
+  const dec = Math.asin(Math.sin(eps) * Math.sin(lambda));
+  const ra = Math.atan2(Math.cos(eps) * Math.sin(lambda), Math.cos(lambda));
+  const gmst = (18.697374558 + 24.06570982441908 * n) % 24;
+  const ha = (gmst * 15 + SITE.lng) * rad - ra;
+  const lat = SITE.lat * rad;
+  return (
+    Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(ha)) / rad
+  );
 }
 
-function parseCsv(text) {
-  const lines = text.trim().split(/\r?\n/);
-  const head = lines[0].split(',');
-  return lines.slice(1).map((line) => {
-    const cells = line.split(',');
-    return Object.fromEntries(head.map((k, i) => [k.trim(), cells[i]]));
-  });
+/** Local minute of day at which the sun crosses the horizon, morning and evening. */
+function sunTimes(dayMs) {
+  let rise = 0;
+  let set = 0;
+  for (let m = 1; m < 1440; m += 1) {
+    const at = (x) => solarElevation(dayMs + (x - LOCAL_UTC_OFFSET * 60) * 60000) > -0.833;
+    if (at(m) && !at(m - 1)) rise = m;
+    if (!at(m) && at(m - 1)) set = m;
+  }
+  return [rise, set];
 }
 
-function classify(name) {
-  const known = SPECIES_BOOK[name];
-  if (known) return known[3];
-  const lower = name.toLowerCase();
-  if (DOMESTIC_HINTS.some((h) => lower.includes(h))) return 'domestic';
-  if (MAMMAL_HINTS.some((h) => lower.includes(h))) return 'mammal';
-  return 'bird';
+// ------------------------------------------------------------------ records
+
+const wallClock = (raw) => Date.parse(`${raw.slice(0, 19).replace(' ', 'T')}Z`);
+const toUtc = (raw, offset = EXPORT_UTC_OFFSET) => wallClock(raw) - offset * 3600000;
+
+function parseCsv(file) {
+  const [head, ...rows] = readFileSync(join(ROOT, file), 'utf8').trim().split(/\r?\n/);
+  const keys = head.split(',').map((k) => k.trim());
+  return rows.map((r) => Object.fromEntries(r.split(',').map((v, i) => [keys[i], v])));
 }
 
-function shannon(counts) {
-  const total = counts.reduce((a, b) => a + b, 0);
-  if (!total) return 0;
-  return -counts.filter((n) => n > 0).reduce((acc, n) => acc + (n / total) * Math.log(n / total), 0);
-}
-
-function simpson(counts) {
-  const total = counts.reduce((a, b) => a + b, 0);
-  if (total <= 1) return 0;
-  return 1 - counts.reduce((acc, n) => acc + n * (n - 1), 0) / (total * (total - 1));
-}
-
-// ---------------------------------------------------------------------------
-
-const geo = JSON.parse(readFileSync(join(ROOT, 'data.geojson'), 'utf8'));
-const cameraCsv = parseCsv(readFileSync(join(ROOT, '20251110_100018.csv'), 'utf8'));
-const monthlyCsv = parseCsv(readFileSync(join(ROOT, '20251110_100109.csv'), 'utf8'));
-const diversityCsv = parseCsv(readFileSync(join(ROOT, '20251110_100150.csv'), 'utf8'));
-
-/** Acoustic stations are identified by coordinate, not by a sensor ref. */
-const stationByCoord = new Map(
-  Object.entries(STATIONS).map(([id, s]) => [`${s.lng.toFixed(5)},${s.lat.toFixed(5)}`, id])
-);
-
-function stationAt(lng, lat) {
-  const exact = stationByCoord.get(`${Number(lng).toFixed(5)},${Number(lat).toFixed(5)}`);
-  if (exact) return exact;
-  let best = null;
-  let bestDist = Infinity;
+function stationAt(lat, lng) {
   for (const [id, s] of Object.entries(STATIONS)) {
-    const d = (s.lng - lng) ** 2 + (s.lat - lat) ** 2;
-    if (d < bestDist) {
-      bestDist = d;
-      best = id;
-    }
+    if (Math.abs(s.lat - lat) < 2e-4 && Math.abs(s.lng - lng) < 2e-4) return id;
   }
-  return bestDist < 1e-6 ? best : null;
+  throw new Error(`no station at ${lat}, ${lng}`);
 }
 
-const speciesIndex = new Map();
-const speciesRows = [];
-const detections = [];
-const sciFromCsv = new Map();
-
-for (const row of cameraCsv) {
-  if (row['Scientific name']) sciFromCsv.set(row['Common Name'], row['Scientific name']);
-}
-
-function speciesId(name) {
-  if (speciesIndex.has(name)) return speciesIndex.get(name);
-  const book = SPECIES_BOOK[name] ?? [];
-  const id = speciesRows.length;
-  speciesIndex.set(name, id);
-  speciesRows.push({
-    id,
-    name,
-    ru: book[0] ?? name,
-    en: book[1] ?? name,
-    sci: book[2] || sciFromCsv.get(name) || '',
-    kind: classify(name),
-    audio: 0,
-    camera: 0,
-    count: 0,
-    stations: new Set(),
-    firstMinute: null,
-    iucn: IUCN[name] ?? null,
-  });
-  return id;
-}
-
-// --- acoustic + in-export camera detections -------------------------------
-for (const item of geo.items) {
-  const when = parseLocal(item.startdate);
-  if (!when) continue;
-  const [lng, lat] = item.geojson.coordinates;
-  const station = item.properties?.sensor?.ref?.toUpperCase() ?? stationAt(lng, lat);
-  const source = item.datatype === 'sound' ? 0 : 1;
-  const sid = speciesId(item.title || 'Inconnu');
-  const sp = speciesRows[sid];
-  sp[source === 0 ? 'audio' : 'camera'] += 1;
-  sp.count += 1;
-  if (station) sp.stations.add(station);
-  detections.push({
-    sp: sid,
-    st: station,
-    lat,
-    lng,
-    min: when.minuteOfDay,
-    ord: when.ordinal,
-    day: when.dayKey,
-    month: when.monthKey,
-    src: source,
-    night: item.properties?.isnight ? 1 : 0,
-  });
-}
-
-// --- camera trap CSV ------------------------------------------------------
-for (const row of cameraCsv) {
-  const when = parseLocal(row.startdate);
-  if (!when) continue;
-  const station = (row.Hotspot || '').toUpperCase();
-  const sid = speciesId(row['Common Name']);
-  const sp = speciesRows[sid];
-  const n = Number(row.detection_count) || 1;
-  sp.camera += n;
-  sp.count += n;
-  if (station) sp.stations.add(station);
-  detections.push({
-    sp: sid,
-    st: station || null,
-    lat: Number(row.latitude),
-    lng: Number(row.longitude),
-    min: when.minuteOfDay,
-    ord: when.ordinal,
-    day: when.dayKey,
-    month: when.monthKey,
-    src: 1,
-    night: when.h >= 21 || when.h < 5 ? 1 : 0,
-  });
-}
-
-detections.sort((a, b) => a.ord - b.ord || a.min - b.min);
-
-// --- aggregates -----------------------------------------------------------
-const ordinals = detections.map((d) => d.ord);
-const ordMin = Math.min(...ordinals);
-const ordMax = Math.max(...ordinals);
-
-const hourly = { audio: Array(24).fill(0), camera: Array(24).fill(0) };
-const stationTally = {};
-const dailyMap = new Map();
-
-for (const d of detections) {
-  hourly[d.src === 0 ? 'audio' : 'camera'][Math.floor(d.min / 60)] += 1;
-  if (d.st) {
-    const t = (stationTally[d.st] ??= { audio: 0, camera: 0, species: new Set() });
-    t[d.src === 0 ? 'audio' : 'camera'] += 1;
-    t.species.add(d.sp);
-  }
-  const day = (dailyMap.get(d.day) ?? { date: d.day, audio: 0, camera: 0 });
-  day[d.src === 0 ? 'audio' : 'camera'] += 1;
-  dailyMap.set(d.day, day);
-}
-
-const stations = Object.entries(STATIONS).map(([id, s]) => {
-  const t = stationTally[id] ?? { audio: 0, camera: 0, species: new Set() };
-  const perSpecies = [];
-  for (const sid of t.species) {
-    perSpecies.push([sid, detections.filter((d) => d.st === id && d.sp === sid).length]);
-  }
-  const counts = perSpecies.map(([, c]) => c);
-  return {
-    id,
-    ...s,
-    audio: t.audio,
-    camera: t.camera,
-    total: t.audio + t.camera,
-    richness: t.species.size,
-    shannon: Number(shannon(counts).toFixed(3)),
-    simpson: Number(simpson(counts).toFixed(3)),
-    top: perSpecies.sort((a, b) => b[1] - a[1]).slice(0, 5),
+function readRecords() {
+  const cameraRows = parseCsv('20251110_100018.csv');
+  const geo = JSON.parse(readFileSync(join(ROOT, 'data.geojson'), 'utf8'));
+  const seen = new Set();
+  const records = [];
+  const add = (id, title, raw, station, camera, flaggedNight) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    const entry = BOOK.get(title);
+    if (!entry) throw new Error(`"${title}" is not in scripts/species-book.mjs`);
+    records.push({ ...entry, raw, utc: toUtc(raw), station, camera, flaggedNight });
   };
-});
-
-/** Species that share a station — drives the constellation edges. */
-const edges = [];
-const byStation = new Map();
-for (const d of detections) {
-  if (!d.st) continue;
-  const set = byStation.get(d.st) ?? new Map();
-  set.set(d.sp, (set.get(d.sp) ?? 0) + 1);
-  byStation.set(d.st, set);
-}
-for (const [station, counts] of byStation) {
-  const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 14);
-  for (let i = 0; i < top.length; i += 1) {
-    for (let j = i + 1; j < top.length; j += 1) {
-      edges.push({ a: top[i][0], b: top[j][0], station, w: Math.min(top[i][1], top[j][1]) });
+  for (const r of cameraRows) add(r.id, r['Common Name'], r.startdate, r.Hotspot.toUpperCase(), true);
+  let unnamed = 0;
+  for (const it of geo.items) {
+    if (it.title === 'Inconnu') {
+      unnamed += 1;
+      continue;
     }
+    const [lng, lat] = it.geojson.coordinates;
+    add(it.id, it.title, it.startdate, stationAt(lat, lng), it.datatype !== 'sound');
   }
+  const duplicates = cameraRows.length + geo.items.length - unnamed - records.length;
+  return { records: records.sort((a, b) => a.utc - b.utc), duplicates, unnamed, geo };
 }
-edges.sort((a, b) => b.w - a.w);
-
-const species = speciesRows
-  .map((s) => ({ ...s, stations: [...s.stations].sort() }))
-  .sort((a, b) => b.count - a.count)
-  .map((s, rank) => ({ ...s, rank }));
-
-/** Remap detection species ids onto the rank-sorted species array. */
-const remap = new Map(species.map((s, i) => [s.id, i]));
-const finalSpecies = species.map((s, i) => ({ ...s, id: i }));
-
-const stationOrder = stations.map((s) => s.id);
-
-const payload = {
-  meta: {
-    title: 'Purcari — Живой архив',
-    tz: 'Europe/Chisinau (станционное локальное время)',
-    window: {
-      firstDay: detections[0].day,
-      lastDay: detections[detections.length - 1].day,
-      days: ordMax - ordMin + 1,
-    },
-    counts: {
-      detections: detections.length,
-      acoustic: detections.filter((d) => d.src === 0).length,
-      camera: detections.filter((d) => d.src === 1).length,
-      species: finalSpecies.length,
-      birds: finalSpecies.filter((s) => s.kind === 'bird').length,
-      mammals: finalSpecies.filter((s) => s.kind === 'mammal').length,
-      stations: stations.length,
-      stationsActive: stations.filter((s) => s.status === 'active').length,
-      stationsLost: stations.filter((s) => s.status !== 'active').length,
-    },
-    shannonOverall: Number(shannon(finalSpecies.map((s) => s.count)).toFixed(3)),
-    simpsonOverall: Number(simpson(finalSpecies.map((s) => s.count)).toFixed(3)),
-    // Sampling effort differs between the two networks, which matters for any
-    // comparison of their raw counts. Measured from the data, not assumed.
-    dutyCycle: {
-      acousticMinutesPerHour: new Set(
-        detections.filter((d) => d.src === 0).map((d) => d.min % 60)
-      ).size,
-      cameraContinuous:
-        new Set(detections.filter((d) => d.src === 1).map((d) => d.min % 60)).size > 30,
-    },
-  },
-  stations,
-  species: finalSpecies,
-  // Parallel arrays keep the payload small; the runtime reads them straight
-  // into typed arrays for the particle attributes.
-  detections: {
-    sp: detections.map((d) => remap.get(d.sp)),
-    st: detections.map((d) => (d.st ? stationOrder.indexOf(d.st) : -1)),
-    min: detections.map((d) => d.min),
-    day: detections.map((d) => d.ord - ordMin),
-    src: detections.map((d) => d.src),
-    night: detections.map((d) => d.night),
-    lat: detections.map((d) => Number(d.lat.toFixed(5))),
-    lng: detections.map((d) => Number(d.lng.toFixed(5))),
-  },
-  hourly,
-  daily: [...dailyMap.values()].sort((a, b) => a.date.localeCompare(b.date)),
-  monthly: monthlyCsv.map((r) => ({ month: r.date_calc, richness: Number(r['all sites']) })),
-  diversity: diversityCsv.map((r) => ({
-    site: r.site,
-    filter: r.filtre,
-    shannon: Number(r['MAX(shannon)']),
-    simpson: Number(r['MAX(simpson)']),
-    richness: Number(r['MAX(richesse)']),
-  })),
-  edges: edges.slice(0, 260).map((e) => ({ a: remap.get(e.a), b: remap.get(e.b), w: e.w })),
-};
-
-mkdirSync(OUT_DIR, { recursive: true });
-writeFileSync(join(OUT_DIR, 'installation.json'), JSON.stringify(payload));
-
-/** Slimmed GeoJSON so the legacy dashboard's /data.geojson fetch resolves. */
-writeFileSync(
-  join(OUT_DIR, 'data.geojson'),
-  JSON.stringify({
-    count: geo.count,
-    items: geo.items.map((it) => ({
-      id: it.id,
-      title: it.title,
-      datatype: it.datatype,
-      startdate: it.startdate,
-      enddate: it.enddate,
-      properties: it.properties,
-      geojson: it.geojson,
-    })),
-  })
-);
 
 /**
- * The legacy dashboard fetches these straight from the site root, so they have
- * to live in public/ alongside everything else the build serves.
+ * The animals set the clock. Strictly diurnal birds must not sing in the dark,
+ * nightjars must not churr in daylight, and the platform's own day/night flag has
+ * to agree with the sun. Returns the share of contradictions for an offset.
  */
-for (const csv of [
-  '20251110_100018.csv',
-  '20251110_100109.csv',
-  '20251110_100135.csv',
-  '20251110_100150.csv',
-]) {
-  writeFileSync(join(OUT_DIR, csv), readFileSync(join(ROOT, csv)));
+export function auditClock(records, geo, offset) {
+  const DIURNAL = new Set([
+    'Merops apiaster', 'Hirundo rustica', 'Delichon urbicum', 'Carduelis carduelis',
+    'Chloris chloris', 'Buteo buteo', 'Linaria cannabina', 'Phasianus colchicus', 'Parus major',
+  ]);
+  const elev = (raw) => solarElevation(toUtc(raw, offset));
+  const day = records.filter((r) => DIURNAL.has(r.sci));
+  const nightjar = records.filter((r) => r.sci === 'Caprimulgus europaeus');
+  const flagged = geo.items.filter((i) => i.datatype !== 'sound');
+  return {
+    diurnalInDark: day.filter((r) => elev(r.raw) < -4).length / day.length,
+    nightjarInSun: nightjar.filter((r) => elev(r.raw) > -3).length / nightjar.length,
+    flagDisagrees:
+      flagged.filter((i) => elev(i.startdate) < -4 !== i.properties.isnight).length / flagged.length,
+  };
 }
 
-const size = (n) => `${(n / 1024).toFixed(0)} KB`;
-console.log(`installation.json  ${size(JSON.stringify(payload).length)}`);
-console.log(
-  `  ${payload.meta.counts.detections} detections · ${payload.meta.counts.species} species · ` +
-    `${payload.meta.counts.stations} stations · ${payload.meta.window.days} days`
-);
-console.log(`  acoustic ${payload.meta.counts.acoustic} / camera ${payload.meta.counts.camera}`);
-console.log(`  peak hour audio ${hourly.audio.indexOf(Math.max(...hourly.audio))}:00, camera ${hourly.camera.indexOf(Math.max(...hourly.camera))}:00`);
+// --------------------------------------------------------------------- build
+
+const shannon = (counts) => {
+  const total = counts.reduce((a, b) => a + b, 0);
+  return -counts.reduce((h, n) => (n ? h + (n / total) * Math.log(n / total) : h), 0);
+};
+
+export function build() {
+  const { records, duplicates, unnamed, geo } = readRecords();
+
+  const audit = auditClock(records, geo, EXPORT_UTC_OFFSET);
+  if (audit.diurnalInDark > 0.01 || audit.nightjarInSun > 0.03 || audit.flagDisagrees > 0.07) {
+    throw new Error(`the clock no longer fits the animals: ${JSON.stringify(audit)}`);
+  }
+
+  const localDay = (utc) => Math.floor((utc + LOCAL_UTC_OFFSET * 3600000) / 86400000);
+  const localMinute = (utc) => Math.floor((utc / 60000 + LOCAL_UTC_OFFSET * 60) % 1440);
+  const day0 = localDay(records[0].utc);
+  const days = localDay(records[records.length - 1].utc) - day0 + 1;
+  const iso = (d) => new Date((day0 + d) * 86400000).toISOString().slice(0, 10);
+
+  const bySci = new Map();
+  for (const r of records) {
+    const s = bySci.get(r.sci) ?? {
+      ru: r.ru, sci: r.sci, kind: r.kind, voice: r.voice, count: 0, camera: 0,
+      iucn: IUCN[r.sci] ?? null, doubtful: DOUBTFUL.has(r.sci), hours: Array(24).fill(0),
+    };
+    s.count += 1;
+    if (r.camera) s.camera += 1;
+    s.hours[Math.floor(localMinute(r.utc) / 60)] += 1;
+    bySci.set(r.sci, s);
+  }
+  const species = [...bySci.values()]
+    .sort((a, b) => b.count - a.count || a.sci.localeCompare(b.sci))
+    .map((s, id) => ({ id, ...s }));
+  const speciesId = new Map(species.map((s) => [s.sci, s.id]));
+
+  const stationIds = Object.keys(STATIONS);
+  const stations = stationIds.map((id) => {
+    const own = records.filter((r) => r.station === id);
+    return {
+      id, ...STATIONS[id], audio: own.filter((r) => !r.camera).length,
+      camera: own.filter((r) => r.camera).length, total: own.length,
+      richness: new Set(own.map((r) => r.sci)).size,
+    };
+  });
+
+  const hourly = { audio: Array(24).fill(0), camera: Array(24).fill(0) };
+  const daily = Array.from({ length: days }, (_, d) => ({ date: iso(d), audio: 0, camera: 0 }));
+  for (const r of records) {
+    const net = r.camera ? 'camera' : 'audio';
+    hourly[net][Math.floor(localMinute(r.utc) / 60)] += 1;
+    daily[localDay(r.utc) - day0][net] += 1;
+  }
+
+  // Species heard or seen at the same station, strongest pairs first.
+  const pairs = new Map();
+  for (const id of stationIds) {
+    const counts = new Map();
+    for (const r of records) {
+      if (r.station === id) counts.set(r.sci, (counts.get(r.sci) ?? 0) + 1);
+    }
+    const top = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 14);
+    top.forEach(([a, na], i) =>
+      top.slice(i + 1).forEach(([b, nb]) => {
+        const key = [speciesId.get(a), speciesId.get(b)].sort((x, y) => x - y).join('-');
+        pairs.set(key, (pairs.get(key) ?? 0) + Math.min(na, nb));
+      })
+    );
+  }
+  const edges = [...pairs]
+    .map(([key, w]) => [...key.split('-').map(Number), w])
+    .sort((a, b) => b[2] - a[2])
+    .slice(0, 180);
+
+  const acousticDays = daily.flatMap((d, i) => (d.audio ? [i] : []));
+  const counts = species.map((s) => s.count);
+  const acoustic = records.filter((r) => !r.camera).length;
+
+  return {
+    meta: {
+      firstDay: iso(0), lastDay: iso(days - 1), days,
+      acousticSpan: [acousticDays[0], acousticDays[acousticDays.length - 1]],
+      records: records.length, acoustic, camera: records.length - acoustic,
+      species: species.length, birds: species.filter((s) => s.kind === 'bird').length,
+      mammals: species.filter((s) => s.kind === 'mammal').length,
+      doubtful: species.filter((s) => s.doubtful).length,
+      shannon: Number(shannon(counts).toFixed(2)),
+      duplicates, unnamed,
+    },
+    sun: Array.from({ length: days }, (_, d) => sunTimes((day0 + d) * 86400000)),
+    stations, species,
+    detections: {
+      sp: records.map((r) => speciesId.get(r.sci)),
+      st: records.map((r) => stationIds.indexOf(r.station)),
+      min: records.map((r) => localMinute(r.utc)),
+      day: records.map((r) => localDay(r.utc) - day0),
+      src: records.map((r) => (r.camera ? 1 : 0)),
+    },
+    hourly, daily, edges,
+    sites: parseCsv('20251110_100150.csv')
+      .filter((r) => r.filtre === 'all species')
+      .map((r) => ({
+        site: r.site, shannon: Number(r['MAX(shannon)']),
+        simpson: Number(r['MAX(simpson)']), richness: Number(r['MAX(richesse)']),
+      })),
+  };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const payload = build();
+  mkdirSync(OUT, { recursive: true });
+  writeFileSync(join(OUT, 'installation.json'), JSON.stringify(payload));
+
+  // The analytical dashboard fetches these straight from the site root.
+  const geo = JSON.parse(readFileSync(join(ROOT, 'data.geojson'), 'utf8'));
+  writeFileSync(
+    join(OUT, 'data.geojson'),
+    JSON.stringify({
+      count: geo.count,
+      items: geo.items.map(({ id, title, datatype, startdate, enddate, properties, geojson }) => ({
+        id, title, datatype, startdate, enddate, properties, geojson,
+      })),
+    })
+  );
+  for (const f of ['20251110_100109.csv', '20251110_100135.csv', '20251110_100150.csv']) {
+    writeFileSync(join(OUT, f), readFileSync(join(ROOT, f)));
+  }
+  const m = payload.meta;
+  const peak = (a) => `${a.indexOf(Math.max(...a))}:00`;
+  console.log(
+    `installation.json: ${m.records} records (${m.acoustic} heard, ${m.camera} seen), ` +
+      `${m.species} species, ${m.doubtful} doubtful; dropped ${m.duplicates} duplicates and ` +
+      `${m.unnamed} unnamed; peaks ${peak(payload.hourly.audio)} / ${peak(payload.hourly.camera)} local`
+  );
+}

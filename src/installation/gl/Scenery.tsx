@@ -1,10 +1,6 @@
 /**
- * Stage dressing that is not a detection and not the basemap: the 24 hour dial,
- * the co-occurrence web, the station beacons and the diversity plinths.
- *
- * Each piece knows which acts it belongs to and fades itself in and out, so the
- * stage dresses and undresses around the particle cloud without any of it being
- * mounted or unmounted mid-transition.
+ * What the abstract acts stand on. Each piece fades with its act; nothing is
+ * mounted or torn down mid-flight.
  */
 
 import { useEffect, useMemo, useRef } from 'react';
@@ -13,375 +9,285 @@ import {
   AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
+  CircleGeometry,
   Color,
   DoubleSide,
   Group,
   LineBasicMaterial,
-  Material,
+  LineSegments,
   Mesh,
   MeshBasicMaterial,
   RingGeometry,
-  ShaderMaterial,
 } from 'three';
+import type { ActKey } from '../acts';
 import type { Archive } from '../data';
+import {
+  DIAL, SEASON, SECTIONS, SITE_X, TAIL, choirSeats, hourAngle, seasonY, siteRadius, tailZ,
+} from '../layouts';
+import { INK } from '../theme';
+import { skyAt } from '../world';
 import type { FieldControls } from './ParticleField';
-import { BLOOM_REACH, CHRONOS_RINGS, bloomSites, geoProjector, speciesNodes } from '../layouts';
-import { PALETTE, ZONE_COLOR } from '../theme';
 
-/** Eases a material's opacity toward a target; returns the group ref to attach. */
-function useFade(target: number, speed = 2.2) {
-  const group = useRef<Group>(null);
-  const current = useRef(target);
-  useFrame((_, delta) => {
-    if (!group.current) return;
-    current.current += (target - current.current) * Math.min(1, delta * speed);
-    const v = current.current;
-    group.current.visible = v > 0.002;
-    group.current.traverse((obj) => {
-      const mat = (obj as Mesh).material as Material | Material[] | undefined;
-      if (!mat) return;
-      for (const m of Array.isArray(mat) ? mat : [mat]) {
-        const base = (m.userData.baseOpacity ?? 1) * v;
-        // Shader materials carry their own uOpacity; the built-ins use .opacity.
-        const uniforms = (m as ShaderMaterial).uniforms;
-        if (uniforms?.uOpacity) uniforms.uOpacity.value = base;
-        else if ('opacity' in m) (m as MeshBasicMaterial).opacity = base;
-      }
-    });
-  });
+type Fading = LineBasicMaterial | MeshBasicMaterial;
+
+/** Line soup with a colour per segment. */
+class Lines {
+  private p: number[] = [];
+  private c: number[] = [];
+  private k = new Color();
+
+  add(a: [number, number, number], b: [number, number, number], hex: string, level = 1) {
+    this.p.push(...a, ...b);
+    this.k.set(hex).multiplyScalar(level);
+    for (let i = 0; i < 2; i += 1) this.c.push(this.k.r, this.k.g, this.k.b);
+  }
+
+  path(at: (t: number) => [number, number, number], steps: number, hex: string, level = 1) {
+    for (let i = 0; i < steps; i += 1) this.add(at(i / steps), at((i + 1) / steps), hex, level);
+  }
+
+  build() {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array(this.p), 3));
+    g.setAttribute('color', new BufferAttribute(new Float32Array(this.c), 3));
+    return new LineSegments(
+      g,
+      new LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false })
+    );
+  }
+}
+
+const circle = (r: number, y = 0, cx = 0, cz = 0) => (t: number): [number, number, number] => [
+  cx + Math.cos(t * Math.PI * 2) * r, y, cz + Math.sin(t * Math.PI * 2) * r,
+];
+
+function stationMarks(archive: Archive) {
+  const group = new Group();
+  for (const s of archive.stations) {
+    const [x, z] = archive.projection.project(s.lat, s.lng);
+    const y = archive.projection.ground(s.lat, s.lng);
+    const tone = s.status === 'active' ? INK.lime : s.status === 'moved' ? INK.amber : INK.doubt;
+    const ring = new Mesh(
+      new RingGeometry(1.35, 1.5, 56),
+      new MeshBasicMaterial({ color: tone, transparent: true, side: DoubleSide, depthWrite: false, depthTest: false })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, y + 0.35, z);
+    ring.renderOrder = 5;
+    ring.userData.level = s.status === 'active' ? 0.75 : 0.9;
+    group.add(ring);
+  }
   return group;
 }
 
-function tagOpacity<T extends Material>(material: T, base: number): T {
-  material.userData.baseOpacity = base;
-  material.opacity = base;
-  material.transparent = true;
-  return material;
+/** The sky of 4 August as a band: every ten minutes in the colour it had. */
+function dialPlate(archive: Archive) {
+  const group = new Group();
+  const R0 = DIAL.inner + 3.4;
+  const R1 = DIAL.outer - 3;
+  const N = 288;
+  const pos: number[] = [];
+  const col: number[] = [];
+  const at = (i: number, r: number): [number, number, number] => {
+    const a = hourAngle((i / N) * 1440);
+    return [Math.cos(a) * r, 0, Math.sin(a) * r];
+  };
+  for (let i = 0; i < N; i += 1) {
+    const sky = skyAt(((i + 0.5) / N) * 24);
+    const inner = sky.mid.clone().lerp(sky.zenith, 0.35).multiplyScalar(0.85);
+    const outer = sky.glow.clone().lerp(sky.horizon, 0.45).multiplyScalar(0.8);
+    const quad: Array<[[number, number, number], Color]> = [
+      [at(i, R0), inner], [at(i, R1), outer], [at(i + 1, R1), outer],
+      [at(i, R0), inner], [at(i + 1, R1), outer], [at(i + 1, R0), inner],
+    ];
+    for (const [p, c] of quad) {
+      pos.push(...p);
+      col.push(c.r, c.g, c.b);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
+  const plate = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, transparent: true, side: DoubleSide, depthWrite: false }));
+  group.add(plate);
+
+  const lines = new Lines();
+  for (let h = 0; h < 24; h += 1) {
+    const a = hourAngle(h * 60);
+    const long = h % 3 === 0;
+    lines.add([Math.cos(a) * 14.2, 0, Math.sin(a) * 14.2], [Math.cos(a) * (long ? 15.6 : 14.8), 0, Math.sin(a) * (long ? 15.6 : 14.8)], INK.lime, long ? 0.8 : 0.35);
+  }
+  const [rise, set] = archive.sun[Math.min(67, archive.sun.length - 1)];
+  for (const m of [rise, set]) {
+    const a = hourAngle(m);
+    lines.add([Math.cos(a) * 14.2, 0.03, Math.sin(a) * 14.2], [Math.cos(a) * 29.4, 0.03, Math.sin(a) * 29.4], INK.amber, 1);
+  }
+  lines.path(circle(DIAL.inner - 1.6), 160, INK.lime, 0.16);
+  lines.path(circle(DIAL.outer + 0.9), 200, INK.lime, 0.16);
+  group.add(lines.build());
+
+  const hand = new Group();
+  const needle = new Lines();
+  needle.add([13, 0.1, 0], [30.5, 0.1, 0], INK.lime, 0.9);
+  const sun = new Mesh(new CircleGeometry(0.75, 32), new MeshBasicMaterial({ color: '#fff3d8', transparent: true, side: DoubleSide }));
+  sun.rotation.x = -Math.PI / 2;
+  sun.position.set((R0 + R1) / 2, 0.12, 0);
+  hand.add(needle.build(), sun);
+  group.add(hand);
+  return { group, hand };
 }
 
-// ---------------------------------------------------------------------------
-// The 24 hour dial: two rings — acoustic inside, camera outside — plus spokes
-// every three hours and a marker on the horizon.
-// ---------------------------------------------------------------------------
-function ChronosGuides({
-  active,
-  controls,
-}: {
-  active: number;
-  controls: React.MutableRefObject<FieldControls>;
-}) {
-  const group = useFade(active);
-  const hand = useRef<Group>(null);
-
-  const { rings, spokes } = useMemo(() => {
-    const ringGeo = new BufferGeometry();
-    const rv: number[] = [];
-    for (const radius of [CHRONOS_RINGS.inner, CHRONOS_RINGS.outer]) {
-      const SEG = 240;
-      for (let i = 0; i < SEG; i += 1) {
-        const a0 = (i / SEG) * Math.PI * 2 - Math.PI / 2;
-        const a1 = ((i + 1) / SEG) * Math.PI * 2 - Math.PI / 2;
-        rv.push(Math.cos(a0) * radius, 0, Math.sin(a0) * radius);
-        rv.push(Math.cos(a1) * radius, 0, Math.sin(a1) * radius);
-      }
+function seasonCage(archive: Archive) {
+  const group = new Group();
+  const lines = new Lines();
+  const { days } = archive.meta;
+  const wall = SEASON.radius - 0.9;
+  const at = (day: number, minute: number, r = wall): [number, number, number] => {
+    const a = hourAngle(minute);
+    return [Math.cos(a) * r, seasonY(archive, day), Math.sin(a) * r];
+  };
+  // Night, as a dark drape that widens as August comes.
+  const pos: number[] = [];
+  const SLICES = 26;
+  for (let d = 0; d < days - 1; d += 1) {
+    const [r0, s0] = archive.sun[d];
+    const [r1, s1] = archive.sun[d + 1];
+    for (let k = 0; k < SLICES; k += 1) {
+      const m0 = (t: number) => s0 + (r0 + 1440 - s0) * t;
+      const m1 = (t: number) => s1 + (r1 + 1440 - s1) * t;
+      const a = at(d, m0(k / SLICES)), b = at(d, m0((k + 1) / SLICES));
+      const c = at(d + 1, m1((k + 1) / SLICES)), e = at(d + 1, m1(k / SLICES));
+      pos.push(...a, ...b, ...c, ...a, ...c, ...e);
     }
-    ringGeo.setAttribute('position', new BufferAttribute(Float32Array.from(rv), 3));
+    lines.add(at(d, r0), at(d + 1, r1), INK.amber, 1);
+    lines.add(at(d, s0), at(d + 1, s1), '#ff7d55', 0.9);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  const night = new Mesh(g, new MeshBasicMaterial({ color: '#3f55b8', transparent: true, side: DoubleSide, depthWrite: false, blending: AdditiveBlending }));
+  night.userData.level = 0.13;
+  group.add(night);
 
-    const spokeGeo = new BufferGeometry();
-    const sv: number[] = [];
-    for (let h = 0; h < 24; h += 3) {
-      const a = (h / 24) * Math.PI * 2 - Math.PI / 2;
-      const inner = CHRONOS_RINGS.inner - 3.5;
-      const outer = CHRONOS_RINGS.outer + 3.5;
-      sv.push(Math.cos(a) * inner, 0, Math.sin(a) * inner);
-      sv.push(Math.cos(a) * outer, 0, Math.sin(a) * outer);
-    }
-    spokeGeo.setAttribute('position', new BufferAttribute(Float32Array.from(sv), 3));
-
-    return { rings: ringGeo, spokes: spokeGeo };
-  }, []);
-
-  const ringMat = useMemo(
-    () => tagOpacity(new LineBasicMaterial({ color: new Color('#2b4a6b'), blending: AdditiveBlending, depthWrite: false }), 0.55),
-    []
-  );
-  const spokeMat = useMemo(
-    () => tagOpacity(new LineBasicMaterial({ color: new Color('#24384f'), blending: AdditiveBlending, depthWrite: false }), 0.4),
-    []
-  );
-
-  const handGeo = useMemo(() => {
-    const g = new BufferGeometry();
-    g.setAttribute(
-      'position',
-      new BufferAttribute(
-        Float32Array.from([CHRONOS_RINGS.inner - 7, 0, 0, CHRONOS_RINGS.outer + 4, 0, 0]),
-        3
-      )
-    );
-    return g;
-  }, []);
-
-  const handMat = useMemo(
-    () =>
-      tagOpacity(
-        new LineBasicMaterial({ color: new Color(PALETTE.gold), blending: AdditiveBlending, depthWrite: false }),
-        0.7
-      ),
-    []
-  );
-
-  useFrame(() => {
-    // Follows the same minute the particle shader is lighting.
-    const minute = controls.current.sweep;
-    if (hand.current) {
-      hand.current.visible = minute >= 0;
-      if (minute >= 0) hand.current.rotation.y = -((minute / 1440) * Math.PI * 2 - Math.PI / 2);
-    }
+  archive.daily.forEach((d, i) => {
+    if (!d.date.endsWith('-01')) return;
+    lines.path(circle(SEASON.radius + 2.6, seasonY(archive, i)), 120, INK.lime, 0.22);
   });
-
-  useEffect(
-    () => () => {
-      rings.dispose();
-      spokes.dispose();
-      handGeo.dispose();
-    },
-    [rings, spokes, handGeo]
-  );
-
-  return (
-    <group ref={group}>
-      <lineSegments geometry={rings} material={ringMat} />
-      <lineSegments geometry={spokes} material={spokeMat} />
-      <group ref={hand}>
-        <lineSegments geometry={handGeo} material={handMat} />
-      </group>
-    </group>
-  );
+  for (const d of archive.meta.acousticSpan) {
+    lines.path(circle(SEASON.radius + 2.6, seasonY(archive, d)), 120, INK.lime, 0.5);
+  }
+  group.add(lines.build());
+  return group;
 }
 
-// ---------------------------------------------------------------------------
-// Co-occurrence web: species recorded at the same station, strongest 260 pairs.
-// ---------------------------------------------------------------------------
-function VoiceEdges({ archive, active }: { archive: Archive; active: number }) {
-  const group = useFade(active, 1.6);
-
-  const geometry = useMemo(() => {
-    const nodes = speciesNodes(archive);
-    const verts: number[] = [];
-    const colors: number[] = [];
-    const warm = new Color(PALETTE.gold);
-    const cool = new Color(PALETTE.cyan);
-    const maxW = Math.max(...archive.edges.map((e) => e.w), 1);
-
-    const along: number[] = [];
-    const phase: number[] = [];
-
-    archive.edges.forEach((e, i) => {
-      const t = Math.min(1, e.w / maxW);
-      const c = cool.clone().lerp(warm, t);
-      verts.push(nodes[e.a * 3], nodes[e.a * 3 + 1], nodes[e.a * 3 + 2]);
-      verts.push(nodes[e.b * 3], nodes[e.b * 3 + 1], nodes[e.b * 3 + 2]);
-      const amp = 0.1 + t * 0.5;
-      colors.push(c.r * amp, c.g * amp, c.b * amp, c.r * amp, c.g * amp, c.b * amp);
-      along.push(0, 1);
-      // Deterministic per-edge offset, so the web pulses unevenly like a network.
-      const p = ((i * 2654435761) % 1000) / 1000;
-      phase.push(p, p);
-    });
-
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(Float32Array.from(verts), 3));
-    g.setAttribute('color', new BufferAttribute(Float32Array.from(colors), 3));
-    g.setAttribute('aAlong', new BufferAttribute(Float32Array.from(along), 1));
-    g.setAttribute('aPhase', new BufferAttribute(Float32Array.from(phase), 1));
-    return g;
-  }, [archive]);
-
-  const material = useMemo(() => {
-    const m = new ShaderMaterial({
-      vertexShader: /* glsl */ `
-        attribute float aAlong;
-        attribute float aPhase;
-        varying vec3 vColor;
-        varying float vAlong;
-        varying float vPhase;
-        void main(){
-          vColor = color;
-          vAlong = aAlong;
-          vPhase = aPhase;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        precision highp float;
-        uniform float uTime;
-        uniform float uOpacity;
-        varying vec3 vColor;
-        varying float vAlong;
-        varying float vPhase;
-        void main(){
-          // A charge running from one species to the other it was heard beside.
-          float head = fract(uTime * 0.24 + vPhase);
-          float spark = exp(-pow((vAlong - head) * 7.0, 2.0));
-          vec3 col = vColor * (1.0 + spark * 1.8);
-          gl_FragColor = vec4(col, (0.5 + spark * 0.35) * uOpacity);
-        }
-      `,
-      uniforms: { uTime: { value: 0 }, uOpacity: { value: 0.85 } },
-      vertexColors: true,
-      transparent: true,
-      depthWrite: false,
-      blending: AdditiveBlending,
-    });
-    m.userData.baseOpacity = 0.85;
-    return m;
-  }, []);
-
-  useFrame((_, delta) => {
-    material.uniforms.uTime.value += delta;
-  });
-
-  useEffect(() => () => geometry.dispose(), [geometry]);
-
-  return (
-    <group ref={group}>
-      <lineSegments geometry={geometry} material={material} />
-    </group>
-  );
+function choirStage(archive: Archive) {
+  const lines = new Lines();
+  const { seats, arcs } = choirSeats(archive);
+  const rows = new Map<string, number[]>();
+  for (const s of seats.values()) {
+    const r = Math.hypot(s.x, s.z);
+    const key = `${s.section}|${r.toFixed(1)}|${s.y}`;
+    rows.set(key, [...(rows.get(key) ?? []), Math.atan2(-s.z, s.x)]);
+  }
+  for (const [key, angles] of rows) {
+    const [, r, y] = key.split('|').map(Number);
+    const a0 = Math.min(...angles) - 0.05;
+    const a1 = Math.max(...angles) + 0.05;
+    lines.path((t) => {
+      const a = a0 + (a1 - a0) * t;
+      return [Math.cos(a) * r, y + 0.3, -Math.sin(a) * r];
+    }, 14, INK.stone, 0.32);
+  }
+  arcs.forEach((a) => lines.add([Math.cos(a) * 9, 0, -Math.sin(a) * 9], [Math.cos(a) * 11.5, 0, -Math.sin(a) * 11.5], INK.stone, 0.5));
+  const group = new Group();
+  group.add(lines.build());
+  return group;
 }
 
-// ---------------------------------------------------------------------------
-// Station beacons: a ring on the ground at each real coordinate, coloured by
-// biodiversity zone; silenced stations pulse.
-// ---------------------------------------------------------------------------
-function StationBeacons({ archive, active }: { archive: Archive; active: number }) {
-  const group = useFade(active);
-  const pulses = useRef<Array<{ mesh: Mesh; lost: boolean; phase: number }>>([]);
-
-  const items = useMemo(() => {
-    const geo = geoProjector(archive);
-    return archive.stations.map((s, i) => {
-      const [x, z] = geo.project(s.lat, s.lng);
-      const ring = new RingGeometry(1.5, 1.75, 64);
-      const mat = tagOpacity(
-        new MeshBasicMaterial({
-          color: new Color(s.status === 'active' ? ZONE_COLOR[s.zone] : PALETTE.wine),
-          side: DoubleSide,
-          blending: AdditiveBlending,
-          depthWrite: false,
-        }),
-        s.status === 'active' ? 0.75 : 0.5
-      );
-      return { station: s, x, y: geo.ground(s.lat, s.lng) + 0.35, z, ring, mat, phase: i * 0.7 };
-    });
-  }, [archive]);
-
-  useEffect(
-    () => () => {
-      for (const it of items) {
-        it.ring.dispose();
-        it.mat.dispose();
-      }
-    },
-    [items]
-  );
-
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime;
-    for (const p of pulses.current) {
-      if (!p.mesh) continue;
-      const beat = p.lost
-        ? 1 + Math.sin(t * 2.4 + p.phase) * 0.14 * (0.5 + 0.5 * Math.sin(t * 0.7))
-        : 1 + Math.sin(t * 0.9 + p.phase) * 0.05;
-      p.mesh.scale.setScalar(beat);
-    }
-  });
-
-  return (
-    <group ref={group}>
-      {items.map((it, i) => (
-        <mesh
-          key={it.station.id}
-          ref={(m) => {
-            if (m) pulses.current[i] = { mesh: m, lost: it.station.status !== 'active', phase: it.phase };
-          }}
-          geometry={it.ring}
-          material={it.mat}
-          position={[it.x, it.y, it.z]}
-          rotation={[-Math.PI / 2, 0, 0]}
-        />
-      ))}
-    </group>
-  );
+function tailFloor(archive: Archive) {
+  const lines = new Lines();
+  const N = archive.species.length;
+  lines.add([0, 0, TAIL.near + 2], [0, 0, TAIL.far - 4], INK.stone, 0.5);
+  for (let i = 0; i < N; i += 10) lines.add([-1.6, 0, tailZ(archive, i)], [1.6, 0, tailZ(archive, i)], INK.stone, 0.4);
+  const group = new Group();
+  group.add(lines.build());
+  return group;
 }
 
-// ---------------------------------------------------------------------------
-// Plinths under the four diversity blooms.
-// ---------------------------------------------------------------------------
-function BloomPlinths({ archive, active }: { archive: Archive; active: number }) {
-  const group = useFade(active);
-
-  const items = useMemo(() => {
-    return bloomSites(archive).map((s) => {
-      // Three quarters of the bloom's reach — where the grains actually end up,
-      // rather than the theoretical maximum of the rose curve.
-      const radius = BLOOM_REACH(s.shannon) * 0.75;
-      const ring = new RingGeometry(radius * 0.985, radius, 96);
-      const mat = tagOpacity(
-        new MeshBasicMaterial({
-          color: new Color(s.accent),
-          side: DoubleSide,
-          blending: AdditiveBlending,
-          depthWrite: false,
-        }),
-        0.5
-      );
-      return { site: s, ring, mat };
-    });
-  }, [archive]);
-
-  useEffect(
-    () => () => {
-      for (const it of items) {
-        it.ring.dispose();
-        it.mat.dispose();
-      }
-    },
-    [items]
-  );
-
-  return (
-    <group ref={group}>
-      {items.map((it) => (
-        <mesh
-          key={it.site.site}
-          geometry={it.ring}
-          material={it.mat}
-          position={[it.site.center[0], -8, it.site.center[2]]}
-          rotation={[-Math.PI / 2, 0, 0]}
-        />
-      ))}
-    </group>
-  );
+function siteOutlines(archive: Archive) {
+  const lines = new Lines();
+  for (const s of archive.sites) {
+    const cx = SITE_X[s.site] ?? 0;
+    const r = siteRadius(s);
+    const home = s.site === 'Purcari';
+    lines.path((t) => [cx + Math.cos(t * Math.PI * 2) * r, Math.sin(t * Math.PI * 2) * r, 0], 160, INK.lime, home ? 0.55 : 0.4);
+    if (home) continue;
+    // One empty petal per species: a shape, with nothing recorded inside it.
+    lines.path((t) => {
+      const a = t * Math.PI * 2;
+      const q = r * (0.3 + 0.7 * Math.abs(Math.cos((a * s.richness) / 2)));
+      return [cx + Math.cos(a) * q, Math.sin(a) * q, 0];
+    }, s.richness * 26, INK.dusk, 0.5);
+  }
+  const group = new Group();
+  group.add(lines.build());
+  return group;
 }
 
-export function Scenery({
-  archive,
-  act,
-  controls,
-}: {
+export function Scenery({ archive, act, controls }: {
   archive: Archive;
-  /** Act key rather than index, so reordering the score cannot desync the stage. */
-  act: string;
+  act: ActKey;
   controls: React.MutableRefObject<FieldControls>;
 }) {
+  const set = useMemo(() => {
+    const dial = dialPlate(archive);
+    const pieces: Array<{ group: Group; acts: ActKey[]; level: number }> = [
+      { group: stationMarks(archive), acts: ['land', 'stations'], level: 0 },
+      { group: dial.group, acts: ['dial'], level: 0 },
+      { group: seasonCage(archive), acts: ['season'], level: 0 },
+      { group: choirStage(archive), acts: ['choir'], level: 0 },
+      { group: tailFloor(archive), acts: ['tail'], level: 0 },
+      { group: siteOutlines(archive), acts: ['index'], level: 0 },
+    ];
+    return { pieces, hand: dial.hand };
+  }, [archive]);
+
+  useEffect(
+    () => () =>
+      set.pieces.forEach(({ group }) =>
+        group.traverse((o) => {
+          const m = o as Mesh;
+          m.geometry?.dispose();
+          (m.material as Fading | undefined)?.dispose?.();
+        })
+      ),
+    [set]
+  );
+
+  const first = useRef(true);
+  useFrame((_, delta) => {
+    for (const p of set.pieces) {
+      const goal = p.acts.includes(act) ? 1 : 0;
+      p.level += (goal - p.level) * (first.current ? 1 : 1 - Math.exp(-delta * (goal ? 1.3 : 3.2)));
+      p.group.visible = p.level > 0.004;
+      if (!p.group.visible) continue;
+      p.group.traverse((o) => {
+        const m = (o as Mesh).material as Fading | undefined;
+        if (m) m.opacity = p.level * (o.userData.level ?? 1);
+      });
+    }
+    first.current = false;
+    const m = controls.current.sweep;
+    set.hand.visible = m >= 0;
+    if (m >= 0) set.hand.rotation.y = -hourAngle(m);
+  });
+
   return (
     <>
-      <StationBeacons archive={archive} active={act === 'land' || act === 'stations' ? 1 : 0} />
-      <ChronosGuides active={act === 'chronos' ? 1 : 0} controls={controls} />
-      <VoiceEdges archive={archive} active={act === 'voices' ? 1 : 0} />
-      <BloomPlinths archive={archive} active={act === 'index' ? 1 : 0} />
+      {set.pieces.map((p) => (
+        <primitive key={p.acts.join()} object={p.group} />
+      ))}
     </>
   );
 }
+
+export { SECTIONS };

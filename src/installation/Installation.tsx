@@ -1,556 +1,519 @@
 /**
  * PURCARI — LIVING ARCHIVE
  *
- * A media-art installation that is also a dashboard: 3015 real detections from
- * the estate's 2025 biodiversity monitoring, rendered as a single cloud of light
- * that reorganises itself into six readings of the same season.
+ * 2 999 records of birds heard and animals seen at Château Purcari in the summer
+ * of 2025, staged as one night and one day at the place they were made.
  *
- * Interaction is deliberately shallow — arrows, scroll, one scrubber — because
- * the piece has to survive on a wall with nobody driving it. Left alone it plays
- * itself.
+ * It has to work for a visitor who touches it and for an empty room. So: input
+ * always wins over the show, the show resumes when the room goes quiet, and
+ * whatever a visitor did to the camera or the filters undoes itself.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas } from '@react-three/fiber';
-import { ACESFilmicToneMapping, Vector3 } from 'three';
-import { ACTS } from './acts';
-import { KIND_LABEL, describeDetection, useArchive, type Archive, type DetectionDetail } from './data';
-import { makeContext, type Layout, type LayoutContext } from './layouts';
-import { labelsForAct } from './labels';
-import { ParticleField, type FieldControls } from './gl/ParticleField';
-import { Labels, type LabelRegistry } from './gl/Labels';
-import { Landscape } from './gl/Landscape';
-import { Scenery } from './gl/Scenery';
-import { PostFX } from './gl/PostFX';
-import { Rig, type TransitionState } from './gl/Rig';
-import { Panel } from './ui/Panels';
-import { Scrubber } from './ui/Scrubber';
-import { Cursor } from './ui/Cursor';
-import { Inspector } from './ui/Inspector';
-import { Picker } from './gl/Picker';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { ACESFilmicToneMapping, PCFSoftShadowMap, Vector2, Vector3 } from 'three';
+import '@fontsource/old-standard-tt/cyrillic-400.css';
+import '@fontsource/old-standard-tt/latin-400.css';
+import '@fontsource/old-standard-tt/cyrillic-400-italic.css';
+import '@fontsource/old-standard-tt/latin-400-italic.css';
+import './ui/golos.css';
 import './ui/installation.css';
+import { ACTS } from './acts';
+import { Soundscape } from './audio';
+import { clock, formatDate, useArchive, type Archive } from './data';
+import { SECTIONS, makeContext, type Layout } from './layouts';
+import { labelsFor } from './labels';
+import { makeWorld } from './world';
+import { Director, type Flight, type Handle } from './gl/Director';
+import { Estate, makeRipples } from './gl/Estate';
+import { Hands, type Hover } from './gl/Hands';
+import { Labels, type Insets, type LabelNodes } from './gl/Labels';
+import { Lights } from './gl/Lights';
+import { ParticleField, type FieldControls } from './gl/ParticleField';
+import { PostFX } from './gl/PostFX';
+import { Scenery } from './gl/Scenery';
+import { Sky } from './gl/Sky';
+import { Valley } from './gl/Valley';
+import { Ledger, type Filters } from './ui/Ledger';
+import { Notes } from './ui/Notes';
+import { Record } from './ui/Record';
 
-const AUTOPLAY_SECONDS = 16;
-const IDLE_SECONDS = 45;
-const SEASON_SECONDS = 26;
-const SWEEP_SECONDS = 19;
+const ACT_SECONDS = 22;
+/** Quiet time before the show takes over again; longer with something open. */
+const IDLE = 14;
+const IDLE_READING = 75;
+const SWEEP_SECONDS = 34;
+const SUMMER_SECONDS = 15;
+
+const query = new URLSearchParams(globalThis.location?.search ?? '');
+const KIOSK = query.has('kiosk');
+
+type Tier = { samples: number; mirror: number; shadows: number; dpr: number };
+const TIERS: { [k: string]: Tier } = {
+  high: { samples: 4, mirror: 1024, shadows: 2048, dpr: 1.75 },
+  low: { samples: 2, mirror: 512, shadows: 1024, dpr: 1.4 },
+  min: { samples: 0, mirror: 256, shadows: 0, dpr: 1 },
+};
+const tier = (): Tier =>
+  TIERS[query.get('q') ?? ''] ??
+  (globalThis.matchMedia?.('(pointer: coarse), (max-width: 820px)').matches ? TIERS.low : TIERS.high);
+
+/** Gives up resolution, never frame rate. */
+function Pace({ limit }: { limit: number }) {
+  const setDpr = useThree((s) => s.setDpr);
+  const m = useRef({ t: 0, n: 0, dpr: 0, wait: 2 });
+  useFrame((_, delta) => {
+    const s = m.current;
+    s.dpr ||= Math.min(globalThis.devicePixelRatio, limit);
+    if (delta > 0.25) return;
+    s.t += delta;
+    s.n += 1;
+    if (s.t < 2) return;
+    const ms = (s.t / s.n) * 1000;
+    s.t = 0;
+    s.n = 0;
+    // Shader compilation makes the first seconds unrepresentative.
+    if (s.wait > 0) s.wait -= 1;
+    else if (ms > 27 && s.dpr > 0.7) {
+      s.dpr = Math.max(0.7, s.dpr * 0.82);
+      s.wait = 1;
+      setDpr(s.dpr);
+    }
+  });
+  return null;
+}
+
+function supportsWebGL() {
+  try {
+    return Boolean(document.createElement('canvas').getContext('webgl2'));
+  } catch {
+    return false;
+  }
+}
 
 export function Installation({ onExit }: { onExit?: () => void }) {
   const { archive, error } = useArchive();
-
-  if (error) {
-    return (
-      <div className="inst">
-        <div className="inst__status">
-          Не удалось загрузить архив: {error}
-          <br />
-          Проверьте, что public/installation.json собран: npm run data
-        </div>
-      </div>
-    );
+  const [webgl] = useState(supportsWebGL);
+  if (!webgl) {
+    return <div className="piece piece--still"><p>Эта работа рисуется в WebGL 2, а браузер его не поддерживает или отключил. Попробуйте свежий Chrome, Safari или Firefox.</p></div>;
   }
-
-  if (!archive) {
-    return (
-      <div className="inst">
-        <div className="inst__status">Загрузка архива…</div>
-      </div>
-    );
-  }
-
+  if (error) return <div className="piece piece--still"><p>Архив не загрузился ({error}). Обновите страницу.</p></div>;
+  if (!archive) return <div className="piece piece--still"><p>Открываем архив…</p></div>;
   return <Piece archive={archive} onExit={onExit} />;
 }
 
 function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
-  const [entered, setEntered] = useState(false);
-  const [act, setAct] = useState(0);
-  const [window_, setWindow] = useState<[number, number]>([0, 1439]);
-  const [autoplay, setAutoplay] = useState(true);
-  const [season, setSeason] = useState(false);
-  const [detail, setDetail] = useState<DetectionDetail | null>(null);
-  const [isolated, setIsolated] = useState<number>(-1);
-  const [kind, setKind] = useState<number>(-1);
-  const [help, setHelp] = useState(false);
+  const [quality] = useState(tier);
+  const [calm] = useState(() => Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
+  const [index, setIndex] = useState(0);
+  const [started, setStarted] = useState(KIOSK);
+  const [auto, setAuto] = useState(true);
+  const [showing, setShowing] = useState(false);
+  const [sound, setSound] = useState(false);
+  const [ledger, setLedger] = useState(false);
+  const [notes, setNotes] = useState(false);
+  const [record, setRecord] = useState<number | null>(null);
+  const [held, setHeld] = useState(-1);
+  const [filters, setFilters] = useState<Filters>({ kind: -1, window: [0, 1440] });
+  const [hover, setHover] = useState<Hover | null>(null);
+  const act = ACTS[index];
 
-  const context = useMemo<LayoutContext>(() => makeContext(archive), [archive]);
-  const cache = useRef(new Map<number, Layout>());
+  const context = useMemo(() => makeContext(archive), [archive]);
+  const built = useRef(new Map<number, Layout>()).current;
   const layout = useMemo(() => {
-    const hit = cache.current.get(act);
-    if (hit) return hit;
-    const built = ACTS[act].build(context);
-    cache.current.set(act, built);
-    return built;
-  }, [act, context]);
+    const made = built.get(index) ?? ACTS[index].build(context);
+    built.set(index, made);
+    return made;
+  }, [index, context, built]);
+  const labels = useMemo(() => labelsFor(archive, act.key), [archive, act.key]);
 
-  const definition = ACTS[act];
-
-  // Everything the render loop reads lives in refs so panning the camera or
-  // scrubbing time never re-renders the overlay.
-  const controls = useRef<FieldControls>({
-    pointer: new Vector3(0, -999, 0),
-    pointerStrength: 0,
-    window: [0, 1439],
-    dayCursor: -1,
-    focusSpecies: -1,
-    focusStation: -1,
-    sweep: -1,
-    focusKind: -1,
-    picked: -1,
-    drift: ACTS[0].drift,
-    opacity: 1,
-  });
-  const pointer = useRef({ x: 0, y: 0 });
+  // Everything the render loop reads lives in refs; React only handles the page.
+  const world = useMemo(() => makeWorld(ACTS[0].hour, ACTS[0].stage), []);
   const pointerWorld = useMemo(() => new Vector3(0, -999, 0), []);
-  const labelRegistry = useRef<LabelRegistry>(new Map());
-  const transition = useRef<TransitionState>({ progress: 1, bell: 0, travelling: false });
-  const labelOpacity = useRef(1);
-  const settled = useRef(true);
-  const actsRef = useRef<HTMLDivElement>(null);
-  const seasonRef = useRef<HTMLSpanElement>(null);
-  const lastInteraction = useRef(performance.now());
+  const pointer = useRef({ x: 0, y: 0 });
+  const handle = useRef<Handle>({ yaw: 0, pitch: 0, held: false, touched: 0 });
+  const flight = useRef<Flight>({ t: 1, seconds: 5 });
+  const progress = useRef(0);
+  const gain = useRef(1);
+  const hourOverride = useRef<number | null>(null);
+  const ripples = useRef(makeRipples());
+  const nodes = useRef<LabelNodes>(new Map());
+  const insets = useRef<Insets>({ top: 70, right: 24, bottom: 90, captionWidth: 0, captionHeight: 0 });
+  const caption = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLSpanElement>(null);
+  const reading = useRef<HTMLSpanElement>(null);
+  const controls = useRef<FieldControls>({
+    pointer: pointerWorld, pointerStrength: 0, window: [0, 1440], dayCursor: -1, species: -1,
+    station: -1, kind: -1, picked: -1, sweep: -1, creature: ACTS[0].creature, drift: ACTS[0].drift,
+    sung: Array.from({ length: 8 }, () => new Vector2(-1, -99)), chant: new Vector2(-1, -99),
+  });
 
-  controls.current.window = window_;
-  controls.current.drift = definition.drift;
-  controls.current.pointer = pointerWorld;
-  controls.current.focusKind = kind;
-  controls.current.picked = detail ? detail.index : -1;
-  // An isolated species overrides the transient hover focus.
-  if (isolated >= 0) controls.current.focusSpecies = isolated;
+  const c = controls.current;
+  c.window = filters.window;
+  c.kind = filters.kind;
+  c.picked = record ?? -1;
+  c.creature = act.creature;
+  c.drift = calm ? act.drift * 0.3 : act.drift;
+  c.species = held;
 
-  const anchors = useMemo(() => labelsForAct(archive, definition.key), [archive, definition.key]);
+  // ------------------------------------------------------------------ sound
+  const scape = useRef<Soundscape | null>(null);
+  const toggleSound = useCallback((on: boolean) => {
+    if (on && !scape.current) scape.current = new Soundscape(new AudioContext());
+    const s = scape.current;
+    if (s) {
+      if (on) void (s.ctx as AudioContext).resume();
+      s.fade(on);
+    }
+    setSound(on);
+  }, []);
+  useEffect(() => () => void (scape.current?.ctx as AudioContext | undefined)?.close(), []);
 
+  const slot = useRef(0);
+  const sing = useCallback((i: number, near = 0.6, delay = 0) => {
+    const s = controls.current.sung;
+    s[slot.current].set(i, world.time + delay);
+    slot.current = (slot.current + 1) % s.length;
+    const scapeNow = scape.current;
+    if (!scapeNow) return;
+    const x = Math.sin(i * 2.4) * 0.8;
+    scapeNow.sing(archive.species[archive.sp[i]], x, near, scapeNow.ctx.currentTime + delay);
+  }, [archive, world]);
+  const chant = useCallback((species: number, near = 0.9) => {
+    controls.current.chant.set(species, world.time);
+    const s = scape.current;
+    s?.sing(archive.species[species], 0, near);
+  }, [archive, world]);
+
+  // -------------------------------------------------------------- navigation
+  const touched = useRef(performance.now());
+  const dwell = useRef(0);
+  const summer = useRef(-1);
   const touch = useCallback(() => {
-    lastInteraction.current = performance.now();
+    touched.current = performance.now();
+    dwell.current = 0;
   }, []);
 
-  const go = useCallback(
-    (next: number, manual = true) => {
-      if (manual) touch();
-      setAct(((next % ACTS.length) + ACTS.length) % ACTS.length);
-    },
-    [touch]
-  );
+  const go = useCallback((next: number) => {
+    const to = (next + ACTS.length) % ACTS.length;
+    setIndex((from) => {
+      if (from === to) return from;
+      const crossing = ACTS[from].stage !== ACTS[to].stage;
+      flight.current.seconds = calm ? 1.6 : crossing ? 6 : 4.6;
+      summer.current = ACTS[to].key === 'season' ? -0.45 : -1;
+      return to;
+    });
+    dwell.current = 0;
+    setRecord(null);
+    setHover(null);
+  }, [calm]);
 
-  // ------------------------------------------------------------- input
+  const begin = useCallback((withSound: boolean) => {
+    if (withSound) toggleSound(true);
+    setStarted(true);
+    touch();
+    go(1);
+  }, [go, toggleSound, touch]);
+
+  const hold = useCallback((species: number) => {
+    setHeld((now) => (now === species ? -1 : species));
+    if (archive.species[species].voice !== 'none') chant(species);
+  }, [archive, chant]);
+
+  // Order of retreat for Escape, and for a room that has gone quiet.
+  const live = useRef({ ledger, notes, record, held, filters, auto, started, index });
+  live.current = { ledger, notes, record, held, filters, auto, started, index };
+  const reset = useCallback(() => {
+    setLedger(false);
+    setNotes(false);
+    setRecord(null);
+    setHeld(-1);
+    setFilters({ kind: -1, window: [0, 1440] });
+  }, []);
+
   useEffect(() => {
-    if (!entered) return undefined;
-
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') go(act + 1);
-      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') go(act - 1);
-      else if (e.key === ' ') {
-        setAutoplay((a) => !a);
-        touch();
-      } else if (e.key.toLowerCase() === 'p') {
-        setSeason((s) => !s);
-        touch();
-      } else if (e.key === 'Escape') {
-        // Peel back one layer at a time rather than resetting everything.
-        if (help) setHelp(false);
-        else if (detail) setDetail(null);
-        else if (isolated >= 0) {
-          setIsolated(-1);
-          controls.current.focusSpecies = -1;
-        } else if (kind >= 0) setKind(-1);
-        else setWindow([0, 1439]);
-        touch();
-      } else if (e.key === '?' || e.key === '/') {
-        setHelp((h) => !h);
-        touch();
-      } else if (/^[0-7]$/.test(e.key)) go(Number(e.key));
-      else return;
+      if (e.target instanceof HTMLInputElement && e.key !== 'Escape') return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const s = live.current;
+      const key = e.key.toLowerCase();
+      const onButton = e.target instanceof HTMLButtonElement;
+      if (!s.started) return;
+      if (key === 'arrowright' || key === 'pagedown') go(s.index + 1);
+      else if (key === 'arrowleft' || key === 'pageup') go(s.index - 1);
+      else if (/^[1-8]$/.test(key)) go(Number(key) - 1);
+      else if (key === ' ' && !onButton) setAuto((a) => !a);
+      else if (key === 'd' || key === 'в') setLedger((v) => !v);
+      else if (key === 's' || key === 'ы') setSound((on) => { toggleSound(!on); return !on; });
+      else if (key === '?' || key === '/') setNotes((v) => !v);
+      else if (key === 'escape') {
+        if (s.notes) setNotes(false);
+        else if (s.record !== null) setRecord(null);
+        else if (s.ledger) setLedger(false);
+        else reset();
+      } else return;
       e.preventDefault();
+      touch();
     };
-
-    let wheelAccum = 0;
-    let wheelLock = 0;
+    let sum = 0;
+    let lock = 0;
     const onWheel = (e: WheelEvent) => {
-      if ((e.target as HTMLElement)?.closest?.('.panel')) return;
+      if (!live.current.started || (e.target as HTMLElement).closest('.ledger, .notes')) return;
       touch();
       const now = performance.now();
-      if (now < wheelLock) return;
-      wheelAccum += e.deltaY;
-      if (Math.abs(wheelAccum) > 120) {
-        go(act + Math.sign(wheelAccum));
-        wheelAccum = 0;
-        wheelLock = now + 700;
-      }
+      if (now < lock) return;
+      sum += e.deltaY + e.deltaX;
+      if (Math.abs(sum) < 110) return;
+      go(live.current.index + Math.sign(sum));
+      sum = 0;
+      lock = now + 1500;
     };
-
-    const onPointerMove = (e: PointerEvent) => {
-      pointer.current.x = (e.clientX / globalThis.innerWidth) * 2 - 1;
-      pointer.current.y = -((e.clientY / globalThis.innerHeight) * 2 - 1);
-      controls.current.pointerStrength = 2.6;
-      touch();
-    };
-    const onPointerLeave = () => {
-      controls.current.pointerStrength = 0;
-    };
-
-    let swipeStart: number | null = null;
-    const onTouchStart = (e: TouchEvent) => {
-      swipeStart = e.touches[0]?.clientX ?? null;
-      touch();
-    };
-    const onTouchEnd = (e: TouchEvent) => {
-      if (swipeStart === null) return;
-      const dx = (e.changedTouches[0]?.clientX ?? swipeStart) - swipeStart;
-      if (Math.abs(dx) > 60) go(act - Math.sign(dx));
-      swipeStart = null;
-    };
-
+    const onAny = () => touch();
     globalThis.addEventListener('keydown', onKey);
     globalThis.addEventListener('wheel', onWheel, { passive: true });
-    globalThis.addEventListener('pointermove', onPointerMove, { passive: true });
-    globalThis.addEventListener('pointerleave', onPointerLeave);
-    globalThis.addEventListener('touchstart', onTouchStart, { passive: true });
-    globalThis.addEventListener('touchend', onTouchEnd, { passive: true });
-
+    globalThis.addEventListener('pointerdown', onAny, { passive: true });
+    globalThis.addEventListener('pointermove', onAny, { passive: true });
     return () => {
       globalThis.removeEventListener('keydown', onKey);
       globalThis.removeEventListener('wheel', onWheel);
-      globalThis.removeEventListener('pointermove', onPointerMove);
-      globalThis.removeEventListener('pointerleave', onPointerLeave);
-      globalThis.removeEventListener('touchstart', onTouchStart);
-      globalThis.removeEventListener('touchend', onTouchEnd);
+      globalThis.removeEventListener('pointerdown', onAny);
+      globalThis.removeEventListener('pointermove', onAny);
     };
-  }, [act, entered, go, touch, help, detail, isolated, kind]);
+  }, [go, reset, toggleSound, touch]);
 
-  // ------------------------------------------- autoplay, idle, season clock
+  // --------------------------------------------------- the show and the score
+  const byMinute = useMemo(() => {
+    const order = Array.from({ length: archive.count }, (_, i) => i);
+    return order.sort((a, b) => archive.minute[a] - archive.minute[b]);
+  }, [archive]);
+
   useEffect(() => {
-    if (!entered) return undefined;
-    let frame = 0;
-    let elapsed = 0;
-    let seasonT = 0;
-    let sweepT = 0;
     let last = performance.now();
-
-    const firstDay = new Date(`${archive.meta.window.firstDay}T00:00:00Z`);
-    const maxDay = archive.meta.window.days;
+    let sweep = 5 * 60;
+    let due = 0;
+    const sections = SECTIONS.map((s) => archive.species.filter((x) => s.voices.includes(x.voice)));
+    const passes = (i: number) => {
+      const f = live.current.filters;
+      return (
+        (f.kind < 0 || archive.kind[i] === f.kind) &&
+        (live.current.held < 0 || archive.sp[i] === live.current.held) &&
+        archive.minute[i] >= f.window[0] && archive.minute[i] <= f.window[1]
+      );
+    };
+    const between = (from: number, to: number) =>
+      byMinute.filter((i) => archive.minute[i] > from && archive.minute[i] <= to && passes(i));
+    const some = <T,>(list: T[], n: number) =>
+      list.length <= n ? list : Array.from({ length: n }, () => list[Math.floor(Math.random() * list.length)]);
 
     const tick = () => {
       const now = performance.now();
-      const delta = Math.min(0.1, (now - last) / 1000);
+      const dt = Math.min(0.5, (now - last) / 1000);
       last = now;
+      const s = live.current;
+      const key = ACTS[s.index].key;
+      const arrived = flight.current.t >= 1;
 
-      const idle = (now - lastInteraction.current) / 1000 > IDLE_SECONDS;
-      const running = autoplay || idle;
+      // Show.
+      const busy = s.ledger || s.notes || s.record !== null;
+      const quiet = (now - touched.current) / 1000;
+      const running = s.started && s.auto && quiet > (busy ? IDLE_READING : IDLE) && !document.hidden;
+      setShowing((v) => (v === running ? v : running));
+      if (running && busy) reset();
+      if (running && arrived) dwell.current += dt;
+      if (dwell.current > ACT_SECONDS) {
+        reset();
+        go(s.index + 1);
+      }
+      bar.current?.style.setProperty('transform', `scaleX(${running ? Math.min(1, dwell.current / ACT_SECONDS) : 0})`);
 
-      if (running) {
-        elapsed += delta;
-        if (elapsed >= AUTOPLAY_SECONDS) {
-          elapsed = 0;
-          setAct((a) => (a + 1) % ACTS.length);
+      // Dial: the hand goes round, the sky goes with it.
+      const ctl = controls.current;
+      let readout = '';
+      if (key === 'dial' && progress.current > 0.8) {
+        const before = sweep;
+        sweep = (sweep + (dt / SWEEP_SECONDS) * 1440) % 1440;
+        ctl.sweep = sweep;
+        hourOverride.current = sweep / 60;
+        readout = clock(sweep);
+        const passed = sweep > before ? between(before, sweep) : [];
+        some(passed, 3).forEach((i, k) => sing(i, 0.75, k * 0.05));
+      } else {
+        ctl.sweep = -1;
+        hourOverride.current = null;
+        sweep = 5 * 60;
+      }
+
+      // Summer fills from the bottom once on arrival, or when asked.
+      if (key === 'season' && summer.current > -1) {
+        const before = summer.current;
+        summer.current = before + dt / SUMMER_SECONDS;
+        const day = Math.max(0, summer.current) * archive.meta.days;
+        ctl.dayCursor = day;
+        if (summer.current >= 0) readout = formatDate(archive, Math.min(archive.meta.days - 1, Math.floor(day)));
+        if (Math.floor(day) !== Math.floor(Math.max(0, before) * archive.meta.days)) {
+          const today = byMinute.filter((i) => archive.day[i] === Math.floor(day) && passes(i));
+          some(today, 3).forEach((i, k) => sing(i, 0.7, k * 0.06));
         }
-      } else {
-        elapsed = 0;
-      }
-      actsRef.current?.style.setProperty('--progress', running ? String(elapsed / AUTOPLAY_SECONDS) : '0');
+        if (summer.current > 1.06) summer.current = -1;
+      } else ctl.dayCursor = -1;
+      if (reading.current && reading.current.textContent !== readout) reading.current.textContent = readout;
 
-      // Act II runs a hand around the dial; the shader lights each hour as it
-      // passes, so the day plays rather than just sitting there.
-      if (ACTS[act].key === 'chronos') {
-        sweepT = (sweepT + delta / SWEEP_SECONDS) % 1;
-        controls.current.sweep = sweepT * 1440;
-      } else {
-        controls.current.sweep = -1;
-        sweepT = 0;
+      // At the place itself the birds of this very hour are heard.
+      due -= dt;
+      if (due <= 0 && arrived) {
+        if (key === 'estate' || key === 'land' || key === 'stations') {
+          const h = Math.floor(world.hour);
+          const rate = 0.35 + (archive.hourly.audio[h] / Math.max(...archive.hourly.audio)) * 2.8;
+          due = (0.5 + Math.random()) / rate;
+          const m = world.hour * 60;
+          const near = between(m - 40, m + 40);
+          some(near, 1).forEach((i) => sing(i, 0.25 + Math.random() * 0.7));
+        } else if (key === 'choir' && s.held < 0) {
+          const section = sections[Math.floor(world.time / 4.5) % sections.length];
+          due = 0.75 + Math.random() * 0.5;
+          if (section.length) chant(section[Math.floor(Math.random() ** 1.7 * section.length)].id, 0.6);
+        } else due = 0.4;
       }
-
-      if (season) {
-        seasonT = (seasonT + delta / SEASON_SECONDS) % 1.12;
-        const cursor = seasonT * maxDay;
-        controls.current.dayCursor = cursor;
-        if (seasonRef.current) {
-          const d = new Date(firstDay.getTime() + Math.min(cursor, maxDay) * 86400000);
-          seasonRef.current.textContent = d.toLocaleDateString('ru-RU', {
-            day: '2-digit',
-            month: 'short',
-            timeZone: 'UTC',
-          });
-        }
-      } else {
-        controls.current.dayCursor = -1;
-        seasonT = 0;
-      }
-
-      frame = requestAnimationFrame(tick);
+      scape.current?.weather(world.night, world.aloft);
     };
+    const id = globalThis.setInterval(tick, 90);
+    return () => globalThis.clearInterval(id);
+  }, [archive, byMinute, chant, go, reset, sing, world]);
 
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [entered, autoplay, season, archive, act]);
+  // Labels keep clear of whatever the page has put on screen.
+  useEffect(() => {
+    const measure = () => {
+      const r = caption.current?.getBoundingClientRect();
+      const wide = globalThis.innerWidth > 820;
+      insets.current = {
+        top: 74,
+        right: ledger && wide ? 424 : 18,
+        bottom: wide ? 92 : 120,
+        captionWidth: r ? r.right + 20 : 0,
+        captionHeight: r ? globalThis.innerHeight - r.top + 18 : 0,
+      };
+    };
+    const id = globalThis.setTimeout(measure, 60);
+    measure();
+    globalThis.addEventListener('resize', measure);
+    return () => {
+      globalThis.clearTimeout(id);
+      globalThis.removeEventListener('resize', measure);
+    };
+  }, [index, ledger, started]);
 
-  const onMorphProgress = useCallback((t: number) => {
-    const e = Math.max(0, Math.min(1, (t - 0.55) / 0.45));
-    labelOpacity.current = e * e * (3 - 2 * e);
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    // Lets screenshots land an act without waiting out its flight.
+    Object.assign(globalThis, {
+      __piece: { go, begin, world, controls, land: () => { flight.current.t = 1; progress.current = 1; }, setFilters, setLedger, setRecord },
+    });
+  }, [go, begin, world]);
+
+  const peek = useCallback((what: { species?: number; station?: number } | null) => {
+    controls.current.species = what?.species ?? live.current.held;
+    controls.current.station = what?.station ?? -1;
   }, []);
 
-  const focusSpecies = useCallback((id: number) => {
-    controls.current.focusSpecies = id;
-  }, []);
-  const focusStation = useCallback((id: number) => {
-    controls.current.focusStation = id;
-  }, []);
+  const arc = layout === built.get(0) || index === 0 ? 14 : ACTS[index].stage === 'sky' && index === 3 ? 26 : index === 1 ? 22 : 3.4;
+  const hovered = hover && archive.species[archive.sp[hover.index]];
 
   return (
-    <div className="inst">
+    <div className={`piece${showing ? ' is-showing' : ''}${ledger ? ' has-ledger' : ''}${started ? '' : ' is-closed'}`}>
       <Canvas
-        dpr={[1, 2]}
+        dpr={[0.7, quality.dpr]}
         gl={{ antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false }}
-        camera={{ fov: ACTS[0].camera.fov, position: ACTS[0].camera.position, near: 0.1, far: 600 }}
-        onCreated={({ gl }) => {
-          gl.setClearColor('#04060a', 1);
-          gl.toneMapping = ACESFilmicToneMapping;
-          gl.toneMappingExposure = 1.15;
-        }}
+        camera={{ fov: ACTS[0].shot.fov, position: ACTS[0].shot.eye, near: 0.3, far: 1000 }}
+        shadows={quality.shadows > 0 ? { type: PCFSoftShadowMap } : false}
+        onCreated={({ gl }) => { gl.toneMapping = ACESFilmicToneMapping; }}
+        aria-label="Трёхмерная сцена архива"
       >
-        <ParticleField
-          archive={archive}
-          layout={layout}
-          controls={controls}
-          onMorphProgress={onMorphProgress}
-          settled={settled}
-        />
-        <Picker
-          layout={layout}
-          count={archive.count}
-          settled={settled}
-          onPick={(index) => {
-            touch();
-            setDetail(index === null ? null : describeDetection(archive, index));
-          }}
-          onHover={(index) => {
-            document.body.classList.toggle('is-grabbable', index !== null);
-          }}
-        />
-        <Landscape archive={archive} active={definition.key === 'land' || definition.key === 'stations' ? 1 : 0} />
-        <Scenery archive={archive} act={definition.key} controls={controls} />
-        <Labels anchors={anchors} registry={labelRegistry} opacity={labelOpacity} />
-        <Rig
-          act={definition}
-          pointer={pointer}
-          pointerWorld={pointerWorld}
-          transition={transition}
-          enabled={entered}
-        />
-        <PostFX transition={transition} />
+        <Director act={act} world={world} handle={handle} pointer={pointer} pointerWorld={pointerWorld}
+          flight={flight} gain={gain} hourOverride={hourOverride} calm={calm} />
+        <Sky world={world} gain={gain} />
+        <Lights world={world} shadows={quality.shadows} />
+        <Estate world={world} mirror={quality.mirror} ripples={ripples} />
+        <Valley archive={archive} world={world} />
+        <Scenery archive={archive} act={act.key} controls={controls} />
+        <ParticleField archive={archive} layout={layout} controls={controls} world={world}
+          seconds={calm ? 1.2 : 4.4} arc={calm ? 0 : arc} progress={progress} />
+        <Labels labels={labels} nodes={nodes} progress={progress} insets={insets} />
+        <Hands archive={archive} act={act} layout={layout} world={world} controls={controls} handle={handle}
+          pointer={pointer} pointerWorld={pointerWorld} progress={progress} ripples={ripples} onTouch={touch}
+          onHover={setHover}
+          onPick={(i) => {
+            setRecord(i);
+            if (i !== null) sing(i, 1);
+          }} />
+        <PostFX samples={quality.samples} />
+        <Pace limit={quality.dpr} />
       </Canvas>
-
-      <div className="inst__veil" />
+      <div className="shade" />
 
       <div className="labels" aria-hidden="true">
-        {anchors.map((a) => (
-          <div
-            key={a.id}
-            className={`label${a.tone && a.tone !== 'default' ? ` label--${a.tone}` : ''}`}
-            ref={(el) => {
-              if (el) labelRegistry.current.set(a.id, el);
-              else labelRegistry.current.delete(a.id);
-            }}
-          >
-            <span className="label__title">{a.title}</span>
-            {a.meta && <span className="label__meta">{a.meta}</span>}
+        {labels.map((l) => (
+          <div key={`${act.key}-${l.id}`} className={`label${l.tone ? ` label--${l.tone}` : ''}${l.align === 'center' ? ' label--center' : ''}`}
+            ref={(el) => { if (el) nodes.current.set(l.id, el); }}>
+            {l.text}{l.note && <small>{l.note}</small>}
           </div>
         ))}
       </div>
 
-      <div className="inst__ui">
-        <header className="masthead">
-          <div className="masthead__mark">
-            <div className="wordmark">
-              Purcari <span>/</span> Живой архив
-            </div>
-            <div className="masthead__sub">
-              {archive.meta.window.firstDay} — {archive.meta.window.lastDay} · Молдова
-            </div>
-          </div>
-
-          <div className="tally">
-            <Tally value={new Intl.NumberFormat('ru-RU').format(archive.meta.counts.detections)} label="регистраций" />
-            <Tally value={String(archive.meta.counts.species)} label="видов" />
-            <Tally value={`${archive.meta.counts.stationsActive}/${archive.meta.counts.stations}`} label="станций" />
-            <Tally value={archive.meta.shannonOverall.toFixed(2)} label="H′ Шеннона" />
-          </div>
-        </header>
-
-        <div className="stage">
-          <div className="act-title fade-swap" key={act}>
-            <span className="act-title__numeral">
-              {definition.numeral === '00' ? 'Пролог' : `Акт ${definition.numeral}`}
-            </span>
-            <h1 className="act-title__h1">{definition.title}</h1>
-            <p className="act-title__sub">{definition.subtitle}</p>
-            <p className="act-title__caption">{definition.caption(archive)}</p>
-          </div>
-
-          <Panel
-            archive={archive}
-            act={definition}
-            onFocusSpecies={focusSpecies}
-            onFocusStation={focusStation}
-            window={window_}
-          />
-        </div>
-
-        <div className="transport">
-          <nav className="acts" ref={actsRef} aria-label="Акты">
-            {ACTS.map((a) => (
-              <button
-                key={a.key}
-                type="button"
-                className="acts__item"
-                aria-current={a.id === act}
-                onClick={() => go(a.id)}
-              >
-                <span className="acts__numeral">{a.numeral}</span>
-                <span className="acts__name">{a.title}</span>
-              </button>
-            ))}
-          </nav>
-
-          <Scrubber
-            archive={archive}
-            value={window_}
-            onChange={(next) => {
-              touch();
-              setWindow(next);
-            }}
-          />
-
-          <div className="controls">
-            <button
-              type="button"
-              className="pill"
-              aria-pressed={season}
-              onClick={() => {
-                touch();
-                setSeason((s) => !s);
-              }}
-              title="Проиграть сезон по дням (P)"
-            >
-              <span className="pill__dot" />
-              Сезон <span ref={seasonRef} />
-            </button>
-            <div className="kinds" role="group" aria-label="Группы животных">
-              {[0, 1, 2].map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  className="kinds__item"
-                  aria-pressed={kind === k}
-                  onClick={() => {
-                    touch();
-                    setKind((current) => (current === k ? -1 : k));
-                  }}
-                >
-                  {KIND_LABEL[k]}
-                </button>
-              ))}
-            </div>
-            <button type="button" className="pill" onClick={() => setHelp(true)} title="Справка (?)">
-              ?
-            </button>
-            <button
-              type="button"
-              className="pill"
-              aria-pressed={autoplay}
-              onClick={() => {
-                touch();
-                setAutoplay((a) => !a);
-              }}
-            >
-              Авто
-            </button>
-            {onExit && (
-              <button type="button" className="pill" onClick={onExit}>
-                Дэшборд
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <div className={`intro${entered ? ' intro--out' : ''}`}>
-        <div className="intro__inner">
-          <span className="intro__kicker">Purcari · Молдова · 2025</span>
-          <h1 className="intro__title">Живой архив</h1>
-          <div className="intro__line" />
-          <p className="intro__meta">
-            {new Intl.NumberFormat('ru-RU').format(archive.meta.counts.detections)} регистраций
-            дикой природы: {new Intl.NumberFormat('ru-RU').format(archive.meta.counts.acoustic)} голосов
-            и {archive.meta.counts.camera} снимков фотоловушек, {archive.meta.counts.species} вида,{' '}
-            {archive.meta.counts.stations} станций, {archive.meta.window.days} дней.
-            <br />
-            Каждая частица — одно настоящее наблюдение.
-          </p>
-          <button
-            type="button"
-            className="intro__enter"
-            onClick={() => {
-              setEntered(true);
-              touch();
-            }}
-          >
-            Войти
-          </button>
-          <span className="intro__hint">стрелки · колесо · пробел — автопрокрутка</span>
-        </div>
-      </div>
-
-      <Inspector
-        archive={archive}
-        detail={detail}
-        isolated={isolated >= 0}
-        onClose={() => setDetail(null)}
-        onIsolate={(speciesId) => {
-          touch();
-          if (isolated === speciesId) {
-            setIsolated(-1);
-            controls.current.focusSpecies = -1;
-          } else {
-            setIsolated(speciesId);
-          }
-        }}
-      />
-
-      {help && (
-        <div className="help" role="dialog" aria-label="Справка" onClick={() => setHelp(false)}>
-          <div className="help__card" onClick={(e) => e.stopPropagation()}>
-            <div className="help__head">
-              <span className="panel__title">Управление</span>
-              <button type="button" className="inspector__close" onClick={() => setHelp(false)}>
-                ✕
-              </button>
-            </div>
-            <dl className="help__list">
-              <div><dt>← →, колесо, свайп</dt><dd>соседний акт</dd></div>
-              <div><dt>0 – 7</dt><dd>перейти к акту</dd></div>
-              <div><dt>клик по частице</dt><dd>что это было за наблюдение</dd></div>
-              <div><dt>пробел</dt><dd>автопрокрутка</dd></div>
-              <div><dt>P</dt><dd>проиграть сезон по дням</dd></div>
-              <div><dt>перетащить шкалу</dt><dd>срез времени суток</dd></div>
-              <div><dt>Esc</dt><dd>снять выделение, затем фильтр, затем срез</dd></div>
-              <div><dt>?</dt><dd>эта справка</dd></div>
-            </dl>
-            <p className="help__note">
-              Каждая частица — одно настоящее наблюдение из архива 2025 года. Без действий
-              инсталляция через 45 секунд начинает играть себя сама.
-            </p>
-          </div>
+      {hover && hovered && record !== hover.index && (
+        <div className="tip" style={{ transform: `translate(${hover.x + 16}px, ${hover.y + 14}px)` }}>
+          {hovered.ru}<small>{archive.src[hover.index] === 1 ? 'увидено' : 'услышано'} {formatDate(archive, archive.day[hover.index])}, {clock(archive.minute[hover.index])}</small>
         </div>
       )}
 
-      <Cursor />
-    </div>
-  );
-}
+      <header className="top">
+        <p className="top__name">Château Purcari</p>
+        {started && (
+          <div className="top__do">
+            <button type="button" aria-pressed={sound} onClick={() => toggleSound(!sound)}>{sound ? 'Звук включён' : 'Включить звук'}</button>
+            <button type="button" aria-pressed={ledger} onClick={() => setLedger((v) => !v)}>Книга записей</button>
+            <button type="button" onClick={() => setNotes(true)}>О работе</button>
+            {onExit && <button type="button" className="top__exit" onClick={onExit}>Дэшборд</button>}
+          </div>
+        )}
+      </header>
 
-function Tally({ value, label }: { value: string; label: string }) {
-  return (
-    <div className="tally__item">
-      <span className="tally__value">{value}</span>
-      <span className="tally__label">{label}</span>
+      <main className="caption" ref={caption} key={act.key}>
+        <h1>{act.title}</h1>
+        <p className="caption__line">{act.line(archive)}</p>
+        {started ? (
+          <dl>{act.figures(archive).map(([n, what]) => <div key={what}><dt>{n}</dt><dd>{what}</dd></div>)}</dl>
+        ) : (
+          <div className="caption__enter">
+            <button type="button" className="primary" onClick={() => begin(true)}>Войти со звуком</button>
+            <button type="button" onClick={() => begin(false)}>Войти без звука</button>
+          </div>
+        )}
+        <span className="reading" ref={reading} aria-hidden="true" />
+      </main>
+
+      {started && (
+        <nav className="score" aria-label="Сцены">
+          {ACTS.map((a, i) => (
+            <button key={a.key} type="button" aria-current={i === index ? 'step' : undefined} onClick={() => { touch(); go(i); }}>
+              <span>{a.title}</span>
+              {i === index && <span className="score__bar" ref={bar} />}
+            </button>
+          ))}
+          <button type="button" className="score__auto" aria-pressed={auto} onClick={() => setAuto((v) => !v)}>
+            {auto ? 'Автопоказ включён' : 'Автопоказ выключен'}
+          </button>
+        </nav>
+      )}
+
+      {record !== null && (
+        <Record archive={archive} index={record} held={held === archive.sp[record]} sound={sound}
+          onHold={() => hold(archive.sp[record])} onSing={() => sing(record, 1)} onClose={() => setRecord(null)} />
+      )}
+      {ledger && (
+        <Ledger archive={archive} act={act} filters={filters} onFilters={setFilters} onPeek={peek} onHold={hold} held={held}
+          onPlaySummer={() => { summer.current = 0; }} onClose={() => setLedger(false)} />
+      )}
+      {notes && <Notes archive={archive} onClose={() => setNotes(false)} />}
     </div>
   );
 }

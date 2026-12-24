@@ -20,19 +20,26 @@ export interface TerrainGrid {
   h: number;
   min: number;
   max: number;
-  /** Row 0 is the northern edge; elevation in metres. */
-  data: number[];
+  /** Int16 decimetres, base64; row 0 is the northern edge. */
+  data: string;
+}
+
+function decodeGrid(data: string): Int16Array {
+  const raw = atob(data);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+  return new Int16Array(bytes.buffer);
 }
 
 /** Scene units spanning the landscape's full north–south extent. */
 export const LANDSCAPE_SPAN = 112;
 
 /**
- * Relief is exaggerated. The estate drops 170 m across five kilometres — true
- * to scale that is a two-unit bump on a hundred-unit field, and the valley the
- * low stations sit in would simply not be visible.
+ * Relief is exaggerated, but only as far as it takes to see it: the estate drops
+ * 170 m across five kilometres, which at true scale is under four units on a
+ * field of a hundred and twelve.
  */
-export const VERTICAL_EXAGGERATION = 5.5;
+export const VERTICAL_EXAGGERATION = 3;
 
 const METRES_PER_DEG_LAT = 111320;
 
@@ -60,10 +67,11 @@ export function makeProjection(bbox: GeoBox, terrain: TerrainGrid | null): Proje
   const centreLng = (bbox.lng0 + bbox.lng1) / 2;
 
   const base = terrain ? terrain.min : 0;
+  const grid = terrain ? decodeGrid(terrain.data) : null;
 
   /** Bilinear DEM lookup; clamped at the edges. */
   function metres(lat: number, lng: number): number {
-    if (!terrain) return base;
+    if (!terrain || !grid) return base;
     const u = ((lng - bbox.lng0) / (bbox.lng1 - bbox.lng0)) * (terrain.w - 1);
     const v = ((bbox.lat1 - lat) / (bbox.lat1 - bbox.lat0)) * (terrain.h - 1);
 
@@ -74,12 +82,12 @@ export function makeProjection(bbox: GeoBox, terrain: TerrainGrid | null): Proje
     const fx = Math.max(0, Math.min(1, u - x0));
     const fy = Math.max(0, Math.min(1, v - y0));
 
-    const a = terrain.data[y0 * terrain.w + x0];
-    const b = terrain.data[y0 * terrain.w + x1];
-    const c = terrain.data[y1 * terrain.w + x0];
-    const d = terrain.data[y1 * terrain.w + x1];
+    const a = grid[y0 * terrain.w + x0];
+    const b = grid[y0 * terrain.w + x1];
+    const c = grid[y1 * terrain.w + x0];
+    const d = grid[y1 * terrain.w + x1];
 
-    return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+    return ((a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy) / 10;
   }
 
   function project(lat: number, lng: number): [number, number] {

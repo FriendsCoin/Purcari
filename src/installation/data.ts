@@ -1,15 +1,18 @@
 /**
- * Runtime data layer for the installation.
- *
- * The payload is produced by scripts/build-installation-data.mjs from the raw
- * E1C exports. Here it is widened into typed arrays once, so the render loop
- * never touches plain objects.
+ * Runtime data layer. The payload comes from scripts/build-installation-data.mjs;
+ * here it is widened once into typed arrays so the render loop never touches
+ * plain objects.
  */
 
 import { useEffect, useState } from 'react';
-import { FALLBACK_BBOX, makeProjection, type GeoBox, type Projection, type TerrainGrid } from './projection';
+import {
+  FALLBACK_BBOX,
+  makeProjection,
+  type GeoBox,
+  type Projection,
+  type TerrainGrid,
+} from './projection';
 
-/** A polyline or ring straight from OpenStreetMap, in [lat, lng] pairs. */
 export interface GeoShape {
   pts: Array<[number, number]>;
   name?: string;
@@ -39,44 +42,38 @@ export interface Landscape {
   chateau: Place | null;
 }
 
-export type SpeciesKind = 'bird' | 'mammal' | 'domestic' | 'unknown';
+export type SpeciesKind = 'bird' | 'mammal' | 'domestic';
 
 export interface Species {
   id: number;
-  name: string;
   ru: string;
-  en: string;
   sci: string;
   kind: SpeciesKind;
-  audio: number;
-  camera: number;
+  /** Synthesiser patch; `none` for animals only ever photographed. */
+  voice: string;
   count: number;
-  rank: number;
-  stations: string[];
-  iucn: { status: string; note: string } | null;
+  camera: number;
+  iucn: string | null;
+  /** Unlikely here in August — probably a recogniser error. */
+  doubtful: boolean;
+  hours: number[];
 }
 
 export interface Station {
   id: string;
-  plot: string;
   lat: number;
   lng: number;
   alt: number;
-  zone: 'core' | 'edge' | 'matrix';
   status: 'active' | 'lost' | 'moved';
-  lostAt?: string;
+  since?: string;
   audio: number;
   camera: number;
   total: number;
   richness: number;
-  shannon: number;
-  simpson: number;
-  top: Array<[number, number]>;
 }
 
-export interface DiversityRow {
+export interface SiteIndex {
   site: string;
-  filter: string;
   shannon: number;
   simpson: number;
   richness: number;
@@ -84,113 +81,63 @@ export interface DiversityRow {
 
 export interface Payload {
   meta: {
-    title: string;
-    tz: string;
-    window: { firstDay: string; lastDay: string; days: number };
-    counts: {
-      detections: number;
-      acoustic: number;
-      camera: number;
-      species: number;
-      birds: number;
-      mammals: number;
-      stations: number;
-      stationsActive: number;
-      stationsLost: number;
-    };
-    shannonOverall: number;
-    simpsonOverall: number;
-    dutyCycle: { acousticMinutesPerHour: number; cameraContinuous: boolean };
+    firstDay: string;
+    lastDay: string;
+    days: number;
+    acousticSpan: [number, number];
+    records: number;
+    acoustic: number;
+    camera: number;
+    species: number;
+    birds: number;
+    mammals: number;
+    doubtful: number;
+    shannon: number;
   };
+  /** Local minute of sunrise and sunset for every day of the survey. */
+  sun: Array<[number, number]>;
   stations: Station[];
   species: Species[];
-  detections: {
-    sp: number[];
-    st: number[];
-    min: number[];
-    day: number[];
-    src: number[];
-    night: number[];
-    lat: number[];
-    lng: number[];
-  };
+  detections: { sp: number[]; st: number[]; min: number[]; day: number[]; src: number[] };
   hourly: { audio: number[]; camera: number[] };
   daily: Array<{ date: string; audio: number; camera: number }>;
-  monthly: Array<{ month: string; richness: number }>;
-  diversity: DiversityRow[];
-  edges: Array<{ a: number; b: number; w: number }>;
+  sites: SiteIndex[];
 }
 
-/** Payload plus the derived views the render layer works from. */
-export interface Archive extends Payload {
+export interface Archive extends Omit<Payload, 'detections'> {
   count: number;
-  /** Real basemap: DEM relief plus the OSM features around the estate. */
   landscape: Landscape | null;
   projection: Projection;
-  /** Per-detection typed views. */
   sp: Uint16Array;
   st: Int8Array;
+  /** Minute of day, Moldovan summer time. */
   minute: Uint16Array;
   day: Uint16Array;
+  /** 0 heard, 1 seen. */
   src: Uint8Array;
-  night: Uint8Array;
-  /** 0 bird, 1 mammal, 2 domestic, 3 unknown — cheap enough for the shader. */
+  /** 0 bird, 1 wild mammal, 2 domestic. */
   kind: Uint8Array;
-  lat: Float32Array;
-  lng: Float32Array;
-  /** Geographic extent, used to normalise coordinates into scene space. */
-  bounds: { lat0: number; lat1: number; lng0: number; lng1: number; alt0: number; alt1: number };
-  stationIndex: Map<string, number>;
-  /** Detection indices grouped by station, then by species — used by layouts. */
-  perStation: number[][];
-  perSpecies: number[][];
 }
 
-export const KIND_CODE: Record<string, number> = { bird: 0, mammal: 1, domestic: 2, unknown: 3 };
-export const KIND_LABEL = ['птицы', 'звери', 'домашние', 'не определён'];
+const KIND_CODE: Record<SpeciesKind, number> = { bird: 0, mammal: 1, domestic: 2 };
 
-function widen(p: Payload, landscape: Landscape | null): Archive {
-  const n = p.detections.sp.length;
-  const lat = Float32Array.from(p.detections.lat);
-  const lng = Float32Array.from(p.detections.lng);
-
-  const perStation: number[][] = p.stations.map(() => []);
-  const perSpecies: number[][] = p.species.map(() => []);
-  for (let i = 0; i < n; i += 1) {
-    const st = p.detections.st[i];
-    if (st >= 0) perStation[st].push(i);
-    perSpecies[p.detections.sp[i]].push(i);
-  }
-
-  const alts = p.stations.map((s) => s.alt);
-
+export function widen(p: Payload, landscape: Landscape | null): Archive {
+  const { detections, ...rest } = p;
   return {
-    ...p,
-    count: n,
+    ...rest,
+    count: detections.sp.length,
     landscape,
     projection: makeProjection(landscape?.bbox ?? FALLBACK_BBOX, landscape?.terrain ?? null),
-    sp: Uint16Array.from(p.detections.sp),
-    st: Int8Array.from(p.detections.st),
-    minute: Uint16Array.from(p.detections.min),
-    day: Uint16Array.from(p.detections.day),
-    src: Uint8Array.from(p.detections.src),
-    night: Uint8Array.from(p.detections.night),
-    kind: Uint8Array.from(p.detections.sp.map((id) => KIND_CODE[p.species[id]?.kind ?? 'unknown'])),
-    lat,
-    lng,
-    bounds: {
-      lat0: Math.min(...lat),
-      lat1: Math.max(...lat),
-      lng0: Math.min(...lng),
-      lng1: Math.max(...lng),
-      alt0: Math.min(...alts),
-      alt1: Math.max(...alts),
-    },
-    stationIndex: new Map(p.stations.map((s, i) => [s.id, i])),
-    perStation,
-    perSpecies,
+    sp: Uint16Array.from(detections.sp),
+    st: Int8Array.from(detections.st),
+    minute: Uint16Array.from(detections.min),
+    day: Uint16Array.from(detections.day),
+    src: Uint8Array.from(detections.src),
+    kind: Uint8Array.from(detections.sp, (id) => KIND_CODE[p.species[id].kind]),
   };
 }
+
+type Inlined = { installation: Payload; landscape: Landscape | null };
 
 export function useArchive(): { archive: Archive | null; error: string | null } {
   const [archive, setArchive] = useState<Archive | null>(null);
@@ -198,35 +145,24 @@ export function useArchive(): { archive: Archive | null; error: string | null } 
 
   useEffect(() => {
     let alive = true;
-
-    // The single-file build inlines both payloads into the page, so there is
-    // nothing to fetch and the piece works from a file:// URL or a sandbox.
-    const inlined = (globalThis as { __PURCARI__?: { installation: Payload; landscape: Landscape | null } })
-      .__PURCARI__;
+    // The single-file build carries both payloads inside the page.
+    const inlined = (globalThis as { __PURCARI__?: Inlined }).__PURCARI__;
     if (inlined) {
       setArchive(widen(inlined.installation, inlined.landscape));
       return undefined;
     }
-
     const grab = async (file: string) => {
       const r = await fetch(`${import.meta.env.BASE_URL}${file}`);
-      if (!r.ok) throw new Error(`${file}: ${r.status} ${r.statusText}`);
+      if (!r.ok) throw new Error(`${file}: ${r.status}`);
       return r.json();
     };
-
     Promise.all([
-      grab('installation.json'),
-      // The basemap is a bonus, not a requirement — the piece still reads
-      // without it, so a missing landscape must not block the archive.
-      grab('landscape.json').catch(() => null),
+      grab('installation.json') as Promise<Payload>,
+      // Without the map the piece still plays; only the valley stays bare.
+      (grab('landscape.json') as Promise<Landscape>).catch(() => null),
     ])
-      .then(([payload, landscape]: [Payload, Landscape | null]) => {
-        if (alive) setArchive(widen(payload, landscape));
-      })
-      .catch((e: Error) => {
-        if (alive) setError(e.message);
-      });
-
+      .then(([payload, landscape]) => alive && setArchive(widen(payload, landscape)))
+      .catch((e: Error) => alive && setError(e.message));
     return () => {
       alive = false;
     };
@@ -235,46 +171,27 @@ export function useArchive(): { archive: Archive | null; error: string | null } 
   return { archive, error };
 }
 
-export const MINUTES_PER_DAY = 1440;
+export const clock = (minute: number): string => {
+  const m = ((Math.round(minute) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+};
 
-/** Calendar date of a day offset, counted from the archive's first day. */
-export function dateOf(archive: Archive, day: number): Date {
-  const first = Date.parse(`${archive.meta.window.firstDay}T00:00:00Z`);
-  return new Date(first + day * 86400000);
-}
+export const dateOf = (archive: Archive, day: number): Date =>
+  new Date(Date.parse(`${archive.meta.firstDay}T00:00:00Z`) + day * 86400000);
 
-const RU_DATE = new Intl.DateTimeFormat('ru-RU', {
-  day: '2-digit',
+const LONG_DATE = new Intl.DateTimeFormat('ru-RU', {
+  day: 'numeric',
   month: 'long',
   timeZone: 'UTC',
 });
+export const formatDate = (archive: Archive, day: number) => LONG_DATE.format(dateOf(archive, day));
 
-export interface DetectionDetail {
-  index: number;
-  species: Species;
-  station: Station | null;
-  date: string;
-  time: string;
-  source: 'acoustic' | 'camera';
-  night: boolean;
-}
+export const nf = new Intl.NumberFormat('ru-RU');
 
-/** Everything the inspector card needs about one recorded detection. */
-export function describeDetection(archive: Archive, index: number): DetectionDetail {
-  const stationIndex = archive.st[index];
-  return {
-    index,
-    species: archive.species[archive.sp[index]],
-    station: stationIndex >= 0 ? archive.stations[stationIndex] : null,
-    date: RU_DATE.format(dateOf(archive, archive.day[index])),
-    time: clock(archive.minute[index]),
-    source: archive.src[index] === 0 ? 'acoustic' : 'camera',
-    night: archive.night[index] === 1,
-  };
-}
-
-/** Formats a minute-of-day as HH:MM. */
-export function clock(minute: number): string {
-  const m = ((Math.round(minute) % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
-  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+/** Russian plural: plural(5, 'вид', 'вида', 'видов') → «5 видов». */
+export function plural(n: number, one: string, few: string, many: string): string {
+  const t = Math.abs(n) % 100;
+  const u = t % 10;
+  const word = t > 10 && t < 20 ? many : u === 1 ? one : u > 1 && u < 5 ? few : many;
+  return `${nf.format(n)} ${word}`;
 }

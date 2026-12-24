@@ -1,63 +1,70 @@
 /**
- * Projects label anchors from world space onto the DOM overlay each frame.
- *
- * Runs inside the canvas so it shares the render loop, but touches only the
- * registered DOM nodes — no React state, no re-renders while the camera moves.
+ * Projects labels onto the DOM each frame and keeps them out of each other's way
+ * and out of the interface's. Touches only styles, never React state.
  */
 
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Vector3 } from 'three';
-import type { LabelAnchor } from '../labels';
+import type { Label } from '../labels';
 
-export type LabelRegistry = Map<string, HTMLElement>;
+export type LabelNodes = Map<string, HTMLElement>;
 
-interface Props {
-  anchors: LabelAnchor[];
-  registry: React.MutableRefObject<LabelRegistry>;
-  /** Fades all labels together, e.g. while an act transition is in flight. */
-  opacity: React.MutableRefObject<number>;
+export interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  /** Box in the lower left the caption occupies. */
+  captionWidth: number;
+  captionHeight: number;
 }
 
-export function Labels({ anchors, registry, opacity }: Props) {
+interface Shown {
+  w: number;
+  h: number;
+  level: number;
+}
+
+export function Labels({ labels, nodes, progress, insets }: {
+  labels: Label[];
+  nodes: React.MutableRefObject<LabelNodes>;
+  progress: React.MutableRefObject<number>;
+  insets: React.MutableRefObject<Insets>;
+}) {
   const { camera, size } = useThree();
-  const scratch = useRef(new Vector3());
-  const forward = useRef(new Vector3());
+  const v = useRef(new Vector3()).current;
+  const seen = useRef(new Map<HTMLElement, Shown>()).current;
 
-  // Anything left over from the previous act must not stay stuck on screen.
-  useEffect(() => {
-    for (const [id, el] of registry.current) {
-      if (!anchors.some((a) => a.id === id)) el.style.opacity = '0';
-    }
-  }, [anchors, registry]);
-
-  useFrame(() => {
-    camera.getWorldDirection(forward.current);
-
-    for (const anchor of anchors) {
-      const el = registry.current.get(anchor.id);
+  useFrame((_, delta) => {
+    const ready = progress.current >= 0.9;
+    const taken: Array<[number, number, number, number]> = [];
+    const m = insets.current;
+    for (const label of labels) {
+      const el = nodes.current.get(label.id);
       if (!el) continue;
-
-      const v = scratch.current.set(anchor.world[0], anchor.world[1], anchor.world[2]);
-      const distance = v.distanceTo(camera.position);
-      v.project(camera);
-
-      const behind = v.z > 1;
-      const x = (v.x * 0.5 + 0.5) * size.width;
-      const y = (-v.y * 0.5 + 0.5) * size.height;
-
-      // Keep labels inside the safe area: clear of the masthead, the transport
-      // bar and the readout panel, and never half-clipped at an edge.
-      const rightEdge = size.width > 860 ? size.width * 0.72 : size.width - 40;
-      const inSafeArea = x > 36 && x < rightEdge && y > 96 && y < size.height - 132;
-
-      // Fade with distance so far labels recede instead of crowding.
-      const fade = Math.max(0, Math.min(1, 1.9 - distance / 78));
-      const alpha = behind || !inSafeArea ? 0 : fade * opacity.current;
-
-      el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
-      el.style.opacity = alpha.toFixed(3);
-      el.style.visibility = alpha < 0.01 ? 'hidden' : 'visible';
+      let box = seen.get(el);
+      if (!box || box.w === 0) {
+        box = { w: el.offsetWidth, h: el.offsetHeight, level: 0 };
+        seen.set(el, box);
+      }
+      v.set(...label.at).project(camera);
+      const px = (v.x * 0.5 + 0.5) * size.width;
+      const py = (0.5 - v.y * 0.5) * size.height;
+      const x0 = label.align === 'center' ? px - box.w / 2 : px + 8;
+      const y0 = py - box.h / 2;
+      const x1 = x0 + box.w;
+      const y1 = y0 + box.h;
+      const clear =
+        ready &&
+        v.z < 1 &&
+        x0 > 12 && x1 < size.width - m.right && y0 > m.top && y1 < size.height - m.bottom &&
+        !(x0 < m.captionWidth && y1 > size.height - m.captionHeight) &&
+        !taken.some(([a, b, c, d]) => x0 < c + 8 && x1 > a - 8 && y0 < d + 3 && y1 > b - 3);
+      if (clear) taken.push([x0, y0, x1, y1]);
+      box.level += ((clear ? 1 : 0) - box.level) * (1 - Math.exp(-delta * 7));
+      el.style.transform = `translate3d(${x0.toFixed(1)}px, ${y0.toFixed(1)}px, 0)`;
+      el.style.opacity = box.level.toFixed(2);
+      el.style.visibility = box.level < 0.02 ? 'hidden' : 'visible';
     }
   });
 

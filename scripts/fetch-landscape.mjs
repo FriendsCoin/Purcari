@@ -29,8 +29,22 @@ const CACHE = join(ROOT, 'scripts', '.cache');
 const BBOX = { lat0: 46.498, lat1: 46.545, lng0: 29.85, lng1: 29.9 };
 
 const DEM_ZOOM = 14;
-const GRID_W = 132;
-const GRID_H = 168;
+const GRID_W = 198;
+const GRID_H = 270;
+
+/**
+ * Ground colour. Sentinel-2 cloudless 2016 by EOX, CC BY 4.0 — the 2016 mosaic
+ * on purpose, later years are non-commercial. Ten metres a pixel, so this is the
+ * native resolution; the runtime draws the vine rows and roads over it.
+ */
+const IMAGERY = join(ROOT, 'src', 'installation', 'assets', 'valley.jpg');
+const IMAGERY_URL =
+  'https://tiles.maps.eox.at/wms?service=wms&request=getmap&version=1.1.1&layers=s2cloudless' +
+  `&styles=&srs=EPSG:4326&bbox=${BBOX.lng0},${BBOX.lat0},${BBOX.lng1},${BBOX.lat1}` +
+  '&width=760&height=1040&format=image/jpeg';
+
+/** Reuse the vectors already in landscape.json; Overpass is often overloaded. */
+const KEEP_OSM = process.argv.includes('--keep-osm');
 
 const OVERPASS_MIRRORS = [
   'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
@@ -163,11 +177,11 @@ async function buildTerrain() {
   const y1 = Math.floor(latToTileY(BBOX.lat0, DEM_ZOOM));
 
   const tiles = new Map();
-  for (let x = x0; x <= x1; x += 1) {
-    for (let y = y0; y <= y1; y += 1) {
-      tiles.set(`${x}/${y}`, await loadTile(DEM_ZOOM, x, y));
-    }
-  }
+  const wanted = [];
+  for (let x = x0; x <= x1; x += 1) for (let y = y0; y <= y1; y += 1) wanted.push([x, y]);
+  await Promise.all(
+    wanted.map(async ([x, y]) => tiles.set(`${x}/${y}`, await loadTile(DEM_ZOOM, x, y)))
+  );
   console.log(`  DEM: ${tiles.size} tiles at z${DEM_ZOOM}`);
 
   /** Bilinear-free point sample; the grid is coarser than the tiles anyway. */
@@ -182,7 +196,8 @@ async function buildTerrain() {
     return tile.data[i] * 256 + tile.data[i + 1] + tile.data[i + 2] / 256 - 32768;
   };
 
-  const grid = new Array(GRID_W * GRID_H);
+  /** Decimetres, base64 — a third of the size of the same grid as JSON numbers. */
+  const grid = new Int16Array(GRID_W * GRID_H);
   let min = Infinity;
   let max = -Infinity;
 
@@ -192,13 +207,13 @@ async function buildTerrain() {
     for (let i = 0; i < GRID_W; i += 1) {
       const lng = BBOX.lng0 + ((BBOX.lng1 - BBOX.lng0) * i) / (GRID_W - 1);
       const h = sample(lat, lng) ?? 0;
-      grid[j * GRID_W + i] = Math.round(h * 10) / 10;
+      grid[j * GRID_W + i] = Math.round(h * 10);
       if (h < min) min = h;
       if (h > max) max = h;
     }
   }
 
-  return { w: GRID_W, h: GRID_H, min: Math.round(min), max: Math.round(max), data: grid };
+  return { w: GRID_W, h: GRID_H, min: Math.round(min), max: Math.round(max), data: Buffer.from(grid.buffer).toString('base64') };
 }
 
 // ------------------------------------------------------------------- vector
@@ -414,10 +429,22 @@ try {
   console.warn(`  DEM failed — ${e.message}`);
 }
 
+if (!KEEP_OSM) {
+  try {
+    vectors = processOsm(await fetchOverpass());
+  } catch (e) {
+    console.warn(`  OSM failed — ${e.message}`);
+  }
+}
+
 try {
-  vectors = processOsm(await fetchOverpass());
+  const res = await fetchWithRetry(IMAGERY_URL, {});
+  if (!res.headers.get('content-type')?.includes('jpeg')) throw new Error('not an image');
+  mkdirSync(dirname(IMAGERY), { recursive: true });
+  writeFileSync(IMAGERY, Buffer.from(await res.arrayBuffer()));
+  console.log('  imagery: Sentinel-2 cloudless 2016 (EOX)');
 } catch (e) {
-  console.warn(`  OSM failed — ${e.message}`);
+  console.warn(`  imagery failed — ${e.message}`);
 }
 
 if (!terrain && !vectors) {
