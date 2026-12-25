@@ -272,6 +272,7 @@ void main(){
  */
 export const BIRD_VERTEX = /* glsl */ `
 ${PLACE}
+uniform float uDay;
 attribute vec3 aWing;
 attribute vec4 aGo; // which way it points, and how far it leans into the turn
 varying vec3 vColor, vAt;
@@ -296,10 +297,11 @@ void main(){
   float work = smoothstep(-0.1, 0.45, fore.y * 1.6 + 0.35 * sin(uTime * 0.9 + seed * 40.0) + 0.12);
   float beat = uTime * (10.0 + seed * 5.0) + seed * 60.0;
   float reach = mix(0.1, 0.72, work);
-  float arm = 0.13 + reach * sin(beat);
-  float hand = 0.02 + arm * 0.55 + reach * 0.85 * sin(beat - 1.0);
-  float upstroke = max(cos(beat - 0.5), 0.0) * work;
-  float out1 = min(abs(aWing.x), 0.45), out2 = max(abs(aWing.x) - 0.45, 0.0) * (1.0 - 0.38 * upstroke);
+  // Stretched flat on the way down; on the way up the hand folds and trails behind.
+  float upstroke = max(cos(beat), 0.0) * work;
+  float arm = 0.12 + reach * sin(beat);
+  float hand = arm * 0.85 + 0.03 - 0.75 * upstroke + reach * 0.3 * max(-cos(beat), 0.0);
+  float out1 = min(abs(aWing.x), 0.45), out2 = max(abs(aWing.x) - 0.45, 0.0) * (1.0 - 0.3 * upstroke);
   vec3 q = vec3(sign(aWing.x) * (cos(arm) * out1 + cos(hand) * out2), aWing.y + sin(arm) * out1 + sin(hand) * out2, aWing.z - out2 * 0.5 * upstroke);
   // The body gives way under the stroke.
   q.y -= 0.09 * reach * sin(beat);
@@ -312,7 +314,8 @@ void main(){
   vec4 w = modelMatrix * vec4(pos + (right * q.x + up * q.y + fore * q.z) * size * 0.84 * shown, 1.0);
 
   vColor = mix(aColorFrom, aColorTo, e);
-  vHot = hot;
+  // Rolled over, it shows the pale side of its wings: that is how a wave is seen.
+  vHot = hot + 0.5 * smoothstep(0.85, 1.6, abs(aGo.w)) * (1.0 - uDay) * smoothstep(0.7, 1.0, e);
   vOut = abs(aWing.x);
   vAt = w.xyz;
   gl_Position = projectionMatrix * viewMatrix * w;

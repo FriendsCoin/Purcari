@@ -20,10 +20,10 @@ import { BIRD_FRAGMENT, BIRD_VERTEX } from './particleShader';
 
 /** Half a wing: how far out, leading edge, trailing edge. */
 const WING: Array<[out: number, lead: number, trail: number]> = [
-  [0.04, 0.17, -0.17],
-  [0.45, 0.24, -0.12],
-  [0.76, 0.12, -0.13],
-  [1, -0.14, -0.17],
+  [0.04, 0.16, -0.15],
+  [0.42, 0.21, -0.07],
+  [0.7, 0.11, -0.1],
+  [1, -0.2, -0.22],
 ];
 
 function model() {

@@ -38,6 +38,9 @@ export interface Threat {
 const STEP = 1 / 30;
 /** Neighbours a bird keeps an eye on. */
 const HEED = 7;
+/** How long a flinch lasts, and how long before the same bird will flinch again. */
+const FLINCH = 0.55;
+const CALM = 2.6;
 const CELLS = 4096;
 
 /** Own cell first, then the faces, edges and corners round it. */
@@ -67,11 +70,18 @@ export class Murmuration {
   /** Seconds until a startled bird notices, and how frightened it is. */
   private readonly alarm: Float32Array;
   private readonly fright: Float32Array;
+  /**
+   * A flinch goes from bird to neighbour faster than any of them flies: each rolls over
+   * for a moment and is level again. When it did, and how hard.
+   */
+  private readonly flinched: Float32Array;
+  private readonly hard: Float32Array;
   private readonly heads = new Int32Array(CELLS + 1);
   private readonly order: Int32Array;
   private readonly cell: Int32Array;
   private readonly goal = new Float32Array(3);
   private readonly hunter = new Float32Array(3);
+  private readonly ahead = new Float32Array(3);
   private left = 0;
   private turn = 0;
 
@@ -86,6 +96,8 @@ export class Murmuration {
     this.bank = new Float32Array(n);
     this.alarm = new Float32Array(n).fill(-1);
     this.fright = new Float32Array(n);
+    this.flinched = new Float32Array(n).fill(-99);
+    this.hard = new Float32Array(n);
     this.order = new Int32Array(n);
     this.cell = new Int32Array(n);
     const next = new Float32Array(3);
@@ -108,6 +120,12 @@ export class Murmuration {
       if (this.guide.school[k] === school) this.alarm[k] = ((k * 0.618) % 1) * 0.55;
   }
 
+  /** Share of a flinch a bird is in the middle of, 0 to 1. */
+  rolling(k: number) {
+    const age = this.time - this.flinched[k];
+    return age < FLINCH ? Math.sin((age / FLINCH) * Math.PI) * this.hard[k] : 0;
+  }
+
   /** Moves everyone on by `delta` seconds, in even steps however uneven the frames are. */
   fly(delta: number, threat: Threat | null) {
     this.left = Math.min(this.left + delta, STEP * 4);
@@ -128,7 +146,7 @@ export class Murmuration {
         position[i * 3 + c] = w + (this.at[k * 3 + c] - w) * a;
         going[i * 4 + c] = this.facing[k * 3 + c];
       }
-      going[i * 4 + 3] = this.bank[k];
+      going[i * 4 + 3] = this.bank[k] + this.rolling(k) * 1.35;
     }
   }
 
@@ -157,13 +175,20 @@ export class Murmuration {
 
   private step(threat: Threat | null) {
     const { at, was, speed, push, facing, bank, alarm, fright, order, heads, goal, count } = this;
-    const { guide, hunter } = this;
+    const { guide, hunter, ahead, flinched, hard } = this;
     const { school, sight, room, speed: cruise } = guide;
     this.time += STEP;
     this.turn ^= 1;
     was.set(at);
     this.sort();
     const hunted = guide.falcon?.(this.time, hunter) ?? false;
+    // Every few seconds one of them sees something nobody else does.
+    const round = Math.floor(this.time / 3.4);
+    if (count && round !== Math.floor((this.time - STEP) / 3.4)) {
+      const k = Math.floor(((round * 0.618034) % 1) * count);
+      flinched[k] = this.time;
+      hard[k] = 1;
+    }
     const seen2 = sight * sight;
     for (let k = 0; k < count; k += 1) {
       const o = k * 3;
@@ -183,6 +208,7 @@ export class Murmuration {
         let sx = 0;
         let sy = 0;
         let sz = 0;
+        let nudge = 0;
         const gx = Math.floor(x / sight);
         const gy = Math.floor(y / sight);
         const gz = Math.floor(z / sight);
@@ -206,6 +232,8 @@ export class Murmuration {
             cx += rx;
             cy += ry;
             cz += rz;
+            const since = this.time - flinched[m];
+            if (since > STEP / 2 && since < 0.17 && hard[m] > nudge) nudge = hard[m];
             const near = room * room - d2;
             if (near > 0) {
               const w = near / (room * room * (Math.sqrt(d2) + room * 0.08));
@@ -223,6 +251,11 @@ export class Murmuration {
           py = (ay / n - speed[o + 1]) * 1.7 + (cy / n) * 0.35 + sy * cruise * 1.15;
           pz = (az / n - speed[o + 2]) * 1.7 + (cz / n) * 0.35 + sz * cruise * 1.15;
         }
+        // Passed on a little weaker every time, or it would never die down.
+        if (nudge > 0.2 && this.time - flinched[k] > CALM) {
+          flinched[k] = this.time;
+          hard[k] = nudge * 0.975;
+        }
         push[o] = px;
         push[o + 1] = py;
         push[o + 2] = pz;
@@ -236,6 +269,19 @@ export class Murmuration {
       const wy = goal[1] - y;
       const wz = goal[2] - z;
       const far = len(wx, wy, wz) + 1e-6;
+      if (far > sight * 25) {
+        // Its road is over, somewhere out of sight, and starts again somewhere else.
+        guide.want(k, this.time + 0.1, ahead);
+        const d = len(ahead[0] - goal[0], ahead[1] - goal[1], ahead[2] - goal[2]) + 1e-6;
+        for (let c = 0; c < 3; c += 1) {
+          at[o + c] = goal[c];
+          was[o + c] = goal[c];
+          speed[o + c] = ((ahead[c] - goal[c]) / d) * cruise;
+          facing[o + c] = speed[o + c];
+        }
+        bank[k] = 0;
+        continue;
+      }
       // Far from home it hurries, near it the bird pleases itself.
       const home = (cruise * 1.6 * Math.min(1.7, far / (sight * 2))) / far;
       fx += wx * home;
@@ -275,10 +321,16 @@ export class Murmuration {
         if (alarm[k] < 0) {
           // Straight up and away from where it stood in the flock.
           fright[k] = 1;
+          flinched[k] = this.time;
+          hard[k] = 1;
           speed[o] -= (wx / far) * cruise * 0.6;
           speed[o + 1] += cruise * 0.9;
           speed[o + 2] -= (wz / far) * cruise * 0.6;
         }
+      }
+      if (fear > 0.35 && this.time - flinched[k] > CALM) {
+        flinched[k] = this.time;
+        hard[k] = 1;
       }
       const scared = Math.max(fright[k], Math.min(1, fear));
       fright[k] *= 0.978;

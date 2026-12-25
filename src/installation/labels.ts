@@ -21,6 +21,7 @@ import {
   strata,
   wineY,
   choirSeats,
+  flocks,
   hourAngle,
   petalAt,
   seasonAt,
@@ -89,6 +90,7 @@ function places(a: Archive): Label[] {
 
 function stations(a: Archive, columns: boolean): Label[] {
   const max = Math.max(...a.stations.map(s => s.total));
+  const over = new Map(flocks(a).map(f => [f.station, f.to + 1.6]));
   return a.stations
     .map((s, i) => ({ s, i }))
     .filter(({ s }) => columns || s.total > 30)
@@ -96,7 +98,10 @@ function stations(a: Archive, columns: boolean): Label[] {
     .map(({ s, i }) => {
       const [x, z] = a.projection.project(s.lat, s.lng);
       const y = a.projection.ground(s.lat, s.lng);
-      const top = columns ? LIFT + 0.8 + (s.total / max) * COLUMN_HEIGHT : 8 + 11 * (s.total / max);
+      // Clear of the birds, or of the lanterns.
+      const top = columns
+        ? y + LIFT + 0.8 + (s.total / max) * COLUMN_HEIGHT
+        : (over.get(i) ?? y + 4);
       const fate =
         s.status === 'lost'
           ? `потеряна в ${IN_MONTH[s.since ?? ''] ?? s.since}`
@@ -105,13 +110,13 @@ function stations(a: Archive, columns: boolean): Label[] {
             : '';
       return {
         id: s.id,
-        at: [x, y + top, z] as [number, number, number],
+        at: [x, top, z] as [number, number, number],
         text: s.id,
         note: [s.total ? `${nf.format(s.total)} зап.` : 'пусто', columns ? fate : '']
           .filter(Boolean)
           .join(', '),
         tone: columns && s.status === 'lost' ? ('lost' as const) : undefined,
-        side: columns ? ('above' as const) : undefined,
+        side: 'above' as const,
         station: i,
       };
     });

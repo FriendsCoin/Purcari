@@ -40,7 +40,7 @@ rendering quality.
 | 5   | Лето            | night       | A disc over the water, wound out from its middle one turn a day for 80 days, each in the colours of its own sky and rising where the records crowd (log scale), under the real phases of the moon                                               |
 | 6   | Хор             | night       | 115 bird species turned in glass on a lake, seated by kind of voice: as tall as the species was heard often, as wide at each height as it sang at that hour (03:00 at the foot, the next night at the crown). The animals listen from the reeds |
 | 7   | Редкие и мнимые | night       | Rank abundance as a harp: a string of records per species, the small hours at the water and the evening on top; suspect identifications have strings only in the reflection                                                                     |
-| 8   | Мера            | 05:06       | Four wine glasses filled to the Shannon index of four E1C sites; only Purcari's holds records, in layers by species, while the voices fly off over the woods                                                                                    |
+| 8   | Мера            | 05:06       | Four wine glasses filled to the Shannon index of four E1C sites; only Purcari's holds records, in layers by species, while the voices fly off in wedges, one species to each                                                                    |
 
 Neighbouring scenes are joined by a passage of their own, each a single shot
 (`gl/routes.ts`): the valley turns out to be the model as the camera backs away
@@ -72,7 +72,8 @@ the result contradicts itself.
 - **Sites.** The other three sites in _Мера_ are known only by their indices, so
   their glasses hold clear water.
 - **Flocks.** One bird is one record. How it flies is a simulation (Reynolds' rules,
-  seven neighbours each), not something anybody tracked.
+  seven neighbours each), not something anybody tracked. A flinch passes from bird to bird,
+  which is the band of light that runs through a flock.
 - **Moon.** The phases in _Лето_ are the almanac's for summer 2025. The moon over
   the lake and the one in _Сутки_ are light, not data.
 

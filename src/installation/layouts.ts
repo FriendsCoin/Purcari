@@ -758,6 +758,78 @@ export function wineY(archive: Archive, share: number) {
   return GLASS.bottom + (levelOf(home?.shannon ?? 0) - GLASS.bottom) * share;
 }
 
+/** Birds in one wedge at most; a commoner species goes in several. */
+const WEDGE = 46;
+/** Up from behind the woods on the left, over the glasses, and away past the viewer. */
+const AWAY = { from: [-185, 8, -150], to: [150, 45, -6], length: 366 };
+
+/**
+ * At daybreak the voices leave, every species in wedges of its own: the length of a
+ * wedge is how often that bird was heard.
+ */
+export function skeinGuide(archive: Archive): Guide {
+  const birds = birdsOf(archive);
+  const rnd = mulberry32(5150);
+  const speed = 7.5;
+  const heard = new Map<number, number[]>();
+  birds.forEach((i, k) => {
+    const sp = archive.sp[i];
+    if (!heard.has(sp)) heard.set(sp, []);
+    heard.get(sp)?.push(k);
+  });
+  const school = new Int32Array(birds.length);
+  // Start along the road, then sideways, up, how far back in the wedge, and which arm.
+  const own = new Float32Array(birds.length * 5);
+  let wedge = 0;
+  for (const flock of [...heard.values()].sort((a, b) => b.length - a.length)) {
+    const parts = Math.ceil(flock.length / WEDGE);
+    for (let p = 0; p < parts; p += 1) {
+      const line = flock.filter((_, j) => j % parts === p);
+      const start = (wedge * 0.618034) % 1;
+      const aside = (((wedge * 0.7548777) % 1) - 0.5) * 76;
+      const above = (((wedge * 0.5698403) % 1) - 0.5) * 20;
+      const long = 0.5 + rnd() * 0.3;
+      let [left, right] = [0, 0];
+      line.forEach((k, j) => {
+        // One arm is always longer than the other.
+        const one = j > 0 && left <= (left + right) * long;
+        const rank = j === 0 ? 0 : one ? (left += 1) : (right += 1);
+        const wide = (one ? 1 : -1) * rank * 0.92;
+        school[k] = wedge;
+        own.set([start - (rank * 1.3) / AWAY.length, aside + wide, above, rank, wide], k * 5);
+      });
+      wedge += 1;
+    }
+  }
+  const { from, to } = AWAY;
+  const level = Math.hypot(to[0] - from[0], to[2] - from[2]);
+  const across = [-(to[2] - from[2]) / level, (to[0] - from[0]) / level];
+  return {
+    birds,
+    school,
+    speed,
+    sight: 2.8,
+    room: 1,
+    floor: () => 4,
+    want(k, time, out) {
+      const o = k * 5;
+      const gone = own[o] + (time * speed) / AWAY.length;
+      const s = gone - Math.floor(gone);
+      const up = Math.min(1, s / 0.46);
+      // A line of birds passes every rise and dip on to the one behind.
+      const wave = Math.sin(time * 0.9 - own[o + 3] * 0.32 + school[k]);
+      const side = own[o + 1] + wave * 0.5;
+      out[0] = from[0] + (to[0] - from[0]) * s + across[0] * side;
+      out[1] =
+        from[1] +
+        (to[1] - from[1]) * up * up * (3 - 2 * up) +
+        (own[o + 2] - own[o + 4] * 0.42) * up +
+        wave * 0.6;
+      out[2] = from[2] + (to[2] - from[2]) * s + across[1] * side;
+    },
+  };
+}
+
 /**
  * Only Purcari's glass is filled: its grains are the only records we hold. The
  * other sites are known by their indices alone, so theirs hold clear water.
@@ -767,6 +839,8 @@ export function layoutIndex(ctx: LayoutContext): Layout {
   const out = start(ctx, 0.5);
   const rnd = mulberry32(5150);
   const by = new Map(strata(archive).map(l => [l.species.id, l]));
+  out.guide = skeinGuide(archive);
+  settle(out, out.guide);
   const seen = new Map<number, number>();
   for (let i = 0; i < archive.count; i += 1) {
     const layer = by.get(archive.sp[i]);
@@ -781,19 +855,8 @@ export function layoutIndex(ctx: LayoutContext): Layout {
       out.size[i] = 0.62;
       continue;
     }
-    // The voices are no part of a camera index: at daybreak they leave, one long skein
-    // that rises from the woods and goes over the glasses.
-    const u = rnd();
-    const rise = Math.min(1, Math.max(0, (u + 0.1) / 0.42));
-    const thick = 0.7 + 2.6 * Math.sin(u * 8.5 + 0.8) ** 2;
-    put(
-      out,
-      i,
-      -92 + 130 * u + gauss(rnd) * 1.6,
-      21 + 31 * rise * rise * (3 - 2 * rise) + 2.4 * Math.sin(u * 8) + gauss(rnd) * thick,
-      -78 + 26 * u + gauss(rnd) * 4
-    );
-    out.size[i] = 0.62;
+    // The voices are no part of a camera index: at daybreak they leave.
+    out.size[i] = 1.1;
   }
   return out;
 }

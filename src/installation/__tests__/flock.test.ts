@@ -2,12 +2,13 @@ import payload from '../../../public/installation.json';
 import landscape from '../../../public/landscape.json';
 import { widen, type Landscape, type Payload } from '../data';
 import { Murmuration, type Guide } from '../flock';
-import { flocks, layoutEstate, layoutLand, makeContext } from '../layouts';
+import { flocks, layoutEstate, layoutIndex, layoutLand, makeContext } from '../layouts';
 
 const archive = widen(payload as unknown as Payload, landscape as unknown as Landscape);
 const context = makeContext(archive);
 const estate = layoutEstate(context).guide as Guide;
 const valley = layoutLand(context).guide as Guide;
+const skeins = layoutIndex(context).guide as Guide;
 
 const seconds = (flock: Murmuration, n: number) => {
   for (let i = 0; i < n * 10; i += 1) flock.fly(0.1, null);
@@ -27,6 +28,7 @@ const company = (m: Murmuration, guide: Guide, k: number, many: number) =>
 describe.each([
   ['over the château', estate],
   ['over the valley', valley],
+  ['leaving at daybreak', skeins],
 ])('birds %s', (_, guide) => {
   const flock = new Murmuration(guide);
   const before = Float32Array.from(flock.at);
@@ -56,15 +58,17 @@ describe.each([
   it('fly the way their neighbours fly and leave them room', () => {
     let alike = 0;
     let near = 0;
-    for (const k of some) {
+    // A species heard once has nobody to fly with.
+    const social = some.filter(k => company(flock, guide, k, 1).length);
+    for (const k of social) {
       const next = company(flock, guide, k, 6);
-      near += next[0].d / some.length;
+      near += next[0].d / social.length;
       for (const { j } of next) {
         const dot = [0, 1, 2].reduce(
           (n, c) => n + flock.speed[j * 3 + c] * flock.speed[k * 3 + c],
           0
         );
-        alike += dot / speedOf(flock, j) / speedOf(flock, k) / next.length / some.length;
+        alike += dot / speedOf(flock, j) / speedOf(flock, k) / next.length / social.length;
       }
     }
     expect(alike).toBeGreaterThan(0.8);
@@ -142,4 +146,52 @@ it('birds make way for a hand', () => {
     met.fly(0.1, ray);
   }
   expect(crowd(met, ray.along)).toBeLessThan(crowd(left, ray.along) * 0.5);
+});
+
+it('a flinch runs through the flock faster than a bird can fly, and dies down', () => {
+  const flock = new Murmuration(estate);
+  seconds(flock, 3.3);
+  const rolling = () => {
+    const all: number[] = [];
+    for (let k = 0; k < flock.count; k += 1) if (flock.rolling(k) > 0.05) all.push(k);
+    return all;
+  };
+  expect(rolling()).toHaveLength(0);
+  let first = -1;
+  let far = 0;
+  let most = 0;
+  for (let i = 0; i < 36; i += 1) {
+    flock.fly(1 / 30 + 1e-6, null);
+    const now = rolling();
+    most = Math.max(most, now.length);
+    if (first < 0 && now.length) [first] = now;
+    if (first >= 0) for (const k of now) far = Math.max(far, between(flock, first, k));
+  }
+  expect(most).toBeGreaterThan(20);
+  expect(far).toBeGreaterThan(estate.speed * 1.2);
+});
+
+it('every wedge at daybreak is of one species, and they come round again', () => {
+  const kind = new Map<number, Set<number>>();
+  skeins.birds.forEach((i, k) => {
+    const of = kind.get(skeins.school[k]) ?? new Set();
+    kind.set(skeins.school[k], of.add(archive.sp[i]));
+  });
+  expect([...kind.values()].every(s => s.size === 1)).toBe(true);
+  const flock = new Murmuration(skeins);
+  const before = Float32Array.from(flock.at);
+  let back = 0;
+  for (let i = 0; i < 60; i += 1) {
+    before.set(flock.at);
+    flock.fly(0.1, null);
+    for (let k = 0; k < flock.count; k += 1) if (flock.at[k * 3] < before[k * 3] - 100) back += 1;
+  }
+  expect(back).toBeGreaterThan(50);
+  const goal = new Float32Array(3);
+  let off = 0;
+  for (let k = 0; k < flock.count; k += 1) {
+    skeins.want(k, flock.time, goal);
+    off += Math.hypot(...[0, 1, 2].map(c => goal[c] - flock.at[k * 3 + c])) / flock.count;
+  }
+  expect(off).toBeLessThan(2.5);
 });

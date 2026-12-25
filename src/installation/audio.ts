@@ -586,6 +586,53 @@ export class Soundscape {
     }, 5200);
   }
 
+  /** A flock going up: a hundred wings that start together and fall out of step. */
+  wings(pan = 0, strength = 1) {
+    const t = this.ctx.currentTime;
+    const p = this.ctx.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, pan));
+    const send = this.ctx.createGain();
+    send.gain.value = 0.5;
+    p.connect(this.dry);
+    p.connect(send).connect(this.wet);
+    for (const [hz, beats, late, level] of [
+      [520, 9.2, 0, 0.4],
+      [900, 10.7, 0.08, 0.32],
+      [1700, 12.4, 0.2, 0.14],
+    ]) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const band = this.ctx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.frequency.setValueAtTime(hz, t);
+      band.frequency.linearRampToValueAtTime(hz * 1.35, t + 2.2);
+      band.Q.value = 0.8;
+      const beat = this.ctx.createGain();
+      beat.gain.value = 0.55;
+      const lfo = this.ctx.createOscillator();
+      lfo.frequency.setValueAtTime(beats * 1.25, t);
+      lfo.frequency.linearRampToValueAtTime(beats * 0.8, t + 2);
+      const depth = this.ctx.createGain();
+      depth.gain.setValueAtTime(0.45, t);
+      depth.gain.linearRampToValueAtTime(0.12, t + 1.8);
+      lfo.connect(depth).connect(beat.gain);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(level * strength, t + 0.16 + late);
+      g.gain.exponentialRampToValueAtTime(0.0002, t + 2.3 + late);
+      src.connect(band).connect(beat).connect(g).connect(p);
+      src.start(t, late * 3);
+      lfo.start(t);
+      src.stop(t + 2.6);
+      lfo.stop(t + 2.6);
+    }
+    globalThis.setTimeout(() => {
+      p.disconnect();
+      send.disconnect();
+    }, 5200);
+  }
+
   /** Sings one record. `pan` −1…1, `near` 0…1. */
   sing(species: Species, pan = 0, near = 0.7, when = this.ctx.currentTime) {
     if (this.busy > 22) return;

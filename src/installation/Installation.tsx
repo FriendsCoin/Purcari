@@ -421,6 +421,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       const { lat, lng } = archive.stations[station];
       const [x, z] = archive.projection.project(lat, lng);
       call(x, z, world.time, loud);
+      scape.current?.wings(x / 40, loud);
       const own: number[] = [];
       for (let i = 0; i < archive.count; i += 1)
         if (archive.st[i] === station && archive.src[i] === 0) own.push(i);
