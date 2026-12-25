@@ -18,6 +18,7 @@ import plantsLamps from '../assets/estate/plants-lamps.webp';
 import facadeSky from '../assets/estate/facade-sky.webp';
 import facadeLamps from '../assets/estate/facade-lamps.webp';
 import signUrl from '../assets/estate/sign.webp';
+import { AGAIN } from './picture';
 
 function bytes(b64: string): ArrayBuffer {
   const s = atob(b64);
@@ -64,11 +65,23 @@ export function facadeGeometry() {
   return g;
 }
 
-/** Decodes off the main thread, at a fraction of full size where memory is short. */
-async function picture(url: string, scale: number): Promise<Texture> {
+/** Decodes off the main thread, and asks again for what a dropped line did not bring. */
+async function fetched(url: string, attempt = 0): Promise<HTMLImageElement> {
   const image = new Image();
   image.src = url;
-  await image.decode();
+  try {
+    await image.decode();
+    return image;
+  } catch (e) {
+    if (attempt >= AGAIN.length) throw e;
+    await new Promise(r => setTimeout(r, AGAIN[attempt]));
+    return fetched(url, attempt + 1);
+  }
+}
+
+/** At a fraction of full size where memory is short. */
+async function picture(url: string, scale: number): Promise<Texture> {
+  const image = await fetched(url);
   const texture: Texture = new Texture(image);
   texture.colorSpace = SRGBColorSpace;
   texture.minFilter = LinearMipmapLinearFilter;

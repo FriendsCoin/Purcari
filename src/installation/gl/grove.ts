@@ -14,7 +14,6 @@ import {
   NoColorSpace,
   SRGBColorSpace,
   ShaderMaterial,
-  TextureLoader,
   Vector2,
   Vector3,
 } from 'three';
@@ -24,6 +23,7 @@ import type { World } from '../world';
 import { CALLED, callUniforms } from './calls';
 import { COVER, coverUniforms } from './clouds';
 import { AERIAL, HAZE, MIST, hazeUniforms } from './haze';
+import { loadPicture } from './picture';
 
 /** Cells on the sheet, by what they are for. */
 export const KIND = {
@@ -37,12 +37,11 @@ export const KIND = {
   grass: [14, 15],
 };
 
-const loader = new TextureLoader();
 let sheet: ReturnType<typeof loadSheet> | null = null;
 function loadSheet() {
-  const color = loader.load(sheetUrl);
+  const color = loadPicture(sheetUrl);
   color.colorSpace = SRGBColorSpace;
-  const normal = loader.load(normalUrl);
+  const normal = loadPicture(normalUrl);
   normal.colorSpace = NoColorSpace;
   color.anisotropy = 4;
   return { color, normal };

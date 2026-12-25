@@ -10,7 +10,6 @@ import {
   Points,
   ShaderMaterial,
   SphereGeometry,
-  TextureLoader,
   Vector2,
   Vector3,
 } from 'three';
@@ -18,6 +17,7 @@ import moonUrl from '../assets/moon.webp';
 import { MODEL, mulberry32 } from '../layouts';
 import { LAKE_MOON, type World } from '../world';
 import { HAZE, MIST, air, bound, drift, hazeUniforms, stand } from './haze';
+import { loadPicture } from './picture';
 
 const RADIUS = 700;
 const ESTATE_MOON = new Vector3(0.1, 0.27, -0.95).normalize();
@@ -28,7 +28,7 @@ const POLE = new Vector3(0.7, 0.1, -0.7).normalize();
  * The Moon as it faces the Earth, turned from the flat map of NASA's Lunar
  * Reconnaissance Orbiter (public domain).
  */
-const seas = () => new TextureLoader().load(moonUrl);
+const seas = () => loadPicture(moonUrl);
 
 function buildDome(world: World) {
   return new Mesh(
