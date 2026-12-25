@@ -35,6 +35,16 @@ describe('labels', () => {
       expect(l.at[1]).toBeCloseTo(1 + stringHeight(archive.species[l.species ?? -1]));
   });
 
+  it('writes the hours round the record of the summer, but not the one under water', () => {
+    const hours = labelsFor(archive, 'season').filter(l => /^h\d+$/.test(l.id));
+    expect(hours.map(l => l.text)).toEqual(['00', '06', '18']);
+    for (const l of hours) expect(l.at[1]).toBeGreaterThan(20);
+    const [midnight, six, eighteen] = hours;
+    expect(midnight.at[1]).toBeGreaterThan(six.at[1] + 30);
+    expect(six.at[0]).toBeGreaterThan(30);
+    expect(eighteen.at[0]).toBeLessThan(-30);
+  });
+
   it('gives every label in a scene its own id', () => {
     for (const act of ['land', 'stations', 'dial', 'season', 'choir', 'tail', 'index'] as const) {
       const ids = labelsFor(archive, act).map(l => l.id);

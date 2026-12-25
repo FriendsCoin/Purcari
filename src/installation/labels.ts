@@ -237,6 +237,17 @@ function season(a: Archive): Label[] {
       opens: 'cams',
     },
   ];
+  // The hours stand round it as on the dial; noon is under water.
+  for (const h of [0, 6, 18]) {
+    out.push({
+      id: `h${h}`,
+      at: seasonAt(a, h * 60, a.meta.days + (h ? 5 : 9) - h / 24, 0.5),
+      text: String(h).padStart(2, '0'),
+      day: a.meta.days - 1,
+      tone: 'quiet',
+      side: 'centre',
+    });
+  }
   for (const q of moons(a)) {
     if (q.phase !== 0.5) continue;
     out.push({

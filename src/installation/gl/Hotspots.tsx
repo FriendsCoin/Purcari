@@ -222,7 +222,8 @@ export function Hotspots(props: Props) {
     let hand = -1;
     const off = Math.hypot(hx - x, hy - y);
     if (s.open > 0.9 && off < reach * 1.15 && off > reach * 0.16) {
-      let least = 16;
+      // Where the beams are few they stand far apart, and the nearest one answers.
+      let least = Math.max(16, (off * Math.PI) / beams.length + 2);
       beams.forEach((_beam, i) => {
         const turn = (i / beams.length) * Math.PI * 2;
         const [ex, ey] = screen(out(turn, REACH));
@@ -260,13 +261,13 @@ export function Hotspots(props: Props) {
       s.h = words.offsetHeight;
     }
     const gap = reach + 62;
-    if (s.fresh) s.right = x + gap + s.w < size.width - m.right;
-    const floor = size.height - m.bottom;
-    const ways = s.right ? 1 : -1;
     // A bird may take its flower to the edge of the page, and then there is room on the other
     // side of it only.
     const fits = (right: boolean) =>
       right ? x + gap + s.w < size.width - m.right : x - gap - s.w > m.edge;
+    if (s.fresh) s.right = fits(true) && !(s.shown.left && fits(false));
+    const floor = size.height - m.bottom;
+    const ways = s.right ? 1 : -1;
     const turns = !narrow && !fits(s.right) && fits(!s.right);
     s.clear = MathUtils.clamp(s.clear + (turns ? -1 : 1) * delta * 7, 0, 1);
     const turned = turns && s.clear === 0;

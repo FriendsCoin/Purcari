@@ -194,7 +194,7 @@ describe('touch', () => {
   it('names the day of the turn that is pointed at', () => {
     const relief = reliefOf(archive);
     const eye = new Vector3(0, 32, 87);
-    // Noon is toward the viewer and midnight away; a hill may hide what is behind it.
+    // The record stands before the viewer: midnight at its top, noon at its foot.
     for (const [day, minute] of [
       [3, 720],
       [40, 720],
@@ -211,6 +211,20 @@ describe('touch', () => {
     expect(dayAt(ray(eye, new Vector3(0, 90, 0)), archive)).toBe(-1);
     // Through the hole in the middle there is only water.
     expect(dayAt(ray(eye, new Vector3(0, SEASON.hub, 0)), archive)).toBe(-1);
+  });
+
+  it('stands the record of the summer in the lake, its hours as on the dial', () => {
+    const last = archive.meta.days - 1;
+    const [, top] = seasonAt(archive, 0, last);
+    const [right, six] = seasonAt(archive, 360, last);
+    const [left] = seasonAt(archive, 1080, last);
+    expect(top).toBeGreaterThan(SEASON.hub + SEASON.outer * 0.9);
+    expect(right).toBeGreaterThan(SEASON.outer * 0.95);
+    expect(left).toBeLessThan(-SEASON.outer * 0.95);
+    expect(Math.abs(six - SEASON.hub)).toBeLessThan(2);
+    // Its foot is in the water; the first day stands well clear of it.
+    expect(seasonAt(archive, 720, last)[1]).toBeLessThan(0);
+    expect(seasonAt(archive, 720, 0)[1]).toBeGreaterThan(20);
   });
 });
 

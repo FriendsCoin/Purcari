@@ -42,6 +42,8 @@ export interface Story {
   record?: number;
   /** Leads on to the page about the work. */
   leads?: 'notes';
+  /** Its words go to the left of it where they can: on the right they would lie on the picture. */
+  left?: boolean;
 }
 
 const tones = {
@@ -355,6 +357,7 @@ const TOLD: Record<string, (a: Archive, key: string) => Story> = {
       tell: `${formatDate(a, from)} – ${formatDate(a, to)}, ${voices(sum(all))}. Громче всего ${formatDate(a, best)}: ${nf.format(all[best])}. Раньше птицы тоже пели, но записи не попали в выгрузку.`,
       beams: summerOf(a, 'audio'),
       lit: best,
+      left: true,
     };
   },
   cams: (a, key) => {

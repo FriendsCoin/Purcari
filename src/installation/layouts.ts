@@ -458,7 +458,11 @@ export function layoutDial(ctx: LayoutContext): Layout {
  * It hangs over the water as a shallow dish, tipped toward the viewer; `swell` is how
  * high the busiest hour rises from it.
  */
-export const SEASON = { inner: 6, outer: 37, hub: 13.5, tilt: 0.32, dish: 3.4, swell: 5 };
+/**
+ * The summer's record stands in the lake, leaning back a little, its lowest turns under
+ * water. `tilt` is how far it has been raised from lying flat.
+ */
+export const SEASON = { inner: 6, outer: 37, hub: 34.7, tilt: 1.36, dish: 3.4, swell: 5 };
 export const seasonRadius = (archive: Archive, day: number) =>
   SEASON.inner + (day / archive.meta.days) * (SEASON.outer - SEASON.inner);
 const TIP = { c: Math.cos(SEASON.tilt), s: Math.sin(SEASON.tilt) };
@@ -487,9 +491,9 @@ export function seasonAt(
   const [x, y, z] = tip(Math.cos(a) * r, seasonDish(r) + lift, Math.sin(a) * r);
   return [x, y + SEASON.hub, z];
 }
-/** The moon's quarters go up over the midnight side like a string of lamps. */
+/** The moon's quarters hang before the midnight side like a string of lamps. */
 export const moonAt = (archive: Archive, day: number) =>
-  seasonAt(archive, 0, day, 1.6 + (day / archive.meta.days) ** 1.2 * 12);
+  seasonAt(archive, 0, day, 1.6 + (day / archive.meta.days) * 2.4);
 
 /** Quarters of the moon over the survey, UTC; phase 0 is new, 0.5 full. */
 const QUARTERS: Array<[at: string, phase: number]> = [

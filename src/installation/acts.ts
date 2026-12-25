@@ -106,7 +106,7 @@ export const ACTS: Act[] = [
     stage: 'valley',
     shot: { eye: [-46, 25.5, 38], at: [6, 11.3, -2], fov: 41 },
     // Upright, the château has to stand under the sun for both to be seen.
-    tall: { eye: [-34.8, 17.5, 1.3], at: [-2.7, 9, -15], fov: 54 },
+    tall: { eye: [-28.4, 16.8, -2], at: [-5, 11, -20], fov: 54 },
     shift: [0.05, -0.015],
     sway: 0.16,
     reach: [0.7, 0.3],
@@ -156,7 +156,7 @@ export const ACTS: Act[] = [
     stage: 'model',
     shot: { eye: [0, 37, 60], at: [0, 1, 2.5], fov: 40 },
     // Upright, the whole flower fits only from higher up.
-    tall: { eye: [0, 62, 64], at: [0, 0, 1], fov: 46 },
+    tall: { eye: [0, 76, 46], at: [0, -2, -5], fov: 46 },
     shift: [0.13, 0.05],
     sway: 0.12,
     reach: [1.2, 0.4],
@@ -169,7 +169,7 @@ export const ACTS: Act[] = [
     key: 'season',
     title: 'Лето',
     line: a =>
-      `Виток — день в цвете своего неба, гребень — его записи. Камеры стояли всё лето, а звук в нашей выгрузке — только ${
+      `Пластинка лета: виток — день в цвете своего неба, полночь вверху. Камеры стояли всё лето, а звук в выгрузке — только ${
         a.meta.acousticSpan[1] - a.meta.acousticSpan[0] + 1
       } дней.`,
     figures: a => [
@@ -179,12 +179,12 @@ export const ACTS: Act[] = [
     ],
     hour: 23.6,
     stage: 'lake',
-    shot: { eye: [0, 32, 87], at: [0, 13.5, -2], fov: 42 },
-    // Upright, there is height to look down from and no width to waste.
-    tall: { eye: [0, 66, 118], at: [0, 5, 0], fov: 50 },
+    shot: { eye: [-24, 40, 168], at: [0, 31, 0], fov: 42 },
+    // Upright, the record takes the whole width and its mirror goes under the words.
+    tall: { eye: [-14, 32, 114], at: [0, 30, 0], fov: 50 },
     shift: [0.145, 0],
     sway: 0.16,
-    reach: [1.4, 0.4],
+    reach: [0.95, 0.3],
     creature: 0,
     drift: 0.1,
     skyGain: 1,

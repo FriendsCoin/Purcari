@@ -296,7 +296,8 @@ export function Sky({ world, gain }: { world: World; gain: React.MutableRefObjec
     u.uTime.value = world.time;
     drift.value = world.time;
     const s = (stars.material as ShaderMaterial).uniforms;
-    s.uNight.value = Math.max(world.night, world.aloft * 0.5) * (0.4 + 0.6 * gain.current);
+    // Round the model of the day they are out at every hour: it hangs among them.
+    s.uNight.value = Math.max(world.night, world.aloft * 1.15) * (0.4 + 0.6 * gain.current);
     s.uAloft.value = world.aloft;
     s.uTime.value = world.time;
     s.uPx.value = gl.getPixelRatio();

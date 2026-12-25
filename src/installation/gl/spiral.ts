@@ -1,7 +1,8 @@
 /**
- * The summer, wound from one thread into a whirl over the water: a turn a day, in the
- * colour the sky had at every minute of it. The bright side is daylight, and it
- * narrows as the turns come out to August. The quarters of the moon hang over midnight.
+ * The summer as a record standing in the lake: one groove wound out from the middle, a
+ * turn a day, in the colour the sky had at every minute of it. Midnight is at the top,
+ * as on the dial, so daylight lies low over the water and narrows as the turns come out
+ * to August. The quarters of the moon hang down the midnight side.
  */
 
 import {
@@ -26,9 +27,9 @@ import {
   Vector3,
 } from 'three';
 import type { Archive } from '../data';
-import { SEASON, moonAt, moons, seasonAt } from '../layouts';
+import { SEASON, moonAt, moons, seasonAt, tip } from '../layouts';
 import { reliefOf } from '../relief';
-import { LAKE_MOON, skyAt } from '../world';
+import { skyAt } from '../world';
 import { sizeToTarget } from './points';
 import { Choice } from './choice';
 
@@ -148,7 +149,6 @@ export function buildSpiral(archive: Archive) {
     uTime: { value: 0 },
     /** Day under the visitor's hand. */
     uPoint: { value: new Choice() },
-    uMoon: { value: LAKE_MOON },
   };
   const side = (which: typeof FrontSide | typeof BackSide) => {
     const mesh = new Mesh(
@@ -161,14 +161,14 @@ export function buildSpiral(archive: Archive) {
         defines: which === BackSide ? { UNDER: '' } : {},
         vertexShader: /* glsl */ `
           attribute vec3 aAt;
-          uniform float uTime;
+          uniform float uTime, uDays;
           varying vec3 vAt, vN, vW;
           void main(){
             vAt = aAt;
             vec3 p = position;
-            // It floats: a slow swell runs outward through it, widest at the rim.
-            float r = length(p.xz);
-            p.y += 0.34 * sin(r * 0.2 - uTime * 0.55 + atan(p.z, p.x) * 2.0) * smoothstep(8.0, 37.0, r);
+            // It breathes: a slow swell runs outward through it, widest at the rim.
+            float r = 6.0 + 31.0 * aAt.y / uDays;
+            p += normal * 0.34 * sin(r * 0.2 - uTime * 0.55 + aAt.x * 12.56637) * smoothstep(8.0, 37.0, r);
             vN = normal;
             vec4 w = modelMatrix * vec4(p, 1.0);
             vW = w.xyz;
@@ -179,7 +179,6 @@ export function buildSpiral(archive: Archive) {
           uniform vec2 uPoint;
           uniform float uLevel, uDays, uHead, uTime;
           uniform vec2 uSound;
-          uniform vec3 uMoon;
           varying vec3 vAt, vN, vW;
           void main(){
             float s = vAt.y, day = floor(s + 0.5);
@@ -202,20 +201,27 @@ export function buildSpiral(archive: Archive) {
             vec3 n = normalize(vN), v = normalize(cameraPosition - vW);
             float facing = abs(dot(n, v));
             float high = vAt.z;
-            float r = length(vW.xz);
+            float r = 6.0 + 31.0 * max(passed, 0.0) / uDays;
             // Light goes round in it as in a galaxy: two arms, turning. The hours do not.
-            float arm = 0.5 + 0.5 * cos(12.56637 * vAt.x - 7.0 * log(max(r, 1.0)) - uTime * 0.16);
+            float arm = 0.5 + 0.5 * cos(12.56637 * vAt.x - 7.0 * log(r) - uTime * 0.16);
             float heard = step(uSound.x, day) * step(day, uSound.y);
             float fresh = exp(-max(uHead - passed, 0.0) * 0.9) * step(uHead, uDays);
             float point = uPoint.y * step(abs(day - uPoint.x), 0.25);
             #ifdef UNDER
               vec3 lit = c * (0.22 + 0.5 * lamp * lamp) * (0.5 + 0.5 * round1);
             #else
-              float moon = max(dot(n, uMoon), 0.0);
               vec3 lit = c * (0.16 + 0.34 * round1 * round1) * (0.62 + 0.75 * arm);
               // The hills are lit from within: where something was recorded, it glows.
-              lit += (c * 1.2 + vec3(0.3, 0.12, 0.03)) * high * high * (0.25 + 0.75 * round1) * 0.95;
-              lit += vec3(0.5, 0.58, 0.78) * pow(moon, 3.0) * round1 * (0.05 + 0.25 * high);
+              lit += (c * 1.2 + vec3(0.22, 0.1, 0.03)) * high * high * (0.25 + 0.75 * round1) * 0.66;
+              // A groove throws light back in a fan across the record, and the fan goes
+              // round as the lamp does: the record plays, and its hours stay where they are.
+              vec3 along = dFdx(vW) * dFdy(s) - dFdy(vW) * dFdx(s);
+              along /= max(length(along), 1e-9);
+              float turn = uTime * 0.11;
+              vec3 lamp1 = normalize(vec3(0.62 * cos(turn), 0.62 * sin(turn) + 0.12, 0.78));
+              float across = dot(along, normalize(lamp1 + v));
+              float fan = exp(-across * across * 26.0);
+              lit += (c * 0.85 + vec3(0.2, 0.23, 0.3)) * fan * (0.3 + 0.7 * round1) * (1.0 - 0.5 * blur) * 0.42;
               lit += (c + 0.04) * pow(max(1.0 - facing, 0.0), 3.0) * 0.4;
               // Something is always on its way along the thread.
               float run = fract((passed - uTime * 0.35) / 9.0);
@@ -234,9 +240,9 @@ export function buildSpiral(archive: Archive) {
   };
   group.add(side(BackSide), side(FrontSide));
 
-  // What it sheds on the water: each hour its own colour, as far as light carries.
+  // What it sheds on the water before it: noon in the middle, the two twilights at the sides.
   const spill = new Mesh(
-    new CircleGeometry(78, 96),
+    new CircleGeometry(130, 96),
     new ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -253,15 +259,17 @@ export function buildSpiral(archive: Archive) {
         uniform float uLevel, uDays, uHead, uTime;
         varying vec2 vP;
         void main(){
-          float r = length(vP), u = atan(vP.y, vP.x) / 6.28318 + 0.25;
+          // The hour that stands over this water: six in the morning on the right.
+          float u = 0.5 - 0.25 * clamp(vP.x / ${SEASON.outer.toFixed(1)}, -1.3, 1.3);
           vec3 c = vec3(0.0);
           for (int i = -3; i <= 3; i++) c += texture2D(uSky, vec2(u + float(i) * 0.03, 0.6)).rgb;
-          // Over the middle the hours mix.
-          c = mix(vec3(0.5, 0.75, 1.1), c, smoothstep(6.0, 26.0, r)) / 7.0;
+          c /= 7.0;
           float grown = smoothstep(0.0, uDays, uHead);
-          float a = exp(-r * r / 900.0) * 0.1 + exp(-r * 0.055) * 0.05;
-          a *= 0.9 + 0.1 * sin(uTime * 0.6 + r * 0.3);
-          gl_FragColor = vec4(c * a * grown * uLevel * smoothstep(78.0, 50.0, r), 1.0);
+          vec2 q = vec2(vP.x / 52.0, (vP.y - 26.0) / 74.0);
+          float far = dot(q, q);
+          float a = exp(-far * 2.6) * 0.13 + exp(-far * 9.0) * 0.1;
+          a *= 0.9 + 0.1 * sin(uTime * 0.6 + vP.y * 0.3);
+          gl_FragColor = vec4(c * a * grown * uLevel * smoothstep(130.0, 90.0, length(vP)), 1.0);
         }`,
     })
   );
@@ -269,6 +277,54 @@ export function buildSpiral(archive: Archive) {
   spill.position.y = 0.04;
   spill.renderOrder = 2;
   group.add(spill);
+
+  // And on the night air around it.
+  const halo = new Mesh(
+    new CircleGeometry(SEASON.outer * 2.1, 96),
+    new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      uniforms,
+      vertexShader: /* glsl */ `
+        varying vec2 vP;
+        varying float vUp;
+        void main(){
+          vP = position.xy;
+          vec4 w = modelMatrix * vec4(position, 1.0);
+          vUp = w.y;
+          gl_Position = projectionMatrix * viewMatrix * w;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D uSky;
+        uniform float uLevel, uDays, uHead, uTime;
+        varying vec2 vP;
+        varying float vUp;
+        void main(){
+          // As wide as the record has been wound so far.
+          float grown = smoothstep(0.0, uDays, uHead);
+          float wound = mix(${SEASON.inner.toFixed(1)}, ${SEASON.outer.toFixed(1)}, clamp(uHead / uDays, 0.0, 1.0));
+          float r = length(vP) / wound;
+          // Round the face as the hours go round it: midnight up.
+          float u = atan(vP.x, vP.y) / 6.28318;
+          vec3 c = vec3(0.0);
+          for (int i = -2; i <= 2; i++) c += texture2D(uSky, vec2(u + float(i) * 0.035, 0.6)).rgb;
+          c = c / 5.0 + vec3(0.012, 0.02, 0.04);
+          float out1 = max(r - 0.96, 0.0), in1 = max(0.2 - r, 0.0);
+          float a = exp(-out1 * 5.5) * 0.34 + exp(-out1 * 1.7) * 0.1;
+          // Down at the water it is the water that shines, not the air.
+          a *= exp(-in1 * 30.0) * smoothstep(2.1, 1.4, length(vP) / ${SEASON.outer.toFixed(1)}) * smoothstep(0.5, 16.0, vUp);
+          a *= 0.92 + 0.08 * sin(uTime * 0.5 + u * 18.0);
+          gl_FragColor = vec4(c * a * grown * uLevel, 1.0);
+        }`,
+    })
+  );
+  // It lies in the plane of the record, a little behind it.
+  halo.rotation.x = SEASON.tilt - Math.PI / 2;
+  const [hx, hy, hz] = tip(0, -1.2, 0);
+  halo.position.set(hx, hy + SEASON.hub, hz);
+  halo.renderOrder = 4;
+  group.add(halo);
 
   const quarters = moons(archive);
   const g = new BufferGeometry();
