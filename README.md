@@ -149,7 +149,10 @@ picked by eye from the sonograms; names in `<work>/skip.json` are passed over.
 | Input                   | Action                                                        |
 | ----------------------- | ------------------------------------------------------------- |
 | Drag                    | Swing the camera; it drifts back                              |
-| Click a bird or eyes    | Read that record                                              |
+| Click a point           | It opens on the spot into a flower of beams, words beside it  |
+| Point at a beam         | Read the figure it stands for                                 |
+| Click a bird or eyes    | The record opens at the bird itself                           |
+| Click a singer, string  | That species opens, in «Хор» and «Арфа»                       |
 | Reach into a flock      | It parts round the hand, in «Живой архив» and «Долина»        |
 | Click a flock           | It goes up and its station is heard, in «Долина»              |
 | `←` `→`, wheel, `1`–`8` | Change scene                                                  |
@@ -171,6 +174,7 @@ picked by eye from the sonograms; names in `<work>/skip.json` are passed over.
 
 `src/installation/`: `acts.ts` is the score, `layouts.ts` places the records,
 `flock.ts` flies the birds, `plumage.ts` knows what each kind looks like and `gl/birds.ts` gives them wings,
+`stories.ts` writes what each point has to say, `gl/Hotspots.tsx` and `gl/bloom.ts` open it in the scene,
 `world.ts` turns the hour into light, `gl/shafts.ts` lets it through the mist, `gl/baked.ts` unpacks the baked estate,
 `gl/grove.ts` plants the valley, `gl/horizon.ts` is the country beyond it, `gl/Lake.tsx` is the night the last four scenes
 share, `gl/glass.ts` traces light through the wine glasses, `gl/routes.ts` flies the

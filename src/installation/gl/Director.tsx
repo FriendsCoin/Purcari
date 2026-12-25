@@ -64,6 +64,8 @@ interface Props {
   via: Vector3;
   /** Middle of the wine in the nearest glass. */
   bowl: Vector3;
+  /** What the camera leans in to. */
+  focus: React.MutableRefObject<Focus>;
   /** Hour to light the world by while an act plays through the day, or null. */
   hourOverride: React.MutableRefObject<number | null>;
   calm: boolean;
@@ -71,6 +73,12 @@ interface Props {
 
 const ease = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 const SWAY_RATE = 0.075;
+
+/** An open point of the scene, and how far the camera has gone over to it, 0–1. */
+export interface Focus {
+  at: Vector3;
+  weight: number;
+}
 
 export function Director({
   act,
@@ -83,6 +91,7 @@ export function Director({
   gain,
   via,
   bowl,
+  focus,
   hourOverride,
   calm,
 }: Props) {
@@ -158,6 +167,12 @@ export function Director({
     // Beside the caption on a wide screen, above it on a tall one.
     const wide = MathUtils.clamp((size.width / size.height - 1) / 0.5, 0, 1);
     out.shift.set(target.shift[0] * wide, MathUtils.lerp(0.17, target.shift[1], wide));
+    const { at: spot, weight } = focus.current;
+    if (weight > 0.001) {
+      // Upright the words are underneath, so it has to come up to the middle.
+      out.look.lerp(spot, weight * MathUtils.lerp(0.7, 0.5, wide));
+      out.eye.lerp(spot, weight * (calm ? 0 : 0.15));
+    }
     return out;
   }
 

@@ -15,19 +15,16 @@ import {
   choirSeats,
   flocks,
   lanterns,
-  petalAt,
-  petalLean,
   singerHeight,
   stringHeight,
   tailAt,
-  turnAbout,
   type Layout,
 } from '../layouts';
-import { snoise } from '../noise';
 import { flick, tick } from '../ui/gesture';
 import type { World } from '../world';
 import type { Handle } from './Director';
 import type { FieldControls } from './ParticleField';
+import { pinAt, type Pins } from './pins';
 import { drop } from './ripples';
 import {
   dayAt,
@@ -42,6 +39,7 @@ import {
   type Ray,
   type Stand,
 } from './touch';
+import { whereabouts } from './whereabouts';
 
 export interface Hover {
   index: number;
@@ -59,7 +57,9 @@ interface Props {
   pointer: React.MutableRefObject<{ x: number; y: number }>;
   progress: React.MutableRefObject<number>;
   ripples: React.MutableRefObject<Vector4[]>;
-  onPick: (index: number | null) => void;
+  pins: React.MutableRefObject<Pins>;
+  /** A point of the scene is to open, or whatever is open is to shut. */
+  onOpen: (key: string | null) => void;
   onHover: (hover: Hover | null) => void;
   onTouch: () => void;
   /** The day is being turned to this minute, or null when the hand lets go. */
@@ -76,10 +76,10 @@ interface Props {
 }
 
 export function Hands(props: Props) {
-  const { archive, act, layout, world, controls, handle, pointer, progress, ripples } = props;
+  const { archive, act, layout, world, controls, handle, pointer, progress, ripples, pins } = props;
   const { camera, gl, size } = useThree();
   const at = useRef<{ x: number; y: number; type: string } | null>(null);
-  const last = useRef({ hover: -1, scan: 0, ripple: 0, rx: 0, rz: 0 });
+  const last = useRef({ hover: -1, scan: 0, ripple: 0, rx: 0, rz: 0, pinned: false });
   const water = useRef(new Vector3()).current;
   const v = useRef(new Vector3()).current;
   const places = useMemo(() => cellar(archive), [archive]);
@@ -129,44 +129,13 @@ export function Hands(props: Props) {
   /** Nearest visible grain to a screen point, wherever it has flown or drifted to. */
   function nearest(px: number, py: number, radius: number): number {
     const c = controls.current;
-    const drift = c.drift;
-    const t = world.time;
     let best = -1;
     let bestD = radius * radius;
     for (let i = 0; i < archive.count; i += 1) {
       if (c.kind >= 0 && archive.kind[i] !== c.kind) continue;
       if (c.species >= 0 && archive.sp[i] !== c.species) continue;
       if (archive.minute[i] < c.window[0] || archive.minute[i] > c.window[1]) continue;
-      const x = layout.position[i * 3];
-      const y = layout.position[i * 3 + 1];
-      const z = layout.position[i * 3 + 2];
-      const flies = c.live !== null && archive.src[i] === 0;
-      const k = flies ? 0 : drift * (1 - archive.src[i] * act.creature);
-      if (flies && c.live) v.fromArray(c.live, i * 3);
-      else v.set(x, y, z);
-      const rate = layout.axis?.[i * 3 + 2] ?? 0;
-      if (layout.axis && rate !== 0) {
-        const spot = [x, y, z];
-        turnAbout(spot, 0, layout.axis[i * 3], layout.axis[i * 3 + 1], c.spin * rate);
-        v.fromArray(spot);
-      }
-      if (layout.axis && rate === 0 && layout.axis[i * 3] < 0) {
-        // Where its petal has taken it.
-        const [r, up] = petalAt(
-          layout.axis[i * 3 + 1],
-          petalLean(-layout.axis[i * 3] - 1, c.sweep)
-        );
-        const from = Math.hypot(x, z);
-        v.set((x / from) * r, up, (z / from) * r);
-      }
-      if (k > 0.3) {
-        const a = x * 0.034 + t * 0.05,
-          b = y * 0.034 + t * 0.02,
-          d = z * 0.034 - t * 0.035;
-        v.x += snoise(a, b, d) * k;
-        v.y += 0.55 * snoise(a + 31.4, b + 31.4, d + 31.4) * k;
-        v.z += snoise(a + 67.1, b + 67.1, d + 67.1) * k;
-      }
+      whereabouts(i, archive, layout, c, act.creature, world.time, v);
       v.project(camera);
       if (v.z > 1) continue;
       const dx = (v.x * 0.5 + 0.5) * size.width - px;
@@ -207,10 +176,13 @@ export function Hands(props: Props) {
       if (down) return;
       const h = handle.current;
       const p = local(e);
+      pins.current.hand = p;
       const { key } = latest.current.act;
       const finger = e.pointerType !== 'mouse' && progress.current >= 1;
+      const pin = pinAt(pins.current, p.x, p.y, e.pointerType === 'mouse' ? 20 : 30);
       const plays =
         finger &&
+        pin === null &&
         ((key === 'choir' && singerAt(see.current(p.x, p.y), stands, 4) !== null) ||
           (key === 'tail' && stringAt(see.current(p.x, p.y), strings, 2.4) !== null));
       const hit = latest.current.act.key === 'dial' && progress.current >= 1 ? minuteAt(p) : null;
@@ -277,6 +249,7 @@ export function Hands(props: Props) {
       else controls.current.baton.w = 0;
       if (latest.current.act.key === 'tail' && free) strum(before, p);
       at.current = { ...p, type: e.pointerType };
+      pins.current.hand = p;
       pointer.current.x = (p.x / el.clientWidth) * 2 - 1;
       pointer.current.y = 1 - (p.y / el.clientHeight) * 2;
       controls.current.gaze.set(pointer.current.x, pointer.current.y);
@@ -309,9 +282,28 @@ export function Hands(props: Props) {
       h.held = false;
       h.touched = performance.now();
       el.style.cursor = '';
-      if (down && !down.moved && progress.current >= 1) {
-        const p = local(e);
+      const pressed = local(e);
+      // A point can be pressed as soon as it is to be seen, the rest once all is in place.
+      const early = pinAt(pins.current, pressed.x, pressed.y, e.pointerType === 'mouse' ? 20 : 30);
+      if (down && !down.moved && (progress.current >= 1 || early)) {
+        const p = pressed;
         const now = latest.current;
+        const mouse = e.pointerType === 'mouse';
+        const pin = early;
+        const { bloom } = pins.current;
+        // A beam of the open flower is only asked what it is; the flower's heart shuts it.
+        const off = bloom ? Math.hypot(p.x - bloom.x, p.y - bloom.y) : Infinity;
+        if (pin || (bloom && off < bloom.reach * 1.1)) {
+          if (pin) {
+            tick(8);
+            now.onOpen(pin);
+          } else if (bloom && off < bloom.reach * 0.2) now.onOpen(null);
+          down = null;
+          now.onTouch();
+          return;
+        }
+        /** What this touch opens, if anything. */
+        let opens: string | null = null;
         const fine = now.act.key === 'season' ? 10 : 22;
         // A lantern is taken whole; its records are heard, not read.
         const lamp =
@@ -320,21 +312,22 @@ export function Hands(props: Props) {
           now.act.key === 'dial'
             ? petalOn(see.current(p.x, p.y), archive.hourly.audio, controls.current.sweep)
             : -1;
-        const hit =
-          lamp >= 0 || petal >= 0
-            ? -1
-            : find.current(p.x, p.y, e.pointerType === 'mouse' ? fine : fine + 16);
-        now.onPick(hit < 0 ? null : hit);
+        const hit = lamp >= 0 || petal >= 0 ? -1 : find.current(p.x, p.y, mouse ? fine : fine + 16);
+        if (hit >= 0) opens = `record:${hit}`;
         if (now.act.key === 'estate') controls.current.clap = performance.now();
         if (now.act.key === 'land') {
           const flock = hit >= 0 ? archive.st[hit] : flockAt(see.current(p.x, p.y), over);
-          if (flock >= 0) now.onFlock(flock);
+          if (flock >= 0) {
+            now.onFlock(flock);
+            opens ??= `station:${flock}`;
+          }
         }
         if (now.act.key === 'index') {
           const glass = glassAt(see.current(p.x, p.y), places);
           if (glass >= 0) {
             now.onKnock(glass);
             tick(12);
+            opens = `glass:${places[glass].station}`;
           }
         }
         if (now.act.key === 'choir') {
@@ -343,12 +336,16 @@ export function Hands(props: Props) {
           if (who) {
             baton.set(who.stand.x, who.high * who.stand.height, who.stand.z, 1);
             now.onConduct(who.stand.species, 1);
+            opens = `species:${who.stand.species}`;
           }
-          if (e.pointerType !== 'mouse') globalThis.setTimeout(() => (baton.w = 0), 700);
+          if (!mouse) globalThis.setTimeout(() => (baton.w = 0), 700);
         }
         if (now.act.key === 'tail') {
           const string = stringAt(see.current(p.x, p.y), strings, 1.4);
-          if (string) now.onConduct(string.species, 1);
+          if (string) {
+            now.onConduct(string.species, 1);
+            opens = `species:${string.species}`;
+          }
         }
         if (hit < 0 && now.act.key === 'season') {
           const day = dayAt(see.current(p.x, p.y), archive);
@@ -361,6 +358,7 @@ export function Hands(props: Props) {
           now.onTurn(minuteAt(p)?.minute ?? null);
           globalThis.setTimeout(() => now.onTurn(null), 260);
         }
+        now.onOpen(opens);
       }
       if (down?.ring && down.moved) latest.current.onTurn(null);
       if (down?.moved && !down.ring && !down.plays && e.type === 'pointerup') {
@@ -371,8 +369,11 @@ export function Hands(props: Props) {
       down = null;
       latest.current.onTouch();
     };
-    const leave = () => {
+    const leave = (e: PointerEvent) => {
       at.current = null;
+      // A finger that has touched a beam is gone, but the answer is still being read.
+      if (e.pointerType === 'mouse') pins.current.hand = null;
+      pins.current.over = null;
       controls.current.pointerStrength = 0;
       controls.current.baton.w = 0;
     };
@@ -388,7 +389,7 @@ export function Hands(props: Props) {
       el.removeEventListener('pointercancel', release);
       el.removeEventListener('pointerleave', leave);
     };
-  }, [gl, handle, pointer, controls, progress, archive, places, stands, strings, over]);
+  }, [gl, handle, pointer, controls, progress, archive, places, stands, strings, over, pins]);
 
   useFrame(() => {
     const now = performance.now();
@@ -413,7 +414,16 @@ export function Hands(props: Props) {
 
     if (now - l.scan < 90) return;
     l.scan = now;
-    const free = p && p.type === 'mouse' && !handle.current.held && progress.current >= 1;
+    const rests = p && p.type === 'mouse' && !handle.current.held;
+    const able = rests && progress.current >= 1;
+    const pin = rests ? pinAt(pins.current, p.x, p.y, 20) : null;
+    // The keyboard may have it as well, while the mouse lies still.
+    if (rests && (pin || l.pinned)) pins.current.over = pin;
+    l.pinned = pin !== null;
+    const { bloom } = pins.current;
+    const inside = able && bloom && Math.hypot(p.x - bloom.x, p.y - bloom.y) < bloom.reach * 1.15;
+    // Under a point or an open flower nothing else is asked.
+    const free = able && !pin && !inside;
     // Here the turns themselves can be read, so a grain has to be meant.
     const lamp =
       free && act.key === 'stations' ? lanternAt(sight(p.x, p.y), lanterns(archive)) : -1;
@@ -430,7 +440,7 @@ export function Hands(props: Props) {
           ? archive.st[hit]
           : flockAt(sight(p.x, p.y), over)
         : -1;
-    let under = lamp >= 0 || petal >= 0 || flock >= 0 ? 'pointer' : '';
+    let under = pin || lamp >= 0 || petal >= 0 || flock >= 0 ? 'pointer' : '';
     let day = -1;
     const glass = free && act.key === 'index' ? glassAt(sight(p.x, p.y), places) : -1;
     if (glass >= 0) under = 'pointer';

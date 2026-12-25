@@ -55,6 +55,10 @@ export interface Label {
   station?: number;
   /** Flock it belongs to: it rides over it wherever that goes. */
   flock?: number;
+  /** Or records whose birds it rides on: one of them, for as long as that is in sight. */
+  rides?: number[];
+  /** Story its point opens into: see `stories.ts`. */
+  opens?: string;
 }
 
 const PLACES: Record<string, string> = { Purcari: 'Пуркары', Antonești: 'Антонешты' };
@@ -84,12 +88,13 @@ function places(a: Archive): Label[] {
         text: 'Château Purcari',
         tone: 'place',
         side: 'above',
+        opens: 'chateau',
       });
     else if (s.kind === 'village')
       out.push({ id: s.name, at: [x, y + 1.4, z], text: PLACES[s.name] ?? s.name, tone: 'quiet' });
   }
   const [dx, dz] = p.project(46.5395, 29.8895);
-  out.push({ id: 'dniester', at: [dx, 0.8, dz], text: 'Днестр', tone: 'quiet' });
+  out.push({ id: 'dniester', at: [dx, 0.8, dz], text: 'Днестр', tone: 'quiet', opens: 'dniester' });
   return out;
 }
 
@@ -124,8 +129,27 @@ function stations(a: Archive, columns: boolean): Label[] {
         // Two flocks that meet put one name over the other.
         ...(!columns && over.has(i) ? { flock: i, lifts: [10, 52] } : { side: 'above' as const }),
         station: i,
+        opens: `station:${i}`,
       };
     });
+}
+
+/** Three things to ask at the château: the house, the birds over it, the eyes by it. */
+function estate(a: Archive): Label[] {
+  const birds: number[] = [];
+  for (let i = 0; i < a.count; i += 1) if (a.src[i] === 0 && i % 331 === 7) birds.push(i);
+  return [
+    { id: 'house', at: [-8, 20.4, 0], text: 'Усадьба', lifts: [6, 30], opens: 'house' },
+    {
+      id: 'flock',
+      at: [9, 24, -6],
+      text: 'Стая голосов',
+      lifts: [8, 36],
+      opens: 'flock',
+      rides: birds,
+    },
+    { id: 'eyes', at: [13, 1.7, 20], text: 'Глаза в траве', lifts: [14, 40], opens: 'eyes' },
+  ];
 }
 
 function dial(a: Archive): Label[] {
@@ -144,14 +168,24 @@ function dial(a: Archive): Label[] {
       note: clock(rise),
       tone: 'place',
       lifts: [6],
+      opens: 'rise',
     },
-    { id: 'set', at: pin(set, 32.5), text: 'Закат', note: clock(set), tone: 'place', side: 'left' },
+    {
+      id: 'set',
+      at: pin(set, 32.5),
+      text: 'Закат',
+      note: clock(set),
+      tone: 'place',
+      side: 'left',
+      opens: 'set',
+    },
     {
       id: 'heard',
       at: pin(7 * 60 + 5, tipR, tipY + 0.6),
       text: 'Услышано',
       note: 'по 10 минут в час',
       lifts: [4, 24],
+      opens: 'heard',
     },
     {
       id: 'seen',
@@ -159,6 +193,7 @@ function dial(a: Archive): Label[] {
       text: 'Увидено',
       note: 'камеры, без перерыва',
       lifts: [2, 20],
+      opens: 'seen',
     },
   ];
   for (let h = 0; h < 24; h += 3) {
@@ -188,6 +223,7 @@ function season(a: Archive): Label[] {
       tone: 'place',
       side: 'left',
       stay: true,
+      opens: 'sound',
     },
     {
       id: 'cams',
@@ -197,6 +233,7 @@ function season(a: Archive): Label[] {
       day: 48,
       side: 'right',
       stay: true,
+      opens: 'cams',
     },
   ];
   for (const q of moons(a)) {
@@ -209,6 +246,7 @@ function season(a: Archive): Label[] {
       day: q.day,
       tone: 'quiet',
       stay: true,
+      opens: `moon:${Math.floor(q.day)}`,
     });
   }
   a.daily.forEach((d, i) => {
@@ -254,6 +292,8 @@ function choir(a: Archive): Label[] {
         text: short(s.species.ru),
         note: nf.format(heardOf(s.species)),
         species: s.species.id,
+        // The rest open to a hand on the glass itself.
+        ...(i < 5 ? { opens: `species:${s.species.id}` } : {}),
       })
     );
   return [
@@ -265,7 +305,8 @@ function choir(a: Archive): Label[] {
       text: 'Слушатели',
       note: `${a.meta.camera} снимков`,
       tone: 'quiet',
-      side: 'centre',
+      side: 'above',
+      opens: 'listeners',
     },
   ];
 }
@@ -281,6 +322,7 @@ function tail(a: Archive): Label[] {
     text: a.species[id].ru,
     note,
     species: id,
+    opens: `species:${id}`,
   });
   const alone = a.species.filter(s => s.count === 1);
   const odd = a.species.find(s => s.sci === 'Cygnus cygnus');
@@ -292,6 +334,7 @@ function tail(a: Archive): Label[] {
       text: `Ещё ${plural(alone.length, 'вид', 'вида', 'видов')}`,
       note: 'по одной записи',
       lifts: [46, 74, 22],
+      opens: 'alone',
     },
     pick(5),
   ];
@@ -315,6 +358,7 @@ function index(a: Archive): Label[] {
       note: m.kinds ? plural(m.kinds, 'вид', 'вида', 'видов') : 'пусто',
       tone: m.kinds ? undefined : 'lost',
       lifts: [4, 34, 62],
+      opens: `glass:${m.station}`,
     };
   });
   const [near] = row;
@@ -363,6 +407,8 @@ export function bodiesFor(a: Archive, act: ActKey): Body[] {
 
 export function labelsFor(a: Archive, act: ActKey): Label[] {
   switch (act) {
+    case 'estate':
+      return estate(a);
     case 'land':
       return [...places(a), ...stations(a, false)];
     case 'stations':

@@ -39,7 +39,7 @@ import { PHRASE, SWELL_STEPS, swellOf } from './voices';
 import { GLASS, levelOf } from './glassModel';
 import { bodiesFor, labelsFor } from './labels';
 import { makeWorld } from './world';
-import { Director, type Flight, type Handle } from './gl/Director';
+import { Director, type Flight, type Focus, type Handle } from './gl/Director';
 import { SECONDS, routeOf } from './gl/routes';
 import { call } from './gl/calls';
 import { Estate } from './gl/Estate';
@@ -59,10 +59,16 @@ import { Valley } from './gl/Valley';
 import { Tilt } from './ui/gesture';
 import { Ledger, type Filters } from './ui/Ledger';
 import { Notes } from './ui/Notes';
-import { Record } from './ui/Record';
+import { Leaf } from './ui/Leaf';
+import { makeLeaf } from './ui/leafNodes';
+import { storyOf, type Story } from './stories';
+import { makePins } from './gl/pins';
+import { Hotspots } from './gl/Hotspots';
 import { useArchive } from './useArchive';
 
 const ACT_SECONDS = 22;
+/** When in that time a point of the scene is open. */
+const SHOWS = [7, 18];
 /** Quiet time before the show takes over again; longer with something open. */
 const IDLE = 14;
 const IDLE_READING = 75;
@@ -159,7 +165,7 @@ function Tip({
   show,
 }: {
   archive: Archive;
-  except: number | null;
+  except: number | undefined;
   show: React.MutableRefObject<(hover: Hover | null) => void>;
 }) {
   const [hover, setHover] = useState<Hover | null>(null);
@@ -224,7 +230,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const [sound, setSound] = useState(false);
   const [ledger, setLedger] = useState(false);
   const [notes, setNotes] = useState(false);
-  const [record, setRecord] = useState<number | null>(null);
+  /** The point of the scene that is open, as `stories.ts` names it. */
+  const [open, setOpen] = useState<string | null>(null);
   const [held, setHeld] = useState(-1);
   const [filters, setFilters] = useState<Filters>({ kind: -1, window: [0, 1440] });
   const act = ACTS[index];
@@ -243,7 +250,16 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     built.set(index, made);
     return made;
   }, [index, context, built]);
-  const labels = useMemo(() => labelsFor(archive, act.key), [archive, act.key]);
+  // At the door there is nothing to press but the door.
+  const labels = useMemo(
+    () => (started ? labelsFor(archive, act.key) : []),
+    [archive, act.key, started]
+  );
+  const story = useMemo(() => (open ? storyOf(archive, open) : null), [archive, open]);
+  const pins = useRef(makePins());
+  pins.current.open = story?.key ?? null;
+  const focus = useRef<Focus>({ at: new Vector3(), weight: 0 });
+  const leaf = useRef(makeLeaf());
   const bodies = useMemo(() => bodiesFor(archive, act.key), [archive, act.key]);
 
   // Everything the render loop reads lives in refs; React only handles the page.
@@ -275,6 +291,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     bottom: 90,
     captionWidth: 0,
     captionHeight: 0,
+    edge: 18,
   });
   const caption = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLElement>(null);
@@ -316,14 +333,17 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const c = controls.current;
   c.window = filters.window;
   c.kind = filters.kind;
-  c.picked = record ?? -1;
+  c.picked = story?.record ?? -1;
   c.creature = act.creature;
   c.drift = calm ? act.drift * 0.3 : act.drift;
-  c.species = held;
+  // An open singer, string or station stands out from the rest for as long as it is open.
+  const alone = story?.record === undefined ? story : null;
+  c.species = held >= 0 ? held : (alone?.species ?? -1);
+  c.station = act.key === 'index' ? -1 : (alone?.station ?? -1);
 
   /** The page's state as the loops and listeners see it. */
-  const live = useRef({ ledger, notes, record, held, filters, auto, started, index });
-  live.current = { ledger, notes, record, held, filters, auto, started, index };
+  const live = useRef({ ledger, notes, open, held, filters, auto, started, index });
+  live.current = { ledger, notes, open, held, filters, auto, started, index };
 
   // ------------------------------------------------------------------ sound
   const scape = useRef<Soundscape | null>(null);
@@ -415,6 +435,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   // -------------------------------------------------------------- navigation
   const touched = useRef(performance.now());
   const dwell = useRef(0);
+  /** The show has opened a point by itself, and will shut it. */
+  const guided = useRef(false);
   const summer = useRef(-1);
   /** Asked for from the ledger it goes day by day, to be read. */
   const reread = useRef(false);
@@ -441,7 +463,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         return to;
       });
       dwell.current = 0;
-      setRecord(null);
+      setOpen(null);
       tip.current(null);
     },
     [calm, world]
@@ -569,11 +591,41 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     [archive, flushed, sing, world]
   );
 
+  /** Opens a point of the scene where it stands, and shuts it if it is open already. */
+  const openAt = useCallback(
+    (key: string | null) => {
+      guided.current = false;
+      if (key === null || key === live.current.open) {
+        setOpen(null);
+        return;
+      }
+      pins.current.seen.add(key);
+      setOpen(key);
+      tip.current(null);
+      const [what, id] = key.split(':');
+      const at = ACTS[live.current.index].key;
+      if (what === 'record') sing(Number(id), 1);
+      // The hand on a glass singer or a string has sounded it already.
+      else if (what === 'species' && archive.species[Number(id)].voice !== 'none') {
+        const last = controls.current.chant.find(v => v.x === Number(id));
+        if (!last || world.time - last.y > 0.5) chant(Number(id));
+      } else if (what === 'station' && at === 'land') flush(Number(id));
+    },
+    [archive, chant, flush, sing, world]
+  );
+  const singStory = useCallback(
+    (s: Story) => {
+      if (s.record !== undefined) sing(s.record, 1);
+      else if (s.species !== undefined) chant(s.species);
+    },
+    [chant, sing]
+  );
+
   // Order of retreat for Escape, and for a room that has gone quiet.
   const reset = useCallback(() => {
     setLedger(false);
     setNotes(false);
-    setRecord(null);
+    setOpen(null);
     setHeld(-1);
     setFilters({ kind: -1, window: [0, 1440] });
   }, []);
@@ -599,7 +651,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       else if (key === '?' || key === '/') setNotes(v => !v);
       else if (key === 'escape') {
         if (s.notes) setNotes(false);
-        else if (s.record !== null) setRecord(null);
+        else if (s.open !== null) setOpen(null);
         else if (s.ledger) setLedger(false);
         else reset();
       } else return;
@@ -701,13 +753,29 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       const arrived = flight.current.t >= 1;
 
       // Show.
-      const busy = s.ledger || s.notes || s.record !== null;
+      const busy = s.ledger || s.notes || (s.open !== null && !guided.current);
       const quiet = (now - touched.current) / 1000;
       const running =
         s.started && s.auto && quiet > (busy ? IDLE_READING : IDLE) && !document.hidden;
       setShowing(v => (v === running ? v : running));
       if (running && busy) reset();
       if (running && arrived) dwell.current += dt;
+      // Left alone, a scene opens one of its points itself, for whoever is passing by.
+      if (
+        running &&
+        arrived &&
+        s.open === null &&
+        dwell.current > SHOWS[0] &&
+        dwell.current < SHOWS[1]
+      ) {
+        const first = pins.current.all.find(p => p.on);
+        if (first && !guided.current) {
+          openAt(first.key);
+          guided.current = true;
+        }
+      }
+      if (guided.current && (dwell.current > SHOWS[1] || (!running && quiet > IDLE))) setOpen(null);
+      if (s.open === null && dwell.current > SHOWS[1]) guided.current = false;
       if (dwell.current > ACT_SECONDS) {
         reset();
         go(s.index + 1);
@@ -814,7 +882,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     };
     const id = globalThis.setInterval(tick, 90);
     return () => globalThis.clearInterval(id);
-  }, [archive, byMinute, chant, flush, go, reset, sing, world]);
+  }, [archive, byMinute, chant, flush, go, openAt, reset, sing, world]);
 
   // On a narrow screen the scenes do not fit in one row: the present one is brought to the middle.
   const score = useRef<HTMLElement>(null);
@@ -851,10 +919,11 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       const below = score.current?.getBoundingClientRect().top ?? globalThis.innerHeight;
       insets.current = {
         top: Math.max(wide ? 74 : 56, above + 12),
-        right: wide ? (ledger ? 424 : 18) + (record !== null ? 400 : 0) : 18,
+        right: wide && ledger ? 424 : 18,
         bottom: Math.max(wide ? 92 : 120, globalThis.innerHeight - below + 24),
         captionWidth: r ? r.right + 20 : 0,
         captionHeight: r ? globalThis.innerHeight - r.top + 18 : 0,
+        edge: score.current ? Math.max(18, score.current.getBoundingClientRect().left) : 18,
       };
     };
     const id = globalThis.setTimeout(measure, 60);
@@ -864,7 +933,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       globalThis.clearTimeout(id);
       globalThis.removeEventListener('resize', measure);
     };
-  }, [index, ledger, record, started]);
+  }, [index, ledger, started]);
 
   useEffect(() => {
     if (!import.meta.env.DEV) return;
@@ -895,10 +964,12 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         },
         setFilters,
         setLedger,
-        setRecord,
+        openAt,
+        pins,
+        focus,
       },
     });
-  }, [archive, go, begin, world]);
+  }, [archive, go, begin, openAt, world]);
 
   const peek = useCallback((what: { species?: number; station?: number } | null) => {
     controls.current.species = what?.species ?? live.current.held;
@@ -907,7 +978,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
 
   return (
     <div
-      className={`piece${showing ? ' is-showing' : ''}${ledger ? ' has-ledger' : ''}${started ? '' : ' is-closed'}`}
+      className={`piece${showing ? ' is-showing' : ''}${ledger ? ' has-ledger' : ''}${started ? '' : ' is-closed'}${story ? ' is-telling' : ''}`}
     >
       <Canvas
         dpr={[1, quality.dpr]}
@@ -934,6 +1005,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           gain={gain}
           via={via}
           bowl={bowl}
+          focus={focus}
           hourOverride={hourOverride}
           calm={calm}
         />
@@ -989,6 +1061,22 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           controls={controls}
           plate={plate}
           world={world}
+          pins={pins}
+        />
+        <Hotspots
+          archive={archive}
+          act={act}
+          layout={layout}
+          world={world}
+          controls={controls}
+          pins={pins}
+          story={story}
+          focus={focus}
+          leaf={leaf}
+          insets={insets}
+          pointer={pointer}
+          progress={progress}
+          calm={calm}
         />
         <Hands
           archive={archive}
@@ -1012,13 +1100,17 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           onFlock={flush}
           onConduct={conduct}
           onHover={h => tip.current(h)}
-          onPick={i => {
-            setRecord(i);
-            if (i !== null) sing(i, 1);
-          }}
+          pins={pins}
+          onOpen={openAt}
         />
         <Rehearsal flight={flight} samples={quality.samples} />
-        <PostFX world={world} samples={quality.samples} flight={flight} start={quality.start} />
+        <PostFX
+          world={world}
+          samples={quality.samples}
+          flight={flight}
+          focus={focus}
+          start={quality.start}
+        />
       </Canvas>
       <div className="shade" />
 
@@ -1042,7 +1134,44 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         <small />
         <i />
       </div>
-      <Tip archive={archive} except={record} show={tip} />
+      <Tip archive={archive} except={story?.record} show={tip} />
+      <Leaf
+        story={story}
+        nodes={leaf}
+        held={held >= 0 && held === story?.species}
+        canSing={
+          sound && story?.species !== undefined && archive.species[story.species].voice !== 'none'
+        }
+        onHold={hold}
+        onSing={singStory}
+        onNotes={() => setNotes(true)}
+        onClose={() => openAt(null)}
+        onHand={at => {
+          pins.current.hand = at;
+        }}
+      />
+      {/* The same points for the keyboard and for a reader of the page. */}
+      <ul className="points" aria-label="Точки сцены">
+        {labels.map(l =>
+          l.opens ? (
+            <li key={`${act.key}-${l.id}`}>
+              <button
+                type="button"
+                aria-expanded={open === l.opens}
+                onFocus={() => {
+                  pins.current.over = l.opens ?? null;
+                }}
+                onBlur={() => {
+                  pins.current.over = null;
+                }}
+                onClick={() => openAt(l.opens ?? null)}
+              >
+                {l.text}
+              </button>
+            </li>
+          ) : null
+        )}
+      </ul>
 
       <header className="top" ref={top}>
         <p className="top__name">Château Purcari</p>
@@ -1113,17 +1242,6 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         </nav>
       )}
 
-      {record !== null && (
-        <Record
-          archive={archive}
-          index={record}
-          held={held === archive.sp[record]}
-          sound={sound}
-          onHold={() => hold(archive.sp[record])}
-          onSing={() => sing(record, 1)}
-          onClose={() => setRecord(null)}
-        />
-      )}
       {ledger && (
         <Ledger
           archive={archive}

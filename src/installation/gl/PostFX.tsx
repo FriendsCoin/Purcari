@@ -13,7 +13,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { DRY, type World } from '../world';
-import type { Flight } from './Director';
+import type { Flight, Focus } from './Director';
 import { Governor } from './pace';
 import { Shafts, withDepth } from './shafts';
 import { guarded } from './sound';
@@ -160,12 +160,15 @@ export function PostFX({
   world,
   samples,
   flight,
+  focus,
   exposure = 1,
   start = 0,
 }: {
   world: World;
   samples: number;
   flight: React.MutableRefObject<Flight>;
+  /** An open point is read, so nothing round it is out of focus. */
+  focus: React.MutableRefObject<Focus>;
   exposure?: number;
   /** Which of the governor's steps to begin at. */
   start?: number;
@@ -229,7 +232,10 @@ export function PostFX({
       pass?.render(gl, composer.writeBuffer, composer.readBuffer, delta, false);
     }
     const sharp = samples > 0 && !governor.lean;
-    const close = sharp && world.stage === 'model' ? world.aloft * (1 - world.flood) : 0;
+    const close =
+      sharp && world.stage === 'model'
+        ? world.aloft * (1 - world.flood) * (1 - focus.current.weight)
+        : 0;
     chain.macro.enabled = close > 0.02;
     if (chain.macro.enabled) {
       chain.heart.set(0, 0, 1.5).project(camera);

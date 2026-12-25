@@ -10,6 +10,7 @@ import type { Body, Label, Side } from '../labels';
 import { PHRASE } from '../voices';
 import { LAKE_MOON, type World } from '../world';
 import type { FieldControls } from './ParticleField';
+import { makePin, type Box, type Pin, type Pins } from './pins';
 
 export type LabelNodes = Map<string, HTMLElement>;
 
@@ -29,6 +30,8 @@ export interface Insets {
   /** Box in the lower left the caption occupies. */
   captionWidth: number;
   captionHeight: number;
+  /** Margin at the sides of the page. */
+  edge: number;
 }
 
 interface Shown {
@@ -40,6 +43,14 @@ interface Shown {
   way: number;
   /** Where its flock has got to. */
   over: Vector3 | null;
+  /** Its point on the screen, and whether that is in front and has come yet. */
+  x: number;
+  y: number;
+  due: boolean;
+  /** Which bird it is on. */
+  bird: number;
+  /** The point it is the name of, if that opens. */
+  pin: Pin | null;
 }
 
 /** A way to stand by a point; `lift` floats the words above it on a hairline, or
@@ -51,8 +62,6 @@ interface Spot {
 
 /** Radius of the lake's moon on a picture one unit away. */
 const MOON = 1.8 * 0.0131;
-
-type Box = [x0: number, y0: number, x1: number, y1: number];
 
 const hits = (a: Box, b: Box, x: number, y: number) =>
   a[0] < b[2] + x && a[2] > b[0] - x && a[1] < b[3] + y && a[3] > b[1] - y;
@@ -88,9 +97,22 @@ const options = (label: Label): Spot[] =>
     ? label.lifts.map(lift => ({ side: 'above', lift }))
     : TRY[label.side ?? 'right'].slice(0, label.stay ? 1 : 3).map(side => ({ side, lift: 0 }));
 
-function place({ side, lift }: Spot, px: number, py: number, w: number, h: number): Box {
-  const x = side === 'right' ? px + 12 : side === 'left' ? px - w - 12 : px - w / 2;
-  const y = side !== 'above' ? py - h / 2 : lift < 0 ? py + 4 - lift : py - h - 4 - lift;
+/** Room left round a point, and round one that opens. */
+const CLEAR = { side: 12, above: 4 };
+const PINNED = { side: 20, above: 18 };
+
+function place(
+  { side, lift }: Spot,
+  px: number,
+  py: number,
+  w: number,
+  h: number,
+  pin: boolean
+): Box {
+  const room = pin ? PINNED : CLEAR;
+  const x = side === 'right' ? px + room.side : side === 'left' ? px - w - room.side : px - w / 2;
+  const y =
+    side !== 'above' ? py - h / 2 : lift < 0 ? py + room.above - lift : py - h - room.above - lift;
   return [x, y, x + w, y + h];
 }
 
@@ -103,6 +125,7 @@ export function Labels({
   controls,
   plate,
   world,
+  pins,
 }: {
   labels: Label[];
   bodies: Body[];
@@ -112,6 +135,7 @@ export function Labels({
   controls: React.MutableRefObject<FieldControls>;
   plate: Plate;
   world: World;
+  pins: React.MutableRefObject<Pins>;
 }) {
   const { camera, size } = useThree();
   const sung = useRef({ since: -1, w: 0, h: 0, level: 0, x: 0, y: 0 }).current;
@@ -120,7 +144,10 @@ export function Labels({
   const crown = useRef(new Float32Array(3)).current;
 
   useFrame((_, delta) => {
-    const ready = progress.current >= 0.9;
+    const landed = progress.current >= 0.9;
+    // While a point is open its words have the page to themselves.
+    const ready = landed && pins.current.open === null;
+    pins.current.all.length = 0;
     const m = insets.current;
     const cursor = controls.current.dayCursor;
     const screen = (): [number, number] => {
@@ -145,6 +172,7 @@ export function Labels({
       if (v.z < 1) moon = [mx - r, my - r, mx + r, my + r];
     }
     // The singer's name goes first, and the others make way for it.
+    let flag: Box | null = null;
     const el0 = plate.node.current;
     if (el0) {
       let last = controls.current.chant[0];
@@ -168,7 +196,8 @@ export function Labels({
         sung.y = high ? m.top : Math.max(m.top, py - sung.h);
         el0.style.height = high ? `${Math.max(sung.h, py - m.top).toFixed(1)}px` : '';
         el0.classList.toggle('voice--back', back);
-        taken.push([sung.x, sung.y, sung.x + sung.w, sung.y + sung.h]);
+        flag = [sung.x, sung.y, sung.x + sung.w, sung.y + sung.h];
+        taken.push(flag);
       }
       sung.level += ((at && ready ? 1 : 0) - sung.level) * (1 - Math.exp(-delta * (at ? 12 : 4)));
       el0.style.transform = `translate3d(${sung.x.toFixed(1)}px, ${sung.y.toFixed(1)}px, 0)`;
@@ -184,20 +213,33 @@ export function Labels({
       !(moon && hits(b, moon, 4 + gap, 2 + gap)) &&
       !bars.some(o => crosses(b, o, gap)) &&
       !taken.some(o => hits(b, o, 8 + gap, 3 + gap));
+    // Where every point is first, so that no name is put across another's.
     for (const label of labels) {
       const el = nodes.current.get(label.id);
       if (!el) continue;
       let box = seen.get(label);
       if (!box) {
         const ways = options(label);
-        box = { w: 0, h: 0, level: 0, ways, way: 0, over: null };
+        const pin = label.opens ? makePin(label.opens) : null;
+        box = {
+          w: 0,
+          h: 0,
+          level: 0,
+          ways,
+          way: 0,
+          over: null,
+          x: 0,
+          y: 0,
+          due: false,
+          bird: 0,
+          pin,
+        };
         seen.set(label, box);
       }
       if (box.w === 0) {
         box.w = el.offsetWidth;
         box.h = el.offsetHeight;
       }
-      const { w, h, ways } = box;
       v.set(...label.at);
       if (label.flock !== undefined && controls.current.birds?.crown(label.flock, crown)) {
         // Unhurried, or it would twitch with every turn they take.
@@ -205,7 +247,64 @@ export function Labels({
         else box.over = new Vector3().fromArray(crown);
         v.copy(box.over);
       }
+      const sky = controls.current.live;
+      if (label.rides && sky) {
+        const on = (k: number) => {
+          v.fromArray(sky, (label.rides?.[k] ?? 0) * 3);
+          const [x, y] = screen();
+          return (
+            v.z < 1 &&
+            x > size.width * 0.3 &&
+            x < size.width * 0.92 &&
+            y > m.top + 60 &&
+            y < size.height * 0.6
+          );
+        };
+        if (!on(box.bird))
+          box.bird = Math.max(
+            0,
+            label.rides.findIndex((_, k) => on(k))
+          );
+        v.fromArray(sky, label.rides[box.bird] * 3);
+        // From one bird to the next it goes through the air as they do.
+        if (box.over) box.over.lerp(v, 1 - Math.exp(-delta * 5));
+        else box.over = v.clone();
+        v.copy(box.over);
+      }
+      const { pin } = box;
+      pin?.at.copy(v);
       const [px, py] = screen();
+      box.x = px;
+      box.y = py;
+      box.due = v.z < 1 && !(cursor >= 0 && (label.day ?? 0) > cursor);
+      if (pin) {
+        // Two in one place cannot be told apart: the later one waits for the other to move.
+        const apart = pin.on ? 24 : 30;
+        pin.x = px;
+        pin.y = py;
+        pin.on =
+          landed &&
+          box.due &&
+          px > 20 &&
+          px < size.width - m.right &&
+          py > m.top - 10 &&
+          py < size.height - m.bottom &&
+          !(px < m.captionWidth && py > size.height - m.captionHeight - 12) &&
+          // Their own point is at the foot of the name, and stays.
+          !(flag && hits([px - 9, py + 9, px + 9, py + 18], flag, 0, 0)) &&
+          !pins.current.all.some(o => o.on && Math.hypot(o.x - px, o.y - py) < apart);
+        pins.current.all.push(pin);
+      }
+    }
+    for (const label of labels) {
+      const el = nodes.current.get(label.id);
+      const box = seen.get(label);
+      if (!el || !box) continue;
+      const { w, h, ways, pin, x: px, y: py, due } = box;
+      const across = (b: Box) =>
+        pins.current.all.some(
+          o => o !== pin && o.on && hits(b, [o.x - 10, o.y - 10, o.x + 10, o.y + 10], 2, 1)
+        );
       const stem = (b: Box): Box =>
         b[1] > py
           ? [px - 1, Math.min(b[1], py + 4), px + 1, b[1]]
@@ -213,11 +312,12 @@ export function Labels({
       const held = box.way;
       // Moving back to a better spot needs room to spare, or words hop as the camera sways.
       const way =
-        ready && v.z < 1 && !(cursor >= 0 && (label.day ?? 0) > cursor)
+        ready && due && (!pin || pin.on)
           ? ways.findIndex((option, i) => {
-              const b = place(option, px, py, w, h);
+              const b = place(option, px, py, w, h, pin !== null);
               return (
                 free(b, i < held ? 10 : 0) &&
+                !across(b) &&
                 (option.lift === 0 || !taken.some(o => hits(stem(b), o, 2, 0)))
               );
             })
@@ -226,13 +326,17 @@ export function Labels({
         box.way = way;
         box.level = 0;
       }
-      const spot = place(ways[box.way], px, py, w, h);
+      const spot = place(ways[box.way], px, py, w, h, pin !== null);
+      if (pin) pin.box = way >= 0 ? spot : null;
       if (way >= 0) {
         taken.push(spot);
         if (ways[way].lift !== 0) taken.push(stem(spot));
       }
       if (box.level === 0)
-        el.style.setProperty('--stem', `${Math.max(0, Math.abs(ways[box.way].lift) - 4)}px`);
+        el.style.setProperty(
+          '--stem',
+          `${Math.max(0, Math.abs(ways[box.way].lift) - (pin ? 0 : 4))}px`
+        );
       const [x0, y0] = spot;
       const clear = way >= 0;
       box.level += ((clear ? 1 : 0) - box.level) * (1 - Math.exp(-delta * 7));
