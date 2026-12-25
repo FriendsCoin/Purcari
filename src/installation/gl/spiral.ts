@@ -198,7 +198,7 @@ export function buildSpiral(archive: Archive) {
             float blur = smoothstep(0.18, 0.42, w);
             float ply = 0.5 + 0.5 * cos(6.28318 * s);
             float body = mix(smoothstep(0.16 - w * 0.5, 0.36 + w * 0.5, ply), 0.72, blur);
-            float round1 = mix(sqrt(ply), 0.66, blur);
+            float round1 = mix(sqrt(max(ply, 0.0)), 0.66, blur);
             vec3 n = normalize(vN), v = normalize(cameraPosition - vW);
             float facing = abs(dot(n, v));
             float high = vAt.z;
@@ -216,10 +216,10 @@ export function buildSpiral(archive: Archive) {
               // The hills are lit from within: where something was recorded, it glows.
               lit += (c * 1.2 + vec3(0.3, 0.12, 0.03)) * high * high * (0.25 + 0.75 * round1) * 0.95;
               lit += vec3(0.5, 0.58, 0.78) * pow(moon, 3.0) * round1 * (0.05 + 0.25 * high);
-              lit += (c + 0.04) * pow(1.0 - facing, 3.0) * 0.4;
+              lit += (c + 0.04) * pow(max(1.0 - facing, 0.0), 3.0) * 0.4;
               // Something is always on its way along the thread.
               float run = fract((passed - uTime * 0.35) / 9.0);
-              lit += (c * 1.4 + 0.12) * exp(-pow((1.0 - run) * 9.0 * 2.4, 2.0) * 0.4) * round1 * (0.25 + 0.75 * heard);
+              lit += (c * 1.4 + 0.12) * exp(-(1.0 - run) * (1.0 - run) * 186.6) * round1 * (0.25 + 0.75 * heard);
             #endif
             lit += (c + 0.12) * fresh * 1.8;
             lit += (c * 1.5 + vec3(0.42, 0.36, 0.26)) * point * round1;

@@ -136,7 +136,8 @@ export function buildCorolla(archive: Archive) {
           return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
         }
         void main(){
-          vec3 n = normalize(cross(dFdx(vP), dFdy(vP)));
+          vec3 n = cross(dFdx(vP), dFdy(vP));
+          n /= max(length(n), 1e-12);
           float face = abs(dot(n, normalize(cameraPosition - vP)));
           float side = abs(vAt.x), t = vAt.y;
           // Veins run the length of it and draw together at the tip.
@@ -155,7 +156,7 @@ export function buildCorolla(archive: Archive) {
           vec3 blue = mix(vDeep * vec3(0.7, 1.0, 1.4), vDeep * vec3(0.75, 1.3, 1.75), smoothstep(0.0, 0.95, t + (silk - 0.5) * 0.4));
           body = mix(body, blue, noon * 0.94);
           vec3 gold = mix(body, vec3(1.0, 0.74, 0.36), noon);
-          float glow = 0.2 + 0.36 * t + 0.3 * pow(1.0 - face, 1.6);
+          float glow = 0.2 + 0.36 * t + 0.3 * pow(max(1.0 - face, 0.0), 1.6);
           vec3 c = (body * glow * (0.72 + 0.5 * silk) * (1.0 + 0.7 * noon) + gold * ((0.11 + 0.1 * noon * t) * vein + 0.42 * rim)) * lit;
           // Thinner at the foot, so the model shows between.
           float a = (0.2 + 0.32 * t + 0.2 * rim) * (0.8 + 0.2 * vNear);

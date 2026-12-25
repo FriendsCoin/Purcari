@@ -208,7 +208,7 @@ function bank(world: World) {
           float n = noise(vec2(x + uTime * 0.05, vW.y * 0.75 - uTime * 0.03)) * 0.6
                   + noise(vec2(x * 2.6 - uTime * 0.07, vW.y * 1.7 + 9.0)) * 0.4;
           float out1 = smoothstep(84.0, 142.0, far);
-          float a = smoothstep(0.42 - 0.2 * out1, 0.95, n + 0.45 * (1.0 - vUv.y)) * pow(1.0 - vUv.y, 2.6 - 1.2 * out1);
+          float a = smoothstep(0.42 - 0.2 * out1, 0.95, n + 0.45 * (1.0 - vUv.y)) * pow(max(1.0 - vUv.y, 0.0), 2.6 - 1.2 * out1);
           a *= smoothstep(-0.1, 2.2 + 2.0 * n, vW.y) * (0.22 + 0.4 * out1);
           // Moonlight stays in it, most of all under the moon.
           vec3 look = normalize(vW - cameraPosition);

@@ -132,7 +132,7 @@ export function buildHarp(archive: Archive, chant: Vector2[]) {
           vec3 c = mix(vec3(1.0, 0.86, 0.62), uDoubt * 1.9, vWho.x);
           // A gleam goes up each string in its own time.
           float up = fract(uTime * 0.09 + vWho.y);
-          float gleam = exp(-pow((vS.y - up * 1.4 + 0.2) * 7.0, 2.0));
+          float gleam = exp(-(vS.y - up * 1.4 + 0.2) * (vS.y - up * 1.4 + 0.2) * 49.0);
           float lit = core * (0.035 + 0.4 * gleam + 0.6 * vS.w) + blur * 0.5 * vS.w;
           gl_FragColor = vec4(c * lit * vShow * uLevel, 1.0);
         }`,
@@ -208,9 +208,9 @@ export function buildHarp(archive: Archive, chant: Vector2[]) {
         void main(){
           float across = abs(vSide.x);
           float core = 1.0 - smoothstep(vCore * 0.5, vCore, across);
-          float halo = pow(1.0 - across, 3.0) * 0.1;
+          float halo = pow(max(1.0 - across, 0.0), 3.0) * 0.1;
           float run = fract(uTime * 0.07);
-          float gleam = exp(-pow((vSide.y - run * 1.3 + 0.1) * 13.0, 2.0));
+          float gleam = exp(-(vSide.y - run * 1.3 + 0.1) * (vSide.y - run * 1.3 + 0.1) * 169.0);
           // It is drawn from the tall end on arrival.
           float drawn = smoothstep(0.0, 0.08, uLevel * 1.1 - vSide.y);
           vec3 c = vec3(1.0, 0.8, 0.52);

@@ -486,8 +486,9 @@ function cutaway(world: World, p: Projection) {
         /* glsl */ `#include <normal_fragment_maps>
         {
           vec3 sx = dFdx(vAt), sy = dFdy(vAt);
-          vec3 up = cross(sy, normalize(cross(sx, sy)));
-          vec3 across = cross(normalize(cross(sx, sy)), sx);
+          vec3 face = cross(sx, sy);
+          face /= max(length(face), 1e-12);
+          vec3 up = cross(sy, face), across = cross(face, sx);
           float area = max(dot(sx, across), 1e-6);
           vec3 slope = (dFdx(relief) * up + dFdy(relief) * -across) / area;
           float steep = length(slope);

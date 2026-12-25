@@ -15,6 +15,7 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { LAKE_MOON, type World } from '../world';
 import { HAZE, MIST, hazeUniforms } from './haze';
 import { RIPPLES, makeRipples } from './ripples';
+import { SOUND } from './sound';
 
 const WATER = {
   name: 'PondShader',
@@ -57,6 +58,7 @@ const WATER = {
     #else
       const float RING = 3.4, SPEED = 3.2, LIFE = 5.0, FADE = 0.9, LIFT = 0.05;
     #endif
+    ${SOUND}
     float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     // Value noise with its gradient: xy slope, z height.
     vec3 noised(vec2 p){
@@ -103,11 +105,11 @@ const WATER = {
       vec3 mirror = vec3(0.0);
       for (int k = -2; k <= 2; k++){
         float w = 0.3 - 0.075 * abs(float(k));
-        mirror += textureGrad(tDiffuse, seen + vec2(0.0, float(k) * smear), wide, vec2(0.0, smear * 1.2)).rgb * w;
+        mirror += sound(textureGrad(tDiffuse, seen + vec2(0.0, float(k) * smear), wide, vec2(0.0, smear * 1.2)).rgb) * w;
       }
       mirror /= 1.05;
       vec3 up = normalize(vec3(-n.x * 6.0, 1.0, -n.y * 6.0));
-      float f = 0.3 + 0.7 * pow(1.0 - max(dot(up, v), 0.0), 3.0);
+      float f = 0.3 + 0.7 * pow(1.0 - clamp(dot(up, v), 0.0, 1.0), 3.0);
       vec3 c = uDeep + mirror * mix(0.1, 0.96, f);
       c += uLantern * (0.35 + 0.65 * gust) * 0.02;
       #ifdef LAKE

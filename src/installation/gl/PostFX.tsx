@@ -16,6 +16,7 @@ import { DRY, type World } from '../world';
 import type { Flight } from './Director';
 import { Governor } from './pace';
 import { Shafts, withDepth } from './shafts';
+import { guarded } from './sound';
 import { Depth, Streak } from './streak';
 
 /** For taking pictures on a slow machine: full size, however long a frame takes. */
@@ -127,8 +128,8 @@ const Finish = {
       vec3 red = mix(through, wine, clamp(max(uWine.y, 0.55 * (1.0 - exp(-below * 2.4))), 0.0, 1.0));
       c = mix(c, red, inside);
       // The skin of the wine climbs the glass and catches the light.
-      c += vec3(1.0, 0.62, 0.55) * exp(-pow(below * 190.0, 2.0)) * 0.5;
-      c *= 1.0 - 0.45 * exp(-pow((below - 0.014) * 75.0, 2.0));
+      c += vec3(1.0, 0.62, 0.55) * exp(-below * below * 36100.0) * 0.5;
+      c *= 1.0 - 0.45 * exp(-(below - 0.014) * (below - 0.014) * 5625.0);
       return c;
     }
     /** Sharpens what bringing it up to size has softened, and never past its neighbours. */
@@ -184,6 +185,9 @@ export function PostFX({
     macro.enabled = false;
     composer.addPass(macro);
     const bloom = new UnrealBloomPass(new Vector2(4, 4), 0.32, 0.6, 0.92);
+    bloom.materialHighPassFilter.fragmentShader = guarded(
+      bloom.materialHighPassFilter.fragmentShader
+    );
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
     const finish = new ShaderPass(Finish);

@@ -171,7 +171,7 @@ export function buildSingers(archive: Archive, world: World, chant: Vector2[], f
         float fresnel = 0.04 + 0.96 * pow(1.0 - nv, 4.0);
 
         // Solid glass draws whatever is on its axis wide: a thread of light fills half of it.
-        vec2 nh = normalize(vN.xz), vh = normalize(v.xz);
+        vec2 nh = normalize(vN.xz + 1e-5), vh = normalize(v.xz + 1e-5);
         float off = abs(nh.x * vh.y - nh.y * vh.x);
         float loud = vAt.w;
         vec3 tone = texture2D(uHours, vec2(vAt.x, 0.5)).rgb;

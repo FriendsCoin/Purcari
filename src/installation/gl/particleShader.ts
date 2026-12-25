@@ -187,7 +187,7 @@ void place(){
   float flock = smoothstep(1.0, 4.0, uDrift) * uCreature * (1.0 - still);
   if (flock > 0.0) {
     float phase = dot(pos, vec3(0.13, 0.17, 0.09)) + 2.2 * snoise(pos * 0.025 + uTime * 0.05) - uTime * 1.8;
-    roll = pow(0.5 + 0.5 * sin(phase), 5.0) * flock;
+    roll = pow(max(0.5 + 0.5 * sin(phase), 0.0), 5.0) * flock;
   }
 
   size = mix(aSizeFrom, aSizeTo, e);
@@ -430,7 +430,8 @@ float worn(float where){
 
 void main(){
   vec3 look = normalize(vAt - cameraPosition);
-  vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt)));
+  vec3 n = cross(dFdx(vAt), dFdy(vAt));
+  n /= max(length(n), 1e-12);
   // The side that is turned to the eye.
   n *= -sign(dot(n, look));
 

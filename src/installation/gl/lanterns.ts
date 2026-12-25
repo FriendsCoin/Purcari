@@ -167,7 +167,7 @@ export function buildLanterns(archive: Archive, world: World) {
           float face = abs(dot(normalize(vN), look / far));
           vec3 tone = texture2D(uTones, vec2(vT, vRow)).rgb;
           // The lamp hangs a little under the middle; paper spreads it, edges thicken it.
-          float lamp = exp(-pow((vT - 0.42) * 2.1, 2.0));
+          float lamp = exp(-(vT - 0.42) * (vT - 0.42) * 4.41);
           float through = mix(0.3, 1.0, pow(face, 1.3)) * (0.5 + 0.75 * lamp);
           float hot = pow(face, 5.0) * lamp;
           // Hoops: one for every ${HOOP} records.

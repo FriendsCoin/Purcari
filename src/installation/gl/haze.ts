@@ -11,7 +11,9 @@ export const HAZE = /* glsl */ `
   uniform vec3 uHorizon, uGlow, uSun;
   uniform float uAir;
   vec3 haze(vec3 dir){
-    float az = dot(normalize(dir.xz + vec2(1e-5)), normalize(uSun.xz + vec2(1e-5))) * 0.5 + 0.5;
+    // Straight away from the sun rounding takes this below nothing, and a power of that is
+    // no number at all: the glow would spread it over the whole picture.
+    float az = max(dot(normalize(dir.xz + vec2(1e-5)), normalize(uSun.xz + vec2(1e-5))) * 0.5 + 0.5, 0.0);
     return mix(uHorizon, uGlow, pow(az, 5.0) * 0.8);
   }
 `;

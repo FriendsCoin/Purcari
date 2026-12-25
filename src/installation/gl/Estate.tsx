@@ -180,7 +180,7 @@ function halos() {
       void main(){
         float r = length(gl_PointCoord - 0.5) * 2.0;
         if (r > 1.0) discard;
-        float halo = pow(1.0 - r, 2.6) * 0.34 + exp(-r * r * 160.0) * 3.2;
+        float halo = pow(max(1.0 - r, 0.0), 2.6) * 0.34 + exp(-r * r * 160.0) * 3.2;
         gl_FragColor = vec4(vec3(1.0, 0.56, 0.24) * halo * vGlow, 1.0);
       }`,
   });
@@ -225,9 +225,9 @@ function mist(world: World) {
       void main(){
         vec2 p = vec2(vW.x * 0.09 + vW.z * 0.4 + uTime * 0.045, vW.y * 0.7 - uTime * 0.02);
         float n = noise(p) * 0.55 + noise(p * 2.3 + uTime * 0.03) * 0.3 + noise(p * 5.1) * 0.15;
-        float a = smoothstep(0.34, 0.78, n) * pow(1.0 - vUv.y, 1.6) * smoothstep(0.0, 0.05, vUv.y);
+        float a = smoothstep(0.34, 0.78, n) * pow(max(1.0 - vUv.y, 0.0), 1.6) * smoothstep(0.0, 0.05, vUv.y);
         a *= smoothstep(0.0, 0.2, vUv.x) * smoothstep(1.0, 0.8, vUv.x) * uAmount;
-        vec3 c = haze(vW - cameraPosition) * 0.8 + vec3(1.0, 0.55, 0.25) * uWarm * exp(-pow((vW.x + 6.0) * 0.05, 2.0));
+        vec3 c = haze(vW - cameraPosition) * 0.8 + vec3(1.0, 0.55, 0.25) * uWarm * exp(-(vW.x + 6.0) * (vW.x + 6.0) * 0.0025);
         gl_FragColor = vec4(c, a);
       }`,
   });
