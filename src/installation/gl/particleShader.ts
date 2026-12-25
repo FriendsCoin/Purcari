@@ -314,6 +314,10 @@ void main(){
   float seed = aTag.x;
   vec4 centre = viewMatrix * modelMatrix * vec4(pos, 1.0);
   float px = size * uScale / max(-centre.z, 0.1);
+  // Over the valley the nearest would be as big as a grove, and a flock is its shape.
+  float huge = pow(max(px / (uScale * 0.0072), 1.0), -0.6 * uDay);
+  size *= huge;
+  px *= huge;
   // Whoever has been filtered out folds up and is gone.
   float shown = winged(px) * (1.0 - aWho.w) * (1.0 - uMirror) * smoothstep(0.1, 0.5, alpha);
   if (shown < 0.01) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -467,12 +471,16 @@ void main(){
   // By dusk each one carries its own light, brighter where the wing is laid open to the
   // eye, which is what makes a turning flock flicker.
   float open = abs(dot(n, look));
-  vec3 own = coat * (0.2 + 0.56 * open + 0.3 * sky);
+  vec3 own = coat * (0.09 + 0.6 * open * open + 0.34 * sky);
+  // Lamplight from the ground under it and the dusk on its back; and white feathers are
+  // held down, or a flock of doves is a cloud of torn paper.
+  own *= mix(vec3(1.16, 0.86, 0.6), vec3(0.84, 0.9, 1.12), smoothstep(0.1, 0.9, sky));
+  own /= 0.8 + 0.75 * dot(own, vec3(0.3, 0.59, 0.11));
   // By day it is darker than the sky, and the low sun comes through the feathers.
   float thin = part < 0.5 ? smoothstep(0.12, 0.7, across) : part > 1.5 ? 0.6 : 0.0;
   float through = pow(max(dot(look, uSun), 0.0), 5.0) * thin;
   float sunny = max(dot(n, uSun), 0.0);
-  vec3 dark = coat * (0.07 + 0.2 * sky) + uMid * coat * 0.12 * sky + uGlow * coat * (0.6 * sunny + 0.6 * through);
+  vec3 dark = coat * (0.035 + 0.12 * sky) + uMid * coat * 0.1 * sky + uGlow * coat * (0.55 * sunny + 0.8 * through);
   vec3 c = mix(own, dark, uDay);
   // Whoever is singing: white by night, and by day as if the sun had found it.
   c = mix(c, mix(vec3(1.0, 0.97, 0.9), vec3(1.0, 0.5, 0.1), uDay), min(vHot, 1.0) * 0.6) * (1.0 + vHot * mix(1.0, 0.1, uDay));

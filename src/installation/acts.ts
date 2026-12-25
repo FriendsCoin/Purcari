@@ -130,9 +130,12 @@ export const ACTS: Act[] = [
     },
     hour: 21.2,
     stage: 'valley',
-    shot: { eye: [-6, 24, 74], at: [-2, 11.5, 1], fov: 38 },
-    shift: [0.12, -0.03],
-    sway: 0.09,
+    // Low among the rows, where the strings stand up against the sky and, however the
+    // camera sways, never one behind another.
+    shot: { eye: [-6, 15, 50], at: [-4, 14, -4], fov: 42 },
+    tall: { eye: [-5.6, 22.8, 67], at: [-2, 11.5, 1], fov: 38 },
+    shift: [0.115, -0.03],
+    sway: 0.055,
     reach: [0.8, 0.3],
     creature: 0,
     drift: 0.12,

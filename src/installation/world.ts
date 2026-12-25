@@ -108,8 +108,8 @@ const KEYS: SkyKey[] = [
     horizon: '#abc1cf',
     glow: '#fff0d0',
     light: '#fff3dd',
-    power: 2.75,
-    ambient: 1.05,
+    power: 1.95,
+    ambient: 0.82,
   },
 ];
 

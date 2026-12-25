@@ -61,7 +61,7 @@ export function lightPools(archive: Archive) {
       const [x, z] = archive.projection.project(s.lat, s.lng);
       const share = Math.sqrt(s.total / top);
       const lit = s.status === 'lost' ? 0.3 : 1;
-      uniforms.uPools.value[i].set(x, z, 0.7 + 1.5 * share, (0.5 + 1.1 * share) * lit);
+      uniforms.uPools.value[i].set(x, z, 1 + 2.5 * share, (0.5 + 1.1 * share) * lit);
     });
 }
 

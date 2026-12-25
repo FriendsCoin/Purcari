@@ -191,7 +191,7 @@ export function layoutEstate(ctx: LayoutContext): Layout {
 /** How big a flock a station lifts: its waist, and how far up it goes. */
 const flockOf = (total: number, max: number) => {
   const load = Math.sqrt(total / max);
-  return { waist: 0.9 + 2.2 * load, high: 3.5 + 11 * load };
+  return { waist: 1.1 + 3.3 * load, high: 3.5 + 11 * load };
 };
 export interface Flock {
   station: number;
@@ -255,8 +255,8 @@ export function valleyGuide(archive: Archive): Guide {
     birds,
     school,
     speed,
-    sight: 1.15,
-    room: 0.78,
+    sight: 1.35,
+    room: 0.95,
     floor: (x, z) => projection.groundAt(x, z) + 0.7,
     want(k, time, out) {
       const o = k * 4;
@@ -268,9 +268,15 @@ export function valleyGuide(archive: Archive): Guide {
       const a = own[o + 2] + way * time * 0.86;
       const sway = time * 0.3 - up * 1.8 + school[k] * 1.7;
       const lean = 0.2 + up * 1.7;
-      out[0] = home.x + Math.cos(a) * r + Math.sin(sway) * lean + up * up * 1.6;
-      out[1] = home.from + 1.6 + up * (home.to - home.from - 1.6);
-      out[2] = home.z + Math.sin(a) * r + Math.cos(sway * 0.83) * lean - up * up;
+      // The rings are not level and not round: the band tips over and folds as it goes.
+      const wide = r * (1 + 0.32 * Math.sin(2 * a - time * 1.1 + up * 4 + school[k]));
+      const tip = 0.46 * Math.sin(time * 0.23 + school[k] * 2.1) * Math.sin(up * Math.PI);
+      out[0] = home.x + Math.cos(a) * wide + Math.sin(sway) * lean + up * up * 1.6;
+      out[1] = Math.max(
+        home.from + 0.6,
+        home.from + 1.6 + up * (home.to - home.from - 1.6) + Math.sin(a + sway) * r * tip
+      );
+      out[2] = home.z + Math.sin(a) * wide + Math.cos(sway * 0.83) * lean - up * up;
     },
   };
 }
@@ -293,7 +299,7 @@ export function layoutLand(ctx: LayoutContext): Layout {
       const [gx, gz] = [x + Math.cos(a) * r, z + Math.sin(a) * r];
       put(out, i, gx, projection.groundAt(gx, gz) + 0.22, gz);
       out.size[i] = 0.34;
-    } else out.size[i] = (0.56 + rnd() * 0.12) * Math.pow(grown[archive.sp[i]], 0.75);
+    } else out.size[i] = (0.37 + rnd() * 0.08) * Math.pow(grown[archive.sp[i]], 0.7);
   }
   return out;
 }
@@ -737,9 +743,6 @@ export const SITE_RU: Record<string, string> = {
   'Hotel park': 'Парк при отеле',
   'Peri-urban area': 'Пригород',
 };
-/** From the lees up; neighbours differ enough for the layers to show. */
-const RED = ['#96163a', '#d8393a', '#a81f3d', '#ea6a3e', '#c22f43', '#e0583f'];
-const GOLD = ['#f1c768', '#f9e3a4', '#ecbd5c', '#f6d584', '#fbeabc', '#efc56a'];
 
 /** One species as one of the two networks knew it. */
 export interface Layer {
@@ -750,7 +753,6 @@ export interface Layer {
   /** Shares of the wine's depth. */
   from: number;
   to: number;
-  tone: string;
 }
 
 /** A glass for a place where something watched or listened. */
@@ -786,14 +788,13 @@ export function cellar(archive: Archive): Measure[] {
     const layers: Layer[] = [];
     let from = 0;
     own[station].forEach((counts, network) => {
-      const tones = network === 0 ? RED : GOLD;
       [...counts]
         .sort((a, b) => b[1] - a[1] || a[0] - b[0])
-        .forEach(([id, count], j) => {
+        .forEach(([id, count]) => {
           const to = from + count / total;
           const species = archive.species[id];
           both.set(id, (both.get(id) ?? 0) + count);
-          layers.push({ species, seen: network === 0, count, from, to, tone: tones[j % 6] });
+          layers.push({ species, seen: network === 0, count, from, to });
           from = to;
         });
     });

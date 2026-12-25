@@ -5,7 +5,9 @@
  */
 
 import {
+  AdditiveBlending,
   BufferAttribute,
+  BufferGeometry,
   Color,
   CustomBlending,
   DataTexture,
@@ -211,7 +213,79 @@ export function buildLanterns(archive: Archive, world: World) {
   }
   const line = cord.build();
   line.renderOrder = 5;
-  group.add(line, paper);
+
+  // Damp evening air round each string, lit from inside. A sheet that always faces the eye.
+  const halo: number[] = [];
+  const side: number[] = [];
+  const tall: number[] = [];
+  const sheets: number[] = [];
+  const top = Math.max(...archive.stations.map(s => s.total));
+  for (const s of archive.stations) {
+    if (!s.total) continue;
+    const [x, z] = archive.projection.project(s.lat, s.lng);
+    const y = archive.projection.ground(s.lat, s.lng);
+    const k = halo.length / 3;
+    for (const [u, v] of [
+      [-1, 0],
+      [1, 0],
+      [-1, 1],
+      [1, 1],
+    ]) {
+      halo.push(x, y, z);
+      side.push(u, v);
+      tall.push(
+        s.total * each,
+        s.status === 'lost' ? 1 : 0,
+        0.55 + 0.45 * Math.sqrt(s.total / top)
+      );
+    }
+    sheets.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+  }
+  const haloes = new BufferGeometry();
+  haloes.setAttribute('position', new BufferAttribute(new Float32Array(halo), 3));
+  haloes.setAttribute('aSide', new BufferAttribute(new Float32Array(side), 2));
+  haloes.setAttribute('aTall', new BufferAttribute(new Float32Array(tall), 3));
+  haloes.setIndex(sheets);
+  const lit = new Mesh(
+    haloes,
+    new ShaderMaterial({
+      uniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      vertexShader: /* glsl */ `
+        attribute vec2 aSide;
+        attribute vec3 aTall;
+        varying vec2 vAt;
+        varying vec3 vTall;
+        void main(){
+          const float WIDE = 6.5, OVER = 5.0;
+          vec4 w = modelMatrix * vec4(position, 1.0);
+          vec2 to = normalize(cameraPosition.xz - w.xz + vec2(1e-4));
+          float grow = length(modelMatrix[1].xyz);
+          vAt = vec2(aSide.x * WIDE, mix(-2.0, aTall.x + OVER, aSide.y));
+          vTall = aTall;
+          w.xyz += vec3(to.y * vAt.x, vAt.y, -to.x * vAt.x) * grow;
+          gl_Position = projectionMatrix * viewMatrix * w;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uLevel, uTime;
+        varying vec2 vAt;
+        varying vec3 vTall;
+        void main(){
+          // How far it is to the nearest lamp of the string.
+          float off = length(vec2(vAt.x, max(max(-vAt.y, vAt.y - vTall.x), 0.0)));
+          float near = exp(-off * 1.5) * 0.2 + exp(-off * 0.62) * 0.11;
+          near *= smoothstep(6.5, 4.0, off) * smoothstep(-2.0, 1.0, vAt.y);
+          float fails = vTall.y * (0.35 + 0.25 * sin(uTime * 2.6) * sin(uTime * 4.1));
+          vec3 tone = mix(vec3(1.0, 0.5, 0.2), vec3(1.0, 0.12, 0.05), vTall.y);
+          gl_FragColor = vec4(tone * near * vTall.z * (1.0 - fails) * uLevel, 1.0);
+        }`,
+    })
+  );
+  lit.frustumCulled = false;
+  lit.renderOrder = 4;
+  group.add(lit, line, paper);
 
   return {
     group,

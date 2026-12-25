@@ -10,16 +10,15 @@ import {
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
-  Color,
   CustomBlending,
   DataTexture,
   DataUtils,
+  DoubleSide,
   FrontSide,
   Group,
   HalfFloatType,
   LinearFilter,
   Mesh,
-  NearestFilter,
   OneFactor,
   OneMinusSrcAlphaFactor,
   Points,
@@ -44,25 +43,61 @@ function fieldTexture() {
   return t;
 }
 
-const DEPTH = 256;
-/** Colour of the wine by height, one flat tone per species; a row for each glass. */
+const DEPTH = 512;
+/** How far from a seam between two species the texture still measures, share of the depth. */
+const NEAR = 0.05;
+/** One species is a little denser than the next, or a full glass would be one flat colour. */
+const DENSE = [0.78, 1.3, 0.92, 1.45, 0.7, 1.15];
+/**
+ * The wine by height, a row for each glass: how dense it is, how red, how far off the
+ * nearest seam between two species lies, and how much there is on both sides of it.
+ */
 function wineTexture(row: Measure[]) {
-  const data = new Uint8Array(DEPTH * row.length * 4).fill(255);
-  const c = new Color();
-  const mean = { red: new Color('#c42f3f'), gold: new Color('#f3cd78') };
+  const data = new Uint8Array(DEPTH * row.length * 4);
   row.forEach(({ layers }, j) => {
-    for (let i = 0; i < DEPTH && layers.length; i += 1) {
-      const at = (i + 0.5) / DEPTH;
-      const layer = layers.find(l => at < l.to) ?? layers[layers.length - 1];
+    if (!layers.length) return;
+    const seams = layers.slice(1).map((l, i) => {
+      const under = layers[i];
+      const thin = Math.min(l.to - l.from, under.to - under.from);
       // Sixty rare species are a blend, not sixty stripes.
-      const own = Math.min(1, (layer.to - layer.from) / 0.035);
-      c.set(layer.tone).lerp(layer.seen ? mean.red : mean.gold, 1 - own);
-      data.set([c.r * 255, c.g * 255, c.b * 255, 255], (j * DEPTH + i) * 4);
+      return { at: l.from, weight: Math.min(1, Math.max(0, thin - 0.01) / 0.07) };
+    });
+    const order = new Map<boolean, number>();
+    const own = layers.map(l => {
+      const k = order.get(l.seen) ?? 0;
+      order.set(l.seen, k + 1);
+      const known = Math.min(1, (l.to - l.from) / 0.035);
+      return { dense: 1 + (DENSE[k % DENSE.length] - 1) * known, red: l.seen ? 1 : 0 };
+    });
+    const at = (y: number) => {
+      const i = layers.findIndex(l => y < l.to);
+      return own[i < 0 ? own.length - 1 : i];
+    };
+    for (let i = 0; i < DEPTH; i += 1) {
+      const y = (i + 0.5) / DEPTH;
+      // They run into one another a little, as poured wines do.
+      let dense = 0;
+      let red = 0;
+      for (let k = -4; k <= 4; k += 1) {
+        const o = at(Math.min(1, Math.max(0, y + k * 0.003)));
+        dense += o.dense / 9;
+        red += o.red / 9;
+      }
+      let off = 1;
+      let weight = 0;
+      for (const seam of seams) {
+        const d = Math.abs(seam.at - y);
+        if (seam.weight > 0 && d < off) [off, weight] = [d, seam.weight];
+      }
+      data.set(
+        [dense * 127, red * 255, Math.min(1, off / NEAR) * 255, weight * 255],
+        (j * DEPTH + i) * 4
+      );
     }
   });
   const t = new DataTexture(data, DEPTH, row.length, RGBAFormat);
-  t.minFilter = NearestFilter;
-  t.magFilter = NearestFilter;
+  t.minFilter = LinearFilter;
+  t.magFilter = LinearFilter;
   t.needsUpdate = true;
   return t;
 }
@@ -101,6 +136,21 @@ const FRAGMENT = /* glsl */ `
     return abs(fall) > 1e-5 ? (levelAt(p.xz) - p.y) / fall : -1.0;
   }
 
+  /** What a unit of either wine takes out of the light. */
+  const vec3 GOLD = vec3(0.002, 0.04, 0.13), RED = vec3(0.05, 0.32, 0.22);
+  vec4 wineAt(vec3 p){
+    // The layers lean with the surface, less the deeper they lie.
+    float y = p.y - dot(p.xz, uTilt) * smoothstep(uBottom, uLevel, p.y);
+    return texture2D(uWine, vec2((y - uBottom) / (uLevel - uBottom), uRow));
+  }
+  vec3 seam(vec3 p, float pixel){
+    vec4 wine = wineAt(p);
+    float off = wine.b * NEAR * (uLevel - uBottom);
+    float wide = max(0.05, pixel * 0.9);
+    float line = (1.0 - smoothstep(wide * 0.4, wide * 1.6, off)) * wine.a * min(1.0, 0.05 / wide + 0.35);
+    return mix(vec3(1.0, 0.8, 0.46), vec3(1.0, 0.36, 0.3), wine.g) * line;
+  }
+
   /** The world outside: sky, a black line of trees, and the lake giving it back. */
   vec3 scene(vec3 d){
     bool under = d.y < 0.0;
@@ -110,8 +160,8 @@ const FRAGMENT = /* glsl */ `
     vec3 c = mix(near, uMid, smoothstep(0.0, 0.24, h));
     c = mix(c, uZenith, smoothstep(0.14, 0.75, h));
     float az = atan(d.x, d.z);
-    float top = 0.05 + 0.05 * hill(az * 9.0) + 0.022 * hill(az * 37.0);
-    c = mix(c, near * 0.3, 0.8 * smoothstep(top + 0.006, top - 0.006, h));
+    float top = 0.05 + 0.05 * hill(az * 9.0) + 0.012 * hill(az * 37.0);
+    c = mix(c, near * 0.3, 0.66 * smoothstep(top + 0.014, top - 0.014, h));
     // Mist at the foot of the woods.
     c = mix(c, near * 1.5 + vec3(0.02, 0.028, 0.045), 0.8 * smoothstep(0.055, 0.0, h));
     return under ? c * (0.82 - 0.4 * h) : c;
@@ -119,7 +169,7 @@ const FRAGMENT = /* glsl */ `
   vec3 around(vec3 d){
     // Curved glass draws the moon out into a soft drop, with its glow around it.
     float near = max(dot(d, uMoon), 0.0);
-    return scene(d) + vec3(1.0, 0.95, 0.85) * (0.85 * smoothstep(0.9982, 0.9997, near) + 0.22 * pow(near, 220.0));
+    return scene(d) + vec3(1.0, 0.95, 0.85) * (0.95 * pow(near, 1700.0) + 0.24 * pow(near, 160.0));
   }
   /** What the glass itself catches: the moon behind us and the paling east. */
   vec3 shine(vec3 d){
@@ -204,15 +254,17 @@ const FRAGMENT = /* glsl */ `
         }
         if (medium == 2) {
           wet = 1.0;
+          // Each species ends in a thread of light around the wall, seen on both sides.
+          glow += pass * seam(p, pixel) * 0.34;
           for (int s = 0; s < 4; s++){
-            vec3 in2 = p + d * go * (float(s) + 0.5) * 0.25;
-            // The layers lean with the surface, less the deeper they lie.
-            float y = in2.y - dot(in2.xz, uTilt) * smoothstep(uBottom, uLevel, in2.y);
-            vec3 tone = texture2D(uWine, vec2((y - uBottom) / (uLevel - uBottom), uRow)).rgb;
-            tone *= tone;
-            glow += pass * tone * go * 0.0095;
-            pass *= exp(log(max(tone, 0.006)) * go * 0.017);
+            vec4 wine = wineAt(p + d * go * (float(s) + 0.5) * 0.25);
+            vec3 drinks = mix(GOLD, RED, wine.g) * wine.r * 2.0;
+            vec3 step4 = exp(-drinks * go * 0.25);
+            // And some it scatters: a full glass holds a little light of its own.
+            glow += pass * (1.0 - exp(-go * wine.r * 0.013)) * mix(vec3(0.62, 0.3, 0.05), vec3(0.16, 0.003, 0.012), wine.g);
+            pass *= step4;
           }
+          glow += pass * seam(p + d * go, pixel) * 0.26;
         }
       }
       p += d * go;
@@ -234,7 +286,11 @@ const FRAGMENT = /* glsl */ `
     // behind shows; where the glass is full it is the bent one that counts.
     // Not through water: there even a straight ray belongs to the picture it hangs in.
     float clear = smoothstep(0.985, 0.9995, dot(d, straight)) * (1.0 - wet);
-    vec3 c = around(d) * pass * 1.15 * (1.0 - clear) + gleam + glow;
+    // Wine evens out the light it gathers: a blue zenith would turn a white one green.
+    vec3 far = around(d);
+    float light = dot(far, vec3(0.34, 0.46, 0.2));
+    far = mix(far * 1.15, light * (0.55 + 1.5 * light) * vec3(3.0, 2.3, 1.8) + vec3(0.13, 0.09, 0.06), 0.88 * wet);
+    vec3 c = far * pass * (1.0 - clear) + gleam + glow;
 
     // Just inside the lip a ray can lose its way among the walls and come back black.
     c = max(c, scene(straight) * smoothstep(23.0, 25.0, first.y));
@@ -267,15 +323,107 @@ const FRAGMENT = /* glsl */ `
     float ring = dive
       ? 1.0 - smoothstep(0.03, 0.03 + pixel * 2.0, -field(first).g)
       : step(uBottom, first.y) * (1.0 - smoothstep(0.6, 1.8, abs(first.y - levelAt(first.xz)) / pixel));
-    vec3 bright = haze(straight) * 1.5 + 0.06;
+    // The lip is not one even line: it catches the sky in two places and thins out between.
+    // Which way round the rim it is, told without an angle: on the axis there is none.
+    vec2 here = first.xz / max(length(first.xz), 1e-4), there = over.xz / max(length(over.xz), 1e-4);
+    float turned = dot(there, vec2(-0.3233, 0.9463));
+    float glint = pow(max(0.5 - 0.5 * dot(here, vec2(0.6967, -0.7174)), 0.0), 12.0) + pow(turned * turned, 15.0) * hem;
+    vec3 bright = haze(straight) * (1.25 + 0.9 * glint) + 0.05 + 0.25 * glint;
     c = mix(mix(c, skim, graze), bright, max(lip, ring * 0.8));
     cover = mix(mix(cover, 0.7, graze), 0.75, max(lip, ring * 0.8));
+    // Clear crystal below the bowl: the lake shows through its foot.
+    float heavy = mix(0.6, 1.0, smoothstep(2.0, 9.0, first.y));
+    c *= heavy;
+    cover *= heavy;
     // The outline is feathered by hand: the box around it has no edge to smooth.
     float soft = max(dive ? 1.0 : smoothstep(0.02, 0.2, cosi), lip * 0.6) * uAmount;
     c = min(c, vec3(1.1));
     gl_FragColor = vec4(c, cover) * soft;
   }
 `;
+
+/**
+ * Light that has been through the wine lies on the water on the near side of each glass:
+ * a pool in its colour, with the bright fold a round glass draws in it.
+ */
+function buildPools(row: Measure[], shared: Record<string, { value: unknown }>) {
+  const LONG = 26;
+  const WIDE = 12;
+  const at: number[] = [];
+  const lie: number[] = [];
+  const tint: number[] = [];
+  const index: number[] = [];
+  row.forEach(({ x, z, layers, index: h }, i) => {
+    const red = layers.reduce((n, l) => n + (l.seen ? l.to - l.from : 0), 0);
+    const full = layers.length ? 0.35 + 0.65 * Math.min(1, h / 3) : 0.16;
+    for (const [u, v] of [
+      [-1, 0],
+      [1, 0],
+      [-1, 1],
+      [1, 1],
+    ]) {
+      at.push(x, 0.04, z);
+      lie.push(u * WIDE, v * LONG - 5);
+      tint.push(layers.length ? red : -1, full);
+    }
+    const k = i * 4;
+    index.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+  });
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
+  g.setAttribute('aLie', new BufferAttribute(new Float32Array(lie), 2));
+  g.setAttribute('aTint', new BufferAttribute(new Float32Array(tint), 2));
+  g.setIndex(index);
+  const pools = new Mesh(
+    g,
+    new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: DoubleSide,
+      blending: AdditiveBlending,
+      uniforms: shared,
+      vertexShader: /* glsl */ `
+        attribute vec2 aLie, aTint;
+        uniform vec3 uMoon;
+        varying vec2 vLie, vTint;
+        varying vec3 vW;
+        void main(){
+          vec2 away = normalize(vec2(1e-5) - uMoon.xz);
+          vec3 w = position;
+          w.xz += away * aLie.y + vec2(away.y, -away.x) * aLie.x;
+          vLie = aLie;
+          vTint = aTint;
+          vW = w;
+          // Not in the mirror: what the water carries it does not reflect.
+          gl_Position = cameraPosition.y < 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(w, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uAmount, uTime;
+        varying vec2 vLie, vTint;
+        varying vec3 vW;
+        void main(){
+          // The water it lies on is never quite still.
+          vec2 p = vLie;
+          float far = clamp(p.y / 21.0, 0.0, 1.0);
+          p.x += (sin(vW.z * 1.9 + uTime * 1.3 + vW.x * 0.4) * 0.45 + sin(vW.z * 4.3 - uTime * 2.1) * 0.2) * (0.3 + far);
+          p.y += sin(vW.x * 1.3 + uTime * 0.9) * 0.5 * far;
+          float wide = 6.6 - 2.6 * far;
+          float body = exp(-pow(abs(p.x) / wide, 2.0) * 1.6) * smoothstep(-5.0, 1.5, p.y) * smoothstep(21.0, 5.0, p.y);
+          // Two arms folding to a point, as at the bottom of a cup.
+          float arm = 5.6 * pow(clamp(1.0 - p.y / 11.0, 0.0, 1.0), 1.5);
+          float fold = exp(-abs(abs(p.x) - arm) * 2.1) * smoothstep(0.0, 3.0, p.y) * smoothstep(13.0, 9.0, p.y);
+          float beam = exp(-abs(p.x) * 1.8) * smoothstep(6.0, 11.0, p.y) * smoothstep(21.0, 11.0, p.y);
+          float grain = 0.72 + 0.28 * sin(vW.z * 6.0 + sin(vW.x * 1.7 + uTime * 0.8) * 1.4 - uTime * 1.6);
+          vec3 tone = vTint.x < 0.0 ? vec3(0.5, 0.55, 0.7) : mix(vec3(1.0, 0.56, 0.13), vec3(0.95, 0.03, 0.07), vTint.x);
+          vec3 c = tone * (body * 0.2 + (fold * 0.5 + beam * 0.45) * grain) * vTint.y;
+          gl_FragColor = vec4(c * uAmount, 1.0);
+        }`,
+    })
+  );
+  pools.frustumCulled = false;
+  pools.renderOrder = 3;
+  return pools;
+}
 
 const RIBS = 17;
 /** A bubble for every voice, going up through the gold for as long as anyone looks. */
@@ -404,7 +552,7 @@ export function buildGlasses(archive: Archive, world: World, fine: boolean) {
       blending: CustomBlending,
       blendSrc: OneFactor,
       blendDst: OneMinusSrcAlphaFactor,
-      defines: { STEPS: fine ? 56 : 48, BOUNCES: fine ? 7 : 6 },
+      defines: { STEPS: fine ? 56 : 48, BOUNCES: fine ? 7 : 6, NEAR },
       uniforms: {
         ...shared,
         uCentre: { value: new Vector3(x, 0, z) },
@@ -430,7 +578,7 @@ export function buildGlasses(archive: Archive, world: World, fine: boolean) {
   });
   const slopes = cups.map(cup => new Vector4(cup.x, cup.z, 0, 0));
   const bubbles = buildBubbles(row, slopes, shared);
-  group.add(bubbles);
+  group.add(bubbles, buildPools(row, shared));
   return {
     group,
     uniforms: shared,
