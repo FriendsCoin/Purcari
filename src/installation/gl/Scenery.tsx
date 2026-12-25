@@ -44,6 +44,8 @@ function stationMarks(archive: Archive) {
         color: tone,
         transparent: true,
         side: DoubleSide,
+        // Flat, so there is no back to draw before the front, nor a shader to look up twice.
+        forceSinglePass: true,
         depthWrite: false,
       })
     );
@@ -85,12 +87,10 @@ export function Scenery({
     const harp = buildHarp(archive, controls.current.chant);
     const glasses = buildGlasses(archive, world, fine);
     const singers = buildSingers(archive, world, controls.current.chant, fine);
-    const piece = (group: Group, stage: Stage, ...acts: ActKey[]): Piece => ({
-      group,
-      stage,
-      acts,
-      level: 0,
-    });
+    const piece = (group: Group, stage: Stage, ...acts: ActKey[]): Piece => {
+      group.userData.lit = stage !== 'lake';
+      return { group, stage, acts, level: 0 };
+    };
     const marks = piece(stationMarks(archive), 'valley', 'land', 'stations');
     const strung = buildLanterns(archive, world);
     lightPools(archive);

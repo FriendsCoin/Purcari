@@ -38,7 +38,7 @@ import { underSky, type World } from '../world';
 import { UNIT, facadeGeometry, pictures } from './baked';
 import { CALLED, callUniforms } from './calls';
 import { COVER, buildClouds, coverUniforms } from './clouds';
-import { AERIAL, HAZE, MIST, beyond, hazeUniforms, hazed, pool } from './haze';
+import { AERIAL, HAZE, MIST, beyond, dusk, hazeUniforms, hazed, pool } from './haze';
 import { Grove, KIND, lightGrove } from './grove';
 import { REACH, loadHorizon, type Horizon } from './horizon';
 
@@ -356,7 +356,7 @@ function terrainMaterial(
         /* glsl */ `
         vec3 look = vW - EYE;
         float d = length(look) * uPlace.w * uAir;
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, litAir(look), aerial(vW, EYE, d));
+        gl_FragColor.rgb = mix(dusky(gl_FragColor.rgb), litAir(look), aerial(vW, EYE, d));
         #ifdef OUTER
           float edge = max(1.0 - uFar, smoothstep(${(REACH * 0.74).toFixed(1)}, ${(REACH * 0.985).toFixed(1)}, length(vW.xz)));
         #else
@@ -998,6 +998,7 @@ export function Valley({
       grow(outskirts);
     };
     loadHorizon(p, land.terrain?.min ?? 0, detail > 0.5).then(open, () => undefined);
+    for (const top of [root, clouds.group]) top.userData.lit = true;
     return { root, plants, lights, lamps, uniforms, evening, disc, cut, clouds, faraway };
   }, [archive, world, tufts, detail, soft]);
 
@@ -1053,6 +1054,8 @@ export function Valley({
     const e = world.sky.elevation;
     set.uniforms.uTime.value = world.time;
     // Night air pools over the flood plain and burns off with the sun.
+    dusk.value =
+      (1 - MathUtils.smoothstep(e, -6, 1)) * MathUtils.lerp(0.5, 0.2, model ? world.aloft : 0);
     pool.value = e < 0 ? 0.45 : Math.max(0.03, 1 - Math.abs(e - 3) * 0.07);
     const { faraway } = set;
     if (faraway.mesh) {

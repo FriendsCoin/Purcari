@@ -20,6 +20,7 @@ import {
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import type { World } from '../world';
 import { drift } from './haze';
+import type { Depth } from './streak';
 
 /** How far the mist is followed, valley units. */
 const REACH = 230;
@@ -47,6 +48,7 @@ export class Shafts extends Pass {
   constructor(
     private readonly camera: Camera,
     private readonly world: World,
+    private readonly depth: Depth,
     steps: number
   ) {
     super();
@@ -165,8 +167,8 @@ export class Shafts extends Pass {
     const join = (this.join.material as ShaderMaterial).uniforms;
     walk.uEye.value.setFromMatrixPosition(camera.matrixWorld);
     join.uEye.value.copy(walk.uEye.value);
-    walk.tDepth.value = read.depthTexture;
-    join.tDepth.value = read.depthTexture;
+    walk.tDepth.value = this.depth.texture;
+    join.tDepth.value = this.depth.texture;
     join.tDiffuse.value = read.texture;
     join.uStrength.value = this.strength;
     renderer.setRenderTarget(this.half);

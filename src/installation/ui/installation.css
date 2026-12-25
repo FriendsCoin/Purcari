@@ -273,6 +273,7 @@
   background: var(--amber);
   transform: scaleX(0);
   transform-origin: left;
+  transition: transform 0.1s linear;
 }
 
 .score .score__auto {

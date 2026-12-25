@@ -192,7 +192,7 @@ export class Grove {
           vec3 c = t.rgb * vTint * (light * mix(0.7, 1.0, smoothstep(0.0, 0.4, vRise)) + vCalled * 2.2);
           if (uShaded > 0.5) {
             vec3 at = (vW - uStand.xyz) / uStand.w;
-            c = mix(c, litAir(look), aerial(at, (cameraPosition - uStand.xyz) / uStand.w, d * uAir));
+            c = mix(dusky(c), litAir(look), aerial(at, (cameraPosition - uStand.xyz) / uStand.w, d * uAir));
           } else c = mix(c, haze(look), smoothstep(uFogRange.x, uFogRange.y, d * uAir) * uFogRange.z);
           // The model ends here; its trees dissolve with the ground they stand on.
           vec2 q = abs(vPlot) / uHalf;

@@ -108,7 +108,26 @@ interface Props {
 /** Share of the journey spent overhead. Mirrors `aloft()` in the shader. */
 const aloft = (e: number) =>
   MathUtils.smoothstep(e, 0, 0.36) * (1 - MathUtils.smoothstep(e, 0.64, 1));
-const SKY_SPREAD = [30, 9, 24];
+
+const fraction = (x: number) => x - Math.floor(x);
+/** Where in the crossing flock a grain is: `crossing` in particleShader.ts, for a flight broken off. */
+function crossing(seed: number, t: number, over: number): [number, number, number] {
+  const along = seed * 2 - 1;
+  const out = fraction(seed * 57.31) ** 0.6 * (1 - along * along * 0.8);
+  const round = fraction(seed * 911.7) * Math.PI * 2;
+  const wave = along * 2.7 + t * 0.55;
+  const y = Math.cos(round) * 14 * out + Math.sin(wave) * 7;
+  const z = Math.sin(round) * 21 * out + Math.cos(wave * 0.8) * 9;
+  const roll = along * 1.5 + t * 0.2;
+  const up = Math.cos(roll) * y - Math.sin(roll) * z;
+  const aside = Math.sin(roll) * y + Math.cos(roll) * z;
+  const turn = (t * 0.12 + 0.4) * over;
+  return [
+    Math.cos(turn) * along * 40 - Math.sin(turn) * aside,
+    up,
+    Math.sin(turn) * along * 40 + Math.cos(turn) * aside,
+  ];
+}
 
 /** Moves a layout made for the valley onto the model, where the model stands in for it. */
 function shrink(position: Float32Array, size: Float32Array) {
@@ -283,10 +302,11 @@ export function ParticleField({
       const e = eased(t, b.seed[i]);
       const lift = Math.sin(e * Math.PI) * bow;
       const over = high ? aloft(e) : 0;
+      const own = over > 0 ? crossing(b.seed[i], world.time, over) : [0, 0, 0];
       for (let c = 0; c < 3; c += 1) {
         const k = i * 3 + c;
         b.from[k] += (b.to[k] - b.from[k]) * e + b.scatter[k] * lift;
-        b.from[k] += (sky[c] + b.scatter[k] * SKY_SPREAD[c] - b.from[k]) * over;
+        b.from[k] += (sky[c] + own[c] - b.from[k]) * over;
         b.colorFrom[k] += (b.colorTo[k] - b.colorFrom[k]) * e;
       }
       b.sizeFrom[i] += (b.sizeTo[i] - b.sizeFrom[i]) * e;

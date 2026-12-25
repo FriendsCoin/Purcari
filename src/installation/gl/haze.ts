@@ -58,7 +58,15 @@ export const MIST = /* glsl */ `
  * Needs MIST before it.
  */
 export const AERIAL = /* glsl */ `
-  uniform float uPool, uFar;
+  uniform float uPool, uFar, uDusk;
+  /** Once the sun is down the eye loses colour before it loses light: grass goes grey-blue
+      wherever no lamp is near, and only what is lit stays green. */
+  vec3 dusky(vec3 c){
+    const vec3 seen = vec3(0.22, 0.62, 0.16);
+    float l = dot(c, seen);
+    vec3 tint = uHorizon / max(dot(uHorizon, seen), 1e-3);
+    return mix(c, l * 0.9 * tint, uDusk * (1.0 - smoothstep(0.035, 0.22, l)));
+  }
   float aerial(vec3 at, vec3 eye, float far){
     float thin = 1.0 - exp(-pow(far / 330.0, 1.9));
     const float H = 1.35;
@@ -86,6 +94,8 @@ export const air = { value: 1 };
 /** How far the valley's edges have gone into the mist; the model has a cut edge instead. */
 export const bound = { value: 1 };
 
+/** How far colour has gone from whatever no lamp shines on, 0–1. */
+export const dusk = { value: 0 };
 /** Mist lying in the low ground, 0–1. */
 export const pool = { value: 0 };
 /** 1 while the country beyond the valley is there; without it the edge is mist. */
@@ -100,6 +110,7 @@ export const hazeUniforms = (world: World) => ({
   uAir: air,
   uBound: bound,
   uPool: pool,
+  uDusk: dusk,
   uFar: beyond,
 });
 
@@ -139,7 +150,7 @@ export function hazed<M extends Material>(
         '#include <fog_fragment>',
         /* glsl */ `
         vec3 look = vHazed - cameraPosition;
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, litAir(look), aerial(
+        gl_FragColor.rgb = mix(dusky(gl_FragColor.rgb), litAir(look), aerial(
           (vHazed - uStand.xyz) / uStand.w, (cameraPosition - uStand.xyz) / uStand.w, length(look) * uAir));`
       );
   };

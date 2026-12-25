@@ -106,6 +106,7 @@ export function buildBirds(
       uSun: { value: world.sun },
       uGlow: { value: world.sky.glow },
       uMid: { value: world.sky.mid },
+      uHorizon: { value: world.sky.horizon },
     }),
   });
   const mesh = new Mesh(g, material);

@@ -4,7 +4,7 @@
  * Once in the piece the lens also goes under the surface of a glass of wine.
  */
 
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Vector2, Vector3 } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -13,7 +13,15 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { DRY, type World } from '../world';
+import type { Flight } from './Director';
+import { Governor } from './pace';
 import { Shafts, withDepth } from './shafts';
+import { Depth, Streak } from './streak';
+
+/** For taking pictures on a slow machine: full size, however long a frame takes. */
+const PINNED = new URLSearchParams(globalThis.location?.search ?? '').has('pin');
+/** Most pixels the scene itself is drawn at. */
+const PIXELS = 4.2e6;
 
 /**
  * A close-up lens for the model. The dial lies flat, so height in the frame is
@@ -38,9 +46,12 @@ const Macro = {
       vec3 sum = texture2D(tDiffuse, vUv).rgb;
       if (r < 0.0006) { gl_FragColor = vec4(sum, 1.0); return; }
       float n = 1.0;
-      for (int i = 1; i < 30; i++) {
-        float k = sqrt(float(i) / 29.5);
-        float a = float(i) * 2.39996;
+      // Turned a little from pixel to pixel, or a point of light would come out as a
+      // rosette of points and not as a disc.
+      float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+      for (int i = 0; i < 44; i++) {
+        float k = sqrt((float(i) + 0.35 + 0.6 * turn) / 44.0);
+        float a = float(i) * 2.39996 + turn * 1.3;
         vec2 at = vUv + vec2(cos(a) / uFocus.z, sin(a)) * k * r;
         vec3 c = texture2D(tDiffuse, at).rgb;
         // Lights keep their edge as discs instead of fading into the average.
@@ -59,6 +70,8 @@ const Finish = {
     /** Height of the wine in the frame, how much it hides, what still runs down the lens. */
     uWine: { value: new Vector3(DRY, 0, 0) },
     uAspect: { value: 1.6 },
+    /** One pixel of the picture as it was drawn, and how much crispness to give it back. */
+    uPixel: { value: new Vector3(1 / 1600, 1 / 900, 0.1) },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -66,7 +79,7 @@ const Finish = {
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
     uniform float uTime, uAspect;
-    uniform vec3 uWine;
+    uniform vec3 uWine, uPixel;
     varying vec2 vUv;
     float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     float noise(vec2 p){
@@ -118,11 +131,25 @@ const Finish = {
       c *= 1.0 - 0.45 * exp(-pow((below - 0.014) * 75.0, 2.0));
       return c;
     }
+    /** Sharpens what bringing it up to size has softened, and never past its neighbours. */
+    vec3 crisp(vec2 at){
+      vec3 c = texture2D(tDiffuse, at).rgb;
+      vec3 n = texture2D(tDiffuse, at + vec2(0.0, uPixel.y)).rgb, s = texture2D(tDiffuse, at - vec2(0.0, uPixel.y)).rgb;
+      vec3 e = texture2D(tDiffuse, at + vec2(uPixel.x, 0.0)).rgb, w = texture2D(tDiffuse, at - vec2(uPixel.x, 0.0)).rgb;
+      vec3 low = min(c, min(min(n, s), min(e, w))), high = max(c, max(max(n, s), max(e, w)));
+      vec3 k = -sqrt(clamp(min(low, 1.0 - high) / max(high, 1e-3), 0.0, 1.0)) * uPixel.z;
+      return clamp((c + (n + s + e + w) * k) / (1.0 + 4.0 * k), low, high);
+    }
     void main(){
-      vec3 c = uWine.x > -0.1 || uWine.z > 0.002 ? lens(vUv) : texture2D(tDiffuse, vUv).rgb;
+      vec3 c = uWine.x > -0.1 || uWine.z > 0.002 ? lens(vUv) : crisp(vUv);
       float r = length((vUv - 0.5) * vec2(1.0, 0.86));
       c *= 1.0 - 0.42 * smoothstep(0.36, 0.86, r);
-      c += (hash(gl_FragCoord.xy + fract(uTime) * 733.0) - 0.5) * 0.022;
+      // Grain as film has it, most of it in the middle tones; in the dark just enough to
+      // keep the sky from falling into steps.
+      float seed = fract(uTime) * 733.0;
+      float grain = hash(gl_FragCoord.xy + seed) + hash(gl_FragCoord.yx + seed + 61.7) - 1.0;
+      float l = dot(c, vec3(0.3, 0.59, 0.11));
+      c += grain * (0.0055 + 0.02 * l * (1.0 - l));
       gl_FragColor = vec4(c, 1.0);
     }`,
 };
@@ -130,10 +157,12 @@ const Finish = {
 export function PostFX({
   world,
   samples,
+  flight,
   exposure = 1,
 }: {
   world: World;
   samples: number;
+  flight: React.MutableRefObject<Flight>;
   exposure?: number;
 }) {
   const { gl, scene, camera, size } = useThree();
@@ -142,8 +171,11 @@ export function PostFX({
   const chain = useMemo(() => {
     const composer = new EffectComposer(gl, withDepth(samples));
     composer.addPass(new RenderPass(scene, camera));
-    // Straight after the scene, while its depth is still at hand.
-    const shafts = samples > 0 ? new Shafts(camera, world, samples > 2 ? 22 : 12) : null;
+    const depth = new Depth();
+    composer.addPass(depth);
+    const streak = samples > 0 ? new Streak(camera, world, depth) : null;
+    if (streak) composer.addPass(streak);
+    const shafts = samples > 0 ? new Shafts(camera, world, depth, samples > 2 ? 22 : 12) : null;
     if (shafts) composer.addPass(shafts);
     const macro = new ShaderPass(Macro);
     macro.enabled = false;
@@ -153,13 +185,24 @@ export function PostFX({
     composer.addPass(new OutputPass());
     const finish = new ShaderPass(Finish);
     composer.addPass(finish);
-    return { composer, finish, macro, shafts, heart: new Vector3() };
+    return { composer, finish, macro, streak, shafts, heart: new Vector3(), frames: 0 };
   }, [gl, scene, camera, samples, world]);
+  const governor = useMemo(() => new Governor(), []);
 
-  useEffect(() => {
-    chain.composer.setPixelRatio(dpr);
-    chain.composer.setSize(size.width, size.height);
-  }, [chain, size, dpr]);
+  /** The scene is drawn at a share of the canvas's own size; the last pass brings it up. */
+  const fit = useCallback(() => {
+    // Four million pixels, four times over for the edges, is as much as anyone can see.
+    const most = Math.min(1, Math.sqrt(PIXELS / (size.width * size.height * dpr * dpr)));
+    const share = most * governor.scale;
+    const [w, h] = [size.width, size.height].map(side =>
+      Math.max(1, Math.round(side * dpr * share))
+    );
+    chain.composer.setPixelRatio(1);
+    chain.composer.setSize(w, h);
+    chain.finish.uniforms.uPixel.value.set(1 / w, 1 / h, 0.045 + 0.24 * (1 - share));
+  }, [chain, size, dpr, governor]);
+
+  useEffect(fit, [fit]);
 
   useEffect(
     () => () => {
@@ -170,7 +213,15 @@ export function PostFX({
   );
 
   useFrame((_, delta) => {
-    const close = samples > 0 && world.stage === 'model' ? world.aloft * (1 - world.flood) : 0;
+    if (!PINNED && governor.frame(delta, flight.current.t >= 1)) fit();
+    // Passes that wait for their moment are gone through once before it, one a frame.
+    const { composer } = chain;
+    if (++chain.frames > 40) {
+      const pass = [chain.macro, chain.streak, chain.shafts][chain.frames - 41];
+      pass?.render(gl, composer.writeBuffer, composer.readBuffer, delta, false);
+    }
+    const sharp = samples > 0 && !governor.lean;
+    const close = sharp && world.stage === 'model' ? world.aloft * (1 - world.flood) : 0;
     chain.macro.enabled = close > 0.02;
     if (chain.macro.enabled) {
       chain.heart.set(0, 0, 1.5).project(camera);
@@ -180,7 +231,9 @@ export function PostFX({
         size.width / size.height
       );
     }
+    chain.streak?.step(size.width / size.height);
     chain.shafts?.step();
+    if (chain.shafts && governor.lean) chain.shafts.enabled = false;
     const u = chain.finish.uniforms;
     u.uTime.value += delta;
     u.uAspect.value = size.width / size.height;

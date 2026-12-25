@@ -159,6 +159,17 @@ share, `gl/glass.ts` traces light through the wine glasses, `gl/routes.ts` flies
 camera between scenes, `gl/touch.ts` finds what a finger lands on, `relief.ts` raises
 the hills of the summer, `gl/spiral.ts` winds it, `gl/harp.ts` strings the species, `gl/lanterns.ts` lights the stations and `gl/calls.ts` the vines around them, `gl/corolla.ts` is the flower of hours, `gl/singers.ts` turns the choir, the rest of `gl/` renders and `ui/` is the page around it. Built on `three` through `@react-three/fiber`.
 
+### Even motion
+
+- `gl/Rehearsal.tsx` builds the shaders and sends the pictures of scenes nobody has opened
+  yet, a little per frame while the camera rests, so that no flight has to wait for them.
+- `gl/pace.ts` holds the clock, which takes the jitter out of frame times, and the governor:
+  when frames get slow it draws the scene at a smaller size and sharpens it on the way up,
+  and takes the size back when there is room. Text is always at full size.
+- `gl/streak.ts` smears the picture along the camera's way for half a frame, as a shutter
+  does; it is off whenever the camera is still.
+- `?q=high`, `?q=low` and `?q=min` choose the quality by hand, `?pin` keeps the size fixed.
+
 ## Features
 
 - **Interactive Map Visualization** - Leaflet-based mapping with hotspot markers and heatmaps

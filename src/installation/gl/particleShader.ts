@@ -92,6 +92,21 @@ vec3 stream(vec3 p, float t){
   return vec3(snoise(q), 0.55 * snoise(q + 31.4), snoise(q + 67.1));
 }
 
+// The flock everybody joins on the way over: a long body, thick in the middle, that bends
+// and rolls over on itself as flocks do. The same sum is done in ParticleField.
+vec3 crossing(float seed, float t, float over){
+  float along = seed * 2.0 - 1.0;
+  float out1 = pow(fract(seed * 57.31), 0.6), round1 = fract(seed * 911.7) * 6.2831853;
+  float full = 1.0 - along * along * 0.8;
+  float wave = along * 2.7 + t * 0.55;
+  vec2 across = vec2(cos(round1) * 14.0, sin(round1) * 21.0) * out1 * full + vec2(sin(wave) * 7.0, cos(wave * 0.8) * 9.0);
+  float over1 = along * 1.5 + t * 0.2;
+  across = mat2(cos(over1), sin(over1), -sin(over1), cos(over1)) * across;
+  float turn = (t * 0.12 + 0.4) * over;
+  vec2 flat1 = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * vec2(along * 40.0, across.y);
+  return vec3(flat1.x, across.x, flat1.y);
+}
+
 // Where a record is at this moment and how it looks there.
 vec3 pos, going, flow, next;
 float e, mid, over, roll, alpha, size, hot;
@@ -110,9 +125,7 @@ void place(){
 
   // Between stages the whole archive crosses the sky the camera is looking at.
   over = uCross * smoothstep(0.0, 0.36, e) * (1.0 - smoothstep(0.64, 1.0, e));
-  float turn = uTime * 0.12 + aSeed;
-  vec3 ring = vec3(cos(turn) * aScatter.x - sin(turn) * aScatter.z, aScatter.y, sin(turn) * aScatter.x + cos(turn) * aScatter.z);
-  pos = mix(pos, uVia + mix(aScatter, ring, over) * vec3(30.0, 9.0, 24.0), over);
+  if (over > 0.0) pos = mix(pos, uVia + crossing(aSeed, uTime, over), over);
 
   // On a string, a grain goes where the string goes.
   if (aAxis.x > 0.0 && aAxis.z == 0.0) {
@@ -373,7 +386,7 @@ void main(){
 export const BIRD_FRAGMENT = /* glsl */ `
 uniform highp sampler2D uPlumage;
 uniform float uDay;
-uniform vec3 uSun, uGlow, uMid;
+uniform vec3 uSun, uGlow, uMid, uHorizon;
 varying vec3 vColor, vAt, vPart;
 varying float vHot, vKind;
 
@@ -451,7 +464,12 @@ void main(){
   vec3 c = mix(own, dark, uDay);
   // Whoever is singing: white by night, and by day as if the sun had found it.
   c = mix(c, mix(vec3(1.0, 0.97, 0.9), vec3(1.0, 0.5, 0.1), uDay), min(vHot, 1.0) * 0.6) * (1.0 + vHot * mix(1.0, 0.1, uDay));
-  gl_FragColor = vec4(c, 1.0);
+  // The air between: the far side of a flock is paler than the near one, or all of them
+  // would seem to fly on one sheet of glass.
+  float air = mix(0.52, 0.2, uDay) * (1.0 - exp(-pow(max(distance(vAt, cameraPosition) - 42.0, 0.0) / 72.0, 1.3)));
+  c = mix(c, mix(uHorizon, uMid, smoothstep(0.0, 0.34, look.y)), air * (1.0 - 0.6 * min(vHot, 1.0)));
+  // Nothing is blended with it: the empty alpha tells the shutter that this is a bird.
+  gl_FragColor = vec4(c, 0.0);
 }
 `;
 

@@ -777,8 +777,12 @@ export function wineY(archive: Archive, share: number) {
 
 /** Birds in one wedge at most; a commoner species goes in several. */
 const WEDGE = 46;
-/** Up from behind the woods on the left, over the glasses, and away past the viewer. */
-const AWAY = { from: [-185, 8, -150], to: [150, 45, -6], length: 366 };
+/**
+ * Up from behind the woods on the left, over the glasses, and away past the viewer. Once
+ * they are up they come nearer and lower at once, so that to the eye they keep to one
+ * band of the sky, above the names of the glasses.
+ */
+const AWAY = { from: [-185, 8, -150], to: [150, 40, -6], crest: 62, length: 366 };
 
 /**
  * At daybreak the voices leave, every species in wedges of its own: the length of a
@@ -804,7 +808,7 @@ export function skeinGuide(archive: Archive): Guide {
       const line = flock.filter((_, j) => j % parts === p);
       const start = (wedge * 0.618034) % 1;
       const aside = (((wedge * 0.7548777) % 1) - 0.5) * 76;
-      const above = (((wedge * 0.5698403) % 1) - 0.5) * 20;
+      const above = (((wedge * 0.5698403) % 1) - 0.5) * 9;
       const long = 0.5 + rnd() * 0.3;
       let [left, right] = [0, 0];
       line.forEach((k, j) => {
@@ -832,15 +836,16 @@ export function skeinGuide(archive: Archive): Guide {
       const o = k * 5;
       const gone = own[o] + (time * speed) / AWAY.length;
       const s = gone - Math.floor(gone);
-      const up = Math.min(1, s / 0.46);
+      const up = Math.min(1, s / 0.38);
+      const height = AWAY.crest + (to[1] - AWAY.crest) * Math.max(0, (s - 0.38) / 0.62);
       // A line of birds passes every rise and dip on to the one behind.
       const wave = Math.sin(time * 0.9 - own[o + 3] * 0.32 + school[k]);
       const side = own[o + 1] + wave * 0.5;
       out[0] = from[0] + (to[0] - from[0]) * s + across[0] * side;
       out[1] =
         from[1] +
-        (to[1] - from[1]) * up * up * (3 - 2 * up) +
-        (own[o + 2] - own[o + 4] * 0.42) * up +
+        (height - from[1]) * up * up * (3 - 2 * up) +
+        (own[o + 2] - own[o + 4] * 0.22) * up +
         wave * 0.6;
       out[2] = from[2] + (to[2] - from[2]) * s + across[1] * side;
     },

@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Canvas, useFrame } from '@react-three/fiber';
 import { ACESFilmicToneMapping, PCFSoftShadowMap, Vector2, Vector3, Vector4 } from 'three';
 import '@fontsource/old-standard-tt/cyrillic-400.css';
 import '@fontsource/old-standard-tt/latin-400.css';
@@ -18,7 +18,7 @@ import '@fontsource/old-standard-tt/cyrillic-400-italic.css';
 import '@fontsource/old-standard-tt/latin-400-italic.css';
 import './ui/golos.css';
 import './ui/installation.css';
-import { ACTS } from './acts';
+import { ACTS, type ActKey } from './acts';
 import { Soundscape } from './audio';
 import { clock, formatDate, plural, type Archive } from './data';
 import {
@@ -47,6 +47,8 @@ import { Labels, type Insets, type LabelNodes } from './gl/Labels';
 import { Lights } from './gl/Lights';
 import { ParticleField, type FieldControls } from './gl/ParticleField';
 import { PostFX } from './gl/PostFX';
+import { Metronome } from './gl/pace';
+import { Rehearsal } from './gl/Rehearsal';
 import { Scenery } from './gl/Scenery';
 import { Sky } from './gl/Sky';
 import { Valley } from './gl/Valley';
@@ -87,29 +89,39 @@ const tier = (): Tier =>
     ? TIERS.low
     : TIERS.high);
 
-/** Gives up resolution, never frame rate. */
-function Pace({ limit }: { limit: number }) {
-  const setDpr = useThree(s => s.setDpr);
-  const m = useRef({ t: 0, n: 0, dpr: 0, wait: 2 });
-  useFrame((_, delta) => {
-    const s = m.current;
-    s.dpr ||= Math.min(globalThis.devicePixelRatio, limit);
-    if (delta > 0.25) return;
-    s.t += delta;
-    s.n += 1;
-    if (s.t < 2) return;
-    const ms = (s.t / s.n) * 1000;
-    s.t = 0;
-    s.n = 0;
-    // Shader compilation makes the first seconds unrepresentative.
-    if (s.wait > 0) s.wait -= 1;
-    else if (ms > 27 && s.dpr > 0.7) {
-      s.dpr = Math.max(0.7, s.dpr * 0.82);
-      s.wait = 1;
-      setDpr(s.dpr);
-    }
-  });
+/** Whatever moves by itself moves once a frame, before the camera does. */
+function Beat({ step }: { step: (delta: number) => void }) {
+  const latest = useRef(step);
+  latest.current = step;
+  useFrame((_, delta) => latest.current(Math.min(delta, 0.25)), -20);
   return null;
+}
+
+/**
+ * Name of whoever is under the hand. In a flock that is somebody else every moment, which
+ * is nothing the rest of the page has to hear about.
+ */
+function Tip({
+  archive,
+  except,
+  show,
+}: {
+  archive: Archive;
+  except: number | null;
+  show: React.MutableRefObject<(hover: Hover | null) => void>;
+}) {
+  const [hover, setHover] = useState<Hover | null>(null);
+  show.current = setHover;
+  if (!hover || except === hover.index) return null;
+  return (
+    <div className="tip" style={{ transform: `translate(${hover.x + 16}px, ${hover.y + 14}px)` }}>
+      {archive.species[archive.sp[hover.index]].ru}
+      <small>
+        {archive.src[hover.index] === 1 ? 'увидено' : 'услышано'}{' '}
+        {formatDate(archive, archive.day[hover.index])}, {clock(archive.minute[hover.index])}
+      </small>
+    </div>
+  );
 }
 
 function supportsWebGL() {
@@ -163,7 +175,6 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const [record, setRecord] = useState<number | null>(null);
   const [held, setHeld] = useState(-1);
   const [filters, setFilters] = useState<Filters>({ kind: -1, window: [0, 1440] });
-  const [hover, setHover] = useState<Hover | null>(null);
   const act = ACTS[index];
 
   const context = useMemo(() => makeContext(archive), [archive]);
@@ -198,6 +209,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   });
   const caption = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLSpanElement>(null);
+  const tip = useRef<(hover: Hover | null) => void>(() => undefined);
   const reading = useRef<HTMLSpanElement>(null);
   const controls = useRef<FieldControls>({
     pointer: pointerWorld,
@@ -319,7 +331,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       });
       dwell.current = 0;
       setRecord(null);
-      setHover(null);
+      tip.current(null);
     },
     [calm, world]
   );
@@ -495,6 +507,32 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     };
   }, [go, reset, toggleSound, touch]);
 
+  /** The hand of the day and the thread of the summer, once a frame. */
+  const step = useCallback(
+    (delta: number, key: ActKey) => {
+      const ctl = controls.current;
+      // On the way there the clock belongs to the flight: two hands on it at once would
+      // send the sun round for another day.
+      if (key === 'dial' && flight.current.t > 0.5 && progress.current > 0.8) {
+        // Held, it goes where it is taken; let go, it carries on from there.
+        hand.current = turned.current ?? (hand.current + (delta / SWEEP_SECONDS) * 1440) % 1440;
+        ctl.sweep = hand.current;
+        hourOverride.current = hand.current / 60;
+      } else {
+        ctl.sweep = -1;
+        hourOverride.current = null;
+        hand.current = DAWN;
+      }
+      // Summer winds out from the middle once on arrival, or when asked.
+      if (key === 'season' && summer.current > -1) {
+        summer.current += delta / SUMMER_SECONDS;
+        ctl.dayCursor = Math.max(0, summer.current) * archive.meta.days;
+        if (summer.current > 1.06) summer.current = -1;
+      } else ctl.dayCursor = -1;
+    },
+    [archive]
+  );
+
   // --------------------------------------------------- the show and the score
   const byMinute = useMemo(() => {
     const order = Array.from({ length: archive.count }, (_, i) => i);
@@ -504,6 +542,9 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   useEffect(() => {
     let last = performance.now();
     let due = 0;
+    /** Minute and day whose voices have already been heard. */
+    let struck = -1;
+    let wound = 0;
     const phrase = { at: 0, step: 1, left: 0 };
     const sections = SECTIONS.map(s => archive.species.filter(x => s.voices.includes(x.voice)));
     const passes = (i: number) => {
@@ -550,13 +591,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       // Dial: the hand goes round, the sky goes with it.
       const ctl = controls.current;
       let readout = '';
-      if (key === 'dial' && progress.current > 0.8) {
-        const before = hand.current;
-        // Held, it goes where it is taken; let go, it carries on from there.
-        const sweep = turned.current ?? (before + (dt / SWEEP_SECONDS) * 1440) % 1440;
-        hand.current = sweep;
-        ctl.sweep = sweep;
-        hourOverride.current = sweep / 60;
+      if (key === 'dial' && ctl.sweep >= 0) {
+        const { sweep } = ctl;
+        const before = struck < 0 ? sweep : struck;
+        struck = sweep;
         readout =
           ctl.petal < 0
             ? clock(sweep)
@@ -567,26 +605,18 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
             ? between(Math.min(before, sweep), Math.max(before, sweep))
             : [];
         some(passed, 3).forEach((i, k) => sing(i, 0.75, k * 0.05));
-      } else {
-        ctl.sweep = -1;
-        hourOverride.current = null;
-        hand.current = DAWN;
-      }
+      } else struck = -1;
 
-      // Summer winds out from the middle once on arrival, or when asked.
-      if (key === 'season' && summer.current > -1) {
-        const before = summer.current;
-        summer.current = before + dt / SUMMER_SECONDS;
-        const day = Math.max(0, summer.current) * archive.meta.days;
-        ctl.dayCursor = day;
+      if (key === 'season' && ctl.dayCursor >= 0) {
+        const day = Math.floor(ctl.dayCursor);
         if (summer.current >= 0)
-          readout = formatDate(archive, Math.min(archive.meta.days - 1, Math.floor(day)));
-        if (Math.floor(day) !== Math.floor(Math.max(0, before) * archive.meta.days)) {
-          const today = byMinute.filter(i => archive.day[i] === Math.floor(day) && passes(i));
+          readout = formatDate(archive, Math.min(archive.meta.days - 1, day));
+        if (day !== wound) {
+          const today = byMinute.filter(i => archive.day[i] === day && passes(i));
           some(today, 3).forEach((i, k) => sing(i, 0.7, k * 0.06));
         }
-        if (summer.current > 1.06) summer.current = -1;
-      } else ctl.dayCursor = -1;
+        wound = day;
+      } else wound = 0;
       if (key === 'season' && ctl.dayCursor < 0 && ctl.dayPoint >= 0) {
         const { audio, camera } = archive.daily[ctl.dayPoint];
         readout = `${formatDate(archive, ctl.dayPoint)} · ${plural(audio + camera, 'запись', 'записи', 'записей')}`;
@@ -708,22 +738,24 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     controls.current.station = what?.station ?? -1;
   }, []);
 
-  const hovered = hover && archive.species[archive.sp[hover.index]];
-
   return (
     <div
       className={`piece${showing ? ' is-showing' : ''}${ledger ? ' has-ledger' : ''}${started ? '' : ' is-closed'}`}
     >
       <Canvas
-        dpr={[0.7, quality.dpr]}
+        dpr={[1, quality.dpr]}
         gl={{ antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false }}
         camera={{ fov: ACTS[0].shot.fov, position: ACTS[0].shot.eye, near: 0.3, far: 1000 }}
         shadows={quality.shadows > 0 ? { type: PCFSoftShadowMap } : false}
-        onCreated={({ gl }) => {
+        onCreated={({ gl, clock: time }) => {
           gl.toneMapping = ACESFilmicToneMapping;
+          const beat = new Metronome();
+          time.getDelta = () => beat.tick();
         }}
         aria-label="Трёхмерная сцена архива"
       >
+        {/* The act as the scene has it, which is some frames later than the page. */}
+        <Beat step={delta => step(delta, act.key)} />
         <Director
           act={act}
           world={world}
@@ -808,14 +840,14 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           onPetal={callHour}
           onFlock={flush}
           onConduct={conduct}
-          onHover={setHover}
+          onHover={h => tip.current(h)}
           onPick={i => {
             setRecord(i);
             if (i !== null) sing(i, 1);
           }}
         />
-        <PostFX world={world} samples={quality.samples} />
-        <Pace limit={quality.dpr} />
+        <Rehearsal flight={flight} samples={quality.samples} />
+        <PostFX world={world} samples={quality.samples} flight={flight} />
       </Canvas>
       <div className="shade" />
 
@@ -834,18 +866,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         ))}
       </div>
 
-      {hover && hovered && record !== hover.index && (
-        <div
-          className="tip"
-          style={{ transform: `translate(${hover.x + 16}px, ${hover.y + 14}px)` }}
-        >
-          {hovered.ru}
-          <small>
-            {archive.src[hover.index] === 1 ? 'увидено' : 'услышано'}{' '}
-            {formatDate(archive, archive.day[hover.index])}, {clock(archive.minute[hover.index])}
-          </small>
-        </div>
-      )}
+      <Tip archive={archive} except={record} show={tip} />
 
       <header className="top">
         <p className="top__name">Château Purcari</p>

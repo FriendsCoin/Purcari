@@ -7,7 +7,7 @@
  */
 
 import { useEffect, useMemo } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import {
   AdditiveBlending,
   BufferAttribute,
@@ -262,6 +262,7 @@ export function Estate({
   pointer: React.MutableRefObject<{ x: number; y: number }>;
 }) {
   const hand = useMemo(() => new Vector3(0, 3, 24), []);
+  const gl = useThree(three => three.gl);
   const set = useMemo(() => {
     const root = new Group();
     root.scale.setScalar(ESTATE_SCALE);
@@ -371,7 +372,13 @@ export function Estate({
   useEffect(() => {
     let live = true;
     pictures(detail).then(
-      p => {
+      async p => {
+        // Sent one to a frame: together they would stop the birds in the air.
+        for (const picture of Object.values(p)) {
+          if (!live) return;
+          gl.initTexture(picture);
+          await new Promise(requestAnimationFrame);
+        }
         if (!live) return;
         for (const m of [set.lawn, set.cards]) {
           m.material.uniforms.uSky.value = p.plantsSky;
@@ -395,7 +402,7 @@ export function Estate({
       });
       set.pond.dispose();
     };
-  }, [set, detail]);
+  }, [set, detail, gl]);
 
   const walk = useMemo(
     () => ({ x: 0, y: 0, moved: -99, dir: new Vector3(), goal: new Vector3(0, 3, 24) }),
