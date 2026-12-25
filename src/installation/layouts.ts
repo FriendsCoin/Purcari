@@ -10,6 +10,7 @@
 import { Color } from 'three';
 import type { Archive, Species } from './data';
 import { ESTATE_SCALE, estateGround } from './estateModel';
+import { lookOf, spread } from './plumage';
 import { reliefOf } from './relief';
 import { GLASS, innerRadius, levelOf } from './glassModel';
 import type { Guide } from './flock';
@@ -111,11 +112,25 @@ export function estateGuide(archive: Archive): Guide {
   const birds = birdsOf(archive);
   const rnd = mulberry32(1827);
   const own = new Float32Array(birds.length * 5);
-  for (let k = 0; k < birds.length; k += 1) {
+  const draw = () => {
     const dice = rnd();
     const lag =
       dice < 0.64 ? gauss(rnd) * 0.56 : dice < 0.91 ? -2.1 + gauss(rnd) * 0.36 : rnd() * TAU;
-    own.set([lag, gauss(rnd) * 3.3, gauss(rnd) * 2.5, gauss(rnd) * 3.6, rnd() * TAU], k * 5);
+    return [lag, gauss(rnd) * 3.3, gauss(rnd) * 2.5, gauss(rnd) * 3.6];
+  };
+  // Birds of a feather: a kind has its own place in the flock, and most of it keeps there.
+  const homes = archive.species.map(draw);
+  for (let k = 0; k < birds.length; k += 1) {
+    const id = archive.sp[birds[k]];
+    const at = draw();
+    // The big ones keep out of the crush and go over the top of it.
+    const big = lookOf(archive.species[id]).span > 85;
+    if (big) at[0] = rnd() * TAU;
+    else if (rnd() < 0.8) {
+      const near = [0.16, 1.3, 1, 1.4];
+      for (let i = 0; i < 4; i += 1) at[i] = homes[id][i] + gauss(rnd) * near[i];
+    }
+    own.set([...at, big ? 4 + rnd() * 3 : 0], k * 5);
   }
   const lead = (time: number) => 2.5 + (time / LAP) * TAU;
   return {
@@ -134,7 +149,7 @@ export function estateGuide(archive: Archive): Guide {
       const roll = time * 0.35 + own[o] * 1.6;
       const [c, s] = [Math.cos(roll), Math.sin(roll)];
       out[0] += (own[o + 1] * c - own[o + 2] * s) * wide;
-      out[1] += (own[o + 1] * s + own[o + 2] * c) * wide;
+      out[1] += (own[o + 1] * s + own[o + 2] * c) * wide + own[o + 4];
       out[2] += own[o + 3] * wide;
     },
     falcon(time, out) {
@@ -159,13 +174,14 @@ export function layoutEstate(ctx: LayoutContext): Layout {
   const rnd = mulberry32(1827);
   const S = ESTATE_SCALE;
   out.guide = estateGuide(archive);
+  const grown = archive.species.map(spread);
   settle(out, out.guide);
   for (let i = 0; i < archive.count; i += 1) {
     if (archive.src[i] === 1) {
       const x = (rnd() * 2 - 1) * 62;
       const z = 12 + rnd() * 34;
       put(out, i, x * S, (estateGround(x, z) + 0.5 + rnd() * 0.5) * S, z * S);
-    } else out.size[i] = 0.54 + rnd() * 0.34;
+    } else out.size[i] = (0.64 + rnd() * 0.12) * grown[archive.sp[i]];
   }
   return out;
 }
@@ -261,6 +277,7 @@ export function layoutLand(ctx: LayoutContext): Layout {
   const out = start(ctx, 0.5);
   const rnd = mulberry32(4401);
   out.guide = valleyGuide(archive);
+  const grown = archive.species.map(spread);
   settle(out, out.guide);
   for (let i = 0; i < archive.count; i += 1) {
     if (archive.src[i] === 1) {
@@ -271,7 +288,7 @@ export function layoutLand(ctx: LayoutContext): Layout {
       const [gx, gz] = [x + Math.cos(a) * r, z + Math.sin(a) * r];
       put(out, i, gx, projection.groundAt(gx, gz) + 0.22, gz);
       out.size[i] = 0.34;
-    } else out.size[i] = 0.5 + rnd() * 0.26;
+    } else out.size[i] = (0.56 + rnd() * 0.12) * Math.pow(grown[archive.sp[i]], 0.75);
   }
   return out;
 }
@@ -840,6 +857,7 @@ export function layoutIndex(ctx: LayoutContext): Layout {
   const rnd = mulberry32(5150);
   const by = new Map(strata(archive).map(l => [l.species.id, l]));
   out.guide = skeinGuide(archive);
+  const grown = archive.species.map(spread);
   settle(out, out.guide);
   const seen = new Map<number, number>();
   for (let i = 0; i < archive.count; i += 1) {
@@ -856,7 +874,7 @@ export function layoutIndex(ctx: LayoutContext): Layout {
       continue;
     }
     // The voices are no part of a camera index: at daybreak they leave.
-    out.size[i] = 1.1;
+    out.size[i] = grown[archive.sp[i]];
   }
   return out;
 }

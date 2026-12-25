@@ -156,8 +156,11 @@ void place(){
   // Birds ride a shared current, so neighbours turn together; animals sit still.
   // Where they fly by themselves nothing carries them.
   float still = max(aSeen * uCreature, (1.0 - aSeen) * uWing);
-  flow = stream(pos, uTime) * uDrift * (1.0 - still);
-  next = stream(pos, uTime + 0.35) * uDrift * (1.0 - still);
+  flow = next = vec3(0.0);
+  if (uDrift * (1.0 - still) > 1e-3) {
+    flow = stream(pos, uTime) * uDrift * (1.0 - still);
+    next = stream(pos, uTime + 0.35) * uDrift * (1.0 - still);
+  }
   pos += flow;
 
   vec3 away = pos - uPointer;
@@ -267,16 +270,20 @@ void main(){
 `;
 
 /**
- * A bird with a body. It is modelled looking along +z with its wings out along x, and
- * beats them from the shoulder with the hand of the wing a little behind the arm.
+ * One bird that can be any of them. Its vertices say only which part they belong to and
+ * where on it they are; how long, how wide and how pointed is read from the table of the
+ * species (`plumage.ts`). It looks along +z with its wings out along x.
  */
 export const BIRD_VERTEX = /* glsl */ `
 ${PLACE}
+uniform highp sampler2D uPlumage;
 uniform float uDay;
-attribute vec3 aWing;
+attribute vec3 aWing; // across or along, down or round, and the part
 attribute vec4 aGo; // which way it points, and how far it leans into the turn
-varying vec3 vColor, vAt;
-varying float vHot, vOut;
+varying vec3 vColor, vAt, vPart;
+varying float vHot, vKind;
+
+vec4 trait(int row){ return texelFetch(uPlumage, ivec2(int(aWho.x + 0.5), row), 0); }
 
 void main(){
   place();
@@ -287,24 +294,64 @@ void main(){
   float shown = winged(px) * (1.0 - aWho.w) * (1.0 - uMirror) * smoothstep(0.1, 0.5, alpha);
   if (shown < 0.01) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
 
+  vec4 wing = trait(0), tail = trait(1), body = trait(2), way = trait(3);
+
   // On its way between acts it looks where it is being taken.
   vec3 ahead = mix(aTo - position + aScatter * cos(e * 3.14159) * uArc, aGo.xyz * 4.0, smoothstep(0.7, 1.0, e));
   ahead += over * vec3(-(pos.z - uVia.z), 2.0, pos.x - uVia.x);
   vec3 fore = normalize(ahead + vec3(1e-4, 0.0, 0.0));
   float bank = aGo.w * smoothstep(0.7, 1.0, e);
 
-  // Bouts of beating with a glide between them; climbing or in a hurry it does not glide.
-  float work = smoothstep(-0.1, 0.45, fore.y * 1.6 + 0.35 * sin(uTime * 0.9 + seed * 40.0) + 0.12);
-  float beat = uTime * (10.0 + seed * 5.0) + seed * 60.0;
-  float reach = mix(0.1, 0.72, work);
-  // Stretched flat on the way down; on the way up the hand folds and trails behind.
-  float upstroke = max(cos(beat), 0.0) * work;
-  float arm = 0.12 + reach * sin(beat);
-  float hand = arm * 0.85 + 0.03 - 0.75 * upstroke + reach * 0.3 * max(-cos(beat), 0.0);
-  float out1 = min(abs(aWing.x), 0.45), out2 = max(abs(aWing.x) - 0.45, 0.0) * (1.0 - 0.3 * upstroke);
-  vec3 q = vec3(sign(aWing.x) * (cos(arm) * out1 + cos(hand) * out2), aWing.y + sin(arm) * out1 + sin(hand) * out2, aWing.z - out2 * 0.5 * upstroke);
-  // The body gives way under the stroke.
-  q.y -= 0.09 * reach * sin(beat);
+  // Bouts of beating with a glide between them, long for a buzzard and none for a duck;
+  // small birds shut their wings instead. Climbing, everybody works.
+  float bout = mix(0.35 * sin(uTime * 0.9 + seed * 40.0), 0.6 * sin(uTime * 3.4 + seed * 40.0), way.z);
+  float work = smoothstep(-0.1, 0.45, fore.y * 1.6 + bout + 0.36 - way.y * 0.62);
+  float fold = way.z * (1.0 - work);
+  float beat = uTime * way.x * (0.9 + 0.2 * seed) + seed * 60.0;
+  float reach = mix(0.07, mix(0.5, 0.78, smoothstep(5.0, 15.0, way.x)), work);
+
+  vec3 q = vec3(0.0);
+  float a = aWing.x, b = aWing.y, part = aWing.z;
+  if (part < 0.5) {
+    float s = abs(a);
+    float blunt = sqrt(max(1.0 - pow(s, 3.5), 0.0));
+    float keen = pow(max(1.0 - s, 0.0), 0.62);
+    float wide = wing.x * mix(blunt, keen, wing.y) * (1.0 + 0.14 * smoothstep(0.0, 0.3, s));
+    float back = max(s - 0.42, 0.0) / 0.58;
+    float lead = 0.13 + wing.z * (0.16 * smoothstep(0.0, 0.42, s) - 0.85 * pow(back, 1.5));
+    // Stretched flat on the way down; on the way up the hand folds and trails behind.
+    float upstroke = max(cos(beat), 0.0) * work;
+    float arm = 0.12 + reach * sin(beat);
+    float hand = arm * 0.85 + 0.03 - 0.75 * upstroke + reach * 0.3 * max(-cos(beat), 0.0);
+    float out1 = min(s, 0.45) * (1.0 - 0.45 * fold);
+    float out2 = max(s - 0.45, 0.0) * (1.0 - 0.3 * upstroke) * (1.0 - 0.75 * fold);
+    q = vec3(
+      sign(a) * (cos(arm) * out1 + cos(hand) * out2),
+      sin(arm) * out1 + sin(hand) * out2,
+      lead - b * wide - out2 * 0.5 * upstroke - fold * s * 0.55
+    );
+  } else if (part < 1.5) {
+    // Rings from the point of the bill to the rump.
+    float head = 0.22 + body.x;
+    float r = body.y, g = body.z;
+    vec2 at = a < 0.5 ? vec2(head + r + body.w, 0.006)
+      : a < 1.5 ? vec2(head + r * 0.8, r * 0.55)
+      : a < 2.5 ? vec2(head - r * 0.1, r)
+      : a < 3.5 ? vec2(max(head - r * 1.5, 0.17), mix(g * 0.85, r * 0.7, smoothstep(0.03, 0.2, body.x)))
+      : a < 4.5 ? vec2(0.08, g)
+      : a < 5.5 ? vec2(-0.12, g * 0.82) : vec2(-0.3, g * 0.3);
+    q = vec3(cos(b * 6.2831853) * at.y, sin(b * 6.2831853) * at.y * 0.92, at.x);
+  } else if (part < 2.5) {
+    float u = abs(a);
+    float len = tail.x * (tail.y > 0.0 ? 1.0 - tail.y * 0.62 * (1.0 - pow(u, 1.6)) : max(1.0 + tail.y * 0.6 * pow(u, 0.7), 0.12));
+    // Spread to glide and to turn.
+    float fan = tail.z * (1.0 + 0.35 * (1.0 - work) * (1.0 - way.z) + 0.3 * abs(bank));
+    q = vec3(a * mix(0.04, fan, b), 0.012, -0.24 - b * len);
+  } else {
+    q = vec3(a * 0.02, -0.02, -0.24 - b * tail.w * step(0.01, tail.w));
+  }
+  // The body gives way under the stroke, and a bird that has shut its wings drops.
+  q.y -= 0.09 * reach * sin(beat) + 0.3 * way.z * cos(uTime * 3.4 + seed * 40.0);
 
   vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), fore) + vec3(1e-4, 0.0, 0.0));
   vec3 top = cross(fore, side);
@@ -316,31 +363,91 @@ void main(){
   vColor = mix(aColorFrom, aColorTo, e);
   // Rolled over, it shows the pale side of its wings: that is how a wave is seen.
   vHot = hot + 0.5 * smoothstep(0.85, 1.6, abs(aGo.w)) * (1.0 - uDay) * smoothstep(0.7, 1.0, e);
-  vOut = abs(aWing.x);
+  vPart = aWing;
+  vKind = aWho.x;
   vAt = w.xyz;
   gl_Position = projectionMatrix * viewMatrix * w;
 }
 `;
 
 export const BIRD_FRAGMENT = /* glsl */ `
+uniform highp sampler2D uPlumage;
 uniform float uDay;
 uniform vec3 uSun, uGlow, uMid;
-varying vec3 vColor, vAt;
-varying float vHot, vOut;
+varying vec3 vColor, vAt, vPart;
+varying float vHot, vKind;
+
+vec4 ink(int row){ return texelFetch(uPlumage, ivec2(int(vKind + 0.5), row), 0); }
+
+/** Whether a mark is worn here: see PLACE in plumage.ts. */
+float worn(float where){
+  float a = abs(vPart.x), b = vPart.y, part = vPart.z;
+  if (part < 0.5) {
+    if (abs(where - 4.0) < 0.5) return smoothstep(0.3, 0.38, b) * (1.0 - smoothstep(0.56, 0.64, b)) * smoothstep(0.1, 0.18, a) * (1.0 - smoothstep(0.74, 0.86, a));
+    if (abs(where - 6.0) < 0.5) {
+      // Seen from afar the stripes run together.
+      float t = b * 2.6 + a * 0.5;
+      float line = smoothstep(0.3, 0.6, abs(fract(t) - 0.5) * 2.0);
+      return mix(line, 0.45, smoothstep(0.15, 0.5, fwidth(t))) * smoothstep(0.08, 0.16, a) * 0.6;
+    }
+    return 0.0;
+  }
+  if (part < 1.5) {
+    if (abs(where - 1.0) < 0.5) return step(0.8, a) * (1.0 - smoothstep(2.6, 3.0, a));
+    if (abs(where - 2.0) < 0.5) return smoothstep(4.9, 5.2, a);
+    if (abs(where - 3.0) < 0.5) return smoothstep(0.1, -0.15, sin(b * 6.2831853)) * step(0.9, a) * (1.0 - smoothstep(4.0, 4.5, a));
+    if (abs(where - 8.0) < 0.5) return 1.0 - step(0.9, a);
+    return 0.0;
+  }
+  if (part < 2.5) {
+    if (abs(where - 2.0) < 0.5) return 1.0 - smoothstep(0.3, 0.42, b);
+    if (abs(where - 5.0) < 0.5) return smoothstep(0.55, 0.7, a);
+    if (abs(where - 7.0) < 0.5) return 1.0;
+    return 0.0;
+  }
+  return abs(where - 8.0) < 0.5 ? 1.0 : 0.0;
+}
+
 void main(){
   vec3 look = normalize(vAt - cameraPosition);
   vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt)));
   // The side that is turned to the eye.
   n *= -sign(dot(n, look));
+
+  float part = vPart.z, across = abs(vPart.x), down = vPart.y;
+  bool above = part > 0.5 && part < 1.5 ? sin(down * 6.2831853) > 0.05 : gl_FrontFacing;
+  vec4 back = ink(4), belly = ink(5), tip = ink(6), one = ink(7), two = ink(8);
+  if (part < 0.5) {
+    // The spread fingers of a soaring wing, once they are big enough to be seen.
+    float finger = texelFetch(uPlumage, ivec2(int(vKind + 0.5), 0), 0).a;
+    if (finger > 0.6 && across > 0.8 && fwidth(down) < 0.12 && fract(down * 5.0 + 0.2) > 0.68) discard;
+  }
+  // Under the wing the light comes through it and brings the colour of its back along.
+  vec3 coat = above ? back.rgb : part > 0.5 && part < 1.5 ? belly.rgb : mix(belly.rgb, back.rgb, 0.45);
+  if (part < 0.5) {
+    float outer = smoothstep(back.a - 0.05, back.a + 0.05, across);
+    coat = mix(coat, tip.rgb, outer * (above ? 1.0 : 0.75));
+    coat = mix(coat, tip.rgb, 0.5 * smoothstep(0.66, 0.9, down));
+  } else if (part > 1.5) coat = mix(coat, tip.rgb, part > 2.5 ? 1.0 : 0.4);
+  else if (across < 0.9) coat = tip.rgb;
+  coat = mix(coat, one.rgb, worn(one.a));
+  coat = mix(coat, two.rgb, worn(two.a));
+  // Brighter than life by night, when it is its own lamp, and plainer by day; and a
+  // breath of the hour it was heard at.
+  float grey = dot(coat, vec3(0.3, 0.59, 0.11));
+  coat = max(mix(vec3(grey) * mix(vec3(1.0), vec3(1.08, 1.0, 0.86), uDay), coat, mix(1.2, 0.66, uDay)), 0.0);
+  coat = mix(coat, vColor, 0.16);
+
   float sky = 0.5 + 0.5 * n.y;
   // By dusk each one carries its own light, brighter where the wing is laid open to the
   // eye, which is what makes a turning flock flicker.
   float open = abs(dot(n, look));
-  vec3 own = vColor * (0.2 + 0.56 * open + 0.3 * sky) * mix(1.0, 1.16, smoothstep(0.3, 1.0, vOut));
-  // By day it is dark against the sky, and the low sun comes through the feathers.
-  float through = pow(max(dot(look, uSun), 0.0), 5.0) * smoothstep(0.12, 0.7, vOut);
+  vec3 own = coat * (0.2 + 0.56 * open + 0.3 * sky);
+  // By day it is darker than the sky, and the low sun comes through the feathers.
+  float thin = part < 0.5 ? smoothstep(0.12, 0.7, across) : part > 1.5 ? 0.6 : 0.0;
+  float through = pow(max(dot(look, uSun), 0.0), 5.0) * thin;
   float sunny = max(dot(n, uSun), 0.0);
-  vec3 dark = vColor * vColor * (0.1 + 0.16 * sky) + uMid * 0.07 * sky + uGlow * vColor * (0.42 * sunny + 0.34 * through);
+  vec3 dark = coat * (0.07 + 0.2 * sky) + uMid * coat * 0.12 * sky + uGlow * coat * (0.6 * sunny + 0.6 * through);
   vec3 c = mix(own, dark, uDay);
   // Whoever is singing: white by night, and by day as if the sun had found it.
   c = mix(c, mix(vec3(1.0, 0.97, 0.9), vec3(1.0, 0.5, 0.1), uDay), min(vHot, 1.0) * 0.6) * (1.0 + vHot * mix(1.0, 0.1, uDay));

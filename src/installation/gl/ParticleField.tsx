@@ -224,7 +224,10 @@ export function ParticleField({
     const points = new Points(g, material);
     points.frustumCulled = false;
     points.renderOrder = 10;
-    const birds = buildBirds(g, material.uniforms, world);
+    const birds = buildBirds(g, material.uniforms, archive.species, world);
+    // The water's own camera does not see this layer: there a bird is a point of light.
+    birds.mesh.layers.set(1);
+    camera.layers.enable(1);
     for (const drawn of [points, birds.mesh]) {
       sizeToTarget(drawn, material.uniforms.uScale);
       const fit = drawn.onBeforeRender;

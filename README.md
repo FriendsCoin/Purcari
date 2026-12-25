@@ -74,6 +74,9 @@ the result contradicts itself.
 - **Flocks.** One bird is one record. How it flies is a simulation (Reynolds' rules,
   seven neighbours each), not something anybody tracked. A flinch passes from bird to bird,
   which is the band of light that runs through a flock.
+  Each of the 115 kinds of bird has its own silhouette, plumage and beat, written down in
+  `plumage.ts` from what is known of the species, not measured here. Differences in size are kept
+  in order but compressed.
 - **Moon.** The phases in _Лето_ are the almanac's for summer 2025. The moon over
   the lake and the one in _Сутки_ are light, not data.
 
@@ -149,7 +152,7 @@ fifteen WebAudio patches tuned per species in `audio.ts`. The piece says so.
 ### Code
 
 `src/installation/`: `acts.ts` is the score, `layouts.ts` places the records,
-`flock.ts` flies the birds and `gl/birds.ts` gives them wings,
+`flock.ts` flies the birds, `plumage.ts` knows what each kind looks like and `gl/birds.ts` gives them wings,
 `world.ts` turns the hour into light, `gl/shafts.ts` lets it through the mist, `gl/baked.ts` unpacks the baked estate,
 `gl/grove.ts` plants the valley, `gl/horizon.ts` is the country beyond it, `gl/Lake.tsx` is the night the last four scenes
 share, `gl/glass.ts` traces light through the wine glasses, `gl/routes.ts` flies the

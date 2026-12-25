@@ -6,52 +6,58 @@
 
 import {
   BufferAttribute,
+  DataTexture,
   DoubleSide,
   DynamicDrawUsage,
+  FloatType,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   Mesh,
+  RGBAFormat,
   ShaderMaterial,
   type BufferGeometry,
   type IUniform,
 } from 'three';
+import type { Species } from '../data';
+import { ROWS, plumage } from '../plumage';
 import type { World } from '../world';
 import { BIRD_FRAGMENT, BIRD_VERTEX } from './particleShader';
 
-/** Half a wing: how far out, leading edge, trailing edge. */
-const WING: Array<[out: number, lead: number, trail: number]> = [
-  [0.04, 0.16, -0.15],
-  [0.42, 0.21, -0.07],
-  [0.7, 0.11, -0.1],
-  [1, -0.2, -0.22],
-];
+/** Where the wing is cut across, from the body out. */
+const CUTS = [0.02, 0.2, 0.42, 0.58, 0.74, 0.88, 1];
+const RINGS = 7;
+const SIDES = 4;
 
+/** Parts of a bird and places on them; the shader knows how big they are. */
 function model() {
   const at: number[] = [];
   const index: number[] = [];
   const add = (...p: number[]) => at.push(...p) / 3 - 1;
-  for (const side of [-1, 1]) {
-    const rows = WING.map(([x, lead, trail]) => [add(side * x, 0, lead), add(side * x, 0, trail)]);
-    for (let i = 0; i < rows.length - 1; i += 1) {
-      const [a, b] = rows[i];
-      const [c, d] = rows[i + 1];
-      index.push(a, c, b, b, c, d);
+  /** Two rows of vertices joined into a strip, seen from above unless `under`. */
+  const join = (p: number[], q: number[], under: boolean) => {
+    for (let i = 0; i < p.length - 1; i += 1) {
+      const [a, b, c, d] = under
+        ? [p[i + 1], p[i], q[i + 1], q[i]]
+        : [p[i], p[i + 1], q[i], q[i + 1]];
+      index.push(a, b, c, b, d, c);
     }
+  };
+  for (const side of [-1, 1]) {
+    const lead = CUTS.map(x => add(side * x, 0, 0));
+    const trail = CUTS.map(x => add(side * x, 1, 0));
+    join(lead, trail, side < 0);
   }
-  // The body is on the axis, so the beat of the wings leaves it alone.
-  const nose = add(0, 0.01, 0.42);
-  const rump = add(0, 0.01, -0.34);
-  const round = [
-    [0.075, 0],
-    [0, 0.07],
-    [-0.075, 0],
-    [0, -0.075],
-  ].map(([x, y]) => add(x, y, 0.12));
-  round.forEach((p, i) => {
-    const q = round[(i + 1) % round.length];
-    index.push(nose, p, q, rump, q, p);
-  });
-  index.push(add(0, 0.01, -0.26), add(0.13, 0.01, -0.6), add(-0.13, 0.01, -0.6));
+  const rings = Array.from({ length: RINGS }, (_, r) =>
+    Array.from({ length: SIDES + 1 }, (_s, k) => add(r, k / SIDES, 1))
+  );
+  for (let r = 0; r < RINGS - 1; r += 1) join(rings[r], rings[r + 1], false);
+  const feathers = [-1, -0.5, 0, 0.5, 1];
+  join(
+    feathers.map(x => add(x, 0, 2)),
+    feathers.map(x => add(x, 1, 2)),
+    false
+  );
+  join([add(-1, 0, 3), add(1, 0, 3)], [add(-1, 1, 3), add(1, 1, 3)], false);
   return { at: new Float32Array(at), index };
 }
 
@@ -72,7 +78,8 @@ const SHARED = [
 export function buildBirds(
   grains: BufferGeometry,
   uniforms: Record<string, IUniform>,
-  world: World
+  species: Species[],
+  world: Pick<World, 'sun' | 'sky'>
 ) {
   const { at, index } = model();
   const g = new InstancedBufferGeometry();
@@ -88,11 +95,14 @@ export function buildBirds(
   go.setUsage(DynamicDrawUsage);
   g.setAttribute('aGo', go);
   g.instanceCount = count;
+  const table = new DataTexture(plumage(species), species.length, ROWS, RGBAFormat, FloatType);
+  table.needsUpdate = true;
   const material = new ShaderMaterial({
     vertexShader: BIRD_VERTEX,
     fragmentShader: BIRD_FRAGMENT,
     side: DoubleSide,
     uniforms: Object.assign(uniforms, {
+      uPlumage: { value: table },
       uSun: { value: world.sun },
       uGlow: { value: world.sky.glow },
       uMid: { value: world.sky.mid },
@@ -111,6 +121,7 @@ export function buildBirds(
     dispose() {
       g.dispose();
       material.dispose();
+      table.dispose();
     },
   };
 }
