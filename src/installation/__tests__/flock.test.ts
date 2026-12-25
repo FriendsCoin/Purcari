@@ -195,3 +195,28 @@ it('every wedge at daybreak is of one species, and they come round again', () =>
   }
   expect(off).toBeLessThan(2.5);
 });
+
+describe('the name over a flock', () => {
+  const flock = new Murmuration(valley);
+  seconds(flock, 5);
+  const out = new Float32Array(3);
+
+  it.each(flocks(archive).map(f => f.station))(
+    'stands clear of the birds of station %i',
+    station => {
+      expect(flock.crown(station, out)).toBe(true);
+      const own = Array.from({ length: flock.count }, (_, k) => k).filter(
+        k => valley.school[k] === station
+      );
+      const above = own.filter(k => flock.at[k * 3 + 1] > out[1]).length;
+      expect(above / own.length).toBeLessThan(0.08);
+      const xs = own.map(k => flock.at[k * 3]);
+      expect(out[0]).toBeGreaterThan(Math.min(...xs));
+      expect(out[0]).toBeLessThan(Math.max(...xs));
+    }
+  );
+
+  it('is not there without birds', () => {
+    expect(flock.crown(99, out)).toBe(false);
+  });
+});

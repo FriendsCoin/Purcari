@@ -8,7 +8,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Vector3 } from 'three';
 import type { Body, Label, Side } from '../labels';
 import { PHRASE } from '../voices';
-import type { World } from '../world';
+import { LAKE_MOON, type World } from '../world';
 import type { FieldControls } from './ParticleField';
 
 export type LabelNodes = Map<string, HTMLElement>;
@@ -38,6 +38,8 @@ interface Shown {
   ways: Spot[];
   /** Which of them is in use. */
   way: number;
+  /** Where its flock has got to. */
+  over: Vector3 | null;
 }
 
 /** A way to stand by a point; `lift` floats the words above it on a hairline, or
@@ -46,6 +48,9 @@ interface Spot {
   side: Side;
   lift: number;
 }
+
+/** Radius of the lake's moon on a picture one unit away. */
+const MOON = 1.8 * 0.0131;
 
 type Box = [x0: number, y0: number, x1: number, y1: number];
 
@@ -112,6 +117,7 @@ export function Labels({
   const sung = useRef({ since: -1, w: 0, h: 0, level: 0, x: 0, y: 0 }).current;
   const v = useRef(new Vector3()).current;
   const seen = useRef(new WeakMap<Label, Shown>()).current;
+  const crown = useRef(new Float32Array(3)).current;
 
   useFrame((_, delta) => {
     const ready = progress.current >= 0.9;
@@ -129,6 +135,15 @@ export function Labels({
       return { foot, top: screen(), girth };
     });
     const taken: Box[] = [];
+    // Nothing is written across the moon, though a hairline may cross it. It is laid out
+    // on the picture: see Sky.
+    let moon: Box | null = null;
+    if (world.stage === 'lake') {
+      v.copy(LAKE_MOON).multiplyScalar(500).add(camera.position);
+      const [mx, my] = screen();
+      const r = (MOON * camera.projectionMatrix.elements[5] * size.height) / 2;
+      if (v.z < 1) moon = [mx - r, my - r, mx + r, my + r];
+    }
     // The singer's name goes first, and the others make way for it.
     const el0 = plate.node.current;
     if (el0) {
@@ -166,6 +181,7 @@ export function Labels({
       b[1] > m.top &&
       b[3] < size.height - m.bottom &&
       !(b[0] < m.captionWidth && b[3] > size.height - m.captionHeight) &&
+      !(moon && hits(b, moon, 4 + gap, 2 + gap)) &&
       !bars.some(o => crosses(b, o, gap)) &&
       !taken.some(o => hits(b, o, 8 + gap, 3 + gap));
     for (const label of labels) {
@@ -174,7 +190,7 @@ export function Labels({
       let box = seen.get(label);
       if (!box) {
         const ways = options(label);
-        box = { w: 0, h: 0, level: 0, ways, way: 0 };
+        box = { w: 0, h: 0, level: 0, ways, way: 0, over: null };
         seen.set(label, box);
       }
       if (box.w === 0) {
@@ -183,6 +199,12 @@ export function Labels({
       }
       const { w, h, ways } = box;
       v.set(...label.at);
+      if (label.flock !== undefined && controls.current.birds?.crown(label.flock, crown)) {
+        // Unhurried, or it would twitch with every turn they take.
+        if (box.over) box.over.lerp(v.fromArray(crown), 1 - Math.exp(-delta * 1.6));
+        else box.over = new Vector3().fromArray(crown);
+        v.copy(box.over);
+      }
       const [px, py] = screen();
       const stem = (b: Box): Box =>
         b[1] > py

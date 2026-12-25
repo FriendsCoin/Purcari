@@ -165,6 +165,7 @@ function bank(world: World) {
       const r = shoreAt(Math.atan2(p.getZ(i), p.getX(i))) - clear;
       p.setXYZ(i, p.getX(i) * r, p.getY(i), p.getZ(i) * r);
     }
+    sheet.setAttribute('aClear', new BufferAttribute(new Float32Array(p.count).fill(clear), 1));
     return sheet;
   });
   const g = mergeGeometries(sheets);
@@ -182,10 +183,13 @@ function bank(world: World) {
         uVeil: { value: 1 },
       },
       vertexShader: /* glsl */ `
+        attribute float aClear;
         varying vec2 vUv;
+        varying float vClear;
         varying vec3 vW;
         void main(){
           vUv = uv;
+          vClear = aClear;
           vW = (modelMatrix * vec4(position, 1.0)).xyz;
           gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
         }`,
@@ -194,21 +198,31 @@ function bank(world: World) {
         uniform vec3 uMoon;
         ${HAZE}
         varying vec2 vUv;
+        varying float vClear;
         varying vec3 vW;
-        float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-        float noise(vec2 p){
-          vec2 i = floor(p), f = fract(p);
+        float hash(vec3 p){ vec3 q = fract(p * 0.1031); q += dot(q, q.zyx + 31.32); return fract((q.x + q.y) * q.z); }
+        float noise(vec3 p){
+          vec3 i = floor(p), f = fract(p);
           f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+          vec2 o = vec2(0.0, 1.0);
+          return mix(
+            mix(mix(hash(i), hash(i + o.yxx), f.x), mix(hash(i + o.xyx), hash(i + o.yyx), f.x), f.y),
+            mix(mix(hash(i + o.xxy), hash(i + o.yxy), f.x), mix(hash(i + o.xyy), hash(i + o.yyy), f.x), f.y),
+            f.z);
         }
         void main(){
-          // Whole turns of the noise, so the ring closes on itself.
           float far = length(vW.xz);
-          float x = abs(vUv.x * 2.0 - 1.0) * 9.0 + far * 1.7;
-          float n = noise(vec2(x + uTime * 0.05, vW.y * 0.75 - uTime * 0.03)) * 0.6
-                  + noise(vec2(x * 2.6 - uTime * 0.07, vW.y * 1.7 + 9.0)) * 0.4;
+          // Its pattern hangs on a plain ring around the lake, where the eye's ray meets it.
+          // On the sheet itself every bay of the shore would squeeze it into dark stripes.
+          vec2 way = normalize(vW.xz - cameraPosition.xz + vec2(1e-4, 0.0));
+          float along = dot(cameraPosition.xz, way);
+          float ring = 190.0 - vClear;
+          float reach = sqrt(max(along * along - dot(cameraPosition.xz, cameraPosition.xz) + ring * ring, 1.0)) - along;
+          vec3 at = vec3((cameraPosition.xz + way * reach) * 0.03, vClear * 3.1).xzy;
+          float n = noise(at + vec3(uTime * 0.05, vW.y * 0.5 - uTime * 0.03, 0.0)) * 0.62
+                  + noise(at * vec3(2.6, 1.0, 2.6) + vec3(9.0 - uTime * 0.07, vW.y * 1.1, 0.0)) * 0.38;
           float out1 = smoothstep(84.0, 142.0, far);
-          float a = smoothstep(0.42 - 0.2 * out1, 0.95, n + 0.45 * (1.0 - vUv.y)) * pow(max(1.0 - vUv.y, 0.0), 2.6 - 1.2 * out1);
+          float a = smoothstep(0.3 - 0.2 * out1, 1.05, n + 0.45 * (1.0 - vUv.y)) * pow(max(1.0 - vUv.y, 0.0), 2.6 - 1.2 * out1);
           a *= smoothstep(-0.1, 2.2 + 2.0 * n, vW.y) * (0.22 + 0.4 * out1);
           // Moonlight stays in it, most of all under the moon.
           vec3 look = normalize(vW - cameraPosition);

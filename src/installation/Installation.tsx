@@ -68,6 +68,8 @@ const IDLE = 14;
 const IDLE_READING = 75;
 const SWEEP_SECONDS = 34;
 const SUMMER_SECONDS = 15;
+/** On arrival it is quicker: two thirds are there by the time the camera is. */
+const ARRIVAL_SECONDS = 10;
 /** The dial starts a little before the birds do. */
 const DAWN = 5 * 60;
 
@@ -308,6 +310,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     startled: [],
     clap: -Infinity,
     live: null,
+    birds: null,
   });
 
   const c = controls.current;
@@ -413,6 +416,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const touched = useRef(performance.now());
   const dwell = useRef(0);
   const summer = useRef(-1);
+  /** Asked for from the ledger it goes day by day, to be read. */
+  const reread = useRef(false);
   /** Minute the dial's hand is on. */
   const hand = useRef(DAWN);
   /** Minute a visitor is holding it at, or null. */
@@ -431,7 +436,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         const route = routeOf(world.stage, f.t >= 1 ? ACTS[from] : null, ACTS[to]);
         f.next = { route, seconds: calm ? 1.6 : SECONDS[route] };
         // Woven from the moment its place comes into view.
-        summer.current = ACTS[to].key === 'season' ? (route === 'flood' ? -0.3 : -0.45) : -1;
+        reread.current = false;
+        summer.current = ACTS[to].key === 'season' ? (route === 'orbit' ? -0.15 : -0.38) : -1;
         return to;
       });
       dwell.current = 0;
@@ -646,8 +652,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       }
       // Summer winds out from the middle once on arrival, or when asked.
       if (key === 'season' && summer.current > -1) {
-        summer.current += delta / SUMMER_SECONDS;
-        ctl.dayCursor = Math.max(0, summer.current) * archive.meta.days;
+        summer.current += delta / (reread.current ? SUMMER_SECONDS : ARRIVAL_SECONDS);
+        const gone = Math.max(0, summer.current);
+        const wound = reread.current || gone > 1 ? gone : 1 - (1 - gone) ** 2;
+        ctl.dayCursor = wound * archive.meta.days;
         if (summer.current > 1.06) summer.current = -1;
       } else ctl.dayCursor = -1;
     },
@@ -1126,6 +1134,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           onHold={hold}
           held={held}
           onPlaySummer={() => {
+            reread.current = true;
             summer.current = 0;
           }}
           onClose={() => setLedger(false)}

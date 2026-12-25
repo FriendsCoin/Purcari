@@ -22,7 +22,7 @@ import { HAZE, MIST, air, bound, drift, hazeUniforms, stand } from './haze';
 const RADIUS = 700;
 const ESTATE_MOON = new Vector3(0.1, 0.27, -0.95).normalize();
 /** Pole of the galactic band. */
-const POLE = new Vector3(0.62, 0.36, -0.7).normalize();
+const POLE = new Vector3(0.7, 0.1, -0.7).normalize();
 
 /**
  * The Moon as it faces the Earth, turned from the flat map of NASA's Lunar
@@ -134,6 +134,20 @@ function buildDome(world: World) {
           float dust = smoothstep(0.42, 0.62, noise(d * 5.0 + 3.7)) * exp(-lane * lane * 260.0);
           float milky = exp(-lane * lane * 34.0) * (0.35 + cloud) * (1.0 - 0.75 * dust);
           c += vec3(0.034, 0.033, 0.052) * milky * uStars * mix(smoothstep(0.05, 0.4, d.y), 1.0, uAloft);
+          // Straight up there is no air in the way, and it is seen as it is: a river of
+          // light, warm in the middle, split by the dark of its own dust.
+          float clear = smoothstep(0.42, 0.9, d.y) * uStars * (1.0 - uAloft);
+          if (clear > 0.01) {
+            float bend = lane + (noise(d * 2.6 + 5.0) - 0.5) * 0.16;
+            float glow = exp(-bend * bend * 15.0), core = exp(-bend * bend * 75.0);
+            float puffs = noise(d * 6.0) * 0.48 + noise(d * 14.0) * 0.28 + noise(d * 33.0) * 0.16 + noise(d * 71.0) * 0.08;
+            float side = bend - 0.035;
+            float rift = smoothstep(0.42, 0.62, noise(d * 4.3 + 3.7) * 0.55 + noise(d * 12.0 + 1.0) * 0.3 + noise(d * 31.0) * 0.15) * exp(-side * side * 160.0);
+            vec3 river = vec3(0.05, 0.075, 0.17) * glow * (0.35 + puffs);
+            river += mix(vec3(0.16, 0.18, 0.34), vec3(0.42, 0.3, 0.22), smoothstep(0.4, 0.75, puffs)) * core * smoothstep(0.22, 0.75, puffs) * 0.9;
+            river += vec3(0.3, 0.05, 0.12) * smoothstep(0.6, 0.8, noise(d * 9.0 + 21.0)) * core * 0.35;
+            c += river * (1.0 - 0.88 * rift) * clear;
+          }
           float m = acos(clamp(dot(d, uMoon), -1.0, 1.0)) / uFace.x;
           float lit = smoothstep(0.0135, 0.0125, m);
           vec3 fromMoon = onto - uMoon / max(dot(uMoon, uAhead), 0.05);
@@ -166,20 +180,27 @@ function buildDome(world: World) {
 
 function buildStars() {
   const rnd = mulberry32(88);
-  const N = 4200;
+  const N = 7200;
+  const FIELD = 4200;
   const pos = new Float32Array(N * 3);
   const mag = new Float32Array(N);
+  const tint = new Float32Array(N);
   const v = new Vector3();
   for (let i = 0; i < N; i += 1) {
     v.set(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1).normalize();
     // Two in five are pulled toward a band: a galaxy seen from inside.
-    if (i % 5 < 2) v.addScaledVector(POLE, -v.dot(POLE) * (0.82 + rnd() * 0.18)).normalize();
+    // The rest are the small ones that make up its light.
+    const band = i >= FIELD || i % 5 < 2;
+    if (band) v.addScaledVector(POLE, -v.dot(POLE) * (0.82 + rnd() * 0.18)).normalize();
     v.multiplyScalar(RADIUS * 0.96).toArray(pos, i * 3);
-    mag[i] = Math.pow(rnd(), 5) * 1.9 + (i % 5 < 2 ? 0.35 : 0.55);
+    mag[i] = i < FIELD ? Math.pow(rnd(), 5) * 1.9 + (band ? 0.35 : 0.55) : 0.18 + rnd() * 0.24;
+    // From the orange of Arcturus to the blue of Vega, which both stand up there in July.
+    tint[i] = (i * 0.6180339887) % 1;
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(pos, 3));
   g.setAttribute('aMag', new BufferAttribute(mag, 1));
+  g.setAttribute('aTint', new BufferAttribute(tint, 1));
   const material = new ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -193,10 +214,12 @@ function buildStars() {
       uMirror: { value: 0 },
     },
     vertexShader: /* glsl */ `
-      attribute float aMag;
+      attribute float aMag, aTint;
       uniform float uNight, uAloft, uTime, uPx, uMirror;
       varying float vA;
+      varying vec3 vHue;
       void main(){
+        vHue = mix(vec3(1.0, 0.76, 0.56), vec3(0.68, 0.8, 1.0), smoothstep(0.08, 0.5, aTint));
         float y = normalize(position).y;
         float clear = mix(smoothstep(0.02, 0.34, y), 1.0, uAloft);
         vA = uNight * clear * min(aMag, 1.0) * (0.78 + 0.22 * sin(uTime * (0.6 + aMag) + position.x));
@@ -207,9 +230,10 @@ function buildStars() {
       }`,
     fragmentShader: /* glsl */ `
       varying float vA;
+      varying vec3 vHue;
       void main(){
         float d = length(gl_PointCoord - 0.5) * 2.0;
-        gl_FragColor = vec4(vec3(0.86, 0.9, 1.0) * vA * smoothstep(1.0, 0.1, d), 1.0);
+        gl_FragColor = vec4(mix(vHue, vec3(1.0), smoothstep(0.5, 0.0, d) * 0.6) * vA * smoothstep(1.0, 0.1, d), 1.0);
       }`,
   });
   return new Points(g, material);

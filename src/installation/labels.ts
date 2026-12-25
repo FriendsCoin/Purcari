@@ -53,6 +53,8 @@ export interface Label {
   stay?: boolean;
   species?: number;
   station?: number;
+  /** Flock it belongs to: it rides over it wherever that goes. */
+  flock?: number;
 }
 
 const PLACES: Record<string, string> = { Purcari: 'Пуркары', Antonești: 'Антонешты' };
@@ -76,7 +78,13 @@ function places(a: Archive): Label[] {
     if (Math.abs(x) > p.extent.width * 0.4 || Math.abs(z) > p.extent.depth * 0.42) continue;
     const y = p.ground(s.lat, s.lng);
     if (s.kind === 'winery')
-      out.push({ id: 'chateau', at: [x, y + 5.2, z], text: 'Château Purcari', tone: 'place' });
+      out.push({
+        id: 'chateau',
+        at: [x, y + 5.2, z],
+        text: 'Château Purcari',
+        tone: 'place',
+        side: 'above',
+      });
     else if (s.kind === 'village')
       out.push({ id: s.name, at: [x, y + 1.4, z], text: PLACES[s.name] ?? s.name, tone: 'quiet' });
   }
@@ -113,7 +121,8 @@ function stations(a: Archive, columns: boolean): Label[] {
           .filter(Boolean)
           .join(', '),
         tone: columns && s.status === 'lost' ? ('lost' as const) : undefined,
-        side: 'above' as const,
+        // Two flocks that meet put one name over the other.
+        ...(!columns && over.has(i) ? { flock: i, lifts: [10, 52] } : { side: 'above' as const }),
         station: i,
       };
     });
@@ -305,7 +314,7 @@ function index(a: Archive): Label[] {
       text: id,
       note: m.kinds ? plural(m.kinds, 'вид', 'вида', 'видов') : 'пусто',
       tone: m.kinds ? undefined : 'lost',
-      lifts: [4, 34],
+      lifts: [4, 34, 62],
     };
   });
   const [near] = row;

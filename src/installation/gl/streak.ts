@@ -69,11 +69,13 @@ export class Streak extends Pass {
           uniform float uAspect;
           varying vec2 vUv;
           void main(){
-            vec4 p = uUnview * vec4(vUv * 2.0 - 1.0, texture2D(tDepth, vUv).r * 2.0 - 1.0, 1.0);
+            float depth = texture2D(tDepth, vUv).r;
+            vec4 p = uUnview * vec4(vUv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
             vec4 q = uBefore * vec4(p.xyz / p.w, 1.0);
             vec2 way = q.w > 0.0 ? (vUv - (q.xy / q.w * 0.5 + 0.5)) * ${SHUTTER} : vec2(0.0);
             float path = length(way * vec2(uAspect, 1.0));
-            way *= min(1.0, ${LONGEST} / max(path, 1e-5));
+            // Stars drawn out as far as the ground would look like rain.
+            way *= min(1.0, ${LONGEST} * (depth > 0.99999 ? 0.16 : 1.0) / max(path, 1e-5));
             vec4 c = texture2D(tDiffuse, vUv);
             if (path > 0.0008) {
               float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));

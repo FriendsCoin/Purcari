@@ -142,6 +142,33 @@ export class Murmuration {
       if (this.guide.school[k] === school) this.alarm[k] = ((k * 0.618) % 1) * 0.55;
   }
 
+  /**
+   * The air just over the middle of a flock, where its name can stand without lying on
+   * anybody. False if the flock has nobody in it.
+   */
+  crown(school: number, out: Float32Array) {
+    let n = 0;
+    let x = 0;
+    let y = 0;
+    let z = 0;
+    let y2 = 0;
+    for (let k = 0; k < this.count; k += 1) {
+      if (this.guide.school[k] !== school) continue;
+      const high = this.at[k * 3 + 1];
+      n += 1;
+      x += this.at[k * 3];
+      y += high;
+      z += this.at[k * 3 + 2];
+      y2 += high * high;
+    }
+    if (n === 0) return false;
+    out[0] = x / n;
+    // A few stragglers above the rest do not lift it.
+    out[1] = y / n + 2 * Math.sqrt(Math.max(0, y2 / n - (y / n) ** 2));
+    out[2] = z / n;
+    return true;
+  }
+
   /** Share of a flinch a bird is in the middle of, 0 to 1, as it is being drawn. */
   rolling(k: number) {
     const age = this.time - STEP + this.left - this.flinched[k];

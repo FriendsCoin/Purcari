@@ -197,6 +197,9 @@ void place(){
   // Whatever a record is where it comes from and where it goes, in between it is a bird.
   size = max(size, aTag.w * uAloft * (1.0 - aSeen) * smoothstep(0.0, 0.5, mid));
 
+  // Eyes do not fly. They shut here and open again over there.
+  alpha *= 1.0 - aSeen * uCreature * uCross * smoothstep(0.0, 0.1, uMorph) * (1.0 - smoothstep(0.86, 1.0, uMorph));
+
   float within = uWindow.x <= uWindow.y
     ? step(uWindow.x, aMinute) * step(aMinute, uWindow.y)
     : max(step(uWindow.x, aMinute), step(aMinute, uWindow.y));
@@ -232,6 +235,8 @@ void place(){
     if (abs(aSpecies - uChant[i].x) < 0.5) hot = max(hot, 0.5 * exp(-max(uTime - uChant[i].y, 0.0) * 1.2));
   }
   hot = max(hot, max(voiced * 1.3, lifted * 0.35) * stands);
+  // Close by, on the way over, one that lit up would be a white hole in the flock.
+  hot *= 1.0 - 0.8 * over;
   // While someone conducts, the rest of the choir holds back.
   alpha *= mix(1.0, 0.55 + 0.6 * max(lifted, voiced), uBaton.w * stands);
   size *= 1.0 + hot * 0.45 + roll * 0.18;

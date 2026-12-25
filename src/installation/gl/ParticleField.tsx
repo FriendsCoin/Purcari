@@ -84,6 +84,8 @@ export interface FieldControls {
   clap: number;
   /** Where every record is while its bird is on the wing, or null. */
   live: Float32Array | null;
+  /** The birds themselves, once they are home. */
+  birds: Murmuration | null;
 }
 
 const SPREAD = 0.55;
@@ -433,6 +435,7 @@ export function ParticleField({
       changed(['aTo']);
       c.live = f.t >= 1 ? field.buffers.to : null;
     } else c.live = null;
+    c.birds = c.live ? flock.current : null;
     c.startled.length = 0;
     f.m = f.hold ? Math.max(0, (f.t - f.hold) / (1 - f.hold)) : f.t;
     const ease = (rate: number) => 1 - Math.exp(-delta * rate);
