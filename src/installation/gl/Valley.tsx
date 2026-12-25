@@ -915,16 +915,17 @@ export function Valley({
     const root = new Group();
     const half = new Vector2(p.extent.width / 2, p.extent.depth / 2);
     const disc: Disc = { value: new Vector3(MODEL.x, MODEL.z, 1e9) };
-    const plants: ReturnType<Grove['build']>[] = [];
-    const grow = (grove: Grove) => {
+    // By name: the grass waits for the satellite picture, so it may come last or not yet.
+    const plants: Partial<Record<'grass' | 'trees' | 'outskirts', ReturnType<Grove['build']>>> = {};
+    const grow = (name: keyof typeof plants, grove: Grove) => {
       const mesh = grove.build(world, half, soft, disc);
-      plants.push(mesh);
+      plants[name] = mesh;
       root.add(mesh);
     };
     const { map, water } = paintGround(p, land, x => {
       const meadow = new Grove();
       buildMeadow(p, land, x, tufts, meadow);
-      grow(meadow);
+      grow('grass', meadow);
     });
     const far = {
       uFarMap: { value: null as Texture | null },
@@ -938,7 +939,7 @@ export function Valley({
     ground.receiveShadow = true;
     const planting = new Grove();
     buildPlanting(p, land, planting);
-    grow(planting);
+    grow('trees', planting);
     const evening = { value: 0 };
     const { mesh: village, lights } = buildVillages(world, p, land, evening, disc);
     const cut = cutaway(world, p);
@@ -995,7 +996,7 @@ export function Valley({
       root.add(faraway.mesh);
       const outskirts = new Grove();
       h.plant(outskirts, tufts);
-      grow(outskirts);
+      grow('outskirts', outskirts);
     };
     loadHorizon(p, land.terrain?.min ?? 0, detail > 0.5).then(open, () => undefined);
     for (const top of [root, clouds.group]) top.userData.lit = true;
@@ -1041,15 +1042,18 @@ export function Valley({
     (set.lights.material as PointsMaterial).size = LAMP * k;
     // Tufts of grass are smaller than a pixel at this size.
     const bare = model ? MathUtils.smoothstep(world.disc, 40, 70) : 1;
-    set.plants[0].visible = bare > 0.02;
-    set.plants[0].material.uniforms.uStature.value = bare;
+    const { grass, trees } = set.plants;
+    if (grass) {
+      grass.visible = bare > 0.02;
+      grass.material.uniforms.uStature.value = bare;
+    }
     const under = underSky(world);
-    for (const grove of set.plants) {
+    for (const grove of Object.values(set.plants)) {
       lightGrove(grove, world, 1.1 * under.key * (model ? 1 - 0.4 * world.aloft : 1), under.fill);
       grove.material.uniforms.uShaded.value = 1;
     }
     // Trees on a model are never to scale, or nobody would see them.
-    set.plants[1].material.uniforms.uStature.value = model ? 1 + 0.85 * world.aloft : 1;
+    if (trees) trees.material.uniforms.uStature.value = model ? 1 + 0.85 * world.aloft : 1;
     set.clouds.step();
     const e = world.sky.elevation;
     set.uniforms.uTime.value = world.time;

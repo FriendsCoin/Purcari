@@ -30,6 +30,7 @@ import { SEASON, moonAt, moons, seasonAt } from '../layouts';
 import { reliefOf } from '../relief';
 import { LAKE_MOON, skyAt } from '../world';
 import { sizeToTarget } from './points';
+import { Choice } from './choice';
 
 /** Sunrise and sunset of the day `skyAt` is tuned to, minutes. */
 const RISE = 346;
@@ -146,7 +147,7 @@ export function buildSpiral(archive: Archive) {
     uSound: { value: archive.meta.acousticSpan },
     uTime: { value: 0 },
     /** Day under the visitor's hand. */
-    uPoint: { value: -1 },
+    uPoint: { value: new Choice() },
     uMoon: { value: LAKE_MOON },
   };
   const side = (which: typeof FrontSide | typeof BackSide) => {
@@ -175,7 +176,8 @@ export function buildSpiral(archive: Archive) {
           }`,
         fragmentShader: /* glsl */ `
           uniform sampler2D uSky, uLamp;
-          uniform float uLevel, uDays, uHead, uTime, uPoint;
+          uniform vec2 uPoint;
+          uniform float uLevel, uDays, uHead, uTime;
           uniform vec2 uSound;
           uniform vec3 uMoon;
           varying vec3 vAt, vN, vW;
@@ -205,7 +207,7 @@ export function buildSpiral(archive: Archive) {
             float arm = 0.5 + 0.5 * cos(12.56637 * vAt.x - 7.0 * log(max(r, 1.0)) - uTime * 0.16);
             float heard = step(uSound.x, day) * step(day, uSound.y);
             float fresh = exp(-max(uHead - passed, 0.0) * 0.9) * step(uHead, uDays);
-            float point = step(0.0, uPoint) * step(abs(day - uPoint), 0.25);
+            float point = uPoint.y * step(abs(day - uPoint.x), 0.25);
             #ifdef UNDER
               vec3 lit = c * (0.22 + 0.5 * lamp * lamp) * (0.5 + 0.5 * round1);
             #else

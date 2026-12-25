@@ -159,11 +159,14 @@ export function PostFX({
   samples,
   flight,
   exposure = 1,
+  start = 0,
 }: {
   world: World;
   samples: number;
   flight: React.MutableRefObject<Flight>;
   exposure?: number;
+  /** Which of the governor's steps to begin at. */
+  start?: number;
 }) {
   const { gl, scene, camera, size } = useThree();
   const dpr = useThree(s => s.viewport.dpr);
@@ -187,7 +190,7 @@ export function PostFX({
     composer.addPass(finish);
     return { composer, finish, macro, streak, shafts, heart: new Vector3(), frames: 0 };
   }, [gl, scene, camera, samples, world]);
-  const governor = useMemo(() => new Governor(), []);
+  const governor = useMemo(() => new Governor(PINNED ? 0 : start), [start]);
 
   /** The scene is drawn at a share of the canvas's own size; the last pass brings it up. */
   const fit = useCallback(() => {

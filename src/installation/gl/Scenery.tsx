@@ -171,14 +171,14 @@ export function Scenery({
     first.current = false;
 
     const c = controls.current;
-    set.dial.set(c.sweep, set.round.level, world.time, c.petal);
+    set.dial.set(c.sweep, set.round.level, world.time, c.petal, delta);
     // The rising lake floats the ring off its place.
     set.dial.group.position.y = MathUtils.smoothstep(world.flood, 0.4, 1) * 1.15;
 
     const strung = set.strung.uniforms;
     strung.uLevel.value = set.lamps.level;
     strung.uTime.value = world.time;
-    strung.uStation.value = c.station;
+    strung.uStation.value.follow(c.station, delta);
     const lit = set.lamps.group.visible ? set.lamps.level : 0;
     // By day a ring has the sun to compete with.
     const day = world.stage === 'valley' && act === 'land' ? set.marks.level * 1.7 : 0;
@@ -190,18 +190,20 @@ export function Scenery({
     const thread = set.spiral.uniforms;
     thread.uLevel.value = set.thread.level;
     thread.uTime.value = world.time;
-    thread.uHead.value = c.dayCursor < 0 ? 1e3 : c.dayCursor;
+    // Left half wound, it goes as it is.
+    if (c.dayCursor >= 0) thread.uHead.value = c.dayCursor;
+    else if (act === 'season') thread.uHead.value = 1e3;
 
     const harp = set.harp.uniforms;
     harp.uLevel.value = set.row.level;
     harp.uTime.value = world.time;
-    harp.uOnly.value = c.species;
+    harp.uOnly.value.follow(c.species, delta);
     set.harp.seen.by = camera;
 
     const choir = set.singers.uniforms;
     choir.uLevel.value = set.choir.level;
     choir.uTime.value = world.time;
-    choir.uOnly.value = c.species;
+    choir.uOnly.value.follow(c.species, delta);
     choir.uBaton.value.lerp(c.baton, 1 - Math.exp(-delta * 5));
 
     const cups = set.glasses.uniforms;
@@ -216,7 +218,7 @@ export function Scenery({
     } else c.bowl.w = 0;
     c.knock = -1;
     c.swing = 0;
-    thread.uPoint.value = c.dayPoint;
+    thread.uPoint.value.follow(c.dayPoint, delta);
     const lens = (camera as PerspectiveCamera).projectionMatrix.elements[5];
     cups.uPixel.value = 2 / (lens * size.height);
     harp.uPixel.value = cups.uPixel.value;

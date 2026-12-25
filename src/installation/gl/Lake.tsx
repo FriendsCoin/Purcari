@@ -286,8 +286,10 @@ export function Lake({
     lightGrove(set.trees, world, 0.9, 0.5);
     lightGrove(set.beds, world, 0.8, 0.55);
     set.trees.material.uniforms.uFogRange.value.set(40, 300, 0.75);
-    // The beds rise out of the water when the choir assembles.
-    set.grown += ((act === 'choir' ? 1 : 0) - set.grown) * (1 - Math.exp(-delta * 1.6));
+    // The beds rise when the choir assembles: at dusk, and out of water that hides them.
+    const dusk = world.stage === 'lake' && world.sky.elevation < 2;
+    const rising = act === 'choir' && dusk ? 1 : 0;
+    set.grown += (rising - set.grown) * (1 - Math.exp(-delta * 1.6));
     set.beds.visible = set.grown > 0.02;
     set.beds.position.y = (set.grown - 1) * 3.4;
     set.air.material.uniforms.uTime.value = world.time;

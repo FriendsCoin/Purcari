@@ -251,15 +251,18 @@ export function Sky({ world, gain }: { world: World; gain: React.MutableRefObjec
     u.uAloft.value = world.aloft;
     const lake = world.stage === 'lake' || world.flood > 0;
     const k = MODEL.scale;
-    if (world.stage === 'model' && !lake)
-      stand.value.set(-MODEL.x * k, -MODEL.level * k, -MODEL.z * k, k);
-    else stand.value.set(0, 0, 0, 1);
-    air.value = world.air;
     bound.value =
       world.stage !== 'model'
         ? 1
         : MathUtils.smoothstep(world.disc, MODEL.radius, MODEL.radius + 8);
+    // The mist belongs to the valley for as long as any of it lies around the model.
+    if (world.stage === 'model' && (!lake || bound.value > 0))
+      stand.value.set(-MODEL.x * k, -MODEL.level * k, -MODEL.z * k, k);
+    else stand.value.set(0, 0, 0, 1);
+    air.value = world.air;
     u.uNight.value = lake || world.stage === 'estate' ? world.night : 0;
+    // The lake brings its moon along as it rises.
+    if (world.stage === 'model') u.uNight.value *= world.flood;
     u.uMoon.value = lake ? LAKE_MOON : ESTATE_MOON;
     u.uFace.value.set(lake ? 1.8 : 1, lake ? 0.8 : 0);
     // By first light it pales.

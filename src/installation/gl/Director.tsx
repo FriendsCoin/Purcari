@@ -44,6 +44,8 @@ export interface Flight {
   t: number;
   seconds: number;
   route: Route;
+  /** The move asked for. It begins with the new act, never a frame ahead of it. */
+  next: { route: Route; seconds: number };
   /** Set to skip easing on the next frame. */
   snap?: boolean;
 }
@@ -54,6 +56,8 @@ interface Props {
   handle: React.MutableRefObject<Handle>;
   pointer: React.MutableRefObject<{ x: number; y: number }>;
   pointerWorld: Vector3;
+  /** Which way the phone is tipped, −1…1. */
+  tilt: { x: number; y: number };
   flight: React.MutableRefObject<Flight>;
   gain: React.MutableRefObject<number>;
   /** Written with the patch of sky the flock crosses between stages. */
@@ -74,6 +78,7 @@ export function Director({
   handle,
   pointer,
   pointerWorld,
+  tilt,
   flight,
   gain,
   via,
@@ -114,6 +119,7 @@ export function Director({
     };
     startHour.current = world.hour;
     left.current = readGround(world);
+    Object.assign(flight.current, flight.current.next);
     if (flight.current.route === 'shrink') {
       // Same picture, other stage: from here on the valley is the model.
       toModel(startPose.current);
@@ -134,11 +140,12 @@ export function Director({
     const r = s.v.length() * (1 + portrait * 0.55);
     const h = handle.current;
     const sway = calm ? 0 : Math.sin(world.time * SWAY_RATE) * target.sway;
-    const yaw = Math.atan2(s.v.x, s.v.z) + sway + h.yaw + pointer.current.x * 0.025;
+    const yaw =
+      Math.atan2(s.v.x, s.v.z) + sway + h.yaw + pointer.current.x * 0.025 + tilt.x * 0.085;
     const base = Math.asin(s.v.y / s.v.length());
     // On the pond the camera must never dip under water.
     const pitch = MathUtils.clamp(
-      base + h.pitch - pointer.current.y * 0.014,
+      base + h.pitch - pointer.current.y * 0.014 - tilt.y * 0.04,
       target.stage === 'estate' ? base - 0.03 : 0.02,
       1.45
     );
@@ -228,7 +235,9 @@ export function Director({
       size.height
     );
     cam.updateMatrixWorld();
-    via.subVectors(now.look, now.eye).normalize().multiplyScalar(64).add(now.eye);
+    // Where the flock crosses: in the sky ahead, or, when the lake comes up, over the lake.
+    if (f.route === 'flood' || f.route === 'drain') via.set(3, 13.5, 2);
+    else via.subVectors(now.look, now.eye).normalize().multiplyScalar(64).add(now.eye);
 
     // Where the hand is in the scene: on the water at the château, otherwise on
     // the plane through the subject.

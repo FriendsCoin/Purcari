@@ -29,6 +29,7 @@ import { INK, grainColor } from '../theme';
 import type { World } from '../world';
 import { AERIAL, HAZE, MIST, hazeUniforms } from './haze';
 import { Lines } from './lines';
+import { Choice } from './choice';
 
 /** Colours up a lantern: its records in the order of their minutes. */
 const TONES = 32;
@@ -120,7 +121,7 @@ export function buildLanterns(archive: Archive, world: World) {
     uTones: { value: toneTexture(archive) },
     uTime: { value: 0 },
     uLevel: { value: 0 },
-    uStation: { value: -1 },
+    uStation: { value: new Choice() },
   };
   const paper = new Mesh(
     g,
@@ -136,13 +137,14 @@ export function buildLanterns(archive: Archive, world: World) {
         attribute vec4 aForm;
         attribute vec2 aMark;
         attribute float aFlare;
-        uniform float uStation, uLevel;
+        uniform vec2 uStation;
+        uniform float uLevel;
         varying vec3 vN, vW;
         varying float vT, vRow, vMany, vFlare, vLost, vTall;
         void main(){
           vT = position.y; vRow = aForm.z; vMany = aForm.w; vTall = aForm.x;
           vFlare = aFlare; vLost = aMark.y;
-          if (uStation >= 0.0) vFlare = abs(uStation - aMark.x) < 0.5 ? max(aFlare, 0.35) : -0.75;
+          vFlare = mix(vFlare, abs(uStation.x - aMark.x) < 0.5 ? max(aFlare, 0.35) : -0.75, uStation.y);
           // They open one after another from the ground up.
           float open = smoothstep(0.0, 0.35, uLevel * 1.35 - (aFoot.y + aForm.x) * 0.034);
           vec3 p = aFoot + vec3(position.x * aForm.y * open, position.y * aForm.x, position.z * aForm.y * open);

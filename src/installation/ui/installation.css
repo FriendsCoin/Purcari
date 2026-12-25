@@ -16,6 +16,11 @@
   --book: 'Old Standard TT', 'Times New Roman', serif;
   --sans: 'Golos', system-ui, sans-serif;
   --edge: clamp(18px, 3vw, 44px);
+  /* What a phone keeps for its notch and its home bar. */
+  --left: max(var(--edge), env(safe-area-inset-left, 0px));
+  --right: max(var(--edge), env(safe-area-inset-right, 0px));
+  --above: env(safe-area-inset-top, 0px);
+  --below: env(safe-area-inset-bottom, 0px);
 
   position: fixed;
   inset: 0;
@@ -24,6 +29,7 @@
   color: var(--lime);
   font: 400 15px/1.5 var(--sans);
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .piece *,
@@ -34,6 +40,9 @@
 .piece canvas {
   display: block;
   touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
   cursor: grab;
 }
 
@@ -53,6 +62,7 @@
   border: 0;
   padding: 0;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .piece :focus-visible {
@@ -87,14 +97,16 @@
 
 .top {
   position: absolute;
-  top: calc(var(--edge) * 0.7);
-  left: var(--edge);
-  right: var(--edge);
+  top: calc(var(--edge) * 0.7 + var(--above));
+  left: var(--left);
+  right: var(--right);
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 20px;
   pointer-events: none;
+  /* By day the sky behind it is as light as the words are. */
+  text-shadow: 0 0 14px rgba(8, 9, 18, 0.55);
 }
 
 .top__name {
@@ -130,14 +142,30 @@
 
 .caption {
   position: absolute;
-  left: var(--edge);
-  bottom: calc(var(--edge) * 0.6 + 74px);
-  width: min(30rem, calc(100vw - var(--edge) * 2));
+  left: var(--left);
+  bottom: calc(var(--edge) * 0.6 + 74px + var(--below));
+  width: min(30rem, calc(100vw - var(--left) - var(--right)));
   pointer-events: none;
-  animation: rise 1.6s 0.25s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
-.caption h1 {
+/* One set of words goes before the next one comes, line after line. */
+.caption--left {
+  animation: leave 0.5s cubic-bezier(0.5, 0, 0.8, 0.6) both;
+}
+
+.caption--come > * {
+  animation: rise 1.4s 0.42s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.caption--come > :nth-child(2) {
+  animation-delay: 0.54s;
+}
+
+.caption--come > :nth-child(n + 3) {
+  animation-delay: 0.68s;
+}
+
+.caption__title {
   font: 400 clamp(46px, 6.4vw, 104px) / 0.94 var(--book);
   letter-spacing: -0.022em;
   text-wrap: balance;
@@ -192,6 +220,24 @@
   pointer-events: auto;
 }
 
+/* Only for those who will find no wheel and no keys. */
+.caption__how {
+  display: none;
+  width: 100%;
+  font-size: 14px;
+  color: var(--soft);
+}
+
+@media (pointer: coarse) {
+  .caption__how {
+    display: block;
+  }
+
+  .top__do button {
+    padding: 12px 0;
+  }
+}
+
 .caption__enter button {
   padding: 14px 24px;
   border: 1px solid var(--rule);
@@ -224,13 +270,20 @@
   }
 }
 
+@keyframes leave {
+  to {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
 /* ----------------------------------------------------------------- score */
 
 .score {
   position: absolute;
-  left: var(--edge);
-  right: var(--edge);
-  bottom: calc(var(--edge) * 0.6);
+  left: var(--left);
+  right: var(--right);
+  bottom: calc(var(--edge) * 0.6 + var(--below));
   display: flex;
   align-items: center;
   gap: 6px clamp(14px, 1.9vw, 30px);
@@ -860,20 +913,49 @@
   }
 
   .caption {
-    bottom: calc(var(--edge) * 0.6 + 66px);
+    bottom: calc(var(--edge) * 0.6 + 66px + var(--below));
   }
 
   .caption__line {
     font-size: 16px;
   }
 
+  /* Both doors in one row leave the château in sight. */
+  .caption__enter {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin-top: 20px;
+  }
+
+  .caption__enter button {
+    padding: 14px 4px;
+    font-size: clamp(14px, 3.9vw, 16px);
+    white-space: nowrap;
+  }
+
+  .caption__how {
+    grid-column: 1 / -1;
+  }
+
+  .caption__title {
+    font-size: clamp(38px, 11.5vw, 60px);
+  }
+
+  /* Three figures in one row, so that the scene keeps the height a second one would take. */
   .caption dl {
-    gap: 12px 24px;
-    margin-top: 16px;
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    justify-content: start;
+    gap: 0 clamp(14px, 5vw, 28px);
+    margin-top: 14px;
   }
 
   .caption dt {
-    font-size: 27px;
+    font-size: 25px;
+  }
+
+  .caption dd {
+    font-size: 12.5px;
   }
 
   .score {
@@ -882,7 +964,14 @@
     padding: 0 var(--edge);
     gap: 22px;
     overflow-x: auto;
+    overscroll-behavior-x: contain;
     scrollbar-width: none;
+    /* There is more to either side. */
+    mask-image: linear-gradient(to right, transparent, #000 28px calc(100% - 44px), transparent);
+  }
+
+  .score::-webkit-scrollbar {
+    display: none;
   }
 
   .score .score__auto {
@@ -894,7 +983,7 @@
   .has-ledger .record {
     right: 12px;
     left: 12px;
-    bottom: calc(var(--edge) * 0.6 + 66px);
+    bottom: calc(var(--edge) * 0.6 + 66px + var(--below));
     width: auto;
   }
 
@@ -915,12 +1004,86 @@
 }
 
 @media (max-height: 620px) and (min-width: 821px) {
-  .caption h1 {
+  .caption__title {
     font-size: 48px;
   }
 
   .caption dl {
     display: none;
+  }
+}
+
+/* A phone on its side: the words keep to the left third, the scene has the rest. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .shade {
+    background:
+      radial-gradient(ellipse 48% 92% at 0% 100%, rgba(8, 9, 18, 0.8), transparent 78%),
+      linear-gradient(to top, rgba(8, 9, 18, 0.62), transparent 24%),
+      linear-gradient(to bottom, rgba(8, 9, 18, 0.46), transparent 22%);
+  }
+
+  .caption {
+    bottom: calc(var(--edge) * 0.4 + 56px + var(--below));
+    width: min(19rem, 38vw);
+  }
+
+  .caption__title {
+    font-size: 38px;
+  }
+
+  .caption__line {
+    margin-top: 0.6em;
+    font-size: 14px;
+    line-height: 1.42;
+  }
+
+  .caption dl {
+    display: none;
+  }
+
+  .caption__enter {
+    width: max-content;
+    margin-top: 18px;
+  }
+
+  .caption__enter button {
+    padding: 12px 18px;
+    font-size: 15px;
+  }
+
+  .top__name {
+    font-size: 19px;
+  }
+
+  .score {
+    bottom: calc(var(--edge) * 0.4 + var(--below));
+    left: var(--left);
+    right: var(--right);
+    padding: 0;
+    gap: 18px;
+  }
+
+  .score button {
+    padding: 12px 0 10px;
+    font-size: 14px;
+  }
+
+  .record,
+  .has-ledger .record {
+    left: auto;
+    right: var(--right);
+    bottom: calc(var(--edge) * 0.4 + 56px + var(--below));
+    width: min(22rem, 50vw);
+    max-height: calc(100% - 120px);
+    overflow-y: auto;
+  }
+
+  .ledger {
+    top: 0;
+    left: auto;
+    right: 0;
+    width: min(26rem, 60vw);
+    height: 100%;
   }
 }
 

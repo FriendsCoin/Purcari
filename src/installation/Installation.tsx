@@ -18,7 +18,7 @@ import '@fontsource/old-standard-tt/cyrillic-400-italic.css';
 import '@fontsource/old-standard-tt/latin-400-italic.css';
 import './ui/golos.css';
 import './ui/installation.css';
-import { ACTS, type ActKey } from './acts';
+import { ACTS, type Act, type ActKey } from './acts';
 import { Soundscape } from './audio';
 import { clock, formatDate, plural, type Archive } from './data';
 import {
@@ -52,6 +52,7 @@ import { Rehearsal } from './gl/Rehearsal';
 import { Scenery } from './gl/Scenery';
 import { Sky } from './gl/Sky';
 import { Valley } from './gl/Valley';
+import { Tilt } from './ui/gesture';
 import { Ledger, type Filters } from './ui/Ledger';
 import { Notes } from './ui/Notes';
 import { Record } from './ui/Record';
@@ -77,24 +78,69 @@ type Tier = {
   tufts: number;
   /** Share of the baked pictures' full size to keep in memory. */
   detail: number;
+  start?: number;
 };
 const TIERS: { [k: string]: Tier } = {
   high: { samples: 4, mirror: 1024, shadows: 2048, dpr: 1.75, tufts: 90000, detail: 1 },
   low: { samples: 2, mirror: 512, shadows: 1024, dpr: 1.4, tufts: 45000, detail: 0.5 },
+  // A small screen held close: as sharp as it can be drawn, and it works its way up to that.
+  phone: { samples: 2, mirror: 512, shadows: 1024, dpr: 2, tufts: 45000, detail: 0.5, start: 2 },
   min: { samples: 0, mirror: 256, shadows: 0, dpr: 1, tufts: 20000, detail: 0.5 },
 };
 const tier = (): Tier =>
   TIERS[query.get('q') ?? ''] ??
   (globalThis.matchMedia?.('(pointer: coarse), (max-width: 820px)').matches
-    ? TIERS.low
+    ? TIERS.phone
     : TIERS.high);
 
 /** Whatever moves by itself moves once a frame, before the camera does. */
 function Beat({ step }: { step: (delta: number) => void }) {
   const latest = useRef(step);
   latest.current = step;
-  useFrame((_, delta) => latest.current(Math.min(delta, 0.25)), -20);
+  useFrame((_, delta) => latest.current(Math.min(delta, 0.1)), -20);
   return null;
+}
+
+/** What a scene says for itself. */
+function Words({
+  act,
+  archive,
+  enter,
+  leaving = false,
+}: {
+  act: Act;
+  archive: Archive;
+  /** What the doors into the piece do, while nobody has come in. */
+  enter?: (withSound: boolean) => void;
+  leaving?: boolean;
+}) {
+  const Title = leaving ? 'p' : 'h1';
+  return (
+    <>
+      <Title className="caption__title">{act.title}</Title>
+      <p className="caption__line">{act.line(archive)}</p>
+      {enter ? (
+        <div className="caption__enter">
+          <button type="button" className="primary" onClick={() => enter(true)} disabled={leaving}>
+            Войти со звуком
+          </button>
+          <button type="button" onClick={() => enter(false)} disabled={leaving}>
+            Войти без звука
+          </button>
+          <p className="caption__how">Проведите вверх, чтобы перейти к следующей сцене</p>
+        </div>
+      ) : (
+        <dl>
+          {act.figures(archive).map(([n, what]) => (
+            <div key={what}>
+              <dt>{n}</dt>
+              <dd>{what}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </>
+  );
 }
 
 /**
@@ -176,6 +222,13 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const [held, setHeld] = useState(-1);
   const [filters, setFilters] = useState<Filters>({ kind: -1, window: [0, 1440] });
   const act = ACTS[index];
+  // The words of the scene before stay on the page while they fade.
+  const [told, setTold] = useState({ act, started });
+  const [left, setLeft] = useState<typeof told | null>(null);
+  if (told.act !== act) {
+    setLeft(calm ? null : told);
+    setTold({ act, started });
+  }
 
   const context = useMemo(() => makeContext(archive), [archive]);
   const built = useRef(new Map<number, Layout>()).current;
@@ -192,8 +245,15 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const pointerWorld = useMemo(() => new Vector3(0, -999, 0), []);
   const via = useMemo(() => new Vector3(0, 80, 0), []);
   const pointer = useRef({ x: 0, y: 0 });
+  const tilt = useMemo(() => new Tilt(), []);
+  useEffect(() => () => tilt.dispose(), [tilt]);
   const handle = useRef<Handle>({ yaw: 0, pitch: 0, held: false, touched: 0 });
-  const flight = useRef<Flight>({ t: 1, seconds: 5, route: 'orbit' });
+  const flight = useRef<Flight>({
+    t: 1,
+    seconds: 5,
+    route: 'orbit',
+    next: { route: 'orbit', seconds: 5 },
+  });
   const bowl = useMemo(() => new Vector3(SITE_X.Purcari, wineY(archive, 1), 0), [archive]);
   const progress = useRef(0);
   const gain = useRef(1);
@@ -208,6 +268,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     captionHeight: 0,
   });
   const caption = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLElement>(null);
   const bar = useRef<HTMLSpanElement>(null);
   const tip = useRef<(hover: Hover | null) => void>(() => undefined);
   const reading = useRef<HTMLSpanElement>(null);
@@ -323,10 +384,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       setIndex(from => {
         if (from === to) return from;
         const f = flight.current;
-        f.route = routeOf(world.stage, f.t >= 1 ? ACTS[from] : null, ACTS[to]);
-        f.seconds = calm ? 1.6 : SECONDS[f.route];
+        const route = routeOf(world.stage, f.t >= 1 ? ACTS[from] : null, ACTS[to]);
+        f.next = { route, seconds: calm ? 1.6 : SECONDS[route] };
         // Woven from the moment its place comes into view.
-        summer.current = ACTS[to].key === 'season' ? (f.route === 'flood' ? -0.3 : -0.45) : -1;
+        summer.current = ACTS[to].key === 'season' ? (route === 'flood' ? -0.3 : -0.45) : -1;
         return to;
       });
       dwell.current = 0;
@@ -339,11 +400,22 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const begin = useCallback(
     (withSound: boolean) => {
       if (withSound) toggleSound(true);
+      if (!calm) tilt.listen(withSound);
       setStarted(true);
       touch();
       go(1);
     },
-    [go, toggleSound, touch]
+    [calm, go, tilt, toggleSound, touch]
+  );
+
+  /** A stroke up the screen leads on, down leads back; at the door it leads in. */
+  const turnPage = useCallback(
+    (way: -1 | 1) => {
+      const s = live.current;
+      if (s.started) go(s.index + way);
+      else if (way > 0) begin(false);
+    },
+    [begin, go]
   );
 
   const hold = useCallback(
@@ -511,6 +583,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const step = useCallback(
     (delta: number, key: ActKey) => {
       const ctl = controls.current;
+      // The wine finds its level when the phone is tipped.
+      ctl.swing += tilt.follow(delta) * 0.9;
       // On the way there the clock belongs to the flight: two hands on it at once would
       // send the sun round for another day.
       if (key === 'dial' && flight.current.t > 0.5 && progress.current > 0.8) {
@@ -530,7 +604,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         if (summer.current > 1.06) summer.current = -1;
       } else ctl.dayCursor = -1;
     },
-    [archive]
+    [archive, tilt]
   );
 
   // --------------------------------------------------- the show and the score
@@ -677,15 +751,43 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     return () => globalThis.clearInterval(id);
   }, [archive, byMinute, chant, flush, go, reset, sing, world]);
 
+  // On a narrow screen the scenes do not fit in one row: the present one is brought to the middle.
+  const score = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const row = score.current;
+    const here = row?.querySelector<HTMLElement>('[aria-current]');
+    if (!row || !here || row.scrollWidth <= row.clientWidth) return;
+    const left = here.offsetLeft - (row.clientWidth - here.offsetWidth) / 2;
+    row.scrollTo?.({ left, behavior: calm ? 'auto' : 'smooth' });
+  }, [index, started, calm]);
+
+  // To the edges of the glass on a phone, under its clock as well.
+  useEffect(() => {
+    const view = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+    const was = view?.content ?? '';
+    if (view && !was.includes('viewport-fit')) view.content = `${was}, viewport-fit=cover`;
+    const tint = document.createElement('meta');
+    tint.name = 'theme-color';
+    tint.content = '#0b0e1a';
+    document.head.append(tint);
+    return () => {
+      if (view) view.content = was;
+      tint.remove();
+    };
+  }, []);
+
   // Labels keep clear of whatever the page has put on screen.
   useEffect(() => {
     const measure = () => {
       const r = caption.current?.getBoundingClientRect();
       const wide = globalThis.innerWidth > 820;
+      // Down to the row of buttons and up to the row of scenes, wherever a notch has put them.
+      const above = top.current?.getBoundingClientRect().bottom ?? 0;
+      const below = score.current?.getBoundingClientRect().top ?? globalThis.innerHeight;
       insets.current = {
-        top: wide ? 74 : 56,
+        top: Math.max(wide ? 74 : 56, above + 12),
         right: wide ? (ledger ? 424 : 18) + (record !== null ? 400 : 0) : 18,
-        bottom: wide ? 92 : 120,
+        bottom: Math.max(wide ? 92 : 120, globalThis.innerHeight - below + 24),
         captionWidth: r ? r.right + 20 : 0,
         captionHeight: r ? globalThis.innerHeight - r.top + 18 : 0,
       };
@@ -762,6 +864,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           handle={handle}
           pointer={pointer}
           pointerWorld={pointerWorld}
+          tilt={tilt}
           flight={flight}
           gain={gain}
           via={via}
@@ -805,9 +908,9 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           layout={layout}
           controls={controls}
           world={world}
-          seconds={flight.current.seconds * 0.94}
+          seconds={flight.current.next.seconds * 0.94}
           arc={calm ? 0 : 3.4}
-          route={calm && flight.current.route === 'sky' ? 'orbit' : flight.current.route}
+          route={calm && flight.current.next.route === 'sky' ? 'orbit' : flight.current.next.route}
           via={via}
           progress={progress}
           calm={calm}
@@ -835,6 +938,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
             turned.current = minute;
           }}
           onKnock={knock}
+          onFlick={turnPage}
           onDay={playDay}
           onLamp={playLamp}
           onPetal={callHour}
@@ -847,7 +951,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           }}
         />
         <Rehearsal flight={flight} samples={quality.samples} />
-        <PostFX world={world} samples={quality.samples} flight={flight} />
+        <PostFX world={world} samples={quality.samples} flight={flight} start={quality.start} />
       </Canvas>
       <div className="shade" />
 
@@ -868,7 +972,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
 
       <Tip archive={archive} except={record} show={tip} />
 
-      <header className="top">
+      <header className="top" ref={top}>
         <p className="top__name">Château Purcari</p>
         {started && (
           <div className="top__do">
@@ -890,33 +994,28 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         )}
       </header>
 
-      <main className="caption" ref={caption} key={act.key}>
-        <h1>{act.title}</h1>
-        <p className="caption__line">{act.line(archive)}</p>
-        {started ? (
-          <dl>
-            {act.figures(archive).map(([n, what]) => (
-              <div key={what}>
-                <dt>{n}</dt>
-                <dd>{what}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : (
-          <div className="caption__enter">
-            <button type="button" className="primary" onClick={() => begin(true)}>
-              Войти со звуком
-            </button>
-            <button type="button" onClick={() => begin(false)}>
-              Войти без звука
-            </button>
-          </div>
-        )}
+      {left && (
+        <div
+          className="caption caption--left"
+          key={`left ${left.act.key}`}
+          aria-hidden="true"
+          onAnimationEnd={() => setLeft(null)}
+        >
+          <Words
+            act={left.act}
+            archive={archive}
+            enter={left.started ? undefined : begin}
+            leaving
+          />
+        </div>
+      )}
+      <main className="caption caption--come" ref={caption} key={act.key}>
+        <Words act={act} archive={archive} enter={started ? undefined : begin} />
         <span className="reading" ref={reading} aria-hidden="true" />
       </main>
 
       {started && (
-        <nav className="score" aria-label="Сцены">
+        <nav className="score" aria-label="Сцены" ref={score}>
           {ACTS.map((a, i) => (
             <button
               key={a.key}

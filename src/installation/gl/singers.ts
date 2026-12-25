@@ -32,6 +32,7 @@ import { hourColor } from '../theme';
 import { LAKE_MOON, type World } from '../world';
 import { CHANTS } from './harp';
 import { HAZE, hazeUniforms } from './haze';
+import { Choice } from './choice';
 
 /** A tube of so many sides and steps, to be given its shape by the shader. */
 function blank(around: number, up: number): InstancedBufferGeometry {
@@ -94,7 +95,7 @@ export function buildSingers(archive: Archive, world: World, chant: Vector2[], f
     uLevel: { value: 0 },
     uTime: { value: 0 },
     /** The one species being looked at, or −1. */
-    uOnly: { value: -1 },
+    uOnly: { value: new Choice() },
   };
   const material = new ShaderMaterial({
     uniforms,
@@ -145,7 +146,8 @@ export function buildSingers(archive: Archive, world: World, chant: Vector2[], f
       uniform sampler2D uHours;
       uniform vec3 uZenith, uMid, uMoon;
       uniform vec4 uBaton;
-      uniform float uOnly, uLevel, uTime;
+      uniform vec2 uOnly;
+      uniform float uLevel, uTime;
       ${HAZE}
       varying vec3 vW, vN;
       varying vec4 vAt;
@@ -177,7 +179,7 @@ export function buildSingers(archive: Archive, world: World, chant: Vector2[], f
         float power = (0.3 + 0.7 * loud) * (0.85 + 0.08 * sin(uTime * 1.7 + vSing.z * 5.0)) + 2.6 * sung + 0.9 * hand;
         // While someone leads, the rest hold back.
         power *= mix(1.0, 0.45 + 0.55 * max(hand, sung), uBaton.w);
-        if (uOnly >= 0.0) power *= abs(uOnly - vSing.z) < 0.5 ? 1.5 : 0.18;
+        power *= mix(1.0, abs(uOnly.x - vSing.z) < 0.5 ? 1.5 : 0.18, uOnly.y);
         float thread = exp(-off * off * mix(11.0, 4.5, clamp(sung + 0.4 * hand, 0.0, 1.0)));
         float body = sqrt(max(1.0 - off * off, 0.0));
         vec3 light = tone * tone * 0.7 + tone * 0.45;

@@ -22,6 +22,7 @@ import {
 import type { Archive } from '../data';
 import { stringHeight, tailAt } from '../layouts';
 import { INK } from '../theme';
+import { Choice } from './choice';
 
 /** Voices that can be sounding at the same time. */
 export const CHANTS = 12;
@@ -52,7 +53,7 @@ export function buildHarp(archive: Archive, chant: Vector2[]) {
     uTime: { value: 0 },
     uChant: { value: chant },
     /** The one species being looked at, or −1. */
-    uOnly: { value: -1 },
+    uOnly: { value: new Choice() },
     /** World units a pixel covers at a distance of one. */
     uPixel: { value: 0.001 },
     uMirror: { value: 0 },
@@ -92,7 +93,8 @@ export function buildHarp(archive: Archive, chant: Vector2[]) {
       vertexShader: /* glsl */ `
         attribute vec4 aFoot; // x, z, height, species
         attribute vec2 aWho; // doubtful, seed
-        uniform float uTime, uPixel, uMirror, uOnly;
+        uniform vec2 uOnly;
+        uniform float uTime, uPixel, uMirror;
         ${PLUCK}
         varying vec4 vS; // across, along, blur, voice
         varying vec2 vWho;
@@ -113,7 +115,7 @@ export function buildHarp(archive: Archive, chant: Vector2[]) {
           vS = vec4(position.x, position.y, half1 / wide, voice);
           vWho = aWho;
           // A doubtful species has a string only in the water.
-          vShow = mix(1.0, uMirror, aWho.x) * (uOnly < 0.0 ? 1.0 : mix(0.12, 1.6, step(abs(aFoot.w - uOnly), 0.5)));
+          vShow = mix(1.0, uMirror, aWho.x) * mix(1.0, mix(0.12, 1.6, step(abs(aFoot.w - uOnly.x), 0.5)), uOnly.y);
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,
       fragmentShader: /* glsl */ `
@@ -199,7 +201,8 @@ export function buildHarp(archive: Archive, chant: Vector2[]) {
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform float uLevel, uTime, uOnly;
+        uniform vec2 uOnly;
+        uniform float uLevel, uTime;
         varying vec2 vSide;
         varying float vCore;
         void main(){
@@ -211,7 +214,7 @@ export function buildHarp(archive: Archive, chant: Vector2[]) {
           // It is drawn from the tall end on arrival.
           float drawn = smoothstep(0.0, 0.08, uLevel * 1.1 - vSide.y);
           vec3 c = vec3(1.0, 0.8, 0.52);
-          gl_FragColor = vec4(c * (core * (0.34 + 1.1 * gleam) + halo * (1.0 + 2.0 * gleam)) * drawn * uLevel * (uOnly < 0.0 ? 1.0 : 0.35), 1.0);
+          gl_FragColor = vec4(c * (core * (0.34 + 1.1 * gleam) + halo * (1.0 + 2.0 * gleam)) * drawn * uLevel * mix(1.0, 0.35, uOnly.y), 1.0);
         }`,
     })
   );

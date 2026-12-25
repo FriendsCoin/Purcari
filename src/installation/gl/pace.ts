@@ -73,6 +73,12 @@ export class Governor {
   private held = 0;
   private hold = 30;
 
+  /** `level` to begin with: a phone climbs to full resolution rather than falling from it. */
+  constructor(level = 0) {
+    this.level = level;
+    if (level > 0) this.patience = 2;
+  }
+
   get scale() {
     return STEPS[this.level];
   }

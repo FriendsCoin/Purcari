@@ -61,11 +61,14 @@ const PLACE = /* glsl */ `
 attribute vec3 aTo, aColorFrom, aColorTo, aScatter;
 attribute float aSizeFrom, aSizeTo;
 attribute vec2 aWhen;
-attribute vec3 aTag, aAxis;
+attribute vec3 aAxis;
+attribute vec4 aTag; // seed, index, whether in doubt, size on the wing
 attribute vec4 aWho;
 
 uniform float uMorph, uArc, uTime, uScale, uDrift, uCreature, uPush;
-uniform float uDayPoint, uDayCursor, uSpecies, uStation, uKind, uPicked, uSweep;
+uniform float uPicked, uSpread, uAloft;
+// What is chosen, and how far the choice has taken hold.
+uniform vec2 uDayPoint, uDayCursor, uSpecies, uStation, uKind, uSweep;
 uniform vec2 uWindow;
 ${PLUCK}
 ${LEAN}
@@ -125,7 +128,7 @@ void place(){
 
   // Between stages the whole archive crosses the sky the camera is looking at.
   over = uCross * smoothstep(0.0, 0.36, e) * (1.0 - smoothstep(0.64, 1.0, e));
-  if (over > 0.0) pos = mix(pos, uVia + crossing(aSeed, uTime, over), over);
+  if (over > 0.0) pos = mix(pos, uVia + crossing(aSeed, uTime, over) * uSpread, over);
 
   // On a string, a grain goes where the string goes.
   if (aAxis.x > 0.0 && aAxis.z == 0.0) {
@@ -136,7 +139,7 @@ void place(){
 
   // On a petal, it goes out with the petal.
   if (aAxis.x < 0.0 && aAxis.z == 0.0) {
-    vec2 shut = petalAt(aAxis.y, leanOf(0.0, -1.0));
+    vec2 shut = petalAt(aAxis.y, leanOf(0.0, vec2(-1.0, 0.0)));
     vec2 open = petalAt(aAxis.y, leanOf(-aAxis.x - 1.0, uSweep));
     pos += vec3(normalize(pos.xz) * (open.x - shut.x), open.y - shut.y).xzy * uWhirl;
   }
@@ -188,31 +191,35 @@ void place(){
   }
 
   size = mix(aSizeFrom, aSizeTo, e);
+  // Whatever a record is where it comes from and where it goes, in between it is a bird.
+  size = max(size, aTag.w * uAloft * (1.0 - aSeen) * smoothstep(0.0, 0.5, mid));
 
   float within = uWindow.x <= uWindow.y
     ? step(uWindow.x, aMinute) * step(aMinute, uWindow.y)
     : max(step(uWindow.x, aMinute), step(aMinute, uWindow.y));
   alpha *= mix(0.05, 1.0, within);
 
-  if (uDayCursor >= 0.0) {
-    alpha *= 1.0 - smoothstep(uDayCursor, uDayCursor + 1.0, aDay);
-    hot = max(hot, exp(-max(uDayCursor - aDay, 0.0) * 0.9));
+  if (uDayCursor.y > 0.0) {
+    // On the way over everyone is seen. Down on the water a day waits for its turn.
+    float down = uDayCursor.y * smoothstep(0.8, 0.99, e);
+    alpha *= 1.0 - down * smoothstep(uDayCursor.x, uDayCursor.x + 1.0, aDay);
+    hot = max(hot, down * exp(-max(uDayCursor.x - aDay, 0.0) * 0.9));
   }
-  if (uDayPoint >= 0.0) hot = max(hot, 0.8 * step(abs(aDay - uDayPoint), 0.5));
-  if (uSpecies >= 0.0) {
-    float hit = step(abs(aSpecies - uSpecies), 0.5);
-    alpha *= mix(0.06, 1.0, hit);
-    size *= mix(0.8, 1.5, hit);
+  hot = max(hot, 0.8 * uDayPoint.y * step(abs(aDay - uDayPoint.x), 0.5));
+  if (uSpecies.y > 0.0) {
+    float hit = step(abs(aSpecies - uSpecies.x), 0.5);
+    alpha *= mix(1.0, mix(0.06, 1.0, hit), uSpecies.y);
+    size *= mix(1.0, mix(0.8, 1.5, hit), uSpecies.y);
   }
-  if (uStation >= 0.0) alpha *= mix(0.07, 1.0, step(abs(aStation - uStation), 0.5));
-  if (uKind >= 0.0) alpha *= mix(0.04, 1.0, step(abs(aKind - uKind), 0.5));
-  if (uSweep >= 0.0) {
-    float gap = abs(aMinute - uSweep);
+  alpha *= mix(1.0, mix(0.07, 1.0, step(abs(aStation - uStation.x), 0.5)), uStation.y);
+  alpha *= mix(1.0, mix(0.04, 1.0, step(abs(aKind - uKind.x), 0.5)), uKind.y);
+  if (uSweep.y > 0.0) {
+    float gap = abs(aMinute - uSweep.x);
     gap = min(gap, 1440.0 - gap);
     float hit = exp(-gap * gap / 1500.0);
-    hot = max(hot, hit * 0.4);
-    alpha *= 0.62 + 0.4 * hit;
-    size *= 1.0 + hit * 0.25;
+    hot = max(hot, hit * 0.4 * uSweep.y);
+    alpha *= mix(1.0, 0.62 + 0.4 * hit, uSweep.y);
+    size *= 1.0 + hit * 0.25 * uSweep.y;
   }
   // Whoever is singing lights up: a single record, or a whole species in the choir.
   for (int i = 0; i < 8; i++){

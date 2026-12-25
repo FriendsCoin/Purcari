@@ -106,10 +106,11 @@ export function stageFor(w: World, route: Route, t: number, was: Ground, to: Sta
     w.stage = 'model';
     mix(was, LAKE, {
       aloft: smoothstep(t, 0.1, 0.5),
-      disc: 1,
+      // Nothing to do, unless the valley was still being cut to size.
+      disc: smootherstep(t, 0, 0.36),
       flood: smoothstep(t, 0.01, 0.26),
       sunk: smootherstep(t, 0.14, 0.5),
-      air: 1,
+      air: smoothstep(t, 0, 0.36),
     });
   } else if (route === 'drain' && t >= 0.5) {
     w.stage = 'model';
@@ -229,7 +230,7 @@ function dive(out: Pose, a: Pose, bowl: Vector3, x: number) {
   v.copy(bowl).lerp(a.look, 1 - smoothstep(x, 0.02, 0.6));
   out.look.copy(v);
   v.set(bowl.x, bowl.y - 1.2, bowl.z - 9);
-  out.look.lerp(v, smoothstep(x, 0.8, 1));
+  out.look.lerp(v, smoothstep(x, 0.55, 0.96));
   out.fov = lerp(a.fov, 58, smoothstep(x, 0.35, 0.95));
 }
 
@@ -244,9 +245,21 @@ function surface(out: Pose, b: Pose, x: number) {
   out.fov = lerp(52, b.fov, up);
 }
 
+/**
+ * A body going into a liquid: fast through the air, slow through the skin of it. Without
+ * this the wine would cross the whole frame between one picture and the next.
+ */
+export function plunge(x: number): number {
+  const [at, y, m0, m1, m2] = [0.62, 0.936, 1.1, 0.34, 0.12];
+  const [t, a, b, p, q, w] =
+    x < at ? [x / at, 0, y, m0, m1, at] : [(x - at) / (1 - at), y, 1, m1, m2, 1 - at];
+  const s = t * t * (3 - 2 * t);
+  return a + (b - a) * s + w * t * (1 - t) * (p * (1 - t) - q * t);
+}
+
 /** Height of the wine in the frame and how much it hides, for an eye in the bowl. */
 function under(w: World, height: number) {
-  w.wine.line = lerp(DRY, 1.25, smoothstep(-height, -1.5, 0.7));
+  w.wine.line = lerp(DRY, 1.25, smoothstep(-height, -1.7, 1.5));
   w.wine.full = smoothstep(-height, 0.2, 2.2);
 }
 
@@ -271,10 +284,11 @@ export function fly(
     const x = route === 'wine' ? t * 2 : 2 - t * 2;
     const [glass, pond] = route === 'wine' ? [a, b] : [b, a];
     if (x <= 1) {
-      dive(out, glass, bowl, x);
+      const deep = plunge(x);
+      dive(out, glass, bowl, deep);
       // From the shore the eye is lower than the wine as well, and quite dry.
-      if (x > 0.6) under(w, out.eye.y - bowl.y);
-      out.shift.copy(glass.shift).multiplyScalar(1 - smoothstep(x, 0.2, 0.8));
+      if (deep > 0.6) under(w, out.eye.y - bowl.y);
+      out.shift.copy(glass.shift).multiplyScalar(1 - smoothstep(deep, 0.2, 0.8));
     } else {
       surface(out, pond, x - 1);
       w.wine.line = lerp(1.25, DRY, smoothstep(x, 1.16, 1.5));

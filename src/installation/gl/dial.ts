@@ -14,6 +14,7 @@ import {
   MeshBasicMaterial,
   ShaderMaterial,
   SphereGeometry,
+  Vector2,
 } from 'three';
 import type { Archive } from '../data';
 import { DIAL, MODEL, hourAngle } from '../layouts';
@@ -65,7 +66,11 @@ function skyRing() {
     new ShaderMaterial({
       side: DoubleSide,
       transparent: true,
-      uniforms: { uLevel: { value: 0 }, uMinute: { value: 0 }, uTime: { value: 0 } },
+      uniforms: {
+        uLevel: { value: 0 },
+        uMinute: { value: new Vector2(-1, 0) },
+        uTime: { value: 0 },
+      },
       vertexShader: /* glsl */ `
         attribute vec3 aSky;
         attribute vec2 aAt;
@@ -77,7 +82,8 @@ function skyRing() {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform float uLevel, uMinute, uTime;
+        uniform vec2 uMinute;
+        uniform float uLevel, uTime;
         varying vec3 vSky;
         varying vec2 vAt;
         varying vec3 vP;
@@ -88,9 +94,9 @@ function skyRing() {
           return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
         }
         void main(){
-          float gap = abs(vAt.x - uMinute);
+          float gap = abs(vAt.x - uMinute.x);
           gap = min(gap, 1440.0 - gap);
-          float now = exp(-gap * gap / 9000.0);
+          float now = uMinute.y * exp(-gap * gap / 9000.0);
           // Stars by night, combed cloud by day: a sky, not a swatch.
           float bright = dot(vSky, vec3(0.3, 0.5, 0.2));
           float night = smoothstep(0.09, 0.02, bright);
@@ -192,19 +198,21 @@ export function buildDial(archive: Archive) {
   return {
     group,
     /** Puts the hand, the sun and the moon where they belong at `minute`. */
-    set(minute: number, level: number, time: number, pointed: number) {
+    set(minute: number, level: number, time: number, pointed: number, delta: number) {
       const flower = corolla.uniforms;
-      flower.uNow.value = minute;
+      const now = flower.uNow.value.follow(minute, delta, true);
+      // The light goes out where it stands.
+      const shown = level * now.y;
       flower.uLevel.value = level;
       flower.uTime.value = time;
-      flower.uPoint.value = pointed;
+      flower.uPoint.value.follow(pointed, delta);
       const ringed = ring.material.uniforms;
       ringed.uLevel.value = level;
-      ringed.uMinute.value = minute < 0 ? -9999 : minute;
+      ringed.uMinute.value.copy(now);
       ringed.uTime.value = time;
-      const m = Math.max(0, minute);
+      const m = Math.max(0, now.x);
       const a = hourAngle(m);
-      hand.visible = minute >= 0;
+      hand.visible = shown > 0.004;
       hand.rotation.y = -a;
       const place = (g: Group, angle: number, lift: number) => {
         const e = (lift * Math.PI) / 180;
@@ -220,13 +228,13 @@ export function buildDial(archive: Archive) {
       place(moon.group, a + Math.PI, 30 - day * 26);
       thread.position.set(sun.group.position.x, 0, sun.group.position.z);
       thread.scale.y = Math.max(0.001, sun.group.position.y);
-      thread.visible = minute >= 0 && elevation > 1;
-      sun.group.visible = minute >= 0 && day > 0.01;
-      moon.group.visible = minute >= 0 && day < 0.99;
-      sun.ball.opacity = level * day;
-      sun.air.uniforms.uLevel.value = level * day * 0.9;
-      moon.ball.opacity = level * (1 - day);
-      moon.air.uniforms.uLevel.value = level * (1 - day) * 0.5;
+      thread.visible = shown > 0.004 && elevation > 1;
+      sun.group.visible = shown > 0.004 && day > 0.01;
+      moon.group.visible = shown > 0.004 && day < 0.99;
+      sun.ball.opacity = shown * day;
+      sun.air.uniforms.uLevel.value = shown * day * 0.9;
+      moon.ball.opacity = shown * (1 - day);
+      moon.air.uniforms.uLevel.value = shown * (1 - day) * 0.5;
     },
   };
 }

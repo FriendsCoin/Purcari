@@ -99,4 +99,28 @@ describe('passages', () => {
     expect(now.eye.distanceTo(b.eye)).toBeLessThan(1e-3);
     expect(w.wine.full).toBe(0);
   });
+
+  // Someone swipes twice: the valley is still being cut down to the model.
+  it.each<[Route, 'lake' | 'valley' | 'model' | 'estate']>([
+    ['flood', 'lake'],
+    ['unfurl', 'valley'],
+    ['orbit', 'model'],
+    ['sky', 'estate'],
+  ])('%s takes the ground over as it finds it', (route, to) => {
+    const w = makeWorld(12, 'model');
+    const was = { aloft: 0.1, disc: 104, flood: 0, sunk: 0, air: 7 };
+    stageFor(w, route, 0, was, to);
+    let last = readGround(w);
+    expect(last.disc).toBeCloseTo(was.disc);
+    expect(last.air).toBeCloseTo(was.air);
+    expect(last.aloft).toBeCloseTo(was.aloft);
+    // Up to the middle, where the sky or the water hides the change of stage.
+    for (let i = 1; i < 200; i += 1) {
+      stageFor(w, route, i / 400, was, to);
+      const now = readGround(w);
+      expect(Math.abs(now.disc - last.disc)).toBeLessThan(3);
+      expect(Math.abs(now.air - last.air)).toBeLessThan(0.4);
+      last = now;
+    }
+  });
 });

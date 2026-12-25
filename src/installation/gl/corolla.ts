@@ -22,16 +22,16 @@ import { DIAL, PETAL, STAMEN, hourAngle, petalSpan, stamenAt } from '../layouts'
 import { INK, hourColor } from '../theme';
 import { skyAt } from '../world';
 import { Lines } from './lines';
+import { Choice } from './choice';
 
 const f = (n: number) => n.toFixed(4);
 
 /** How far a petal leans out at a given minute of the hand, and where that puts it. */
 export const LEAN = /* glsl */ `
-  float leanOf(float hour, float now){
-    if (now < 0.0) return ${f(PETAL.shut)};
-    float gap = abs(hour * 60.0 + 5.0 - now);
+  float leanOf(float hour, vec2 now){
+    float gap = abs(hour * 60.0 + 5.0 - now.x);
     gap = min(gap, 1440.0 - gap);
-    return ${f(PETAL.shut)} + ${f(PETAL.open - PETAL.shut)} * exp(-gap * gap / ${f(PETAL.reach ** 2)});
+    return ${f(PETAL.shut)} + ${f(PETAL.open - PETAL.shut)} * now.y * exp(-gap * gap / ${f(PETAL.reach ** 2)});
   }
   /** Distance from the axis and height of a point so far along a petal. */
   vec2 petalAt(float along, float lean){
@@ -81,11 +81,11 @@ export function buildCorolla(archive: Archive) {
   g.setAttribute('aDeep', new BufferAttribute(new Float32Array(deep), 3));
   g.setIndex(index);
   const uniforms = {
-    uNow: { value: -1 },
+    uNow: { value: new Choice() },
     uLevel: { value: 0 },
     uTime: { value: 0 },
     /** Hour of the petal pointed at, or −1. */
-    uPoint: { value: -1 },
+    uPoint: { value: new Choice() },
   };
   const petals = new Mesh(
     g,
@@ -100,7 +100,8 @@ export function buildCorolla(archive: Archive) {
       vertexShader: /* glsl */ `
         attribute vec2 aHour;
         attribute vec3 aTint, aDeep;
-        uniform float uNow, uLevel, uTime;
+        uniform vec2 uNow;
+        uniform float uLevel, uTime;
         varying vec3 vTint, vDeep, vP;
         varying vec2 vAt;
         varying float vNear, vHour;
@@ -123,7 +124,8 @@ export function buildCorolla(archive: Archive) {
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
       fragmentShader: /* glsl */ `
-        uniform float uLevel, uTime, uPoint;
+        uniform vec2 uPoint;
+        uniform float uLevel, uTime;
         varying vec3 vTint, vDeep, vP;
         varying vec2 vAt;
         varying float vNear, vHour;
@@ -144,7 +146,7 @@ export function buildCorolla(archive: Archive) {
           float silk = noise(vec2(vAt.x * 16.0 + vHour * 31.0, t * 3.0)) * 0.6 + noise(vec2(vAt.x * 5.0 + vHour * 17.0, t * 7.0)) * 0.4;
           float rim = smoothstep(0.82, 1.0, side) * (0.35 + 0.65 * t);
           float lit = 0.62 + 1.0 * vNear;
-          if (uPoint >= 0.0) lit *= abs(uPoint - vHour) < 0.5 ? 1.5 : 0.65;
+          lit *= mix(1.0, abs(uPoint.x - vHour) < 0.5 ? 1.5 : 0.65, uPoint.y);
           // The sky of its hour at the root, the light of it at the tip.
           vec3 body = mix(vDeep * 1.5 + vTint * 0.06, vTint * (0.55 + 0.45 * vTint), smoothstep(0.02, 0.72, t + (silk - 0.5) * 0.22));
           // At noon that light is white, and white silk is a blank: by day the petal keeps

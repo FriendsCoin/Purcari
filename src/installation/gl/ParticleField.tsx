@@ -25,9 +25,11 @@ import {
 } from 'three';
 import type { Archive } from '../data';
 import { Murmuration, type Threat } from '../flock';
-import { MODEL, turnAbout, type Layout } from '../layouts';
+import { MODEL, PETAL, petalAt, petalLean, turnAbout, type Layout } from '../layouts';
 import type { World } from '../world';
+import { spread } from '../plumage';
 import { buildBirds } from './birds';
+import { Choice } from './choice';
 import { sizeToTarget } from './points';
 import { PARTICLE_FRAGMENT, PARTICLE_VERTEX } from './particleShader';
 import { STANDS, type Route } from './routes';
@@ -105,6 +107,19 @@ interface Props {
   calm: boolean;
 }
 
+/** How big birds are between two places. Over the shrinking valley they are close by. */
+const SOARING: Record<Route, number> = {
+  orbit: 1,
+  sky: 1,
+  flood: 0.85,
+  drain: 0.85,
+  shrink: 0.4,
+  // The valley brings its own, and grains of wine stay grains.
+  unfurl: 0,
+  wine: 0,
+  pour: 0,
+};
+
 /** Share of the journey spent overhead. Mirrors `aloft()` in the shader. */
 const aloft = (e: number) =>
   MathUtils.smoothstep(e, 0, 0.36) * (1 - MathUtils.smoothstep(e, 0.64, 1));
@@ -175,6 +190,8 @@ export function ParticleField({
       axis: new Float32Array(n * 3),
       seed,
       scatter,
+      /** How big each is on the wing. */
+      span: Float32Array.from(archive.sp, kind => 0.72 * spread(archive.species[kind])),
     };
     add('position', buffers.from, 3);
     add('aTo', buffers.to, 3);
@@ -187,15 +204,17 @@ export function ParticleField({
     // Packed: WebGL guarantees only sixteen attributes.
     const when = new Float32Array(n * 2);
     const who = new Float32Array(n * 4);
-    const tag = new Float32Array(n * 3);
+    const tag = new Float32Array(n * 4);
     for (let i = 0; i < n; i += 1) {
       when.set([archive.minute[i], archive.day[i]], i * 2);
       who.set([archive.sp[i], archive.st[i], archive.kind[i], archive.src[i]], i * 4);
-      tag.set([seed[i], i, archive.species[archive.sp[i]].doubtful ? 1 : 0], i * 3);
+      const kind = archive.sp[i];
+      const doubt = archive.species[kind].doubtful ? 1 : 0;
+      tag.set([seed[i], i, doubt, buffers.span[i]], i * 4);
     }
     add('aWhen', when, 2);
     add('aWho', who, 4);
-    add('aTag', tag, 3);
+    add('aTag', tag, 4);
 
     const material = new ShaderMaterial({
       vertexShader: PARTICLE_VERTEX,
@@ -210,6 +229,8 @@ export function ParticleField({
         uMorph: { value: 1 },
         uVia: { value: via },
         uCross: { value: 0 },
+        uSpread: { value: 1 },
+        uAloft: { value: 0 },
         uArc: { value: 3 },
         uTime: { value: 0 },
         uScale: { value: 500 },
@@ -219,12 +240,12 @@ export function ParticleField({
         uPointer: { value: new Vector3(0, -999, 0) },
         uPush: { value: 0 },
         uWindow: { value: [0, 1440] },
-        uDayCursor: { value: -1 },
-        uSpecies: { value: -1 },
-        uStation: { value: -1 },
-        uKind: { value: -1 },
+        uDayCursor: { value: new Choice() },
+        uSpecies: { value: new Choice() },
+        uStation: { value: new Choice() },
+        uKind: { value: new Choice() },
         uPicked: { value: -1 },
-        uSweep: { value: -1 },
+        uSweep: { value: new Choice() },
         uGhosts: { value: 0 },
         uMirror: { value: 0 },
         uWing: { value: 0 },
@@ -232,7 +253,7 @@ export function ParticleField({
         uChant: { value: controls.current.chant },
         uTilt: { value: controls.current.tilt },
         uBowl: { value: controls.current.bowl },
-        uDayPoint: { value: -1 },
+        uDayPoint: { value: new Choice() },
         uSpin: { value: 0 },
         uWhirl: { value: 0 },
         uAspect: { value: 1.6 },
@@ -282,21 +303,44 @@ export function ParticleField({
     for (const name of names) field.geometry.getAttribute(name).needsUpdate = true;
     field.birds.changed(names);
   };
-  const flight = useRef({ t: 1, m: 1, arc: 3, crossing: false, hold: 0, loan: false });
+  const flight = useRef({
+    t: 1,
+    m: 1,
+    arc: 3,
+    crossing: false,
+    spread: 1,
+    /** How big, of their full size, they are on the wing; none if they do not take off. */
+    aloft: 0,
+    hold: 0,
+    loan: false,
+  });
 
   useLayoutEffect(() => {
     const b = field.buffers;
+    const swept = field.material.uniforms.uSweep.value as Choice;
+    const whirl = field.material.uniforms.uWhirl.value;
     // They leave from where their column has turned to.
     for (let i = 0; i < n; i += 1) {
       const rate = b.axis[i * 3 + 2];
       if (rate !== 0)
         turnAbout(b.to, i, b.axis[i * 3], b.axis[i * 3 + 1], controls.current.spin * rate);
+      // And from the petal as far as the hour had bent it.
+      else if (b.axis[i * 3] < 0 && swept.y > 0) {
+        const along = b.axis[i * 3 + 1];
+        const lean = petalLean(-b.axis[i * 3] - 1, swept.x);
+        const [shut, low] = petalAt(along, PETAL.shut);
+        const [r, y] = petalAt(along, PETAL.shut + (lean - PETAL.shut) * swept.y);
+        const out = Math.hypot(b.to[i * 3], b.to[i * 3 + 2]) || 1;
+        b.to[i * 3] *= 1 + ((r - shut) * whirl) / out;
+        b.to[i * 3 + 1] += (y - low) * whirl;
+        b.to[i * 3 + 2] *= 1 + ((r - shut) * whirl) / out;
+      }
     }
     controls.current.spin = 0;
     field.material.uniforms.uWhirl.value = 0;
     if (layout.axis) b.axis.set(layout.axis);
     else b.axis.fill(0);
-    const { m: t, arc: bow, crossing: high } = flight.current;
+    const { m: t, arc: bow, crossing: high, spread: wide, aloft: rise } = flight.current;
     const sky = via.toArray();
     for (let i = 0; i < n; i += 1) {
       const e = eased(t, b.seed[i]);
@@ -306,11 +350,18 @@ export function ParticleField({
       for (let c = 0; c < 3; c += 1) {
         const k = i * 3 + c;
         b.from[k] += (b.to[k] - b.from[k]) * e + b.scatter[k] * lift;
-        b.from[k] += (sky[c] + own[c] - b.from[k]) * over;
+        b.from[k] += (sky[c] + own[c] * wide - b.from[k]) * over;
         b.colorFrom[k] += (b.colorTo[k] - b.colorFrom[k]) * e;
       }
       b.sizeFrom[i] += (b.sizeTo[i] - b.sizeFrom[i]) * e;
+      if (rise > 0 && archive.src[i] === 0)
+        b.sizeFrom[i] = Math.max(
+          b.sizeFrom[i],
+          b.span[i] * rise * MathUtils.smoothstep(Math.sin(e * Math.PI), 0, 0.5)
+        );
     }
+    // Between the model and the lake they keep together over the water.
+    const low = route === 'flood' || route === 'drain';
     b.to.set(layout.position);
     b.colorTo.set(layout.color);
     b.sizeTo.set(layout.size);
@@ -322,7 +373,9 @@ export function ParticleField({
       t: 0,
       m: 0,
       arc,
-      crossing: route === 'sky',
+      crossing: route === 'sky' || low,
+      spread: low ? 0.45 : 1,
+      aloft: SOARING[route],
       // Nothing leaves the glass until the camera is down among the grains.
       hold: route === 'wine' ? 0.42 : 0,
       loan: route === 'unfurl',
@@ -383,21 +436,27 @@ export function ParticleField({
     u.uMorph.value = f.m;
     u.uArc.value = f.arc;
     u.uCross.value = f.crossing ? 1 : 0;
+    u.uSpread.value = f.spread;
+    u.uAloft.value = f.aloft;
     u.uTime.value = world.time;
     u.uDay.value = 1 - world.night;
     u.uPointer.value.copy(c.pointer);
     u.uPush.value += (c.pointerStrength - u.uPush.value) * ease(4);
     u.uDrift.value += (c.drift - u.uDrift.value) * ease(1.4);
-    u.uCreature.value += (c.creature - u.uCreature.value) * ease(1.6);
+    // On the way from one place to another they are birds, whatever they are there.
+    const aloft = f.aloft > 0 && f.t > 0.02 && f.t < 0.8;
+    const alive = aloft ? Math.max(c.creature, 0.9) : c.creature;
+    u.uCreature.value += (alive - u.uCreature.value) * ease(alive > c.creature ? 2.6 : 1.6);
     u.uWindow.value = c.window;
-    u.uDayCursor.value = c.dayCursor;
-    u.uDayPoint.value = c.dayPoint;
-    u.uSpecies.value = c.species;
-    u.uStation.value = c.station;
-    u.uKind.value = c.kind;
+    u.uDayCursor.value.follow(c.dayCursor, delta, true);
+    u.uDayPoint.value.follow(c.dayPoint, delta);
+    u.uSpecies.value.follow(c.species, delta);
+    u.uStation.value.follow(c.station, delta);
+    u.uKind.value.follow(c.kind, delta);
     u.uPicked.value = c.picked;
-    u.uSweep.value = c.sweep;
-    u.uWing.value += ((layout.guide ? 1 : 0) - u.uWing.value) * ease(layout.guide ? 2.4 : 1.2);
+    u.uSweep.value.follow(c.sweep, delta, true);
+    const wings = layout.guide || aloft ? 1 : 0;
+    u.uWing.value += (wings - u.uWing.value) * ease(wings ? 2.4 : 1.2);
     field.birds.mesh.visible = u.uWing.value > 0.01;
     const still = calm ? 0.25 : 1;
     u.uWhirl.value += ((f.t >= 1 ? 1 : 0) - u.uWhirl.value) * ease(1.2);

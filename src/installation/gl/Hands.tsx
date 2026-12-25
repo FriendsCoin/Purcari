@@ -24,6 +24,7 @@ import {
   type Layout,
 } from '../layouts';
 import { snoise } from '../noise';
+import { flick, tick } from '../ui/gesture';
 import type { World } from '../world';
 import type { Handle } from './Director';
 import type { FieldControls } from './ParticleField';
@@ -64,6 +65,8 @@ interface Props {
   /** The day is being turned to this minute, or null when the hand lets go. */
   onTurn: (minute: number | null) => void;
   onKnock: (glass: number) => void;
+  /** A stroke up (1) or down (-1) the screen. */
+  onFlick: (way: -1 | 1) => void;
   onDay: (day: number) => void;
   onLamp: (lantern: number) => void;
   onPetal: (hour: number) => void;
@@ -191,6 +194,10 @@ export function Hands(props: Props) {
       moved: boolean;
       /** Took hold of the ring rather than of the camera. */
       ring: boolean;
+      /** A finger on the strings or among the singers: it plays. */
+      plays: boolean;
+      id: number;
+      since: number;
     } | null = null;
     const minuteAt = (p: { x: number; y: number }) => dialAt(see.current(p.x, p.y));
     const local = (e: PointerEvent) => {
@@ -198,11 +205,28 @@ export function Hands(props: Props) {
       return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
     const press = (e: PointerEvent) => {
+      // One hand at a time.
+      if (down) return;
       const h = handle.current;
       const p = local(e);
+      const { key } = latest.current.act;
+      const finger = e.pointerType !== 'mouse' && progress.current >= 1;
+      const plays =
+        finger &&
+        ((key === 'choir' && singerAt(see.current(p.x, p.y), stands, 4) !== null) ||
+          (key === 'tail' && stringAt(see.current(p.x, p.y), strings, 2.4) !== null));
       const hit = latest.current.act.key === 'dial' && progress.current >= 1 ? minuteAt(p) : null;
       const ring = hit !== null && onRing(hit.radius);
-      down = { ...p, yaw: h.yaw, pitch: h.pitch, moved: false, ring };
+      down = {
+        ...p,
+        yaw: h.yaw,
+        pitch: h.pitch,
+        moved: false,
+        ring,
+        plays,
+        id: e.pointerId,
+        since: e.timeStamp,
+      };
       el.setPointerCapture(e.pointerId);
       latest.current.onTouch();
     };
@@ -220,7 +244,10 @@ export function Hands(props: Props) {
         if (!hit) singer = -1;
         else {
           baton.set(hit.stand.x, hit.high * hit.stand.height, hit.stand.z, 1);
-          if (hit.stand.species !== singer) latest.current.onConduct(hit.stand.species, hit.high);
+          if (hit.stand.species !== singer) {
+            latest.current.onConduct(hit.stand.species, hit.high);
+            if (down) tick(5);
+          }
           singer = hit.stand.species;
         }
       }
@@ -238,16 +265,19 @@ export function Hands(props: Props) {
         if (hit && hit.species !== plucked && sounded < 5) {
           latest.current.onConduct(hit.species, 0.35 + 0.65 * hit.high);
           sounded += 1;
+          if (down) tick(5);
         }
         plucked = hit ? hit.species : -1;
       }
     };
     const move = (e: PointerEvent) => {
+      if (down && e.pointerId !== down.id) return;
       const p = local(e);
       const before = at.current ?? p;
-      if (latest.current.act.key === 'choir' && !down && progress.current >= 1) conduct(before, p);
+      const free = (!down || down.plays) && progress.current >= 1;
+      if (latest.current.act.key === 'choir' && free) conduct(before, p);
       else controls.current.baton.w = 0;
-      if (latest.current.act.key === 'tail' && !down && progress.current >= 1) strum(before, p);
+      if (latest.current.act.key === 'tail' && free) strum(before, p);
       at.current = { ...p, type: e.pointerType };
       pointer.current.x = (p.x / el.clientWidth) * 2 - 1;
       pointer.current.y = 1 - (p.y / el.clientHeight) * 2;
@@ -259,6 +289,7 @@ export function Hands(props: Props) {
       const dy = p.y - down.y;
       if (!down.moved && Math.hypot(dx, dy) < 6) return;
       down.moved = true;
+      if (down.plays) return;
       el.style.cursor = 'grabbing';
       const h = handle.current;
       if (down.ring) {
@@ -275,6 +306,7 @@ export function Hands(props: Props) {
       controls.current.swing += (h.yaw - was) * 1.6;
     };
     const release = (e: PointerEvent) => {
+      if (down && e.pointerId !== down.id) return;
       const h = handle.current;
       h.held = false;
       h.touched = performance.now();
@@ -302,7 +334,10 @@ export function Hands(props: Props) {
         }
         if (now.act.key === 'index') {
           const glass = glassAt(see.current(p.x, p.y), places);
-          if (glass >= 0) now.onKnock(glass);
+          if (glass >= 0) {
+            now.onKnock(glass);
+            tick(12);
+          }
         }
         if (now.act.key === 'choir') {
           const { baton } = controls.current;
@@ -330,6 +365,11 @@ export function Hands(props: Props) {
         }
       }
       if (down?.ring && down.moved) latest.current.onTurn(null);
+      if (down?.moved && !down.ring && !down.plays && e.type === 'pointerup') {
+        const p = local(e);
+        const way = flick(p.x - down.x, p.y - down.y, e.timeStamp - down.since);
+        if (way && e.pointerType !== 'mouse') latest.current.onFlick(way);
+      }
       down = null;
       latest.current.onTouch();
     };

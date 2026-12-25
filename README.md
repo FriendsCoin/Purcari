@@ -144,6 +144,8 @@ fifteen WebAudio patches tuned per species in `audio.ts`. The piece says so.
 | Sweep over the choir    | Conduct it in «Хор»: singers answer, louder higher up          |
 | Strum the harp          | Species sound in «Редкие и мнимые», doubtful ones in the water |
 | Click a glass           | It rings in «Мера», lower the fuller it is                     |
+| Swipe up or down        | Next scene, the one before; on a touch screen                  |
+| Tip the phone           | Look round, and the wine in «Мера» sways                       |
 | `D`                     | Ledger: tables, filters by kind and hour, species search       |
 | `S`                     | Sound                                                          |
 | Space                   | Autoplay on or off; it resumes after 14 s without input        |
@@ -168,6 +170,9 @@ the hills of the summer, `gl/spiral.ts` winds it, `gl/harp.ts` strings the speci
   and takes the size back when there is room. Text is always at full size.
 - `gl/streak.ts` smears the picture along the camera's way for half a frame, as a shutter
   does; it is off whenever the camera is still.
+- `gl/choice.ts` lets a filter, a lit petal or the hour fade out where it stands, so nothing
+  switches in a single frame.
+- A phone starts at three quarters of its full size and climbs from there.
 - `?q=high`, `?q=low` and `?q=min` choose the quality by hand, `?pin` keeps the size fixed.
 
 ## Features
