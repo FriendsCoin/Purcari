@@ -1,12 +1,15 @@
 /**
- * Four measuring glasses, refracted for real: each pixel follows its ray through
+ * The measuring glasses, refracted for real: each pixel follows its ray through
  * wall, wine and wall again and looks up whatever sky it comes out facing. That is
  * why the shore hangs upside down in them, as it does in any full glass.
  */
 
 import {
+  AdditiveBlending,
   BackSide,
   BoxGeometry,
+  BufferAttribute,
+  BufferGeometry,
   Color,
   CustomBlending,
   DataTexture,
@@ -19,14 +22,16 @@ import {
   NearestFilter,
   OneFactor,
   OneMinusSrcAlphaFactor,
+  Points,
   RGBAFormat,
   ShaderMaterial,
   Vector2,
   Vector3,
+  Vector4,
 } from 'three';
 import type { Archive } from '../data';
-import { FIELD, GLASS, glassField, levelOf } from '../glassModel';
-import { SITE_X, strata } from '../layouts';
+import { FIELD, GLASS, glassField, innerRadius, levelOf } from '../glassModel';
+import { cellar, mulberry32, wineY, type Measure } from '../layouts';
 import { LAKE_MOON, type World } from '../world';
 import { HAZE, hazeUniforms } from './haze';
 
@@ -39,18 +44,23 @@ function fieldTexture() {
   return t;
 }
 
-/** Colour of the wine by height, one flat tone per species. */
-function wineTexture(archive: Archive) {
-  const N = 256;
-  const data = new Uint8Array(N * 4);
-  const layers = strata(archive);
-  for (let i = 0; i < N; i += 1) {
-    const at = (i + 0.5) / N;
-    const layer = layers.find(l => at < l.to) ?? layers[layers.length - 1];
-    const c = new Color(layer.tone);
-    data.set([c.r * 255, c.g * 255, c.b * 255, 255], i * 4);
-  }
-  const t = new DataTexture(data, N, 1, RGBAFormat);
+const DEPTH = 256;
+/** Colour of the wine by height, one flat tone per species; a row for each glass. */
+function wineTexture(row: Measure[]) {
+  const data = new Uint8Array(DEPTH * row.length * 4).fill(255);
+  const c = new Color();
+  const mean = { red: new Color('#c42f3f'), gold: new Color('#f3cd78') };
+  row.forEach(({ layers }, j) => {
+    for (let i = 0; i < DEPTH && layers.length; i += 1) {
+      const at = (i + 0.5) / DEPTH;
+      const layer = layers.find(l => at < l.to) ?? layers[layers.length - 1];
+      // Sixty rare species are a blend, not sixty stripes.
+      const own = Math.min(1, (layer.to - layer.from) / 0.035);
+      c.set(layer.tone).lerp(layer.seen ? mean.red : mean.gold, 1 - own);
+      data.set([c.r * 255, c.g * 255, c.b * 255, 255], (j * DEPTH + i) * 4);
+    }
+  });
+  const t = new DataTexture(data, DEPTH, row.length, RGBAFormat);
   t.minFilter = NearestFilter;
   t.magFilter = NearestFilter;
   t.needsUpdate = true;
@@ -60,7 +70,7 @@ function wineTexture(archive: Archive) {
 const FRAGMENT = /* glsl */ `
   uniform sampler2D uField, uWine;
   uniform vec3 uCentre, uZenith, uMid, uMoon;
-  uniform float uLevel, uFull, uAmount, uTime, uPixel, uBottom, uPerPoint, uStir, uInside;
+  uniform float uLevel, uRow, uAmount, uTime, uPixel, uBottom, uPerPoint, uStir, uInside;
   uniform vec2 uTilt;
   ${HAZE}
   varying vec3 vW;
@@ -198,12 +208,10 @@ const FRAGMENT = /* glsl */ `
             vec3 in2 = p + d * go * (float(s) + 0.5) * 0.25;
             // The layers lean with the surface, less the deeper they lie.
             float y = in2.y - dot(in2.xz, uTilt) * smoothstep(uBottom, uLevel, in2.y);
-            vec3 tone = texture2D(uWine, vec2((y - uBottom) / (uLevel - uBottom), 0.5)).rgb;
-            tone = mix(vec3(0.86, 0.93, 0.95), tone * tone, uFull);
-            glow += pass * tone * go * 0.0095 * uFull;
+            vec3 tone = texture2D(uWine, vec2((y - uBottom) / (uLevel - uBottom), uRow)).rgb;
+            tone *= tone;
+            glow += pass * tone * go * 0.0095;
             pass *= exp(log(max(tone, 0.006)) * go * 0.017);
-            // Clear water still holds some of the morning.
-            glow += pass * (uHorizon * 0.7 + uGlow * 0.3) * go * 0.0055 * (1.0 - uFull);
           }
         }
       }
@@ -231,16 +239,14 @@ const FRAGMENT = /* glsl */ `
     // Just inside the lip a ray can lose its way among the walls and come back black.
     c = max(c, scene(straight) * smoothstep(23.0, 25.0, first.y));
 
-    // Etched marks every half point, longer at the whole ones.
-    // They turn to face whoever is reading.
+    // A mark etched at every whole point. They turn to face whoever is reading.
     vec2 reader = cameraPosition.xz - uCentre.xz;
     float az = atan(first.x * reader.y - first.z * reader.x, dot(first.xz, reader));
     float point = (first.y - uBottom) / uPerPoint;
-    float half2 = floor(point * 2.0 + 0.5) * 0.5;
-    if (half2 > 0.25 && half2 < 2.75 && first.y > uBottom && !dive) {
-      float whole = step(abs(fract(half2 + 0.25) - 0.25), 0.01);
-      float line = 1.0 - smoothstep(0.35, 1.15, abs(point - half2) * uPerPoint / pixel);
-      c += vec3(0.7, 0.74, 0.8) * line * step(abs(az - 0.1), mix(0.09, 0.2, whole)) * 0.55;
+    float whole = floor(point + 0.5);
+    if (whole > 0.5 && whole < 3.5 && first.y > uBottom && !dive) {
+      float line = 1.0 - smoothstep(0.35, 1.15, abs(point - whole) * uPerPoint / pixel);
+      c += vec3(0.7, 0.74, 0.8) * line * step(abs(az - 0.1), 0.16) * 0.5;
     }
     float cover = 1.0 - clear * dot(pass, vec3(0.3334));
     // At a grazing angle a wall is all reflection, and thinner than a pixel can trace.
@@ -271,8 +277,82 @@ const FRAGMENT = /* glsl */ `
   }
 `;
 
+const RIBS = 17;
+/** A bubble for every voice, going up through the gold for as long as anyone looks. */
+function buildBubbles(row: Measure[], cups: Vector4[], shared: Record<string, { value: unknown }>) {
+  const rnd = mulberry32(2649);
+  const seat: number[] = [];
+  const run: number[] = [];
+  row.forEach((m, i) => {
+    const gold = m.layers.filter(l => !l.seen);
+    if (!gold.length) return;
+    const voices = gold.reduce((n, l) => n + l.count, 0);
+    for (let k = 0; k < voices; k += 1) {
+      seat.push(wineY(m, gold[0].from), levelOf(m.index), i);
+      // Threads of them come from a few points at the bottom, the rest from anywhere.
+      const thread = rnd() < 0.4 ? Math.floor(rnd() * 5) : -1;
+      const turn = thread < 0 ? rnd() * Math.PI * 2 : thread * 2.39996 + i;
+      const out = thread < 0 ? Math.sqrt(rnd()) * 0.92 : 0.2 + 0.13 * thread;
+      run.push(rnd(), 0.035 + 0.06 * rnd(), turn, out);
+    }
+  });
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(seat), 3));
+  g.setAttribute('aRun', new BufferAttribute(new Float32Array(run), 4));
+  const ribs = Array.from({ length: RIBS }, (_, i) =>
+    innerRadius(GLASS.bottom + ((GLASS.height - GLASS.bottom) * i) / (RIBS - 1))
+  );
+  const bubbles = new Points(
+    g,
+    new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      uniforms: { ...shared, uCups: { value: cups }, uRibs: { value: ribs }, uDense: { value: 1 } },
+      vertexShader: /* glsl */ `
+        attribute vec4 aRun; // phase, laps a second, which way from the middle, how far
+        uniform vec4 uCups[${row.length}]; // x, z, slope of the wine
+        uniform float uRibs[${RIBS}];
+        uniform float uTime, uPixel, uDense;
+        varying float vLit;
+        void main(){
+          vec4 cup = uCups[int(position.z + 0.5)];
+          float t = fract(aRun.x + uTime * aRun.y);
+          // A bubble gathers speed as it grows.
+          float y = mix(position.x, position.y, t * (0.55 + 0.45 * t));
+          float rib = clamp((y - ${GLASS.bottom.toFixed(1)}) / ${(GLASS.height - GLASS.bottom).toFixed(1)}, 0.0, 1.0) * ${(RIBS - 1).toFixed(1)};
+          int low = int(min(rib, ${(RIBS - 2).toFixed(1)}));
+          float r = mix(uRibs[low], uRibs[low + 1], rib - float(low)) * aRun.w;
+          float turn = aRun.z + 0.12 * sin(y * 2.2 + aRun.x * 40.0);
+          vec2 at = vec2(cos(turn), sin(turn)) * r;
+          vec4 w = vec4(cup.x + at.x, y + dot(at, cup.zw) * t, cup.y + at.y, 1.0);
+          float d = distance(w.xyz, cameraPosition);
+          float px = (0.1 + 0.16 * t) / (uPixel * d) * uDense;
+          // Smaller than a pixel it is fainter, not smaller.
+          vLit = smoothstep(0.0, 0.08, t) * min(1.0, px * px / 2.0) * (0.35 + 0.65 * smoothstep(0.9, 1.0, t));
+          gl_PointSize = clamp(px, 1.5, 9.0 * uDense);
+          gl_Position = projectionMatrix * viewMatrix * w;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uAmount;
+        varying float vLit;
+        void main(){
+          vec2 q = gl_PointCoord - 0.5;
+          float r = length(q) * 2.0;
+          // Bright where the light gets in and where it gets out.
+          float skin = smoothstep(1.0, 0.8, r) * (0.3 + 0.7 * smoothstep(0.35, 0.85, r));
+          gl_FragColor = vec4(vec3(1.0, 0.87, 0.56) * skin * vLit * uAmount * 0.8, 1.0);
+        }`,
+    })
+  );
+  bubbles.frustumCulled = false;
+  bubbles.renderOrder = 5;
+  return bubbles;
+}
+
 export interface Cup {
   x: number;
+  z: number;
   level: number;
   /** Slope of the wine's surface, and how fast it is changing. */
   tilt: Vector2;
@@ -287,7 +367,8 @@ const SWING = 38;
 export function buildGlasses(archive: Archive, world: World, fine: boolean) {
   const group = new Group();
   const field = fieldTexture();
-  const wine = wineTexture(archive);
+  const row = cellar(archive);
+  const wine = wineTexture(row);
   const box = new BoxGeometry(GLASS.reach * 2, GLASS.height + 0.2, GLASS.reach * 2);
   box.translate(0, GLASS.height / 2, 0);
   const shared = {
@@ -305,11 +386,12 @@ export function buildGlasses(archive: Archive, world: World, fine: boolean) {
   };
   const cups: Cup[] = [];
   const meshes: Array<Mesh<BoxGeometry, ShaderMaterial>> = [];
-  for (const site of archive.sites) {
-    const x = SITE_X[site.site] ?? 0;
+  row.forEach(({ x, z, index, layers }, i) => {
     const cup: Cup = {
       x,
-      level: levelOf(site.shannon),
+      z,
+      // A station that sent nothing has a dry glass.
+      level: layers.length ? levelOf(index) : GLASS.bottom - 1,
       tilt: new Vector2(),
       speed: new Vector2(),
       stir: { value: 0 },
@@ -325,12 +407,12 @@ export function buildGlasses(archive: Archive, world: World, fine: boolean) {
       defines: { STEPS: fine ? 56 : 48, BOUNCES: fine ? 7 : 6 },
       uniforms: {
         ...shared,
-        uCentre: { value: new Vector3(x, 0, 0) },
+        uCentre: { value: new Vector3(x, 0, z) },
         uLevel: { value: cup.level },
         uTilt: { value: cup.tilt },
         uStir: cup.stir,
         uInside: cup.inside,
-        uFull: { value: site.site === 'Purcari' ? 1 : 0 },
+        uRow: { value: (i + 0.5) / row.length },
       },
       vertexShader: /* glsl */ `
         varying vec3 vW;
@@ -341,15 +423,22 @@ export function buildGlasses(archive: Archive, world: World, fine: boolean) {
       fragmentShader: FRAGMENT,
     });
     const mesh = new Mesh(box, material);
-    mesh.position.x = x;
+    mesh.position.set(x, 0, z);
     mesh.renderOrder = 4;
     meshes.push(mesh);
     group.add(mesh);
-  }
+  });
+  const slopes = cups.map(cup => new Vector4(cup.x, cup.z, 0, 0));
+  const bubbles = buildBubbles(row, slopes, shared);
+  group.add(bubbles);
   return {
     group,
     uniforms: shared,
-    cups,
+    dense: bubbles.material.uniforms.uDense as { value: number },
+    /** Where each glass stands and how its wine lies: x, z and the slope. */
+    slopes,
+    /** The station each belongs to. */
+    stations: row.map(m => m.station),
     /** A knock on one of them, from the visitor's side. */
     knock(i: number) {
       cups[i].stir.value = 1;
@@ -363,10 +452,11 @@ export function buildGlasses(archive: Archive, world: World, fine: boolean) {
         cup.speed.x += push;
         cup.speed.addScaledVector(cup.tilt, -SWING * dt).multiplyScalar(Math.exp(-dt * 0.9));
         cup.tilt.addScaledVector(cup.speed, dt).clampLength(0, 0.16);
+        slopes[i].set(cup.x, cup.z, cup.tilt.x, cup.tilt.y);
         cup.stir.value *= Math.exp(-dt * 1.6);
         const within =
           Math.abs(eye.x - cup.x) < GLASS.reach + 0.4 &&
-          Math.abs(eye.z) < GLASS.reach + 0.4 &&
+          Math.abs(eye.z - cup.z) < GLASS.reach + 0.4 &&
           eye.y < GLASS.height + 0.6;
         cup.inside.value = within ? 1 : 0;
         const m = meshes[i].material;

@@ -6,7 +6,7 @@
 import { useMemo, useState } from 'react';
 import type { Act } from '../acts';
 import { clock, dateOf, nf, plural, type Archive, type Species } from '../data';
-import { SITE_RU } from '../layouts';
+import { SITE_RU, cellar } from '../layouts';
 
 export interface Filters {
   kind: number;
@@ -242,8 +242,48 @@ function Days({ archive, onPlaySummer }: Pick<Props, 'archive' | 'onPlaySummer'>
   );
 }
 
+const dec = (n: number) => n.toFixed(2).replace('.', ',');
+
+/** The glasses as numbers, in the order they stand: from the river up. */
+function Glasses({ archive, onPeek }: Pick<Props, 'archive' | 'onPeek'>) {
+  return (
+    <table className="table">
+      <thead>
+        <tr>
+          <th>Точка</th>
+          <th>Шеннон</th>
+          <th>Видов</th>
+          <th>Записей</th>
+        </tr>
+      </thead>
+      <tbody>
+        {cellar(archive).map(({ station, index, kinds }) => {
+          const s = archive.stations[station];
+          return (
+            <tr
+              key={s.id}
+              tabIndex={0}
+              onMouseEnter={() => onPeek({ station })}
+              onMouseLeave={() => onPeek(null)}
+              onFocus={() => onPeek({ station })}
+              onBlur={() => onPeek(null)}
+            >
+              <td>
+                {s.id}
+                <small>{s.alt} м</small>
+              </td>
+              <td>{kinds ? dec(index) : '–'}</td>
+              <td>{kinds || '–'}</td>
+              <td>{s.total ? nf.format(s.total) : '–'}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
 function Sites({ archive }: Pick<Props, 'archive'>) {
-  const dec = (n: number) => n.toFixed(2).replace('.', ',');
   return (
     <table className="table">
       <thead>
@@ -323,7 +363,13 @@ export function Ledger(props: Props) {
           <StationTable {...props} />
         )}
         {act.key === 'season' && <Days {...props} />}
-        {act.key === 'index' && <Sites archive={archive} />}
+        {act.key === 'index' && (
+          <>
+            <Glasses {...props} />
+            <h3>Соседние площадки сети</h3>
+            <Sites archive={archive} />
+          </>
+        )}
         {(act.key === 'choir' || act.key === 'tail' || act.key === 'dial') && (
           <>
             <h3>{plural(archive.meta.species, 'вид', 'вида', 'видов')}</h3>

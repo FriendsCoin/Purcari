@@ -62,7 +62,7 @@ interface Props {
   gain: React.MutableRefObject<number>;
   /** Written with the patch of sky the flock crosses between stages. */
   via: Vector3;
-  /** Middle of the wine in Purcari's glass. */
+  /** Middle of the wine in the nearest glass. */
   bowl: Vector3;
   /** Hour to light the world by while an act plays through the day, or null. */
   hourOverride: React.MutableRefObject<number | null>;

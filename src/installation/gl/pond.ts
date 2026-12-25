@@ -148,6 +148,16 @@ function water(geometry: PlaneGeometry | CircleGeometry, mirror: number) {
   texture.minFilter = LinearMipmapLinearFilter;
   texture.anisotropy = 8;
   surface.rotation.x = -Math.PI / 2;
+  // The mirror's own camera sees left and right changed over, so a lens shifted to one side
+  // has to be shifted to the other in it. Otherwise the mirror ends short of the frame, and
+  // from there on the water repeats the last column of it.
+  const reflect = surface.onBeforeRender;
+  surface.onBeforeRender = (gl, scene, camera, ...rest) => {
+    const lens = camera.projectionMatrix.elements;
+    lens[8] = -lens[8];
+    reflect.call(surface, gl, scene, camera, ...rest);
+    lens[8] = -lens[8];
+  };
   return surface;
 }
 

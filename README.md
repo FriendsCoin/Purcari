@@ -31,21 +31,21 @@ rendering quality.
 
 ### The scenes
 
-|     | Scene           | Hour        | What the records become                                                                                                                                                                                                                         |
-| --- | --------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Живой архив     | 21:03       | A murmuration over the château and its pond, every bird flying for itself and shying from the hand; the photographed animals watch from the grass                                                                                               |
-| 2   | Долина          | 06:12       | Sunrise through the mist over the Dniester; a flock wheels over each station's true coordinate, as high as its records are many, and goes up when touched                                                                                       |
-| 3   | Станции         | 21:12       | A string of paper lanterns over each station, one per day, as tall as that day's records, a hoop for every 25; voices cross the vines as rings of light                                                                                         |
-| 4   | Сутки           | sweeps 24 h | A model of the valley inside a ring of the sky of 4 August; the sun rides the hand and lights it. Voices are 24 petals, as long as their hour was loud, opening as the hand comes (Linnaeus's flower clock); photographs are the stamens        |
-| 5   | Лето            | night       | A disc over the water, wound out from its middle one turn a day for 80 days, each in the colours of its own sky and rising where the records crowd (log scale), under the real phases of the moon                                               |
-| 6   | Хор             | night       | 115 bird species turned in glass on a lake, seated by kind of voice: as tall as the species was heard often, as wide at each height as it sang at that hour (03:00 at the foot, the next night at the crown). The animals listen from the reeds |
-| 7   | Редкие и мнимые | night       | Rank abundance as a harp: a string of records per species, the small hours at the water and the evening on top; suspect identifications have strings only in the reflection                                                                     |
-| 8   | Мера            | 05:06       | Four wine glasses filled to the Shannon index of four E1C sites; only Purcari's holds records, in layers by species, while the voices fly off in wedges, one species to each                                                                    |
+|     | Scene       | Hour        | What the records become                                                                                                                                                                                                                                                                                   |
+| --- | ----------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Живой архив | 21:03       | A murmuration over the château and its pond, every bird flying for itself and shying from the hand; the photographed animals watch from the grass                                                                                                                                                         |
+| 2   | Долина      | 06:12       | Sunrise through the mist over the Dniester; a flock wheels over each station's true coordinate, as high as its records are many, and goes up when touched                                                                                                                                                 |
+| 3   | Станции     | 21:12       | A string of paper lanterns over each station, one per day, as tall as that day's records, a hoop for every 25; voices cross the vines as rings of light                                                                                                                                                   |
+| 4   | Сутки       | sweeps 24 h | A model of the valley inside a ring of the sky of 4 August; the sun rides the hand and lights it. Voices are 24 petals, as long as their hour was loud, opening as the hand comes (Linnaeus's flower clock); photographs are the stamens                                                                  |
+| 5   | Лето        | night       | A disc over the water, wound out from its middle one turn a day for 80 days, each in the colours of its own sky and rising where the records crowd (log scale), under the real phases of the moon                                                                                                         |
+| 6   | Хор         | night       | 115 bird species turned in glass on a lake, seated by kind of voice: as tall as the species was heard often, as wide at each height as it sang at that hour (03:00 at the foot, the next night at the crown). The animals listen from the reeds                                                           |
+| 7   | Арфа        | night       | Rank abundance as a harp: a string for each of the 126 species, as long as its records are many, the small hours at the water and the evening on top. Whoever sings shakes the string, and the name stands over it for as long                                                                            |
+| 8   | Мера        | 05:06       | A wine glass for each of the ten stations, from the river up the slope, filled to the Shannon index of its own records: what the cameras saw is red, what the microphones heard is gold, a layer to a species. Two stations sent nothing and stand empty. The voices leave in wedges, one species to each |
 
 Neighbouring scenes are joined by a passage of their own, each a single shot
 (`gl/routes.ts`): the valley turns out to be the model as the camera backs away
 from it, a lake rises round the model and swallows it, and the last scene ends in
-Purcari's glass, through the wine and up out of the château's pond. Any other jump
+the nearest glass, through the wine and up out of the château's pond. Any other jump
 goes by way of the sky. Left alone, time only runs forward.
 
 ### Reading the data honestly
@@ -69,8 +69,9 @@ the result contradicts itself.
 - **Effort.** The recorder listens for the first ten minutes of each hour, the
   cameras wait continuously, and our acoustic export covers only 31 July to
   13 August. The two networks are never put on a common scale.
-- **Sites.** The other three sites in _Мера_ are known only by their indices, so
-  their glasses hold clear water.
+- **Glasses.** A full glass in _Мера_ also tells what watched that spot: a microphone names many
+  more species than a camera, and not every station had one. The other three sites of the network
+  are known only by their indices; the ledger lists them there.
 - **Flocks.** One bird is one record. How it flies is a simulation (Reynolds' rules,
   seven neighbours each), not something anybody tracked. A flinch passes from bird to bird,
   which is the band of light that runs through a flock.
@@ -125,31 +126,46 @@ drawn to an image by `sign.py`.
 
 ### Sound
 
-The archive holds names and times, not recordings, so the voices are synthesised:
-fifteen WebAudio patches tuned per species in `audio.ts`. The piece says so.
+The archive holds names and times, not recordings. The voices are other people's, a phrase of
+each species under a free licence (CC0, CC BY, CC BY-SA; nothing non-commercial): most of them from
+iNaturalist, the rest from xeno-canto by way of Wikimedia Commons. `assets/voices-credits.json` and «О работе» name
+the recordist, the source and the licence of each. The few species without one are synthesised:
+fifteen WebAudio patches in `audio.ts`.
+
+`scripts/voices` makes the pack (Python with numpy, scipy and `birdnet`, and ffmpeg):
+
+```bash
+python scripts/voices/find.py <work>    # look the recordings up and fetch them, slowly
+python scripts/voices/score.py <work>   # BirdNET finds where in each its bird is clearest
+python scripts/voices/cut.py <work>     # one phrase each, cleaned and levelled
+```
+
+`find.py` honours the pauses the servers ask for, so it can take hours; it picks up where it left
+off, and a recording from xeno-canto takes the place of any other. `choice.json` holds the phrases
+picked by eye from the sonograms; names in `<work>/skip.json` are passed over.
 
 ### Controls
 
-| Input                   | Action                                                         |
-| ----------------------- | -------------------------------------------------------------- |
-| Drag                    | Swing the camera; it drifts back                               |
-| Click a bird or eyes    | Read that record                                               |
-| Reach into a flock      | It parts round the hand, in «Живой архив» and «Долина»         |
-| Click a flock           | It goes up and its station is heard, in «Долина»               |
-| `←` `→`, wheel, `1`–`8` | Change scene                                                   |
-| Drag the ring of sky    | Turn the day, in «Сутки»                                       |
-| Click a petal           | Call the day to that hour, in «Сутки»                          |
-| Point at a lantern      | Read that station's day in «Станции»; click to hear it         |
-| Point at a turn         | Read that day in «Лето»; click to hear it                      |
-| Sweep over the choir    | Conduct it in «Хор»: singers answer, louder higher up          |
-| Strum the harp          | Species sound in «Редкие и мнимые», doubtful ones in the water |
-| Click a glass           | It rings in «Мера», lower the fuller it is                     |
-| Swipe up or down        | Next scene, the one before; on a touch screen                  |
-| Tip the phone           | Look round, and the wine in «Мера» sways                       |
-| `D`                     | Ledger: tables, filters by kind and hour, species search       |
-| `S`                     | Sound                                                          |
-| Space                   | Autoplay on or off; it resumes after 14 s without input        |
-| `Esc`                   | Close what is open, then clear filters                         |
+| Input                   | Action                                                        |
+| ----------------------- | ------------------------------------------------------------- |
+| Drag                    | Swing the camera; it drifts back                              |
+| Click a bird or eyes    | Read that record                                              |
+| Reach into a flock      | It parts round the hand, in «Живой архив» and «Долина»        |
+| Click a flock           | It goes up and its station is heard, in «Долина»              |
+| `←` `→`, wheel, `1`–`8` | Change scene                                                  |
+| Drag the ring of sky    | Turn the day, in «Сутки»                                      |
+| Click a petal           | Call the day to that hour, in «Сутки»                         |
+| Point at a lantern      | Read that station's day in «Станции»; click to hear it        |
+| Point at a turn         | Read that day in «Лето»; click to hear it                     |
+| Sweep over the choir    | Conduct it in «Хор»: singers answer, louder higher up         |
+| Strum the harp          | Species answer one by one in «Арфа»                           |
+| Point at a glass        | Read that station in «Мера»; click to ring it and hear a bird |
+| Swipe up or down        | Next scene, the one before; on a touch screen                 |
+| Tip the phone           | Look round, and the wine in «Мера» sways                      |
+| `D`                     | Ledger: tables, filters by kind and hour, species search      |
+| `S`                     | Sound                                                         |
+| Space                   | Autoplay on or off; it resumes after 14 s without input       |
+| `Esc`                   | Close what is open, then clear filters                        |
 
 ### Code
 

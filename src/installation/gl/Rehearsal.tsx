@@ -16,6 +16,7 @@ import {
   type Scene,
   type ShaderMaterial,
   type Texture,
+  type WebGLRenderer,
 } from 'three';
 import type { Flight } from './Director';
 
@@ -86,6 +87,27 @@ interface Sleeper {
   parts: Drawn[];
 }
 
+/**
+ * When all of these are ready. three's own `compileAsync` waits for ever, and throws where
+ * nobody can catch it, if one of them is thrown away meanwhile, as a change of quality does.
+ */
+function built(gl: WebGLRenderer, materials: Set<Material>) {
+  const waiting = new Set(materials);
+  return new Promise<void>(resolve => {
+    const look = () => {
+      for (const m of waiting) {
+        const { currentProgram } = gl.properties.get(m) as {
+          currentProgram?: { isReady(): boolean };
+        };
+        if (!currentProgram || currentProgram.isReady()) waiting.delete(m);
+      }
+      if (waiting.size) setTimeout(look, 10);
+      else resolve();
+    };
+    setTimeout(look, 10);
+  });
+}
+
 export function Rehearsal({
   flight,
   samples,
@@ -138,7 +160,7 @@ export function Rehearsal({
     if (root) {
       gl.setRenderTarget(s.target);
       lending('visible', lights(root), () => {
-        s.building.push(gl.compileAsync(root, camera, scene));
+        s.building.push(built(gl, gl.compile(root, camera, scene)));
       });
       gl.setRenderTarget(null);
       for (const o of parts) s.known.set(o, versionOf(o));

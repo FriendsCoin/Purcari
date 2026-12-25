@@ -29,6 +29,7 @@ import {
 import type { Archive } from '../data';
 import { CHOIR_STEP, FIGURE, choirSeats, figureOf, heardOf, singerHeight } from '../layouts';
 import { hourColor } from '../theme';
+import { SWELL } from '../voices';
 import { LAKE_MOON, type World } from '../world';
 import { CHANTS } from './harp';
 import { HAZE, hazeUniforms } from './haze';
@@ -53,7 +54,13 @@ function blank(around: number, up: number): InstancedBufferGeometry {
   return g;
 }
 
-export function buildSingers(archive: Archive, world: World, chant: Vector2[], fine: boolean) {
+export function buildSingers(
+  archive: Archive,
+  world: World,
+  chant: Vector2[],
+  swell: DataTexture,
+  fine: boolean
+) {
   const group = new Group();
   // Farthest first: glass in front has to be laid over the glass behind it.
   const seats = [...choirSeats(archive).seats.values()]
@@ -91,6 +98,7 @@ export function buildSingers(archive: Archive, world: World, chant: Vector2[], f
     uProfile: { value: profile },
     uHours: { value: hours },
     uChant: { value: chant },
+    uSwell: { value: swell },
     uBaton: { value: new Vector4() },
     uLevel: { value: 0 },
     uTime: { value: 0 },
@@ -108,6 +116,7 @@ export function buildSingers(archive: Archive, world: World, chant: Vector2[], f
       attribute vec3 aWho;  // species, row of the profile, seed
       uniform sampler2D uProfile;
       uniform vec2 uChant[${CHANTS}];
+      ${SWELL}
       uniform vec4 uBaton;
       uniform float uLevel, uTime;
       varying vec3 vW, vN;
@@ -122,8 +131,9 @@ export function buildSingers(archive: Archive, world: World, chant: Vector2[], f
         for (int i = 0; i < ${CHANTS}; i++) {
           if (abs(aWho.x - uChant[i].x) > 0.5) continue;
           float age = max(uTime - uChant[i].y, 0.0);
+          // The phrase goes up the glass as it is heard, its first note foremost.
           float front = y - age * 9.0;
-          voiced = max(voiced, exp(-front * front * 0.5 - age * 0.7));
+          voiced = max(voiced, max(swell(aWho.x, age - y / 9.0), 0.5 * exp(-front * front * 0.5 - age * 0.7)));
           // What it leaves behind goes on ringing for a while.
           held = max(held, smoothstep(0.6, -0.8, front) * exp(-age * 0.9));
         }

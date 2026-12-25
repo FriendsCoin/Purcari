@@ -7,6 +7,7 @@
 
 import { nf, plural, type Archive } from './data';
 import {
+  cellar,
   layoutChoir,
   layoutDial,
   layoutEstate,
@@ -211,16 +212,13 @@ export const ACTS: Act[] = [
   },
   {
     key: 'tail',
-    title: 'Редкие и мнимые',
-    line: a =>
-      `Десять видов дают ${top10(a)} % записей. Сомнительные виды оставлены только в отражении: над водой их нет.`,
+    title: 'Арфа',
+    line: () =>
+      'Струна — вид, её длина — сколько раз его записали. Проведите по струнам, и птицы ответят.',
     figures: a => [
-      [String(a.species.filter(s => s.count === 1).length), 'видов встречены раз'],
-      [String(a.meta.doubtful), 'видов под сомнением'],
-      [
-        String([...a.species].map(s => s.count).sort((x, y) => x - y)[a.species.length >> 1]),
-        'записей — медиана',
-      ],
+      [String(a.meta.species), 'видов и струн'],
+      [`${top10(a)} %`, 'дают 10 видов'],
+      [String(a.species.filter(s => s.count === 1).length), 'встречены раз'],
     ],
     hour: 2.4,
     stage: 'lake',
@@ -238,20 +236,22 @@ export const ACTS: Act[] = [
     key: 'index',
     title: 'Мера',
     line: () =>
-      'Высота в бокале — индекс Шеннона по камерам. Вино только у Пуркар: от других площадок у нас одни числа, без записей.',
+      'Бокал — одна точка, от Днестра вверх по склону: чем разнообразнее там жизнь, тем он полнее. Красное увидели камеры, золотое услышали микрофоны.',
     figures: a => {
-      const s = a.sites.find(x => x.site === 'Purcari');
+      const row = cellar(a);
+      const best = row.reduce((m, x) => (x.index > m.index ? x : m));
+      const { id } = a.stations[best.station];
       return [
-        [(s?.shannon ?? 0).toFixed(2).replace('.', ','), 'индекс Шеннона'],
-        [(s?.simpson ?? 0).toFixed(2).replace('.', ','), 'индекс Симпсона'],
-        [String(s?.richness ?? 0), 'видов на камерах'],
+        [best.index.toFixed(2).replace('.', ','), `индекс на ${id}`],
+        [String(best.kinds), `видов на ${id}`],
+        [String(row.filter(m => !m.kinds).length), 'точки без записей'],
       ];
     },
     hour: 5.1,
     stage: 'lake',
-    shot: { eye: [0, 14.5, 89], at: [0, 12.5, 0], fov: 38 },
-    // The row seen from its full end, one glass behind another.
-    tall: { eye: [70, 15, 44], at: [10, 11.5, 0], fov: 39 },
+    shot: { eye: [0, 15, 92], at: [0, 11, 0], fov: 38 },
+    // Upright the row goes up the frame from corner to corner, seen from above.
+    tall: { eye: [46, 34, 92], at: [-7, 6, -34], fov: 42 },
     shift: [0.03, 0.03],
     sway: 0.05,
     reach: [0.4, 0.25],

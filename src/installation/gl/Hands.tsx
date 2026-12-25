@@ -11,7 +11,7 @@ import { Vector3, type Vector4 } from 'three';
 import type { Act } from '../acts';
 import type { Archive } from '../data';
 import {
-  SITE_X,
+  cellar,
   choirSeats,
   flocks,
   lanterns,
@@ -82,7 +82,7 @@ export function Hands(props: Props) {
   const last = useRef({ hover: -1, scan: 0, ripple: 0, rx: 0, rz: 0 });
   const water = useRef(new Vector3()).current;
   const v = useRef(new Vector3()).current;
-  const places = useMemo(() => archive.sites.map(s => SITE_X[s.site] ?? 0), [archive]);
+  const places = useMemo(() => cellar(archive), [archive]);
   const stands = useMemo(
     () =>
       [...choirSeats(archive).seats.values()].map(
@@ -94,7 +94,7 @@ export function Hands(props: Props) {
     () =>
       archive.species.map(s => {
         const [x, z] = tailAt(archive, s.id);
-        return { species: s.id, x, z, height: stringHeight(s), below: s.doubtful };
+        return { species: s.id, x, z, height: stringHeight(s) };
       }),
     [archive]
   );
@@ -138,9 +138,7 @@ export function Hands(props: Props) {
       if (c.species >= 0 && archive.sp[i] !== c.species) continue;
       if (archive.minute[i] < c.window[0] || archive.minute[i] > c.window[1]) continue;
       const x = layout.position[i * 3];
-      // A species that lives in the mirror is found where the mirror shows it.
-      const flip = c.ghosts && archive.species[archive.sp[i]].doubtful ? -1 : 1;
-      const y = layout.position[i * 3 + 1] * flip;
+      const y = layout.position[i * 3 + 1];
       const z = layout.position[i * 3 + 2];
       const flies = c.live !== null && archive.src[i] === 0;
       const k = flies ? 0 : drift * (1 - archive.src[i] * act.creature);
@@ -434,10 +432,11 @@ export function Hands(props: Props) {
         : -1;
     let under = lamp >= 0 || petal >= 0 || flock >= 0 ? 'pointer' : '';
     let day = -1;
+    const glass = free && act.key === 'index' ? glassAt(sight(p.x, p.y), places) : -1;
+    if (glass >= 0) under = 'pointer';
     if (free && hit < 0 && petal < 0) {
       const line = sight(p.x, p.y);
       if (act.key === 'season') day = dayAt(line, archive);
-      else if (act.key === 'index' && glassAt(line, places) >= 0) under = 'pointer';
       else if (act.key === 'dial') {
         const at2 = dialAt(line);
         if (at2 && onRing(at2.radius)) under = 'grab';
@@ -448,6 +447,7 @@ export function Hands(props: Props) {
     controls.current.lamp = lamp;
     controls.current.petal = petal;
     controls.current.flock = flock;
+    controls.current.glass = glass;
     if (!handle.current.held && gl.domElement.style.cursor !== 'grabbing')
       gl.domElement.style.cursor = hit < 0 ? under : 'pointer';
     if (hit === l.hover) return;

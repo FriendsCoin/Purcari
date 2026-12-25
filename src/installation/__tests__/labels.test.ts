@@ -2,7 +2,7 @@ import payload from '../../../public/installation.json';
 import { widen, type Landscape, type Payload } from '../data';
 import { labelsFor } from '../labels';
 import { GLASS, levelOf } from '../glassModel';
-import { moons, strata, wineY } from '../layouts';
+import { cellar, moons, stringHeight, wineY } from '../layouts';
 import landscape from '../../../public/landscape.json';
 
 const archive = widen(payload as unknown as Payload, landscape as unknown as Landscape);
@@ -28,13 +28,11 @@ describe('labels', () => {
     }
   });
 
-  // They are drawn only in the mirror, so their names have to hang there too.
-  it('names doubtful species under the water and no others', () => {
+  it('hangs the name of a species over the top of its string', () => {
     const named = labelsFor(archive, 'tail').filter(l => l.species !== undefined);
-    expect(named.some(l => l.at[1] < 0)).toBe(true);
-    for (const l of named) {
-      expect(l.at[1] < 0).toBe(archive.species[l.species ?? -1].doubtful);
-    }
+    expect(named.length).toBeGreaterThan(4);
+    for (const l of named)
+      expect(l.at[1]).toBeCloseTo(1 + stringHeight(archive.species[l.species ?? -1]));
   });
 
   it('gives every label in a scene its own id', () => {
@@ -46,23 +44,46 @@ describe('labels', () => {
 });
 
 describe('glasses', () => {
-  it('fill to the index, in order, without spilling', () => {
-    const levels = [...archive.sites]
-      .sort((a, b) => a.shannon - b.shannon)
-      .map(s => levelOf(s.shannon));
-    expect(levels).toEqual([...levels].sort((a, b) => a - b));
-    expect(levels[0]).toBeGreaterThan(GLASS.bottom);
-    expect(levels[levels.length - 1]).toBeLessThan(GLASS.height);
+  const row = cellar(archive);
+
+  it('are one for every station, from the river up', () => {
+    expect(row.map(m => m.station).sort((a, b) => a - b)).toEqual(
+      archive.stations.map((_, i) => i)
+    );
+    const heights = row.map(m => archive.stations[m.station].alt);
+    expect(heights).toEqual([...heights].sort((a, b) => a - b));
   });
 
-  it('stack every photographed species, and nothing else, up to the brim of the wine', () => {
-    const layers = strata(archive);
-    const shown = layers.reduce((n, l) => n + l.species.camera, 0);
-    expect(shown).toBe(archive.src.reduce((n, src) => n + src, 0));
-    layers.forEach((l, i) => expect(l.from).toBeCloseTo(i ? layers[i - 1].to : 0));
-    expect(layers[layers.length - 1].to).toBeCloseTo(1);
-    const home = archive.sites.find(s => s.site === 'Purcari');
-    expect(wineY(archive, 1)).toBeCloseTo(levelOf(home?.shannon ?? 0));
+  it('fill to the index without spilling, and stay dry where nothing was recorded', () => {
+    for (const m of row) {
+      expect(levelOf(m.index)).toBeLessThan(GLASS.height - 1);
+      const { total, richness } = archive.stations[m.station];
+      expect(m.kinds).toBe(richness);
+      expect(m.layers.length > 0).toBe(total > 0);
+      if (total) expect(wineY(m, 1)).toBeCloseTo(levelOf(m.index));
+    }
+  });
+
+  it('hold every record of their station, the photographs under the voices', () => {
+    for (const { station, layers } of row) {
+      const { audio, camera } = archive.stations[station];
+      const sum = (seen: boolean) =>
+        layers.filter(l => l.seen === seen).reduce((n, l) => n + l.count, 0);
+      expect([sum(true), sum(false)]).toEqual([camera, audio]);
+      layers.forEach((l, i) => {
+        expect(l.from).toBeCloseTo(i ? layers[i - 1].to : 0);
+        if (i) expect(Number(l.seen)).toBeLessThanOrEqual(Number(layers[i - 1].seen));
+      });
+      if (layers.length) expect(layers[layers.length - 1].to).toBeCloseTo(1);
+    }
+  });
+
+  it('stand clear of one another', () => {
+    row.forEach((a, i) =>
+      row.slice(i + 1).forEach(b => {
+        expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(GLASS.reach * 2);
+      })
+    );
   });
 });
 

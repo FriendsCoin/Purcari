@@ -18,6 +18,7 @@ import {
   CHOIR_STEP,
   COLUMN_HEIGHT,
   DIAL,
+  cellar,
   FIGURE,
   PETAL,
   SEASON,
@@ -181,10 +182,10 @@ describe('touch', () => {
   });
 
   it('finds the glass in front and no glass between them', () => {
-    const places = [-28.5, -9.5, 9.5, 28.5];
-    const eye = new Vector3(0, 14.5, 89);
-    places.forEach((x, i) => {
-      expect(glassAt(ray(eye, new Vector3(x, 16, 0)), places)).toBe(i);
+    const places = cellar(archive);
+    const eye = new Vector3(0, 15, 92);
+    places.forEach(({ x, z }, i) => {
+      expect(glassAt(ray(eye, new Vector3(x, 16, z)), places)).toBe(i);
     });
     expect(glassAt(ray(eye, new Vector3(0, 60, 0)), places)).toBe(-1);
   });
@@ -314,7 +315,7 @@ describe('relief of the summer', () => {
 describe('harp', () => {
   const strings = archive.species.map(s => {
     const [x, z] = tailAt(archive, s.id);
-    return { species: s.id, x, z, height: stringHeight(s), below: s.doubtful };
+    return { species: s.id, x, z, height: stringHeight(s) };
   });
   const eye = new Vector3(31, 8, 50);
 
@@ -322,11 +323,8 @@ describe('harp', () => {
     for (const s of strings.slice(0, 40)) {
       for (const y of [s.height * 0.6, -s.height * 0.6]) {
         const hit = stringAt(ray(eye, new Vector3(s.x, y, s.z)), strings);
-        if (s.below && y > 0) expect(hit?.species).not.toBe(s.species);
-        else {
-          expect(hit?.species).toBe(s.species);
-          expect(hit?.high).toBeCloseTo(0.6, 1);
-        }
+        expect(hit?.species).toBe(s.species);
+        expect(hit?.high).toBeCloseTo(0.6, 1);
       }
     }
     expect(stringAt(ray(eye, new Vector3(0, 60, -20)), strings)).toBeNull();

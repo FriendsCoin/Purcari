@@ -41,7 +41,7 @@ const Macro = {
     uniform sampler2D tDiffuse;
     uniform vec3 uFocus;
     varying vec2 vUv;
-    float blur(float y){ float d = y - uFocus.x; return smoothstep(0.1, 0.52, abs(d)) * (d < 0.0 ? 1.0 : 0.8); }
+    float blur(float y){ float d = y - uFocus.x; return smoothstep(0.1, 0.52, abs(d)) * (d < 0.0 ? 0.5 : 0.8); }
     void main(){
       float r = blur(vUv.y) * uFocus.y;
       vec3 sum = texture2D(tDiffuse, vUv).rgb;
@@ -118,17 +118,18 @@ const Finish = {
       vec3 c = texture2D(tDiffuse, clamp(bent, 0.002, 0.998)).rgb;
       float light = folds(q * 5.0) * exp(-below * 2.2) + 0.45 * folds(q * 2.6 + 9.0);
       float gloom = exp(-max(below, 0.0) * 1.5);
-      vec3 wine = mix(vec3(0.1, 0.004, 0.014), vec3(0.46, 0.03, 0.055), gloom) + vec3(0.6, 0.09, 0.08) * light * 0.34 * (0.35 + 0.65 * gloom);
+      // The nearest glass is all voices, and voices are white wine.
+      vec3 wine = mix(vec3(0.15, 0.06, 0.01), vec3(0.62, 0.34, 0.07), gloom) + vec3(0.8, 0.52, 0.18) * light * 0.34 * (0.35 + 0.65 * gloom);
       // Fine bubbles, rising.
       vec2 b = vec2(q.x * 26.0, q.y * 26.0 - uTime * (3.0 + 2.0 * hash(vec2(floor(q.x * 26.0), 1.0))));
       vec2 s = fract(b) - 0.5;
       float bead = step(0.93, hash(floor(b))) * smoothstep(0.2, 0.14, length(s)) * (0.4 + 0.6 * smoothstep(0.05, 0.16, length(s - 0.05)));
-      wine += vec3(0.75, 0.3, 0.26) * bead * 0.35;
-      vec3 through = c * vec3(0.9, 0.16, 0.2) + vec3(0.05, 0.002, 0.008);
-      vec3 red = mix(through, wine, clamp(max(uWine.y, 0.55 * (1.0 - exp(-below * 2.4))), 0.0, 1.0));
-      c = mix(c, red, inside);
+      wine += vec3(1.0, 0.82, 0.5) * bead * 0.4;
+      vec3 through = c * vec3(0.98, 0.7, 0.3) + vec3(0.03, 0.013, 0.0);
+      vec3 gold = mix(through, wine, clamp(max(uWine.y, 0.55 * (1.0 - exp(-below * 2.4))), 0.0, 1.0));
+      c = mix(c, gold, inside);
       // The skin of the wine climbs the glass and catches the light.
-      c += vec3(1.0, 0.62, 0.55) * exp(-below * below * 36100.0) * 0.5;
+      c += vec3(1.0, 0.86, 0.62) * exp(-below * below * 36100.0) * 0.5;
       c *= 1.0 - 0.45 * exp(-(below - 0.014) * (below - 0.014) * 5625.0);
       return c;
     }

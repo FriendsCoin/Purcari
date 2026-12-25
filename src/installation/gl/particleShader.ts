@@ -77,10 +77,10 @@ uniform vec4 uBaton; // where the hand is among the singers, and whether
 uniform vec3 uGaze; // the pointer on the screen, and whether
 uniform vec2 uSung[8];
 uniform vec3 uPointer, uVia;
-uniform float uCross, uGhosts, uMirror;
+uniform float uCross, uMirror;
 uniform float uWing; // birds have wings of their own here, and fly on them
-uniform vec4 uBowl; // x, bottom, level, on
-uniform vec2 uTilt;
+uniform vec4 uWine[STATIONS]; // each station's glass: x, z, slope of the wine
+uniform float uPoured;
 
 ${SIMPLEX_3D}
 
@@ -158,7 +158,7 @@ void place(){
     for (int i = 0; i < ${CHANTS}; i++) {
       float age = max(uTime - uChant[i].y, 0.0);
       float front = pos.y - age * 9.0;
-      if (abs(aSpecies - uChant[i].x) < 0.5) voiced = max(voiced, exp(-front * front * 0.4 - age * 0.6));
+      if (abs(aSpecies - uChant[i].x) < 0.5) voiced = max(voiced, max(swell(aSpecies, age - pos.y / 9.0), 0.5 * exp(-front * front * 0.4 - age * 0.6)));
     }
     arm *= 1.0 + (0.4 * lifted + 1.1 * voiced) * stands;
     pos.xz = aAxis.xy + arm;
@@ -166,8 +166,11 @@ void place(){
   }
 
   // Grains in the wine lean with it.
-  vec2 inBowl = pos.xz - vec2(uBowl.x, 0.0);
-  pos.y += dot(inBowl, uTilt) * uBowl.w * smoothstep(uBowl.y, uBowl.z, pos.y) * step(length(inBowl), 8.0);
+  if (uPoured > 0.0) {
+    vec4 glass = uWine[int(aStation + 0.5)];
+    vec2 inBowl = pos.xz - glass.xy;
+    pos.y += dot(inBowl, glass.zw) * uPoured * smoothstep(10.0, 20.0, pos.y) * step(length(inBowl), 8.0);
+  }
 
   // Birds ride a shared current, so neighbours turn together; animals sit still.
   // Where they fly by themselves nothing carries them.
@@ -238,10 +241,6 @@ void place(){
     alpha = 1.4;
     size *= 2.2;
   }
-
-  // A doubtful record keeps its image in the water and loses its place above it.
-  alpha *= 1.0 - aTag.z * uGhosts * (1.0 - uMirror);
-  size *= 1.0 + 0.5 * aTag.z * uGhosts;
 }
 
 /** How much of a wingspan can be made out at this size on the screen. */

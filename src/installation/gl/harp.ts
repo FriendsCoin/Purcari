@@ -1,15 +1,15 @@
 /**
- * The rank of species strung as a harp: a string for each, as tall as its records are
- * many, hung from the curve they all make together. A string that sings also shakes.
+ * The species strung as a harp: a string for each, as tall as its records are many, hung
+ * from the curve they all make together. A string that sings also shakes.
  */
 
 import {
   AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
-  Camera,
   CatmullRomCurve3,
   Color,
+  type DataTexture,
   DoubleSide,
   Group,
   InstancedBufferAttribute,
@@ -22,6 +22,7 @@ import {
 import type { Archive } from '../data';
 import { stringHeight, tailAt } from '../layouts';
 import { INK } from '../theme';
+import { SWELL } from '../voices';
 import { Choice } from './choice';
 
 /** Voices that can be sounding at the same time. */
@@ -30,6 +31,7 @@ export const CHANTS = 12;
 /** How far a string of the species has swung sideways at a height, and how wide it blurs. */
 export const PLUCK = /* glsl */ `
   uniform vec2 uChant[${CHANTS}];
+  ${SWELL}
   vec2 pluck(float species, float y, float tall, float now){
     float at = clamp(y / tall, 0.0, 1.0);
     float reach = min(0.4, 0.05 + tall * 0.022);
@@ -37,7 +39,8 @@ export const PLUCK = /* glsl */ `
     for (int i = 0; i < ${CHANTS}; i++) {
       if (abs(species - uChant[i].x) > 0.5) continue;
       float age = max(now - uChant[i].y, 0.0);
-      float dies = exp(-age * 1.35) * smoothstep(0.0, 0.05, age) * reach;
+      // It shakes as its bird is heard, and rings on a little after.
+      float dies = (0.85 * swell(species, age) + 0.35 * exp(-age * 1.35)) * smoothstep(0.0, 0.05, age) * reach;
       float first = sin(3.14159 * at), second = sin(6.28318 * at);
       sum.x += dies * (first * cos(age * 27.0) + 0.4 * second * cos(age * 51.0) * exp(-age));
       sum.y += dies * (first + 0.3 * abs(second));
@@ -46,20 +49,18 @@ export const PLUCK = /* glsl */ `
   }
 `;
 
-export function buildHarp(archive: Archive, chant: Vector2[]) {
+export function buildHarp(archive: Archive, chant: Vector2[], swell: DataTexture) {
   const group = new Group();
   const uniforms = {
     uLevel: { value: 0 },
     uTime: { value: 0 },
     uChant: { value: chant },
+    uSwell: { value: swell },
     /** The one species being looked at, or −1. */
     uOnly: { value: new Choice() },
     /** World units a pixel covers at a distance of one. */
     uPixel: { value: 0.001 },
-    uMirror: { value: 0 },
   };
-  /** The camera the visitor looks through; the water has another. */
-  const seen: { by: Camera | null } = { by: null };
 
   const n = archive.species.length;
   const foot = new Float32Array(n * 4);
@@ -94,7 +95,7 @@ export function buildHarp(archive: Archive, chant: Vector2[]) {
         attribute vec4 aFoot; // x, z, height, species
         attribute vec2 aWho; // doubtful, seed
         uniform vec2 uOnly;
-        uniform float uTime, uPixel, uMirror;
+        uniform float uTime, uPixel;
         ${PLUCK}
         varying vec4 vS; // across, along, blur, voice
         varying vec2 vWho;
@@ -111,11 +112,13 @@ export function buildHarp(archive: Archive, chant: Vector2[]) {
           w += right * (position.x * wide + swing.x * 0.35);
           float voice = 0.0;
           for (int i = 0; i < ${CHANTS}; i++)
-            if (abs(aFoot.w - uChant[i].x) < 0.5) voice = max(voice, exp(-max(uTime - uChant[i].y, 0.0) * 1.1));
+            if (abs(aFoot.w - uChant[i].x) < 0.5) {
+              float age = max(uTime - uChant[i].y, 0.0);
+              voice = max(voice, max(swell(aFoot.w, age), 0.6 * exp(-age * 1.1)));
+            }
           vS = vec4(position.x, position.y, half1 / wide, voice);
           vWho = aWho;
-          // A doubtful species has a string only in the water.
-          vShow = mix(1.0, uMirror, aWho.x) * mix(1.0, mix(0.12, 1.6, step(abs(aFoot.w - uOnly.x), 0.5)), uOnly.y);
+          vShow = mix(1.0, mix(0.12, 1.6, step(abs(aFoot.w - uOnly.x), 0.5)), uOnly.y);
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,
       fragmentShader: /* glsl */ `
@@ -140,24 +143,19 @@ export function buildHarp(archive: Archive, chant: Vector2[]) {
   );
   strings.frustumCulled = false;
   strings.renderOrder = 8;
-  strings.onBeforeRender = (_r, _s, camera) => {
-    strings.material.uniforms.uMirror.value = camera === seen.by ? 0 : 1;
-    strings.material.uniformsNeedUpdate = true;
-  };
   group.add(strings);
 
   // The curve they hang from is the finding itself: a few common species, then a long tail.
-  const sure = archive.species.filter(s => !s.doubtful);
   const FINE = 8;
   const bend = new CatmullRomCurve3(
-    sure.map(s => {
+    archive.species.map(s => {
       const [x, z] = tailAt(archive, s.id);
       return new Vector3(x, stringHeight(s), z);
     }),
     false,
     'centripetal'
   );
-  const neck = bend.getPoints((sure.length - 1) * FINE);
+  const neck = bend.getPoints((n - 1) * FINE);
   const np: number[] = [];
   const nd: number[] = [];
   const ns: number[] = [];
@@ -221,5 +219,5 @@ export function buildHarp(archive: Archive, chant: Vector2[]) {
   beam.frustumCulled = false;
   beam.renderOrder = 8;
   group.add(beam);
-  return { group, uniforms, seen };
+  return { group, uniforms };
 }

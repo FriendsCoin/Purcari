@@ -233,6 +233,9 @@ const smooth = (a: number, b: number, x: number) => {
 const MOON = new Vector3(-0.45, 0.62, 0.55).normalize();
 /** Over the lake the moon hangs low ahead and lights the woods from behind. */
 export const LAKE_MOON = new Vector3(-0.19, 0.11, -0.975).normalize();
+/** By daybreak it has gone on westward, rad; in «Мера» it then looks out between two glasses. */
+const MOON_WEST = 0.094;
+const BEARING = Math.atan2(LAKE_MOON.x, -LAKE_MOON.z);
 const OPPOSITE = new Vector3();
 const moon = new Vector3();
 
@@ -249,6 +252,9 @@ export function updateWorld(w: World): void {
     a += Math.atan2(Math.sin(gap), Math.cos(gap)) * w.aloft;
   }
   w.sun.set(Math.sin(a) * Math.cos(el), Math.sin(el), -Math.cos(a) * Math.cos(el));
+  const west = BEARING + MOON_WEST * smooth(2.4, 5.1, w.hour) * smooth(12, 7, w.hour);
+  const flat = Math.hypot(LAKE_MOON.x, LAKE_MOON.z);
+  LAKE_MOON.set(Math.sin(west) * flat, LAKE_MOON.y, -Math.cos(west) * flat);
   const dark = smooth(-2, -7, elevation);
   w.key.copy(w.sun);
   // Keep the key light above the ground through the crossover.

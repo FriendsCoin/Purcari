@@ -7,9 +7,20 @@ import { useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Vector3 } from 'three';
 import type { Body, Label, Side } from '../labels';
+import { PHRASE } from '../voices';
+import type { World } from '../world';
 import type { FieldControls } from './ParticleField';
 
 export type LabelNodes = Map<string, HTMLElement>;
+
+/** The name of whoever is singing, put over them for as long as they do. */
+export interface Plate {
+  node: React.MutableRefObject<HTMLElement | null>;
+  /** Where to put it for a species, or null in a scene where nobody has a place. */
+  over: (species: number) => [number, number, number] | null;
+  /** Writes the species on it. */
+  write: (species: number) => void;
+}
 
 export interface Insets {
   top: number;
@@ -85,6 +96,8 @@ export function Labels({
   progress,
   insets,
   controls,
+  plate,
+  world,
 }: {
   labels: Label[];
   bodies: Body[];
@@ -92,8 +105,11 @@ export function Labels({
   progress: React.MutableRefObject<number>;
   insets: React.MutableRefObject<Insets>;
   controls: React.MutableRefObject<FieldControls>;
+  plate: Plate;
+  world: World;
 }) {
   const { camera, size } = useThree();
+  const sung = useRef({ since: -1, w: 0, h: 0, level: 0, x: 0, y: 0 }).current;
   const v = useRef(new Vector3()).current;
   const seen = useRef(new WeakMap<Label, Shown>()).current;
 
@@ -113,6 +129,37 @@ export function Labels({
       return { foot, top: screen(), girth };
     });
     const taken: Box[] = [];
+    // The singer's name goes first, and the others make way for it.
+    const el0 = plate.node.current;
+    if (el0) {
+      let last = controls.current.chant[0];
+      for (const c of controls.current.chant) if (c.y > last.y) last = c;
+      const at = last.x >= 0 && world.time - last.y < PHRASE ? plate.over(last.x) : null;
+      if (at && ready) {
+        if (last.y !== sung.since) {
+          plate.write(last.x);
+          sung.since = last.y;
+          sung.w = el0.offsetWidth;
+          sung.h = el0.offsetHeight;
+          sung.level = Math.min(sung.level, 0.35);
+        }
+        v.set(...at);
+        const [px, py] = screen();
+        // A flag on the string: its pole is the left edge, unless there is no room to fly it.
+        const back = px + sung.w > size.width - m.right;
+        sung.x = Math.max(14, back ? px - sung.w : px);
+        // On a phone the name would lie on the strings: it goes above them all, on a long line.
+        const high = size.width < 600;
+        sung.y = high ? m.top : Math.max(m.top, py - sung.h);
+        el0.style.height = high ? `${Math.max(sung.h, py - m.top).toFixed(1)}px` : '';
+        el0.classList.toggle('voice--back', back);
+        taken.push([sung.x, sung.y, sung.x + sung.w, sung.y + sung.h]);
+      }
+      sung.level += ((at && ready ? 1 : 0) - sung.level) * (1 - Math.exp(-delta * (at ? 12 : 4)));
+      el0.style.transform = `translate3d(${sung.x.toFixed(1)}px, ${sung.y.toFixed(1)}px, 0)`;
+      el0.style.opacity = sung.level.toFixed(2);
+      el0.style.visibility = sung.level < 0.02 ? 'hidden' : 'visible';
+    }
     const free = (b: Box, gap: number) =>
       b[0] > 12 &&
       b[2] < size.width - m.right &&

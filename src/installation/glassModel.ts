@@ -45,7 +45,7 @@ const INNER: P[] = [
   [0, 10],
 ];
 
-export const GLASS = { height: 26.9, reach: 8.1, bottom: 10, perPoint: 5.7 };
+export const GLASS = { height: 26.9, reach: 8.1, bottom: 10, perPoint: 4.2 };
 /** Height of the wine for an index value: linear, from the bottom of the bowl. */
 export const levelOf = (shannon: number) => GLASS.bottom + shannon * GLASS.perPoint;
 

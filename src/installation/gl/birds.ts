@@ -101,6 +101,7 @@ export function buildBirds(
     vertexShader: BIRD_VERTEX,
     fragmentShader: BIRD_FRAGMENT,
     side: DoubleSide,
+    defines: { STATIONS: (uniforms.uWine.value as unknown[]).length },
     uniforms: Object.assign(uniforms, {
       uPlumage: { value: table },
       uSun: { value: world.sun },

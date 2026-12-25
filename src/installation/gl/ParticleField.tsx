@@ -28,6 +28,7 @@ import { Murmuration, type Threat } from '../flock';
 import { MODEL, PETAL, petalAt, petalLean, turnAbout, type Layout } from '../layouts';
 import type { World } from '../world';
 import { spread } from '../plumage';
+import { swellTexture } from '../voices';
 import { buildBirds } from './birds';
 import { Choice } from './choice';
 import { sizeToTarget } from './points';
@@ -50,8 +51,6 @@ export interface FieldControls {
   sweep: number;
   creature: number;
   drift: number;
-  /** Leaves the doubtful species only in the mirror. */
-  ghosts: boolean;
   /** Recently sung records: (index, world time). */
   sung: Vector2[];
   /** Species singing as one, the latest few: (id, world time). */
@@ -62,9 +61,12 @@ export interface FieldControls {
   gaze: Vector2;
   /** Seconds the columns of this act have been turning. */
   spin: number;
-  /** Slope of the wine in Purcari's glass, and where that glass is: x, bottom, level, shown. */
-  tilt: Vector2;
-  bowl: Vector4;
+  /** For each station: where its glass stands (x, z) and the slope of the wine in it. */
+  wine: Vector4[];
+  /** How much of the glasses is there, 0–1. */
+  poured: number;
+  /** Glass under the hand, or -1. */
+  glass: number;
   /** Glass just knocked on, or -1, and how hard the camera was just swung. */
   knock: number;
   swing: number;
@@ -219,6 +221,7 @@ export function ParticleField({
     const material = new ShaderMaterial({
       vertexShader: PARTICLE_VERTEX,
       fragmentShader: PARTICLE_FRAGMENT,
+      defines: { STATIONS: archive.stations.length },
       transparent: true,
       depthWrite: false,
       blending: CustomBlending,
@@ -246,13 +249,13 @@ export function ParticleField({
         uKind: { value: new Choice() },
         uPicked: { value: -1 },
         uSweep: { value: new Choice() },
-        uGhosts: { value: 0 },
         uMirror: { value: 0 },
         uWing: { value: 0 },
         uSung: { value: controls.current.sung },
         uChant: { value: controls.current.chant },
-        uTilt: { value: controls.current.tilt },
-        uBowl: { value: controls.current.bowl },
+        uSwell: { value: swellTexture(archive) },
+        uWine: { value: controls.current.wine },
+        uPoured: { value: 0 },
         uDayPoint: { value: new Choice() },
         uSpin: { value: 0 },
         uWhirl: { value: 0 },
@@ -476,9 +479,7 @@ export function ParticleField({
     gaze.y += (c.gaze.y - gaze.y) * turn;
     gaze.z += (here - gaze.z) * ease(2.2);
     u.uAspect.value = size.width / size.height;
-    // They sink once the row has settled, so a visitor sees them go.
-    const gone = c.ghosts && f.t >= 1 ? 1 : 0;
-    u.uGhosts.value += (gone - u.uGhosts.value) * ease(gone ? 0.9 : 4);
+    u.uPoured.value = c.poured;
   });
 
   return (

@@ -14,12 +14,9 @@ import {
   LIFT,
   PETAL,
   SECTIONS,
-  SITE_RU,
-  SITE_X,
   moonAt,
   moons,
-  strata,
-  wineY,
+  cellar,
   choirSeats,
   flocks,
   hourAngle,
@@ -79,7 +76,7 @@ function places(a: Archive): Label[] {
     if (Math.abs(x) > p.extent.width * 0.4 || Math.abs(z) > p.extent.depth * 0.42) continue;
     const y = p.ground(s.lat, s.lng);
     if (s.kind === 'winery')
-      out.push({ id: 'chateau', at: [x, y + 5.4, z], text: 'Château Purcari', tone: 'place' });
+      out.push({ id: 'chateau', at: [x, y + 5.2, z], text: 'Château Purcari', tone: 'place' });
     else if (s.kind === 'village')
       out.push({ id: s.name, at: [x, y + 1.4, z], text: PLACES[s.name] ?? s.name, tone: 'quiet' });
   }
@@ -265,64 +262,61 @@ function choir(a: Archive): Label[] {
 }
 
 function tail(a: Archive): Label[] {
-  const pick = (id: number, note?: string, drop?: number): Label => {
-    const s = a.species[id];
-    // A doubtful species is only there upside down.
-    const y = 1 + stringHeight(s);
+  const over = (id: number): [number, number, number] => {
     const [x, z] = tailAt(a, id);
-    return {
-      id: `sp${id}`,
-      at: [x, drop ? -y : y, z],
-      text: s.ru,
-      note: note ?? nf.format(s.count),
-      species: id,
-      tone: drop ? 'lost' : undefined,
-      lifts: drop ? [-drop, -drop - 30] : undefined,
-    };
+    return [x, 1 + stringHeight(a.species[id]), z];
   };
-  const doubtful = a.species.filter(s => s.doubtful);
-  const swan = doubtful.find(s => s.sci === 'Cygnus cygnus');
-  const eider = doubtful.find(s => s.sci === 'Somateria mollissima');
-  const out = [pick(0), pick(5)];
-  if (swan) out.push(pick(swan.id, `${swan.count} — зимний гость, в августе вряд ли`, 58));
-  if (eider) out.push(pick(eider.id, 'арктическая утка в степи', 66));
-  return [...out, pick(1), pick(2), pick(10), pick(16)];
+  const pick = (id: number, note = nf.format(a.species[id].count)): Label => ({
+    id: `sp${id}`,
+    at: over(id),
+    text: a.species[id].ru,
+    note,
+    species: id,
+  });
+  const alone = a.species.filter(s => s.count === 1);
+  const odd = a.species.find(s => s.sci === 'Cygnus cygnus');
+  const out: Label[] = [
+    pick(0, plural(a.species[0].count, 'запись', 'записи', 'записей')),
+    {
+      id: 'alone',
+      at: over(alone[alone.length >> 1].id),
+      text: `Ещё ${plural(alone.length, 'вид', 'вида', 'видов')}`,
+      note: 'по одной записи',
+      lifts: [46, 74, 22],
+    },
+    pick(5),
+  ];
+  if (odd)
+    out.push({
+      ...pick(odd.id, 'сомнительно: зимний гость'),
+      tone: 'lost',
+      lifts: [58, 92, 30],
+    });
+  return [...out, pick(1), pick(2), pick(10)];
 }
 
 function index(a: Archive): Label[] {
-  const own = [...a.sites].sort((x, y) => y.shannon - x.shannon);
-  const out: Label[] = own.map(s => ({
-    id: s.site,
-    at: [SITE_X[s.site] ?? 0, GLASS.height + 2.4, 0],
-    text: SITE_RU[s.site] ?? s.site,
-    note: `${s.shannon.toFixed(2).replace('.', ',')} при ${plural(s.richness, 'виде', 'видах', 'видах')}`,
-    tone: s.site === 'Purcari' ? 'place' : undefined,
-    side: 'centre',
-  }));
-  const first = Math.min(...Object.values(SITE_X));
-  for (const n of [1, 2]) {
+  const row = cellar(a);
+  const out = row.map((m): Label => {
+    const { id } = a.stations[m.station];
+    return {
+      id,
+      at: [m.x, GLASS.height + 1.2, m.z],
+      text: id,
+      note: m.kinds ? plural(m.kinds, 'вид', 'вида', 'видов') : 'пусто',
+      tone: m.kinds ? undefined : 'lost',
+      lifts: [4, 34],
+    };
+  });
+  const [near] = row;
+  for (const n of [1, 2, 3])
     out.push({
       id: `mark${n}`,
-      at: [first - GLASS.reach, levelOf(n), 0],
+      at: [near.x + GLASS.reach, levelOf(n), near.z],
       text: String(n),
       tone: 'quiet',
-      side: 'left',
-    });
-  }
-  // Thin layers push the names above them up a little, so all of them can be read.
-  let floor = 0;
-  strata(a)
-    .slice(0, 7)
-    .forEach(l => {
-      floor = Math.max(wineY(a, (l.from + l.to) / 2), floor + 1.5);
-      out.push({
-        id: `sp${l.species.id}`,
-        at: [SITE_X.Purcari + GLASS.reach, floor, 0],
-        stay: true,
-        text: `${short(l.species.ru)}, ${l.species.camera}`,
-        species: l.species.id,
-        tone: 'quiet',
-      });
+      side: 'right',
+      stay: true,
     });
   return out;
 }

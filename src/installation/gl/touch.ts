@@ -88,11 +88,11 @@ function cylinder({ from, along }: Ray, x: number, r: number, y0: number, y1: nu
 }
 
 /** Which of the glasses standing at `places` the ray meets first, or −1. */
-export function glassAt(ray: Ray, places: number[]): number {
+export function glassAt(ray: Ray, places: Array<{ x: number; z: number }>): number {
   let best = -1;
   let near = Infinity;
-  places.forEach((x, i) => {
-    const hit = cylinder(ray, x, 7.2, GLASS.bottom - 1, GLASS.height);
+  places.forEach(({ x, z }, i) => {
+    const hit = cylinder(ray, x, 7.2, GLASS.bottom - 1, GLASS.height, z);
     if (hit && hit.t < near) {
       near = hit.t;
       best = i;
@@ -159,13 +159,10 @@ export function singerAt({ from, along }: Ray, stands: Stand[], reach = 2.1) {
   return best;
 }
 
-/**
- * The string the ray passes closest to, above the water or in it. A species that is
- * only `below` is found only there.
- */
+/** The string the ray passes closest to, above the water or in it. */
 export function stringAt(
   { from, along }: Ray,
-  strings: Array<Stand & { below: boolean }>,
+  strings: Stand[],
   reach = 0.7
 ): { species: number; high: number } | null {
   const flat = Math.hypot(along.x, along.z);
@@ -179,7 +176,6 @@ export function stringAt(
     if (t <= 0) continue;
     // Past the surface the line of sight runs on into the mirrored world.
     const y = from.y + along.y * t;
-    if (s.below && y > 0) continue;
     const past = Math.max(Math.abs(y) - s.height - 0.4, 0);
     const d = Math.hypot((x * along.z - z * along.x) / flat, past);
     if (d >= near) continue;

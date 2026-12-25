@@ -17,8 +17,7 @@ import {
 } from 'three';
 import type { ActKey } from '../acts';
 import type { Archive } from '../data';
-import { GLASS } from '../glassModel';
-import { MODEL, SITE_X } from '../layouts';
+import { MODEL } from '../layouts';
 import { INK } from '../theme';
 import type { Stage, World } from '../world';
 import type { FieldControls } from './ParticleField';
@@ -30,6 +29,7 @@ import { buildHarp } from './harp';
 import { callUniforms, lightPools } from './calls';
 import { buildLanterns } from './lanterns';
 import { buildSingers } from './singers';
+import { swellTexture } from '../voices';
 import { buildSpiral } from './spiral';
 
 function stationMarks(archive: Archive) {
@@ -84,9 +84,15 @@ export function Scenery({
   const set = useMemo(() => {
     const dial = buildDial(archive);
     const spiral = buildSpiral(archive);
-    const harp = buildHarp(archive, controls.current.chant);
+    const harp = buildHarp(archive, controls.current.chant, swellTexture(archive));
     const glasses = buildGlasses(archive, world, fine);
-    const singers = buildSingers(archive, world, controls.current.chant, fine);
+    const singers = buildSingers(
+      archive,
+      world,
+      controls.current.chant,
+      swellTexture(archive),
+      fine
+    );
     const piece = (group: Group, stage: Stage, ...acts: ActKey[]): Piece => {
       group.userData.lit = stage !== 'lake';
       return { group, stage, acts, level: 0 };
@@ -100,9 +106,7 @@ export function Scenery({
     const row = piece(harp.group, 'lake', 'tail');
     const cups = piece(glasses.group, 'lake', 'index');
     const choir = piece(singers.group, 'lake', 'choir');
-    const home = glasses.cups.find(cup => cup.x === SITE_X.Purcari) ?? glasses.cups[0];
     return {
-      home,
       pieces: [marks, lamps, round, thread, choir, row, cups],
       choir,
       singers,
@@ -138,7 +142,7 @@ export function Scenery({
   );
 
   const first = useRef(true);
-  useFrame(({ camera, size }, delta) => {
+  useFrame(({ camera, gl, size }, delta) => {
     for (const p of set.pieces) {
       // Nothing appears until its own ground is underfoot, and cut to size.
       const ready = p !== set.round || (world.disc < 37 && world.flood < 0.4);
@@ -198,7 +202,6 @@ export function Scenery({
     harp.uLevel.value = set.row.level;
     harp.uTime.value = world.time;
     harp.uOnly.value.follow(c.species, delta);
-    set.harp.seen.by = camera;
 
     const choir = set.singers.uniforms;
     choir.uLevel.value = set.choir.level;
@@ -210,12 +213,12 @@ export function Scenery({
     cups.uAmount.value = set.cups.level;
     cups.uTime.value = world.time;
     if (set.cups.group.visible) {
-      const home = set.home;
       if (c.knock >= 0) set.glasses.knock(c.knock);
       set.glasses.step(delta, camera.position, c.swing);
-      c.tilt.copy(home.tilt);
-      c.bowl.set(home.x, GLASS.bottom, home.level, set.cups.level);
-    } else c.bowl.w = 0;
+      set.glasses.slopes.forEach((slope, i) => c.wine[set.glasses.stations[i]].copy(slope));
+      set.glasses.dense.value = gl.getPixelRatio();
+      c.poured = set.cups.level;
+    } else c.poured = 0;
     c.knock = -1;
     c.swing = 0;
     thread.uPoint.value.follow(c.dayPoint, delta);

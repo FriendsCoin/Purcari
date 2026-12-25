@@ -190,8 +190,10 @@ export function buildLanterns(archive: Archive, world: World) {
           c *= 1.0 - 0.7 * cap;
           vec3 at = (vW - uStand.xyz) / uStand.w;
           float air = aerial(at, (cameraPosition - uStand.xyz) / uStand.w, far * uAir) * 0.55;
-          float a = 0.9 * uLevel;
-          gl_FragColor = vec4(mix(c, litAir(look), air) * uLevel, a);
+          // Bright paper on a dark valley: the last pixel of it is let go gently, or a
+          // lantern far off is a flight of steps.
+          float rim = smoothstep(0.0, clamp(fwidth(face) * 1.6, 0.02, 0.6), face);
+          gl_FragColor = vec4(mix(c, litAir(look), air), 0.9) * uLevel * rim;
         }`,
     })
   );

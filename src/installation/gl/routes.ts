@@ -6,7 +6,7 @@
  *   make the same picture, so the stage changes on the first frame, unseen, and
  *   the camera simply backs away until the edge of the world comes into view.
  * - `flood`: a lake rises round the model and the model goes down into it.
- * - `wine`: the camera goes under in Purcari's glass and comes up in the pond.
+ * - `wine`: the camera goes under in the nearest glass and comes up in the pond.
  * - `sky`: any other jump. It looks up until only sky is left and the flock with
  *   it, and comes down somewhere else.
  *

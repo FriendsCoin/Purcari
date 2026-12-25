@@ -23,15 +23,19 @@ import { Soundscape } from './audio';
 import { clock, formatDate, plural, type Archive } from './data';
 import {
   SECTIONS,
-  SITE_X,
+  cellar,
   choirSeats,
   flocks,
+  heardOf,
   lanterns,
   makeContext,
+  singerHeight,
+  stringHeight,
   tailAt,
   wineY,
   type Layout,
 } from './layouts';
+import { PHRASE, SWELL_STEPS, swellOf } from './voices';
 import { GLASS, levelOf } from './glassModel';
 import { bodiesFor, labelsFor } from './labels';
 import { makeWorld } from './world';
@@ -43,7 +47,7 @@ import { CHANTS } from './gl/harp';
 import { drop, makeRipples } from './gl/ripples';
 import { Hands, type Hover } from './gl/Hands';
 import { Lake } from './gl/Lake';
-import { Labels, type Insets, type LabelNodes } from './gl/Labels';
+import { Labels, type Insets, type LabelNodes, type Plate } from './gl/Labels';
 import { Lights } from './gl/Lights';
 import { ParticleField, type FieldControls } from './gl/ParticleField';
 import { PostFX } from './gl/PostFX';
@@ -254,7 +258,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     route: 'orbit',
     next: { route: 'orbit', seconds: 5 },
   });
-  const bowl = useMemo(() => new Vector3(SITE_X.Purcari, wineY(archive, 1), 0), [archive]);
+  const bowl = useMemo(() => {
+    const [nearest] = cellar(archive);
+    return new Vector3(nearest.x, wineY(nearest, 1), nearest.z);
+  }, [archive]);
   const progress = useRef(0);
   const gain = useRef(1);
   const hourOverride = useRef<number | null>(null);
@@ -284,14 +291,14 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     sweep: -1,
     creature: ACTS[0].creature,
     drift: ACTS[0].drift,
-    ghosts: false,
     sung: Array.from({ length: 8 }, () => new Vector2(-1, -99)),
     chant: Array.from({ length: CHANTS }, () => new Vector2(-1, -99)),
     baton: new Vector4(),
     gaze: new Vector2(),
     spin: 0,
-    tilt: new Vector2(),
-    bowl: new Vector4(),
+    wine: archive.stations.map(() => new Vector4()),
+    poured: 0,
+    glass: -1,
     knock: -1,
     swing: 0,
     dayPoint: -1,
@@ -310,7 +317,6 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   c.creature = act.creature;
   c.drift = calm ? act.drift * 0.3 : act.drift;
   c.species = held;
-  c.ghosts = act.key === 'tail';
 
   /** The page's state as the loops and listeners see it. */
   const live = useRef({ ledger, notes, record, held, filters, auto, started, index });
@@ -327,9 +333,47 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     }
     setSound(on);
   }, []);
+  // The whole choir is called on at once, so by then its voices should be ready.
+  useEffect(() => {
+    if (sound) void scape.current?.rehearse(archive.species);
+  }, [sound, archive]);
   useEffect(() => () => void (scape.current?.ctx as AudioContext | undefined)?.close(), []);
 
   const seats = useMemo(() => choirSeats(archive).seats, [archive]);
+  const singer = useRef<HTMLDivElement>(null);
+  const plate = useMemo(
+    (): Plate => ({
+      node: singer,
+      over: id => {
+        const s = archive.species[id];
+        const seat = act.key === 'choir' ? seats.get(id) : undefined;
+        if (seat) return [seat.x, singerHeight(s) + 1, seat.z];
+        if (act.key !== 'tail') return null;
+        const [x, z] = tailAt(archive, id);
+        return [x, stringHeight(s) + 0.4, z];
+      },
+      write: id => {
+        const s = archive.species[id];
+        const [name, note, line] = singer.current?.children ?? [];
+        if (!name) return;
+        const many = act.key === 'choir' ? heardOf(s) : s.count;
+        name.textContent = s.ru;
+        note.textContent = plural(many, 'запись', 'записи', 'записей');
+        // The voice itself, loud and quiet, lit up as far as it has been heard.
+        const swell = swellOf(s.sci);
+        const long = swell.reduce((n, v, i) => (v > 0.08 ? i : n), 0) + 1;
+        const d = swell
+          .slice(0, long)
+          .map(
+            (v, i) => `M${i * 2.5 + 1} ${(11 - v * 10).toFixed(1)}V${(11.6 + v * 10).toFixed(1)}`
+          )
+          .join('');
+        const heard = ((long / SWELL_STEPS) * PHRASE).toFixed(2);
+        line.innerHTML = `<svg width="${long * 2.5}" height="23"><path d="${d}"/><path class="on" style="animation-duration:${heard}s" d="${d}"/></svg>`;
+      },
+    }),
+    [archive, act.key, seats]
+  );
   const slot = useRef(0);
   const choirSlot = useRef(0);
   const sing = useCallback(
@@ -443,12 +487,15 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
 
   const knock = useCallback(
     (glass: number) => {
-      const site = archive.sites[glass];
-      const x = SITE_X[site.site] ?? 0;
+      const { x, z, index: rich, layers } = cellar(archive)[glass];
       controls.current.knock = glass;
-      drop(ripples.current, x, 0, world.time, 1.4);
-      const fill = (levelOf(site.shannon) - GLASS.bottom) / (GLASS.height - GLASS.bottom);
-      scape.current?.ring(fill, x / 40);
+      drop(ripples.current, x, z, world.time, 1.4);
+      const fill = (levelOf(rich) - GLASS.bottom) / (GLASS.height - GLASS.bottom);
+      const pan = Math.max(-1, x / 60);
+      scape.current?.ring(fill, pan);
+      // And then whoever is commonest in it.
+      const [first] = layers.filter(l => !l.seen);
+      if (first) scape.current?.sing(first.species, pan, 0.8, scape.current.ctx.currentTime + 0.9);
     },
     [archive, world]
   );
@@ -703,6 +750,14 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         const { id, total } = archive.stations[ctl.flock];
         readout = `${id} · ${plural(total, 'запись', 'записи', 'записей')}`;
       }
+      if (key === 'index' && ctl.glass >= 0) {
+        const { station, kinds, layers } = cellar(archive)[ctl.glass];
+        const { id, alt } = archive.stations[station];
+        const most = [...layers].sort((a, b) => b.count - a.count)[0];
+        readout = most
+          ? `${id}, ${alt} м над морем: ${plural(kinds, 'вид', 'вида', 'видов')}, чаще всего ${most.species.ru.toLowerCase()}`
+          : `${id}, ${alt} м над морем: ни одной записи`;
+      }
       // Now and then something puts up a flock without anyone's help.
       if (key === 'land' && arrived) {
         startle.current -= dt;
@@ -729,20 +784,22 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           due = 0.4;
         } else if (key === 'choir' && s.held < 0) {
           const section = sections[Math.floor(world.time / 4.5) % sections.length];
-          due = 0.75 + Math.random() * 0.5;
+          due = 1.1 + Math.random() * 0.7;
           if (section.length)
             chant(section[Math.floor(Math.random() ** 1.7 * section.length)].id, 0.6);
         } else if (key === 'tail' && s.held < 0) {
-          // Left alone, the wind plays it: a run of neighbours, then silence.
+          // Left alone, the wind plays it: a few neighbours one by one, each heard out and read.
           if (phrase.left <= 0) {
-            phrase.left = 7 + Math.floor(Math.random() * 7);
+            phrase.left = 4 + Math.floor(Math.random() * 3);
             phrase.step = Math.random() < 0.5 ? 1 : -1;
-            phrase.at = Math.floor(Math.random() ** 1.5 * 46) + (phrase.step < 0 ? phrase.left : 0);
+            phrase.at = Math.floor(Math.random() ** 1.6 * 40) + (phrase.step < 0 ? phrase.left : 0);
           }
-          chant(phrase.at, 0.45);
+          if (archive.species[phrase.at].voice !== 'none') {
+            chant(phrase.at, 0.6);
+            due = 2.1 + Math.random() * 0.5;
+          } else due = 0;
           phrase.at += phrase.step;
           phrase.left -= 1;
-          due = phrase.left > 0 ? 0.17 : 2.4 + Math.random() * 2;
         } else due = 0.4;
       }
       scape.current?.weather(world.night, world.aloft);
@@ -922,6 +979,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           progress={progress}
           insets={insets}
           controls={controls}
+          plate={plate}
+          world={world}
         />
         <Hands
           archive={archive}
@@ -970,6 +1029,11 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         ))}
       </div>
 
+      <div className="voice" ref={singer} aria-hidden="true">
+        <span />
+        <small />
+        <i />
+      </div>
       <Tip archive={archive} except={record} show={tip} />
 
       <header className="top" ref={top}>

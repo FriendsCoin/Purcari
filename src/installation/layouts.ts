@@ -202,9 +202,13 @@ export interface Flock {
   from: number;
   to: number;
 }
+/** How near the château a flock has to be to keep off its roofs, and by how much. */
+const ROOFS = { near: 11, clear: 6.4 };
 /** The flocks over the valley that have a bird in them. */
 export function flocks(archive: Archive): Flock[] {
   const { projection, stations } = archive;
+  const house = archive.landscape?.places.find(p => p.kind === 'winery');
+  const [hx, hz] = house ? projection.project(house.lat, house.lng) : [Infinity, Infinity];
   const max = Math.max(...stations.map(s => s.total));
   const birds = new Set<number>();
   for (let i = 0; i < archive.count; i += 1) if (archive.src[i] === 0) birds.add(archive.st[i]);
@@ -213,7 +217,8 @@ export function flocks(archive: Archive): Flock[] {
     const [x, z] = projection.project(s.lat, s.lng);
     const y = projection.ground(s.lat, s.lng);
     const { waist, high } = flockOf(s.total, max);
-    return [{ station, x, z, reach: 1 + waist, from: y - 0.4, to: y + 1.2 + high }];
+    const over = Math.hypot(x - hx, z - hz) < ROOFS.near ? ROOFS.clear : 0;
+    return [{ station, x, z, reach: 1 + waist, from: y - 0.4 + over, to: y + 1.2 + high }];
   });
 }
 
@@ -406,7 +411,7 @@ export function petalAt(along: number, lean: number): [r: number, y: number] {
   ];
 }
 
-export const STAMEN = { r: DIAL.outer, lean: 0.3 };
+export const STAMEN = { r: DIAL.outer, lean: 0.14 };
 /** The `rank`-th photograph taken in a ten-minute stretch of the day. */
 export function stamenAt(bin: number, rank: number): [number, number, number] {
   const a = hourAngle(bin * 10 + 5);
@@ -698,9 +703,8 @@ export function tailAt(archive: Archive, rank: number): [x: number, z: number] {
 }
 
 /**
- * Rank abundance as a harp: a string of records for each species, those of the small
- * hours at the water and those of the evening on top. Suspect identifications are
- * violet, and once the row has settled they are left only in the mirror.
+ * The harp: a string of records for each species, those of the small hours at the water
+ * and those of the evening on top. Suspect identifications are violet.
  */
 export function layoutTail(ctx: LayoutContext): Layout {
   const { archive } = ctx;
@@ -733,47 +737,79 @@ export const SITE_RU: Record<string, string> = {
   'Hotel park': 'Парк при отеле',
   'Peri-urban area': 'Пригород',
 };
-export const SITE_X: Record<string, number> = {
-  'Peri-urban area': -28.5,
-  'Hotel park': -9.5,
-  'Organic vineyard': 9.5,
-  Purcari: 28.5,
-};
-
 /** From the lees up; neighbours differ enough for the layers to show. */
-const WINE = [
-  '#96163a',
-  '#d8393a',
-  '#a81f3d',
-  '#ea6a3e',
-  '#c22f43',
-  '#f2944f',
-  '#e0583f',
-  '#f6c481',
-];
+const RED = ['#96163a', '#d8393a', '#a81f3d', '#ea6a3e', '#c22f43', '#e0583f'];
+const GOLD = ['#f1c768', '#f9e3a4', '#ecbd5c', '#f6d584', '#fbeabc', '#efc56a'];
 
+/** One species as one of the two networks knew it. */
+export interface Layer {
+  species: Species;
+  /** Photographed, or else heard. */
+  seen: boolean;
+  count: number;
+  /** Shares of the wine's depth. */
+  from: number;
+  to: number;
+  tone: string;
+}
+
+/** A glass for a place where something watched or listened. */
+export interface Measure {
+  station: number;
+  x: number;
+  z: number;
+  /** Shannon's index of everything recorded there. */
+  index: number;
+  kinds: number;
+  layers: Layer[];
+}
+
+const poured = new WeakMap<Archive, Measure[]>();
 /**
- * The wine in Purcari's glass, settled into one layer per species the cameras saw,
- * commonest at the bottom. How evenly it divides is what the index measures.
+ * Every station has its glass, from the river up the slope: what its camera saw is red
+ * and lies at the bottom, what its microphone heard is gold and lies on that, the
+ * commonest species lowest in each. How evenly it divides is what the index measures.
  */
-export function strata(archive: Archive) {
-  const seen = archive.species.filter(s => s.camera > 0).sort((a, b) => b.camera - a.camera);
-  const total = seen.reduce((n, s) => n + s.camera, 0);
-  let from = 0;
-  return seen.map((species, i) => {
-    const to = from + species.camera / total;
-    const tone = species.kind === 'domestic' ? '#dba39a' : WINE[Math.min(i, WINE.length - 1)];
-    const layer = { species, from, to, tone };
-    from = to;
-    return layer;
+export function cellar(archive: Archive): Measure[] {
+  const known = poured.get(archive);
+  if (known) return known;
+  const own = archive.stations.map(() => [new Map<number, number>(), new Map<number, number>()]);
+  for (let i = 0; i < archive.count; i += 1) {
+    const m = own[archive.st[i]][archive.src[i] === 1 ? 0 : 1];
+    m.set(archive.sp[i], (m.get(archive.sp[i]) ?? 0) + 1);
+  }
+  const row = archive.stations.map((_, i) => i);
+  row.sort((a, b) => archive.stations[a].alt - archive.stations[b].alt);
+  const out = row.map((station, k): Measure => {
+    const total = archive.stations[station].total;
+    const both = new Map<number, number>();
+    const layers: Layer[] = [];
+    let from = 0;
+    own[station].forEach((counts, network) => {
+      const tones = network === 0 ? RED : GOLD;
+      [...counts]
+        .sort((a, b) => b[1] - a[1] || a[0] - b[0])
+        .forEach(([id, count], j) => {
+          const to = from + count / total;
+          const species = archive.species[id];
+          both.set(id, (both.get(id) ?? 0) + count);
+          layers.push({ species, seen: network === 0, count, from, to, tone: tones[j % 6] });
+          from = to;
+        });
+    });
+    const index = [...both.values()].reduce((h, n) => h - (n / total) * Math.log(n / total), 0);
+    // The river is by the viewer; the slope goes off into the mist.
+    const t = k / (row.length - 1);
+    const [x, z] = [38 - 142 * t ** 1.08, 4 - 100 * t];
+    return { station, x, z, index, kinds: both.size, layers };
   });
+  poured.set(archive, out);
+  return out;
 }
 
 /** Height of a point in the wine, given as a share of its depth. */
-export function wineY(archive: Archive, share: number) {
-  const home = archive.sites.find(s => s.site === 'Purcari');
-  return GLASS.bottom + (levelOf(home?.shannon ?? 0) - GLASS.bottom) * share;
-}
+export const wineY = (m: Measure, share: number) =>
+  GLASS.bottom + (levelOf(m.index) - GLASS.bottom) * share;
 
 /** Birds in one wedge at most; a commoner species goes in several. */
 const WEDGE = 46;
@@ -815,9 +851,9 @@ export function skeinGuide(archive: Archive): Guide {
         // One arm is always longer than the other.
         const one = j > 0 && left <= (left + right) * long;
         const rank = j === 0 ? 0 : one ? (left += 1) : (right += 1);
-        const wide = (one ? 1 : -1) * rank * 0.92;
+        const wide = (one ? 1 : -1) * rank * 1.45;
         school[k] = wedge;
-        own.set([start - (rank * 1.3) / AWAY.length, aside + wide, above, rank, wide], k * 5);
+        own.set([start - (rank * 1.2) / AWAY.length, aside + wide, above, rank, wide], k * 5);
       });
       wedge += 1;
     }
@@ -853,32 +889,32 @@ export function skeinGuide(archive: Archive): Guide {
 }
 
 /**
- * Only Purcari's glass is filled: its grains are the only records we hold. The
- * other sites are known by their indices alone, so theirs hold clear water.
+ * A photograph is a spark in its station's glass, at the height of its species. The voices
+ * rise through the wine as bubbles, which are drawn with it, and leave as birds.
  */
 export function layoutIndex(ctx: LayoutContext): Layout {
   const { archive } = ctx;
   const out = start(ctx, 0.5);
   const rnd = mulberry32(5150);
-  const by = new Map(strata(archive).map(l => [l.species.id, l]));
+  const glass = new Map(cellar(archive).map(m => [m.station, m]));
   out.guide = skeinGuide(archive);
   const grown = archive.species.map(spread);
   settle(out, out.guide);
-  const seen = new Map<number, number>();
+  const seen = new Map<Layer, number>();
   for (let i = 0; i < archive.count; i += 1) {
-    const layer = by.get(archive.sp[i]);
-    if (archive.src[i] === 1 && layer) {
-      const j = seen.get(archive.sp[i]) ?? 0;
-      seen.set(archive.sp[i], j + 1);
-      const t = (j + 0.5) / layer.species.camera;
-      const y = wineY(archive, layer.from + (layer.to - layer.from) * t);
+    const m = glass.get(archive.st[i]);
+    const layer =
+      archive.src[i] === 1 ? m?.layers.find(l => l.seen && l.species.id === archive.sp[i]) : null;
+    if (m && layer) {
+      const j = seen.get(layer) ?? 0;
+      seen.set(layer, j + 1);
+      const y = wineY(m, layer.from + ((layer.to - layer.from) * (j + 0.5)) / layer.count);
       const a = j * 2.39996 + layer.from * 40;
       const r = innerRadius(y) * 0.9 * Math.sqrt(rnd());
-      put(out, i, SITE_X.Purcari + Math.cos(a) * r, y, Math.sin(a) * r);
+      put(out, i, m.x + Math.cos(a) * r, y, m.z + Math.sin(a) * r);
       out.size[i] = 0.62;
       continue;
     }
-    // The voices are no part of a camera index: at daybreak they leave.
     out.size[i] = grown[archive.sp[i]];
   }
   return out;

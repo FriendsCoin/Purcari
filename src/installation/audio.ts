@@ -1,13 +1,15 @@
 /**
  * The archive, sung.
  *
- * There are no recordings in the exports, only names and times, so every voice
- * here is synthesised: fifteen small patches, each a caricature of how a family
- * of birds sounds, tuned a little differently per species. The piece says so in
- * its notes. What is real is the score — which species, how often, at what hour.
+ * There are no recordings in the exports, only names and times. The birds are heard
+ * from other people's instead, a phrase of each species (`voices.ts`). The few that have
+ * no free recording are synthesised: fifteen small patches, each a caricature of how a
+ * family of birds sounds, tuned a little differently per species. What is real either
+ * way is the score: which species, how often, at what hour.
  */
 
 import type { Species } from './data';
+import { VoiceBank } from './voices';
 
 type Patch = (v: Voice, t: number, tune: number) => number;
 
@@ -409,6 +411,11 @@ function openAir(ctx: BaseAudioContext) {
 /** Slight, stable detuning so two finches are not the same finch. */
 const tuning = (id: number) => 0.9 + ((id * 0.61803) % 1) * 0.22;
 
+/** How many recordings are heard at once. */
+const CHORUS = 6;
+/** How late a voice may still come in, s. */
+const LATE = 1.5;
+
 export class Soundscape {
   readonly ctx: AudioContext | OfflineAudioContext;
   private noise: AudioBuffer;
@@ -419,6 +426,8 @@ export class Soundscape {
   private wind: GainNode;
   private pad: GainNode;
   private busy = 0;
+  private bank = new VoiceBank();
+  private tapes: { level: GainNode; src: AudioBufferSourceNode; ends: number }[] = [];
 
   constructor(ctx: AudioContext | OfflineAudioContext) {
     this.ctx = ctx;
@@ -633,32 +642,68 @@ export class Soundscape {
     }, 5200);
   }
 
+  /** Has these ready before they are called on, one after another so nothing stutters. */
+  async rehearse(all: Species[]) {
+    for (const s of all) await this.bank.take(s.sci);
+  }
+
   /** Sings one record. `pan` −1…1, `near` 0…1. */
   sing(species: Species, pan = 0, near = 0.7, when = this.ctx.currentTime) {
-    if (this.busy > 22) return;
-    const patch = PATCHES[species.voice] ?? PATCHES.chip;
+    const phrase = this.bank.take(species.sci);
+    if (phrase instanceof Promise) {
+      // Worth waiting for, but not so long that it answers somebody else.
+      void phrase.then(tape => {
+        if (tape && this.ctx.currentTime < when + LATE) this.play(tape, pan, near, when);
+      });
+    } else if (phrase) this.play(phrase, pan, near, when);
+    else if (this.busy < 22) {
+      const level = (0.42 + near * 1.18) * (QUIET[species.voice] ?? 1);
+      const at = this.stand(pan, near, level);
+      const patch = PATCHES[species.voice] ?? PATCHES.chip;
+      const rig = { ctx: this.ctx, out: at.level, noise: this.noise };
+      at.leave(when + patch(rig, when, tuning(species.id)));
+    }
+  }
+
+  /** A recording, from the place it is heard. */
+  private play(tape: AudioBuffer, pan: number, near: number, when: number) {
+    const at = this.stand(pan, near, 0.24 + near * 0.66);
+    const src = this.ctx.createBufferSource();
+    src.buffer = tape;
+    src.connect(at.level);
+    const start = Math.max(when, this.ctx.currentTime);
+    src.start(start);
+    at.leave(start + tape.duration);
+    // Real birds talk over one another only so far: past a handful the first falls silent.
+    this.tapes.push({ level: at.level, src, ends: start + tape.duration });
+    this.tapes = this.tapes.filter(t => t.ends > this.ctx.currentTime);
+    while (this.tapes.length > CHORUS) {
+      const old = this.tapes.shift();
+      old?.level.gain.setTargetAtTime(0, start, 0.09);
+      old?.src.stop(start + 0.5);
+    }
+  }
+
+  /** Somewhere to sing from: off to a side, and nearer or farther in the open air. */
+  private stand(pan: number, near: number, loud: number) {
     const level = this.ctx.createGain();
-    level.gain.value = (0.42 + near * 1.18) * (QUIET[species.voice] ?? 1);
+    level.gain.value = loud;
     const p = this.ctx.createStereoPanner();
     p.pan.value = Math.max(-1, Math.min(1, pan));
-    level.connect(p);
-    p.connect(this.dry);
     const send = this.ctx.createGain();
     send.gain.value = 0.75 - near * 0.4;
+    level.connect(p).connect(this.dry);
     p.connect(send).connect(this.wet);
-    const length = patch(
-      { ctx: this.ctx, out: level, noise: this.noise },
-      when,
-      tuning(species.id)
-    );
     this.busy += 1;
-    globalThis.setTimeout(
-      () => {
-        this.busy -= 1;
-        p.disconnect();
-        send.disconnect();
-      },
-      (when - this.ctx.currentTime + length + 0.3) * 1000
-    );
+    const leave = (then: number) =>
+      void globalThis.setTimeout(
+        () => {
+          this.busy -= 1;
+          p.disconnect();
+          send.disconnect();
+        },
+        (then - this.ctx.currentTime + 0.3) * 1000
+      );
+    return { level, leave };
   }
 }
