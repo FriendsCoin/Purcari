@@ -24,6 +24,7 @@ import {
   SEASON,
   choirSeats,
   figureOf,
+  girthAt,
   heardOf,
   hourAngle,
   lanterns,
@@ -233,6 +234,20 @@ describe('choir', () => {
   });
 
   // The column's shape is free; how tall it is, is the number of records.
+  it('stands nobody in another singer', () => {
+    const all = [...seats.values()].filter(s => heardOf(s.species) > 0);
+    all.forEach((a, i) =>
+      all.slice(i + 1).forEach(b => {
+        const d = Math.hypot(a.x - b.x, a.z - b.z);
+        const top = Math.min(singerHeight(a.species), singerHeight(b.species));
+        for (let y = 0; d < 4 && y <= top; y += 0.1)
+          expect(
+            d - girthAt(archive, a.species, y) - girthAt(archive, b.species, y)
+          ).toBeGreaterThan(0.5);
+      })
+    );
+  });
+
   it('keeps each voice at the height of its hour and off its neighbours', () => {
     const { position, axis } = layoutChoir(makeContext(archive));
     for (let i = 0; i < archive.count; i += 1) {
@@ -242,11 +257,18 @@ describe('choir', () => {
       expect([axis[i * 3], axis[i * 3 + 1]]).toEqual([Math.fround(seat.x), Math.fround(seat.z)]);
       expect(axis[i * 3 + 2]).not.toBe(0);
       const r = Math.hypot(position[i * 3] - seat.x, position[i * 3 + 2] - seat.z);
-      expect(r).toBeLessThan(1.7);
       const tall = singerHeight(seat.species);
       const hour = (archive.minute[i] / 60 - FIGURE.dawn + 24) % 24;
       const y = position[i * 3 + 1];
       expect(y).toBeLessThan(tall);
+      // Its whole round is in the open: outside its own glass, and outside everyone else's.
+      expect(r).toBeGreaterThan(girthAt(archive, seat.species, y));
+      expect(r).toBeLessThan(3.3);
+      for (const near of seats.values()) {
+        const glass = near === seat ? 0 : girthAt(archive, near.species, y);
+        if (glass > 0)
+          expect(Math.hypot(near.x - seat.x, near.z - seat.z) - r).toBeGreaterThan(glass);
+      }
       if (hour > 6 && hour < 23) {
         expect((y / tall) * 24).toBeGreaterThan(hour - 1e-3);
         expect((y / tall) * 24).toBeLessThan(hour + 0.51);

@@ -602,19 +602,48 @@ export function choirSeats(archive: Archive): { seats: Map<number, Seat>; arcs: 
     }
     from -= span;
   });
+  stepApart(archive, [...seats.values()]);
   return { seats, arcs };
+}
+
+/** Room left between two singers' glass, for the voices that fly there. */
+const BETWEEN = 0.7;
+/** Where two sections meet, a singer may have been put into another: they step aside. */
+function stepApart(archive: Archive, seats: Seat[]) {
+  const pairs = seats.flatMap((a, i) =>
+    seats.slice(i + 1).flatMap(b => {
+      if (Math.hypot(a.x - b.x, a.z - b.z) > 5) return [];
+      const top = Math.min(singerHeight(a.species), singerHeight(b.species));
+      let glass = 0;
+      for (let y = 0; y <= top; y += 0.1)
+        glass = Math.max(glass, girthAt(archive, a.species, y) + girthAt(archive, b.species, y));
+      return [{ a, b, need: glass + BETWEEN }];
+    })
+  );
+  for (let round = 0; round < 40; round += 1)
+    for (const { a, b, need } of pairs) {
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const d = Math.max(0.01, Math.hypot(dx, dz));
+      if (d >= need) continue;
+      const k = (need - d) / 2 / d;
+      a.x -= dx * k;
+      a.z -= dz * k;
+      b.x += dx * k;
+      b.z += dz * k;
+    }
 }
 
 /** Height one record adds to a singer's column. */
 export const CHOIR_STEP = 0.064;
-/** Reed beds in front of the choir: (x, z, radius). */
+/** Reed beds in front of the choir: (x, z, radius). The first bears the listeners' name. */
 export const ISLETS: Array<[x: number, z: number, r: number]> = [
-  [-27, 9, 3.4],
-  [-15, 16.5, 2.6],
-  [-3.5, 14, 2.1],
-  [9.5, 17.5, 2.8],
-  [21, 11.5, 3],
-  [33, 4.5, 3.6],
+  [0.5, 4.5, 1.7],
+  [-12, 7, 2.4],
+  [11, 9, 2],
+  [18.5, 5, 2.4],
+  [-21, 3, 2.6],
+  [28, 3, 3],
 ];
 
 /** Records of a species that were heard, which is what a singer is made of. */
@@ -658,11 +687,23 @@ export function figureOf(archive: Archive, species: Species): Float32Array {
   return out;
 }
 
+/** How wide a singer's glass is at a height, 0 above its crown. */
+export function girthAt(archive: Archive, species: Species, y: number): number {
+  const t = y / singerHeight(species);
+  if (t > 1) return 0;
+  const at = Math.max(0, Math.round(t * (FIGURE.steps - 1)));
+  return FIGURE.girth(heardOf(species)) * figureOf(archive, species)[at];
+}
+
 export function layoutChoir(ctx: LayoutContext): Layout {
   const { archive } = ctx;
   const out = start(ctx, 0.5);
   const rnd = mulberry32(7717);
   const { seats } = choirSeats(archive);
+  const all = [...seats.values()];
+  const around = new Map(
+    all.map(s => [s, all.filter(o => o !== s && Math.hypot(o.x - s.x, o.z - s.z) < 5.5)])
+  );
   const seen = new Int32Array(archive.species.length);
   out.axis = new Float32Array(archive.count * 3);
   for (let i = 0; i < archive.count; i += 1) {
@@ -683,12 +724,21 @@ export function layoutChoir(ctx: LayoutContext): Layout {
     const t = Math.min(0.985, (hours + rnd() * 0.5) / 24);
     const shape = figureOf(archive, seat.species)[Math.round(t * (FIGURE.steps - 1))];
     const a = seen[archive.sp[i]]++ * 2.39996 + rnd() * 0.5;
-    const r = full * shape + 0.06 + 0.15 * rnd();
+    // Out in the open air, most of them near the glass and a few well away from it.
+    const gap = 0.3 + 1.3 * rnd() ** 2;
     const y = Math.max(0.1, t * singerHeight(seat.species));
+    // Round its own singer, and clear of the glass of the next ones at that height.
+    let room = Infinity;
+    for (const near of around.get(seat) ?? []) {
+      const glass = girthAt(archive, near.species, y);
+      if (glass > 0)
+        room = Math.min(room, Math.hypot(near.x - seat.x, near.z - seat.z) - glass - 0.22);
+    }
+    const r = Math.max(full * shape + 0.08, Math.min(full * shape + gap, room));
     put(out, i, seat.x + Math.cos(a) * r, y, seat.z + Math.sin(a) * r);
-    out.size[i] = 0.3;
+    out.size[i] = 0.42;
     const way = seat.section % 2 ? 1 : -1;
-    out.axis.set([seat.x, seat.z, way * (0.36 + 0.2 / (0.4 + full))], i * 3);
+    out.axis.set([seat.x, seat.z, (way * (1.05 + 0.3 * rnd())) / (0.9 + r)], i * 3);
   }
   return out;
 }

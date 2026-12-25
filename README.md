@@ -38,7 +38,7 @@ rendering quality.
 | 3   | Станции     | 21:12       | A string of paper lanterns over each station, one per day, as tall as that day's records, a hoop for every 25; voices cross the vines as rings of light                                                                                                                                                   |
 | 4   | Сутки       | sweeps 24 h | A model of the valley inside a ring of the sky of 4 August; the sun rides the hand and lights it. Voices are 24 petals, as long as their hour was loud, opening as the hand comes (Linnaeus's flower clock); photographs are the stamens                                                                  |
 | 5   | Лето        | night       | A disc over the water, wound out from its middle one turn a day for 80 days, each in the colours of its own sky and rising where the records crowd (log scale), under the real phases of the moon                                                                                                         |
-| 6   | Хор         | night       | 115 bird species turned in glass on a lake, seated by kind of voice: as tall as the species was heard often, as wide at each height as it sang at that hour (03:00 at the foot, the next night at the crown). The animals listen from the reeds                                                           |
+| 6   | Хор         | night       | 115 bird species in solid glass on a lake, a core in the colours of the hours cased in clear, seated by kind of voice: as tall as the species was heard often, as wide at each height as it sang at that hour (03:00 at the foot, the next night at the crown). The animals listen from the reeds         |
 | 7   | Арфа        | night       | Rank abundance as a harp: a string for each of the 126 species, as long as its records are many, the small hours at the water and the evening on top. Whoever sings shakes the string, and the name stands over it for as long                                                                            |
 | 8   | Мера        | 05:06       | A wine glass for each of the ten stations, from the river up the slope, filled to the Shannon index of its own records: what the cameras saw is red, what the microphones heard is gold, a layer to a species. Two stations sent nothing and stand empty. The voices leave in wedges, one species to each |
 
@@ -179,7 +179,7 @@ picked by eye from the sonograms; names in `<work>/skip.json` are passed over.
 `gl/grove.ts` plants the valley, `gl/horizon.ts` is the country beyond it, `gl/Lake.tsx` is the night the last four scenes
 share, `gl/glass.ts` traces light through the wine glasses, `gl/routes.ts` flies the
 camera between scenes, `gl/touch.ts` finds what a finger lands on, `relief.ts` raises
-the hills of the summer, `gl/spiral.ts` winds it, `gl/harp.ts` strings the species, `gl/lanterns.ts` lights the stations and `gl/calls.ts` the vines around them, `gl/corolla.ts` is the flower of hours, `gl/singers.ts` turns the choir, the rest of `gl/` renders and `ui/` is the page around it. Built on `three` through `@react-three/fiber`.
+the hills of the summer, `gl/spiral.ts` winds it, `gl/harp.ts` strings the species, `gl/lanterns.ts` lights the stations and `gl/calls.ts` the vines around them, `gl/corolla.ts` is the flower of hours, `gl/singers.ts` turns the choir, `gl/crystal.ts` is the night that glass has to show, the rest of `gl/` renders and `ui/` is the page around it. Built on `three` through `@react-three/fiber`.
 
 ### Even motion
 

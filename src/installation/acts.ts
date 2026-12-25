@@ -202,10 +202,11 @@ export const ACTS: Act[] = [
     ],
     hour: 1.2,
     stage: 'lake',
-    shot: { eye: [0, 12.5, 43], at: [0, 5, -16], fov: 42 },
-    // Upright there is room for the loudest four.
-    tall: { eye: [9, 12, 36], at: [9.5, 5, -16], fov: 42 },
-    shift: [0.07, 0.04],
+    // Down on the water, so the singers stand against the sky and the moon looks on.
+    shot: { eye: [-6, 5, 30], at: [5.5, 7.4, -20], fov: 41 },
+    // Upright they are seen along the row, which leaves room for the loudest four.
+    tall: { eye: [23, 5, 12], at: [21.6, 8, -28], fov: 48 },
+    shift: [0.07, 0.02],
     sway: 0.1,
     reach: [0.7, 0.3],
     creature: 0.8,

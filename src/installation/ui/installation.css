@@ -411,13 +411,23 @@
   visibility: hidden;
   opacity: 0;
   padding: 0 12px 26px;
-  border-left: 1px solid rgba(255, 226, 178, 0.6);
   white-space: nowrap;
   pointer-events: none;
   text-shadow:
     0 0 26px rgba(8, 9, 18, 0.95),
     0 0 12px rgba(8, 9, 18, 0.95),
     0 0 3px rgba(8, 9, 18, 0.9);
+}
+
+/* The pole stands on the singer, wherever there was room to put the name. */
+.voice::before {
+  position: absolute;
+  top: var(--under, 0);
+  bottom: 0;
+  left: var(--pole, 0);
+  width: 1px;
+  content: '';
+  background: rgba(255, 226, 178, 0.6);
 }
 
 .voice i {
@@ -448,8 +458,6 @@
 }
 
 .voice--back {
-  border-right: 1px solid rgba(255, 226, 178, 0.6);
-  border-left: 0;
   text-align: right;
 }
 

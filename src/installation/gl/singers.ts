@@ -2,6 +2,8 @@
  * The choir, turned in glass. Every species is a figure on the lake: as tall as it was
  * heard often, and as wide at each height as it sang at that hour, from the small hours
  * at the foot to the next night at the top. A lark is a bell, an owl is all head.
+ * They are solid, with a core in the colours of the hours cased in clear glass, so the
+ * night outside hangs in the casing upside down and the core fills it from edge to edge.
  * One of them singing lights up from the water to the crown.
  */
 
@@ -32,7 +34,8 @@ import { hourColor } from '../theme';
 import { SWELL } from '../voices';
 import { LAKE_MOON, type World } from '../world';
 import { CHANTS } from './harp';
-import { HAZE, hazeUniforms } from './haze';
+import { OUTSIDE } from './crystal';
+import { hazeUniforms } from './haze';
 import { Choice } from './choice';
 
 /** A tube of so many sides and steps, to be given its shape by the shader. */
@@ -121,7 +124,9 @@ export function buildSingers(
       uniform float uLevel, uTime;
       varying vec3 vW, vN;
       varying vec4 vAt;   // share of the height, radius, height, how loud the hour is
-      varying vec3 vSing; // where the voice is, the hand, seed
+      varying vec3 vSing; // where the voice is, the hand, the species
+      varying vec4 vStand; // its axis, its height as drawn now, its girth
+      varying float vRow;
       float wide(float t){ return texture2D(uProfile, vec2((t * ${(FIGURE.steps - 1).toFixed(1)} + 0.5) / ${FIGURE.steps.toFixed(1)}, aWho.y)).r; }
       void main(){
         float t = position.y, tall = aSeat.z, y = t * tall;
@@ -141,7 +146,8 @@ export function buildSingers(
         float r = wide(t) * aSeat.w;
         float slope = (wide(min(t + E, 1.0)) - wide(max(t - E, 0.0))) * aSeat.w / ((min(t + E, 1.0) - max(t - E, 0.0)) * tall);
         // Breath: a slow swell all the time, a quick one as the voice goes by.
-        r *= 1.0 + 0.025 * sin(uTime * 0.9 + aWho.z * 40.0 + t * 3.0) + 0.3 * voiced + 0.08 * lifted;
+        float breath = 1.0 + 0.02 * sin(uTime * 0.9 + aWho.z * 40.0 + t * 3.0) + 0.14 * voiced + 0.06 * lifted;
+        r *= breath;
         // They come up out of the water one after another.
         float up = smoothstep(0.0, 0.55, uLevel * 1.45 - aWho.z * 0.45);
         vec3 p = vec3(aSeat.x + position.x * r, y - (1.0 - up) * (tall + 0.4), aSeat.y + position.z * r);
@@ -149,72 +155,94 @@ export function buildSingers(
         vAt = vec4(t, r, p.y, wide(t));
         vSing = vec3(max(voiced, 0.55 * held), lifted, aWho.x);
         vec4 w = modelMatrix * vec4(p, 1.0);
+        vStand = vec4((modelMatrix * vec4(aSeat.x, 0.0, aSeat.y, 1.0)).xz, tall, aSeat.w * breath);
+        vRow = aWho.y;
         vW = w.xyz;
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D uHours;
-      uniform vec3 uZenith, uMid, uMoon;
+      uniform sampler2D uHours, uProfile;
       uniform vec4 uBaton;
       uniform vec2 uOnly;
       uniform float uLevel, uTime;
-      ${HAZE}
+      ${OUTSIDE}
       varying vec3 vW, vN;
       varying vec4 vAt;
       varying vec3 vSing;
-      vec3 sky(vec3 d){
-        float h = abs(d.y);
-        vec3 c = mix(haze(d), uMid, smoothstep(0.0, 0.24, h));
-        c = mix(c, uZenith, smoothstep(0.14, 0.75, h));
-        // The woods stand all the way round, darker than the air over them.
-        return c * mix(0.35, 1.0, smoothstep(0.03, 0.11, h));
-      }
+      varying vec4 vStand;
+      varying float vRow;
+      const float GLASS = 1.46;
+      float wide(float t){ return texture2D(uProfile, vec2((clamp(t, 0.0, 1.0) * ${(FIGURE.steps - 1).toFixed(1)} + 0.5) / ${FIGURE.steps.toFixed(1)}, vRow)).r; }
       void main(){
         if (vAt.z < 0.0) discard;
-        vec3 n = normalize(vN), v = normalize(cameraPosition - vW);
+        vec3 n = normalize(vN), d = normalize(vW - cameraPosition);
         // One turned ring for every record, while there are pixels to show them.
         float turn = vAt.z / ${CHOIR_STEP.toFixed(3)};
-        float seen = 1.0 - smoothstep(0.25, 0.6, fwidth(turn));
+        float seen = 1.0 - smoothstep(0.12, 0.4, fwidth(turn));
         float groove = sin(turn * 6.28318) * seen;
-        n = normalize(n + vec3(0.0, groove * 0.22, 0.0));
-        float nv = clamp(dot(n, v), 0.0, 1.0);
-        float fresnel = 0.04 + 0.96 * pow(1.0 - nv, 4.0);
+        n = normalize(n + vec3(0.0, groove * 0.07, 0.0));
+        float nv = clamp(-dot(n, d), 0.0, 1.0);
+        float fresnel = 0.04 + 0.9 * pow(1.0 - nv, 4.0);
 
-        // Solid glass draws whatever is on its axis wide: a thread of light fills half of it.
-        vec2 nh = normalize(vN.xz + 1e-5), vh = normalize(v.xz + 1e-5);
-        float off = abs(nh.x * vh.y - nh.y * vh.x);
-        float loud = vAt.w;
-        vec3 tone = texture2D(uHours, vec2(vAt.x, 0.5)).rgb;
+        // Into the solid glass and across it to the far wall: in plan it is a circle.
+        vec3 bent = refract(d, n, 1.0 / GLASS);
+        vec2 in2 = vW.xz - vStand.xy;
+        float run = max(dot(bent.xz, bent.xz), 1e-3);
+        float chord = clamp(-2.0 * dot(in2, bent.xz) / run, 0.0, 8.0 * vAt.y);
+        float mid = clamp(vAt.x + bent.y * chord * 0.5 / vStand.z, 0.0, 1.0);
+        float end = clamp(vAt.x + bent.y * chord / vStand.z, 0.0, 1.0);
+        vec2 out2 = in2 + bent.xz * chord;
+        const float E = 0.012;
+        float lean = (wide(end + E) - wide(end - E)) * vStand.w / (2.0 * E * vStand.z);
+        vec3 far = normalize(vec3(out2 / max(length(out2), 1e-3), -lean).xzy);
+        vec3 gone = refract(bent, -far, GLASS);
+        if (dot(gone, gone) < 0.5) gone = reflect(bent, -far);
+        // The casing is nearly clear: a breath of blue where there is much of it.
+        vec3 c = around(gone) * exp(-chord * vec3(0.16, 0.09, 0.05)) * (1.0 - fresnel);
+
+        // How far from its axis the bent ray goes by, and so how much of the core it crosses.
+        float off = abs(in2.x * bent.z - in2.y * bent.x) / sqrt(run);
+        float core = wide(mid) * vStand.w * 0.43;
+        float share = clamp(1.0 - off / max(core, 1e-3), 0.0, 1.0);
+        float deep = sqrt(share * (2.0 - share));
+        float loud = wide(mid);
+        vec3 tone = texture2D(uHours, vec2(mid, 0.5)).rgb;
         float sung = vSing.x, hand = vSing.y;
-        float power = (0.3 + 0.7 * loud) * (0.85 + 0.08 * sin(uTime * 1.7 + vSing.z * 5.0)) + 2.6 * sung + 0.9 * hand;
+        float power = (0.22 + 0.78 * loud) * (0.92 + 0.08 * sin(uTime * 1.7 + vSing.z * 5.0)) + 2.4 * sung + 0.8 * hand;
         // While someone leads, the rest hold back.
         power *= mix(1.0, 0.45 + 0.55 * max(hand, sung), uBaton.w);
         power *= mix(1.0, abs(uOnly.x - vSing.z) < 0.5 ? 1.5 : 0.18, uOnly.y);
-        float thread = exp(-off * off * mix(11.0, 4.5, clamp(sung + 0.4 * hand, 0.0, 1.0)));
-        float body = sqrt(max(1.0 - off * off, 0.0));
-        vec3 light = tone * tone * 0.7 + tone * 0.45;
-        vec3 c = light * power * (0.62 * thread + 0.16 * body);
-        // At the heart of a loud hour it is nearly white.
-        c += vec3(1.0, 0.93, 0.82) * power * pow(thread, 5.0) * (0.12 + 0.3 * loud);
+        // Coloured glass takes the night out of the light and puts its own hour in.
+        float body = smoothstep(0.0, 0.12, share);
+        vec3 deepTone = tone * tone;
+        c *= mix(vec3(1.0), deepTone * 0.7, body * 0.85);
+        c += (deepTone * 0.7 + tone * 0.1) * body * power * (0.16 + 0.84 * deep * deep * deep) * (1.0 + 0.22 * groove);
+        // Its heart, where a loud hour is nearly white.
+        c += mix(tone, vec3(1.0, 0.93, 0.8), 0.6) * power * pow(share, 7.0) * (0.3 + 0.75 * loud);
+        // The skin of the core catches a line of light.
+        c += tone * smoothstep(0.0, 0.05, share) * smoothstep(0.17, 0.06, share) * 0.2 * min(power, 1.4);
+        // Its light goes out through the casing, and most of it stays at the outer wall.
+        c += tone * power * (1.0 - body) * (0.05 + 0.3 * pow(1.0 - nv, 2.0));
 
-        // What the outside does to it: the sky in the skin, the moon behind the edge.
-        c += sky(reflect(-v, n)) * fresnel * 1.5;
-        float back = max(dot(-v, uMoon), 0.0);
-        c += vec3(0.62, 0.72, 0.95) * pow(1.0 - nv, 2.2) * (0.12 + 0.5 * pow(back, 3.0));
-        float glint = pow(max(dot(reflect(-v, n), normalize(uMoon + vec3(-0.75, 0.5, 1.7))), 0.0), 90.0);
-        c += vec3(0.9, 0.94, 1.0) * glint * 0.8;
+        // What lies on the outside: the sky, the moon, two tall lights of the shore.
+        vec3 r = reflect(d, n);
+        c += shine(r) * fresnel * 1.25;
+        float moon = max(dot(r, normalize(uMoon + vec3(-0.75, 0.5, 1.7))), 0.0);
+        c += vec3(0.9, 0.95, 1.0) * (pow(moon, 420.0) * 1.3 + pow(moon, 40.0) * 0.07);
+        // The moon behind it burns in the edge.
+        float back = max(dot(d, uMoon), 0.0);
+        c += vec3(0.62, 0.74, 1.0) * pow(1.0 - nv, 3.0) * (0.05 + 0.5 * pow(back, 4.0));
 
-        float cover = 0.4 + 0.5 * pow(1.0 - nv, 2.0) + 0.25 * thread * min(power, 1.0);
         // Wet at the waterline.
-        float wet = smoothstep(0.0, 0.1, vAt.z);
-        gl_FragColor = vec4(c * mix(1.6, 1.0, wet), clamp(cover, 0.0, 0.96));
+        c *= mix(1.5, 1.0, smoothstep(0.0, 0.1, vAt.z));
+        gl_FragColor = vec4(min(c, vec3(2.6)), 0.985);
       }`,
   });
 
   // The few loud ones are seen close; the many quiet ones are beads.
   for (const [own, around, up] of [
-    [seats.filter(s => heardOf(s.species) < 20), 12, 22],
-    [seats.filter(s => heardOf(s.species) >= 20), fine ? 30 : 22, fine ? 80 : 60],
+    [seats.filter(s => heardOf(s.species) < 20), fine ? 18 : 12, 24],
+    [seats.filter(s => heardOf(s.species) >= 20), fine ? 44 : 26, fine ? 96 : 60],
   ] as const) {
     const g = blank(around, up);
     const seat = new Float32Array(own.length * 4);

@@ -17,6 +17,7 @@ import {
   moonAt,
   moons,
   cellar,
+  ISLETS,
   choirSeats,
   flocks,
   hourAngle,
@@ -301,7 +302,7 @@ function choir(a: Archive): Label[] {
     ...loud,
     {
       id: 'listeners',
-      at: [-3.5, 3.4, 14],
+      at: [ISLETS[0][0], 3.2, ISLETS[0][1]],
       text: 'Слушатели',
       note: `${a.meta.camera} снимков`,
       tone: 'quiet',
