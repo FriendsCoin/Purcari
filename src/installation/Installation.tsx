@@ -38,6 +38,8 @@ import {
 import { PHRASE, SWELL_STEPS, swellOf } from './voices';
 import { GLASS, levelOf } from './glassModel';
 import { bodiesFor, labelsFor } from './labels';
+import { heldFigures, heldLine, traceOf, type Trace } from './held';
+import { ONSET_GAP, drop as setDown, grooveOf, heard, lifted, play } from './needle';
 import { makeWorld } from './world';
 import { Director, type Flight, type Focus, type Handle } from './gl/Director';
 import { SECONDS, routeOf } from './gl/routes';
@@ -119,18 +121,38 @@ function Words({
   archive,
   enter,
   leaving = false,
+  trace = null,
+  onLet,
 }: {
   act: Act;
   archive: Archive;
   /** What the doors into the piece do, while nobody has come in. */
   enter?: (withSound: boolean) => void;
   leaving?: boolean;
+  /** The species in hand: the scene then speaks of it alone. */
+  trace?: Trace | null;
+  onLet?: () => void;
 }) {
   const Title = leaving ? 'p' : 'h1';
+  const mine = trace && !enter ? archive.species[trace.species] : null;
+  // Taken while the scene stands, its name comes at once, not in step with the scene's words.
+  const [came] = useState(() => mine !== null);
   return (
     <>
       <Title className="caption__title">{act.title}</Title>
-      <p className="caption__line">{act.line(archive)}</p>
+      {mine && (
+        <p className={`caption__held${came ? '' : ' is-taken'}`}>
+          <span>
+            {mine.ru} <em>{mine.sci}</em>
+          </span>
+          <button type="button" onClick={onLet} disabled={leaving}>
+            Отпустить
+          </button>
+        </p>
+      )}
+      <p className="caption__line">
+        {mine && trace ? heldLine(archive, trace, act.key) : act.line(archive)}
+      </p>
       {enter ? (
         <div className="caption__enter">
           <button type="button" className="primary" onClick={() => enter(true)} disabled={leaving}>
@@ -143,7 +165,7 @@ function Words({
         </div>
       ) : (
         <dl>
-          {act.figures(archive).map(([n, what]) => (
+          {(mine && trace ? heldFigures(archive, trace) : act.figures(archive)).map(([n, what]) => (
             <div key={what}>
               <dt>{n}</dt>
               <dd>{what}</dd>
@@ -252,13 +274,16 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   }, [index, context, built]);
   // At the door there is nothing to press but the door.
   const labels = useMemo(
-    () => (started ? labelsFor(archive, act.key) : []),
-    [archive, act.key, started]
+    () => (started ? labelsFor(archive, act.key, held) : []),
+    [archive, act.key, started, held]
   );
   const story = useMemo(() => (open ? storyOf(archive, open) : null), [archive, open]);
+  /** What the archive holds of the species in hand. */
+  const trace = useMemo(() => (held >= 0 ? traceOf(archive, held) : null), [archive, held]);
   const pins = useRef(makePins());
   pins.current.open = story?.key ?? null;
   const focus = useRef<Focus>({ at: new Vector3(), weight: 0 });
+  const toward = useRef<Focus>({ at: new Vector3(), weight: 0 });
   const leaf = useRef(makeLeaf());
   const bodies = useMemo(() => bodiesFor(archive, act.key), [archive, act.key]);
 
@@ -298,6 +323,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const bar = useRef<HTMLSpanElement>(null);
   const tip = useRef<(hover: Hover | null) => void>(() => undefined);
   const reading = useRef<HTMLSpanElement>(null);
+  /** Whose voice the needle has just let out. */
+  const said = useRef<HTMLSpanElement>(null);
   const controls = useRef<FieldControls>({
     pointer: pointerWorld,
     pointerStrength: 0,
@@ -321,6 +348,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     knock: -1,
     swing: 0,
     dayPoint: -1,
+    needle: -1,
     lamp: -1,
     petal: -1,
     flock: -1,
@@ -342,8 +370,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   c.station = act.key === 'index' ? -1 : (alone?.station ?? -1);
 
   /** The page's state as the loops and listeners see it. */
-  const live = useRef({ ledger, notes, open, held, filters, auto, started, index });
-  live.current = { ledger, notes, open, held, filters, auto, started, index };
+  const live = useRef({ ledger, notes, open, held, filters, auto, started, index, sound });
+  live.current = { ledger, notes, open, held, filters, auto, started, index, sound };
 
   // ------------------------------------------------------------------ sound
   const scape = useRef<Soundscape | null>(null);
@@ -440,6 +468,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const summer = useRef(-1);
   /** Asked for from the ledger it goes day by day, to be read. */
   const reread = useRef(false);
+  /** The needle is down already: the rest of the record is cut in a moment. */
+  const hurried = useRef(false);
   /** Minute the dial's hand is on. */
   const hand = useRef(DAWN);
   /** Minute a visitor is holding it at, or null. */
@@ -459,6 +489,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         f.next = { route, seconds: calm ? 1.6 : SECONDS[route] };
         // Woven from the moment its place comes into view.
         reread.current = false;
+        hurried.current = false;
         summer.current = ACTS[to].key === 'season' ? (route === 'orbit' ? -0.15 : -0.38) : -1;
         return to;
       });
@@ -480,6 +511,102 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     [calm, go, tilt, toggleSound, touch]
   );
 
+  // ------------------------------------------------- the record of the summer
+  const groove = useMemo(() => grooveOf(archive), [archive]);
+  const needle = useRef(lifted());
+  /** Carried in the hand it does not go on by itself. */
+  const carried = useRef(false);
+  /** The last thing the needle let out: when, whose, and which record. */
+  const onset = useRef({ when: -1, species: -1, record: -1 });
+  const hissing = useRef(false);
+  const [playing, setPlaying] = useState(false);
+  const passes = useCallback(
+    (i: number) => {
+      const { filters: f, held: only } = live.current;
+      return (
+        (f.kind < 0 || archive.kind[i] === f.kind) &&
+        (only < 0 || archive.sp[i] === only) &&
+        archive.minute[i] >= f.window[0] &&
+        archive.minute[i] <= f.window[1]
+      );
+    },
+    [archive]
+  );
+  /** What the needle lets out as it passes a record: a voice, or the shutter that saw it. */
+  const utter = useCallback(
+    (i: number) => {
+      onset.current = { when: world.time, species: archive.sp[i], record: i };
+      if (archive.src[i] !== 1) {
+        sing(i, 0.72);
+        return;
+      }
+      const s = controls.current.sung;
+      s[slot.current].set(i, world.time);
+      slot.current = (slot.current + 1) % s.length;
+      scape.current?.shutter(Math.sin(i * 2.4) * 0.8, 0.5);
+    },
+    [archive, sing, world]
+  );
+  /** Sets the needle down on a moment of the summer, and the record plays from there. */
+  const setNeedle = useCallback(
+    (at: number) => {
+      // Whoever cannot wait for the record to be cut has the rest of it in a moment.
+      hurried.current = true;
+      setDown(groove, needle.current, at);
+      needle.current.playing = true;
+      setPlaying(true);
+    },
+    [groove]
+  );
+  /** In the hand it says what it is carried over, one voice at a time; let go, it plays. */
+  const carry = useCallback(
+    (at: number | null) => {
+      const n = needle.current;
+      carried.current = at !== null;
+      if (at === null) {
+        n.playing = true;
+        setPlaying(true);
+        return;
+      }
+      setDown(groove, n, at);
+      if (world.time - onset.current.when < ONSET_GAP * 1.4) return;
+      for (let k = n.next; k < Math.min(groove.order.length, n.next + 24); k += 1) {
+        if (groove.when[k] - n.at > 0.03) break;
+        const i = groove.order[k];
+        if (i !== onset.current.record && passes(i)) {
+          utter(i);
+          break;
+        }
+      }
+    },
+    [groove, passes, utter, world]
+  );
+  const pauseNeedle = useCallback(() => {
+    const n = needle.current;
+    n.playing = !n.playing && n.at >= 0;
+    setPlaying(n.playing);
+  }, []);
+  /** Plays on from where the needle is, or from the eve of the first day there is sound of. */
+  const playSummer = useCallback(() => {
+    const n = needle.current;
+    if (n.playing) {
+      pauseNeedle();
+      return;
+    }
+    if (!live.current.sound) toggleSound(true);
+    // Asked for before the record is cut to the end, the rest of it comes in a moment.
+    hurried.current = true;
+    if (n.at < 0 || n.at > groove.days - 0.02)
+      setDown(groove, n, archive.meta.acousticSpan[0] - 0.2);
+    n.playing = true;
+    setPlaying(true);
+    touch();
+  }, [archive, groove, pauseNeedle, toggleSound, touch]);
+  const liftNeedle = useCallback(() => {
+    Object.assign(needle.current, lifted());
+    setPlaying(false);
+  }, []);
+
   /** A stroke up the screen leads on, down leads back; at the door it leads in. */
   const turnPage = useCallback(
     (way: -1 | 1) => {
@@ -492,7 +619,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
 
   const hold = useCallback(
     (species: number) => {
-      setHeld(now => (now === species ? -1 : species));
+      const taken = live.current.held !== species;
+      setHeld(taken ? species : -1);
+      // Taken, it is the scene that answers: the words about it step aside.
+      if (taken) setOpen(null);
       if (archive.species[species].voice !== 'none') chant(species);
     },
     [archive, chant]
@@ -526,20 +656,6 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       if (first) scape.current?.sing(first.species, pan, 0.8, scape.current.ctx.currentTime + 0.9);
     },
     [archive, world]
-  );
-
-  /** The voices of one day, one after another. */
-  const playDay = useCallback(
-    (day: number) => {
-      const today: number[] = [];
-      for (let i = 0; i < archive.count; i += 1) if (archive.day[i] === day) today.push(i);
-      const each = Math.max(1, Math.floor(today.length / 6));
-      today
-        .filter((_, k) => k % each === 0)
-        .slice(0, 6)
-        .forEach((i, k) => sing(i, 0.8, k * 0.22));
-    },
-    [archive, sing]
   );
 
   /** A day of one station: a few of its records, from its first hour to its last. */
@@ -628,7 +744,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     setOpen(null);
     setHeld(-1);
     setFilters({ kind: -1, window: [0, 1440] });
-  }, []);
+    liftNeedle();
+  }, [liftNeedle]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -648,6 +765,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           toggleSound(!on);
           return !on;
         });
+      else if ((key === 'p' || key === 'з') && ACTS[s.index].key === 'season') playSummer();
       else if (key === '?' || key === '/') setNotes(v => !v);
       else if (key === 'escape') {
         if (s.notes) setNotes(false);
@@ -682,8 +800,9 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       globalThis.removeEventListener('pointerdown', onAny);
       globalThis.removeEventListener('pointermove', onAny);
     };
-  }, [go, reset, toggleSound, touch]);
+  }, [go, playSummer, reset, toggleSound, touch]);
 
+  const spot = useRef(new Vector3()).current;
   /** The hand of the day and the thread of the summer, once a frame. */
   const step = useCallback(
     (delta: number, key: ActKey) => {
@@ -704,14 +823,48 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       }
       // Summer winds out from the middle once on arrival, or when asked.
       if (key === 'season' && summer.current > -1) {
-        summer.current += delta / (reread.current ? SUMMER_SECONDS : ARRIVAL_SECONDS);
+        const whole = reread.current ? SUMMER_SECONDS : ARRIVAL_SECONDS;
+        summer.current += delta / (hurried.current ? 0.8 : whole);
         const gone = Math.max(0, summer.current);
         const wound = reread.current || gone > 1 ? gone : 1 - (1 - gone) ** 2;
         ctl.dayCursor = wound * archive.meta.days;
         if (summer.current > 1.06) summer.current = -1;
       } else ctl.dayCursor = -1;
+      // On the lake a species in hand has a place of its own: its singer, its string.
+      const mine = live.current.held;
+      const seat = mine >= 0 && key === 'choir' ? seats.get(mine) : undefined;
+      const stands: [number, number, number] | null =
+        seat && heardOf(seat.species) > 0
+          ? [seat.x, singerHeight(seat.species) * 0.5, seat.z]
+          : mine >= 0 && key === 'tail'
+            ? [
+                tailAt(archive, mine)[0],
+                stringHeight(archive.species[mine]) * 0.5,
+                tailAt(archive, mine)[1],
+              ]
+            : null;
+      const to = toward.current;
+      if (stands) {
+        if (to.weight < 0.02) to.at.set(...stands);
+        else to.at.lerp(spot.set(...stands), 1 - Math.exp(-delta * 2));
+      }
+      to.weight += ((stands ? 1 : 0) - to.weight) * (1 - Math.exp(-delta * 1.5));
+      // The record turns under its needle, and what the needle passes is heard.
+      const n = needle.current;
+      const was = n.playing;
+      if (key !== 'season') n.playing = false;
+      else if (!carried.current) {
+        const due = play(groove, n, delta).filter(passes);
+        if (due.length && world.time - onset.current.when >= ONSET_GAP)
+          utter(heard(due, archive.sp, onset.current.species));
+      }
+      if (was !== n.playing) setPlaying(n.playing);
+      ctl.needle = key === 'season' ? n.at : -1;
+      const hiss = key === 'season' && (n.playing || carried.current);
+      if (hiss !== hissing.current) scape.current?.groove(hiss);
+      hissing.current = hiss;
     },
-    [archive, tilt]
+    [archive, groove, passes, seats, spot, tilt, utter, world]
   );
 
   // --------------------------------------------------- the show and the score
@@ -728,15 +881,6 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     let wound = 0;
     const phrase = { at: 0, step: 1, left: 0 };
     const sections = SECTIONS.map(s => archive.species.filter(x => s.voices.includes(x.voice)));
-    const passes = (i: number) => {
-      const f = live.current.filters;
-      return (
-        (f.kind < 0 || archive.kind[i] === f.kind) &&
-        (live.current.held < 0 || archive.sp[i] === live.current.held) &&
-        archive.minute[i] >= f.window[0] &&
-        archive.minute[i] <= f.window[1]
-      );
-    };
     const between = (from: number, to: number) =>
       byMinute.filter(i => archive.minute[i] > from && archive.minute[i] <= to && passes(i));
     const some = <T,>(list: T[], n: number) =>
@@ -752,6 +896,11 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       const key = ACTS[s.index].key;
       const arrived = flight.current.t >= 1;
 
+      // Whoever has a record on is here, and listening.
+      if (needle.current.playing) {
+        touched.current = now;
+        dwell.current = 0;
+      }
       // Show.
       const busy = s.ledger || s.notes || (s.open !== null && !guided.current);
       const quiet = (now - touched.current) / 1000;
@@ -818,6 +967,20 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         const { audio, camera } = archive.daily[ctl.dayPoint];
         readout = `${formatDate(archive, ctl.dayPoint)} · ${plural(audio + camera, 'запись', 'записи', 'записей')}`;
       }
+      // Where the needle is, to ten minutes: the minutes themselves go by too fast to read.
+      const { at: where, playing: turning } = needle.current;
+      let saying = '';
+      if (key === 'season' && ctl.dayCursor < 0 && where >= 0) {
+        if (turning || carried.current || ctl.dayPoint < 0) {
+          const minute = Math.floor(((where % 1) * 1440) / 10) * 10;
+          readout = `${formatDate(archive, Math.floor(where))}, ${clock(minute)}`;
+        }
+        const { when, species, record } = onset.current;
+        if (species >= 0 && world.time - when < 1.9)
+          saying =
+            archive.species[species].ru + (archive.src[record] === 1 ? ' — снимок камеры' : '');
+      }
+      if (said.current && said.current.textContent !== saying) said.current.textContent = saying;
       if (key === 'stations' && ctl.lamp >= 0) {
         const { station, day, records } = lanterns(archive)[ctl.lamp];
         readout = `${archive.stations[station].id} · ${formatDate(archive, day)} · ${plural(records.length, 'запись', 'записи', 'записей')}`;
@@ -882,7 +1045,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     };
     const id = globalThis.setInterval(tick, 90);
     return () => globalThis.clearInterval(id);
-  }, [archive, byMinute, chant, flush, go, openAt, reset, sing, world]);
+  }, [archive, byMinute, chant, flush, go, openAt, passes, reset, sing, world]);
 
   // On a narrow screen the scenes do not fit in one row: the present one is brought to the middle.
   const score = useRef<HTMLElement>(null);
@@ -967,9 +1130,13 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         openAt,
         pins,
         focus,
+        hold: setHeld,
+        needle,
+        setNeedle,
+        playSummer,
       },
     });
-  }, [archive, go, begin, openAt, world]);
+  }, [archive, go, begin, openAt, playSummer, setNeedle, world]);
 
   const peek = useCallback((what: { species?: number; station?: number } | null) => {
     controls.current.species = what?.species ?? live.current.held;
@@ -1006,6 +1173,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           via={via}
           bowl={bowl}
           focus={focus}
+          toward={toward}
           hourOverride={hourOverride}
           calm={calm}
         />
@@ -1094,7 +1262,13 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           }}
           onKnock={knock}
           onFlick={turnPage}
-          onDay={playDay}
+          onNeedle={at => {
+            touch();
+            setNeedle(at);
+          }}
+          onCarry={carry}
+          onPause={pauseNeedle}
+          needleGoes={playing}
           onLamp={playLamp}
           onPetal={callHour}
           onFlock={flush}
@@ -1206,12 +1380,27 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
             act={left.act}
             archive={archive}
             enter={left.started ? undefined : begin}
+            trace={trace}
             leaving
           />
         </div>
       )}
       <main className="caption caption--come" ref={caption} key={act.key}>
-        <Words act={act} archive={archive} enter={started ? undefined : begin} />
+        <Words
+          act={act}
+          archive={archive}
+          enter={started ? undefined : begin}
+          trace={trace}
+          onLet={() => setHeld(-1)}
+        />
+        {started && act.key === 'season' && (
+          <p className="caption__play">
+            <button type="button" className="act-button" onClick={playSummer}>
+              {playing ? 'Пауза' : 'Играть лето'}
+            </button>
+            <span ref={said} aria-hidden="true" />
+          </p>
+        )}
         <span className="reading" ref={reading} aria-hidden="true" />
       </main>
 
@@ -1252,7 +1441,9 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           onHold={hold}
           held={held}
           onPlaySummer={() => {
+            liftNeedle();
             reread.current = true;
+            hurried.current = false;
             summer.current = 0;
           }}
           onClose={() => setLedger(false)}

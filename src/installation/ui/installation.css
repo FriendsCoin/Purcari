@@ -203,6 +203,61 @@
   color: var(--soft);
 }
 
+/* The species in hand: its name under the scene's, and the way to let it go. */
+.caption__held {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 16px;
+  margin-top: 0.8em;
+  pointer-events: auto;
+}
+
+.caption--come > .caption__held.is-taken {
+  animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.caption__held span {
+  font: 400 27px/1.1 var(--book);
+  color: var(--amber);
+  text-shadow: 0 0 14px rgba(8, 9, 18, 0.75);
+}
+
+.caption__held em {
+  margin-left: 0.25em;
+  font-size: 0.62em;
+  color: var(--soft);
+}
+
+.caption__held button {
+  padding: 6px 12px;
+  border: 1px solid var(--rule);
+  font-size: 13px;
+}
+
+.caption__held button:hover {
+  border-color: var(--lime);
+}
+
+.caption__held + .caption__line {
+  margin-top: 0.45em;
+}
+
+/* The record is played from here; beside the button, whose voice the needle has just passed. */
+.caption__play {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 18px;
+  pointer-events: auto;
+}
+
+.caption__play span {
+  font: italic 400 18px/1.2 var(--book);
+  color: var(--amber);
+  text-shadow: 0 0 12px rgba(8, 9, 18, 0.8);
+}
+
 .reading {
   position: absolute;
   left: 0;
@@ -1119,6 +1174,18 @@
 
   .caption__title {
     font-size: clamp(38px, 11.5vw, 60px);
+  }
+
+  .caption__held span {
+    font-size: 22px;
+  }
+
+  .caption__play {
+    margin-top: 12px;
+  }
+
+  .caption__play button {
+    padding: 11px 16px;
   }
 
   /* Three figures in one row, so that the scene keeps the height a second one would take. */

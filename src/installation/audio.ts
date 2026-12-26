@@ -425,6 +425,7 @@ export class Soundscape {
   private crickets: GainNode;
   private wind: GainNode;
   private pad: GainNode;
+  private hiss: GainNode;
   private busy = 0;
   private bank = new VoiceBank();
   private tapes: { level: GainNode; src: AudioBufferSourceNode; ends: number }[] = [];
@@ -459,6 +460,7 @@ export class Soundscape {
     this.wind = this.bed(noiseBuffer(ctx, 5, true), 420, 0.5);
     this.crickets = this.chorus();
     this.pad = this.drone();
+    this.hiss = this.bed(noiseBuffer(ctx, 3, false), 5200, 0.6);
   }
 
   private bed(buffer: AudioBuffer, hz: number, q: number) {
@@ -645,6 +647,18 @@ export class Soundscape {
   /** Has these ready before they are called on, one after another so nothing stutters. */
   async rehearse(all: Species[]) {
     for (const s of all) await this.bank.take(s.sci);
+  }
+
+  /** The needle is on the record, or off it: the groove itself is faintly heard. */
+  groove(down: boolean) {
+    this.hiss.gain.setTargetAtTime(down ? 0.0042 : 0, this.ctx.currentTime, down ? 0.12 : 0.3);
+  }
+
+  /** The shutter of a camera in the grass: what the needle passes that was seen, not heard. */
+  shutter(pan = 0, near = 0.5, when = this.ctx.currentTime) {
+    if (this.busy >= 22) return;
+    const at = this.stand(pan, near, (0.42 + near * 1.18) * QUIET.none);
+    at.leave(when + PATCHES.none({ ctx: this.ctx, out: at.level, noise: this.noise }, when, 1));
   }
 
   /** Sings one record. `pan` −1…1, `near` 0…1. */

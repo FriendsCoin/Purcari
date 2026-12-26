@@ -24,6 +24,7 @@ import {
   RedFormat,
   RepeatWrapping,
   ShaderMaterial,
+  Vector2,
   Vector3,
 } from 'three';
 import type { Archive } from '../data';
@@ -32,6 +33,7 @@ import { reliefOf } from '../relief';
 import { skyAt } from '../world';
 import { sizeToTarget } from './points';
 import { Choice } from './choice';
+import { needleAt } from './touch';
 
 /** Sunrise and sunset of the day `skyAt` is tuned to, minutes. */
 const RISE = 346;
@@ -138,6 +140,11 @@ export function buildSpiral(archive: Archive) {
   const sky = skyTexture(archive);
   const lamp = lampTexture(archive);
   const geometry = whorl(archive);
+  const { days } = archive.meta;
+  const mine = new DataTexture(new Uint8Array(24 * days), 24, days, RedFormat);
+  mine.minFilter = LinearFilter;
+  mine.magFilter = LinearFilter;
+  mine.wrapS = RepeatWrapping;
   const uniforms = {
     uLamp: { value: lamp },
     uSky: { value: sky },
@@ -149,6 +156,11 @@ export function buildSpiral(archive: Archive) {
     uTime: { value: 0 },
     /** Day under the visitor's hand. */
     uPoint: { value: new Choice() },
+    /** The species in hand, and the hours of the days it was recorded in. */
+    uOnly: { value: new Choice() },
+    uMine: { value: mine },
+    /** Where the needle is, in days from the first midnight, and how far down it is. */
+    uNeedle: { value: new Vector2(-1, 0) },
   };
   const side = (which: typeof FrontSide | typeof BackSide) => {
     const mesh = new Mesh(
@@ -175,8 +187,8 @@ export function buildSpiral(archive: Archive) {
             gl_Position = projectionMatrix * viewMatrix * w;
           }`,
         fragmentShader: /* glsl */ `
-          uniform sampler2D uSky, uLamp;
-          uniform vec2 uPoint;
+          uniform sampler2D uSky, uLamp, uMine;
+          uniform vec2 uPoint, uOnly, uNeedle;
           uniform float uLevel, uDays, uHead, uTime;
           uniform vec2 uSound;
           varying vec3 vAt, vN, vW;
@@ -229,6 +241,22 @@ export function buildSpiral(archive: Archive) {
             #endif
             lit += (c + 0.12) * fresh * 1.8;
             lit += (c * 1.5 + vec3(0.42, 0.36, 0.26)) * point * round1;
+            // Of a species in hand only its own hours are left alight, the rest goes dark.
+            if (uOnly.y > 0.002) {
+              float own = texture2D(uMine, vec2(vAt.x, (day + 0.5) / uDays)).r;
+              // A day is a hair's breadth here: its neighbours on both sides take some of its light.
+              own = max(own, 0.42 * max(texture2D(uMine, vec2(vAt.x, (day - 0.5) / uDays)).r, texture2D(uMine, vec2(vAt.x, (day + 1.5) / uDays)).r));
+              vec3 kept = lit * 0.2 + (c * 0.7 + vec3(1.0, 0.64, 0.26)) * own * (0.35 + 0.65 * round1) * 1.05;
+              lit = mix(lit, kept, uOnly.y);
+            }
+            // The needle: what it has played glows behind it for a turn, what is to come waits.
+            float groove = day + vAt.x;
+            float behind = uNeedle.x - groove;
+            float tail = step(0.0, behind) * exp(-max(behind, 0.0) * 2.6);
+            lit *= mix(1.0, behind < 0.0 ? 0.56 : 1.0, uNeedle.y);
+            lit += (c * 1.3 + vec3(0.5, 0.42, 0.3)) * tail * round1 * uNeedle.y * 0.85;
+            vec2 off = vec2((passed - uNeedle.x) * ${(SEASON.outer - SEASON.inner).toFixed(1)} / uDays, (fract(vAt.x - fract(uNeedle.x) + 0.5) - 0.5) * 6.28318 * r);
+            lit += vec3(1.0, 0.9, 0.7) * exp(-dot(off, off) * 1.6) * uNeedle.y * 2.4;
             // A dark film between the threads keeps the glitter of the water out of them.
             float film = mix(0.62, 1.0, body);
             gl_FragColor = vec4(lit * body / film, uLevel * film * smoothstep(-0.5, -0.3, s));
@@ -378,12 +406,76 @@ export function buildSpiral(archive: Archive) {
   discs.renderOrder = 7;
   discs.frustumCulled = false;
   group.add(discs);
+
+  // The point of the needle, as a light standing on the groove.
+  const tipAt = new BufferGeometry();
+  tipAt.setAttribute('position', new BufferAttribute(new Float32Array(3), 3));
+  const point = new Points(
+    tipAt,
+    new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      blending: AdditiveBlending,
+      uniforms: {
+        uLevel: uniforms.uLevel,
+        uNeedle: uniforms.uNeedle,
+        uTime: uniforms.uTime,
+        uScale: { value: 500 },
+      },
+      vertexShader: /* glsl */ `
+        uniform float uScale;
+        void main(){
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = clamp(9.0 * uScale / -mv.z, 14.0, 96.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform vec2 uNeedle;
+        uniform float uLevel, uTime;
+        void main(){
+          vec2 p = gl_PointCoord * 2.0 - 1.0;
+          float r = length(p);
+          // A hard point in a soft light, and four fine rays that breathe.
+          float core = exp(-r * r * 70.0);
+          float glow = exp(-r * 5.0) * 0.3;
+          float rays = (exp(-abs(p.x) * 34.0) + exp(-abs(p.y) * 34.0)) * exp(-r * 3.2) * (0.5 + 0.12 * sin(uTime * 3.1));
+          float a = (core * 1.6 + glow + rays) * smoothstep(1.0, 0.7, r);
+          gl_FragColor = vec4(vec3(1.0, 0.88, 0.66) * a * uNeedle.y * uLevel, 1.0);
+        }`,
+    })
+  );
+  sizeToTarget(point, point.material.uniforms.uScale);
+  point.renderOrder = 8;
+  point.frustumCulled = false;
+  group.add(point);
+
   return {
     group,
     uniforms,
+    /** Leaves alight the hours of the days a species was recorded in: 24 to a day. */
+    only(grid: ArrayLike<number>) {
+      let top = 1;
+      for (let i = 0; i < grid.length; i += 1) top = Math.max(top, grid[i]);
+      const data = mine.image.data as Uint8Array;
+      for (let i = 0; i < data.length; i += 1)
+        data[i] = grid[i] ? 255 * (0.45 + 0.55 * Math.sqrt(grid[i] / top)) : 0;
+      mine.needsUpdate = true;
+    },
+    /** Sets the needle on the groove; `at` in days from the first midnight, −1 lifts it. */
+    needle(at: number, delta: number) {
+      const n = uniforms.uNeedle.value;
+      const down = at >= 0;
+      if (down) n.x = at;
+      n.y += ((down ? 1 : 0) - n.y) * (1 - Math.exp(-delta * (down ? 9 : 5)));
+      if (n.x < 0) return;
+      tipAt.attributes.position.setXYZ(0, ...needleAt(archive, n.x, 0.5));
+      tipAt.attributes.position.needsUpdate = true;
+    },
     dispose: () => {
       sky.dispose();
       lamp.dispose();
+      mine.dispose();
     },
   };
 }

@@ -12,6 +12,7 @@ import {
   SEASON,
   petalLean,
   petalSpan,
+  seasonAt,
   seasonDish,
   tipBack,
   type Flock,
@@ -185,13 +186,30 @@ export function stringAt(
   return best;
 }
 
-/** Day of the survey under the ray, or −1: a walk along it down to the hills of the dish. */
-export function dayAt({ from, along }: Ray, archive: Archive): number {
+/** Where the needle stands on the record at a moment of the summer, in days. */
+export function needleAt(archive: Archive, at: number, over = 0): [number, number, number] {
+  const day = Math.floor(at);
+  const part = at - day;
+  const lift = reliefOf(archive).at(part * 1440, at) * SEASON.swell;
+  return seasonAt(archive, part * 1440, day, lift + over);
+}
+
+/** Day of the survey under the ray, or −1. */
+export const dayAt = (ray: Ray, archive: Archive): number => momentAt(ray, archive)?.day ?? -1;
+
+/**
+ * Day and minute of the record under the ray, or null: a walk along it down to the hills
+ * of the dish.
+ */
+export function momentAt(
+  { from, along }: Ray,
+  archive: Archive
+): { day: number; minute: number } | null {
   const { days } = archive.meta;
   const relief = reliefOf(archive);
   const [ox, oy, oz] = tipBack(from.x, from.y - SEASON.hub, from.z);
   const [dx, dy, dz] = tipBack(along.x, along.y, along.z);
-  if (dy >= -1e-6) return -1;
+  if (dy >= -1e-6) return null;
   /** How far the ray is over the ground there, and which turn it is over. */
   const over = (t: number) => {
     const [x, z] = [ox + dx * t, oz + dz * t];
@@ -200,7 +218,7 @@ export function dayAt({ from, along }: Ray, archive: Archive): number {
     const at = ((r - SEASON.inner) / (SEASON.outer - SEASON.inner)) * days;
     const on = at >= -0.5 && at <= days + 0.5;
     const ground = seasonDish(r) + (on ? relief.at(turn * 1440, at) * SEASON.swell : 0);
-    return { gap: oy + dy * t - ground, day: on ? Math.round(at - turn) : -1 };
+    return { gap: oy + dy * t - ground, day: on ? Math.round(at - turn) : -1, turn };
   };
   let near = Math.max(0, (SEASON.dish + SEASON.swell - oy) / dy);
   let far = -oy / dy;
@@ -218,6 +236,6 @@ export function dayAt({ from, along }: Ray, archive: Archive): number {
     if (over(mid).gap < 0) far = mid;
     else near = mid;
   }
-  const { day } = over(far);
-  return day >= 0 && day < days ? day : -1;
+  const { day, turn } = over(far);
+  return day >= 0 && day < days ? { day, minute: turn * 1440 } : null;
 }

@@ -27,6 +27,7 @@ import {
   tailAt,
 } from './layouts';
 import { GLASS, levelOf } from './glassModel';
+import { traceOf } from './held';
 
 export type Side = 'right' | 'left' | 'above' | 'centre';
 
@@ -277,7 +278,7 @@ function season(a: Archive): Label[] {
   return out;
 }
 
-function choir(a: Archive): Label[] {
+function choir(a: Archive, held = -1): Label[] {
   const { seats } = choirSeats(a);
   // Names lie on the water in front of their section.
   const sections = SECTIONS.map((s, i): Label => {
@@ -292,9 +293,10 @@ function choir(a: Archive): Label[] {
       side: 'centre',
     };
   });
+  // With a species in hand only its own singer is named, however small.
   const loud = [...seats.values()]
     .sort((x, y) => heardOf(y.species) - heardOf(x.species))
-    .slice(0, 12)
+    .filter((s, i) => (held < 0 ? i < 12 : s.species.id === held))
     .map(
       (s, i): Label => ({
         id: `sp${s.species.id}`,
@@ -323,7 +325,7 @@ function choir(a: Archive): Label[] {
   ];
 }
 
-function tail(a: Archive): Label[] {
+function tail(a: Archive, held = -1): Label[] {
   const over = (id: number): [number, number, number] => {
     const [x, z] = tailAt(a, id);
     return [x, 1 + stringHeight(a.species[id]), z];
@@ -336,6 +338,8 @@ function tail(a: Archive): Label[] {
     species: id,
     opens: `species:${id}`,
   });
+  // With a species in hand the one string that sounds is the one that is named.
+  if (held >= 0) return [pick(held, plural(a.species[held].count, 'запись', 'записи', 'записей'))];
   const alone = a.species.filter(s => s.count === 1);
   const odd = a.species.find(s => s.sci === 'Cygnus cygnus');
   const out: Label[] = [
@@ -417,7 +421,26 @@ export function bodiesFor(a: Archive, act: ActKey): Body[] {
   return [];
 }
 
-export function labelsFor(a: Archive, act: ActKey): Label[] {
+/** The names of a scene; with a species in hand the stations say how much of it they have. */
+export function labelsFor(a: Archive, act: ActKey, held = -1): Label[] {
+  const all = namesFor(a, act, held);
+  if (held < 0) return all;
+  const { stations: own } = traceOf(a, held);
+  const glass = new Map(a.stations.map((s, i) => [s.id, i]));
+  return all.map(l => {
+    const i = l.station ?? (act === 'index' ? glass.get(l.id) : undefined);
+    if (i === undefined) return l;
+    return {
+      ...l,
+      note: own[i]
+        ? `${nf.format(own[i])} из ${nf.format(a.stations[i].total)} зап.`
+        : 'не записан',
+      tone: own[i] ? l.tone : (l.tone ?? 'quiet'),
+    };
+  });
+}
+
+function namesFor(a: Archive, act: ActKey, held: number): Label[] {
   switch (act) {
     case 'estate':
       return estate(a);
@@ -430,9 +453,9 @@ export function labelsFor(a: Archive, act: ActKey): Label[] {
     case 'season':
       return season(a);
     case 'choir':
-      return choir(a);
+      return choir(a, held);
     case 'tail':
-      return tail(a);
+      return tail(a, held);
     case 'index':
       return index(a);
     default:

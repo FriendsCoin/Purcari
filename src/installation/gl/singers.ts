@@ -211,7 +211,8 @@ export function buildSingers(
         float power = (0.22 + 0.78 * loud) * (0.92 + 0.08 * sin(uTime * 1.7 + vSing.z * 5.0)) + 2.4 * sung + 0.8 * hand;
         // While someone leads, the rest hold back.
         power *= mix(1.0, 0.45 + 0.55 * max(hand, sung), uBaton.w);
-        power *= mix(1.0, abs(uOnly.x - vSing.z) < 0.5 ? 1.5 : 0.18, uOnly.y);
+        // With one species in hand it alone is alight, however quiet a singer it is.
+        power = mix(power, abs(uOnly.x - vSing.z) < 0.5 ? power * 1.6 + 1.5 : power * 0.14, uOnly.y);
         // Coloured glass takes the night out of the light and puts its own hour in.
         float body = smoothstep(0.0, 0.12, share);
         vec3 deepTone = tone * tone;

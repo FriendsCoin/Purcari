@@ -86,6 +86,9 @@ export function buildCorolla(archive: Archive) {
     uTime: { value: 0 },
     /** Hour of the petal pointed at, or −1. */
     uPoint: { value: new Choice() },
+    /** The species in hand, and how far up each hour's petal its light goes. */
+    uOnly: { value: new Choice() },
+    uMine: { value: new Float32Array(24) },
   };
   const petals = new Mesh(
     g,
@@ -102,15 +105,17 @@ export function buildCorolla(archive: Archive) {
         attribute vec3 aTint, aDeep;
         uniform vec2 uNow;
         uniform float uLevel, uTime;
+        uniform float uMine[24];
         varying vec3 vTint, vDeep, vP;
         varying vec2 vAt;
-        varying float vNear, vHour;
+        varying float vNear, vHour, vMine;
         ${LEAN}
         void main(){
           float hour = aHour.x;
           float lean = leanOf(hour, uNow);
           vNear = (lean - ${f(PETAL.shut)}) / ${f(PETAL.open - PETAL.shut)};
           vHour = hour;
+          vMine = uMine[int(hour + 0.5)];
           // They come up one after another, and stir a little.
           float up = smoothstep(0.0, 0.5, uLevel * 1.5 - hour / 24.0);
           lean += 0.02 * sin(uTime * 0.8 + hour * 1.9);
@@ -124,11 +129,11 @@ export function buildCorolla(archive: Archive) {
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
       fragmentShader: /* glsl */ `
-        uniform vec2 uPoint;
+        uniform vec2 uPoint, uOnly;
         uniform float uLevel, uTime;
         varying vec3 vTint, vDeep, vP;
         varying vec2 vAt;
-        varying float vNear, vHour;
+        varying float vNear, vHour, vMine;
         float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         float noise(vec2 p){
           vec2 i = floor(p), f = fract(p);
@@ -148,6 +153,9 @@ export function buildCorolla(archive: Archive) {
           float rim = smoothstep(0.82, 1.0, side) * (0.35 + 0.65 * t);
           float lit = 0.62 + 1.0 * vNear;
           lit *= mix(1.0, abs(uPoint.x - vHour) < 0.5 ? 1.5 : 0.65, uPoint.y);
+          // Of a species in hand only its own hours are lit, as far up as it was heard in them.
+          float own = step(0.001, vMine) * (1.0 - smoothstep(vMine - 0.04, vMine + 0.04, t));
+          lit *= mix(1.0, mix(0.28, 1.5, own), uOnly.y);
           // The sky of its hour at the root, the light of it at the tip.
           vec3 body = mix(vDeep * 1.5 + vTint * 0.06, vTint * (0.55 + 0.45 * vTint), smoothstep(0.02, 0.72, t + (silk - 0.5) * 0.22));
           // At noon that light is white, and white silk is a blank: by day the petal keeps
@@ -162,6 +170,8 @@ export function buildCorolla(archive: Archive) {
           float a = (0.2 + 0.32 * t + 0.2 * rim) * (0.8 + 0.2 * vNear);
           // The clay behind would turn that blue to grey.
           a = mix(a, 0.5 + 0.25 * t, noon);
+          a *= mix(1.0, mix(0.6, 1.35, own), uOnly.y);
+          c += vec3(1.0, 0.76, 0.4) * own * uOnly.y * (0.16 + 0.2 * vein + 0.34 * rim);
           float foot = smoothstep(-0.02, 0.14, t);
           c *= foot;
           a *= foot;
@@ -188,5 +198,13 @@ export function buildCorolla(archive: Archive) {
   );
   group.add(threads.build());
 
-  return { group, uniforms };
+  return {
+    group,
+    uniforms,
+    /** The hours of one species, each against its fullest. */
+    only(hours: number[]) {
+      const top = Math.max(1, ...hours);
+      hours.forEach((n, h) => (uniforms.uMine.value[h] = n ? 0.12 + 0.88 * (n / top) : 0));
+    },
+  };
 }

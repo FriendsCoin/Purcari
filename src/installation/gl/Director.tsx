@@ -66,6 +66,8 @@ interface Props {
   bowl: Vector3;
   /** What the camera leans in to. */
   focus: React.MutableRefObject<Focus>;
+  /** Where the species in hand stands in this scene: the camera turns to have it in view. */
+  toward: React.MutableRefObject<Focus>;
   /** Hour to light the world by while an act plays through the day, or null. */
   hourOverride: React.MutableRefObject<number | null>;
   calm: boolean;
@@ -92,6 +94,7 @@ export function Director({
   via,
   bowl,
   focus,
+  toward,
   hourOverride,
   calm,
 }: Props) {
@@ -173,6 +176,9 @@ export function Director({
       out.look.lerp(spot, weight * MathUtils.lerp(0.7, 0.5, wide));
       out.eye.lerp(spot, weight * (calm ? 0 : 0.15));
     }
+    // Far enough round for it to stand clear of the words.
+    if (toward.current.weight > 0.001)
+      out.look.lerp(toward.current.at, toward.current.weight * MathUtils.lerp(0.95, 0.85, wide));
     return out;
   }
 

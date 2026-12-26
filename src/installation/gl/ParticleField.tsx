@@ -72,6 +72,8 @@ export interface FieldControls {
   swing: number;
   /** Day of the summer a visitor is pointing at, or -1. */
   dayPoint: number;
+  /** Where the needle is on the record of the summer, in days; −1 while it is lifted. */
+  needle: number;
   /** Lantern over the stations a visitor is pointing at, or -1. */
   lamp: number;
   /** Hour of the petal a visitor is pointing at, or -1. */

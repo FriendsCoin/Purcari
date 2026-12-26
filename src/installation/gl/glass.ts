@@ -23,6 +23,7 @@ import {
   OneMinusSrcAlphaFactor,
   Points,
   RGBAFormat,
+  RedFormat,
   ShaderMaterial,
   Vector2,
   Vector3,
@@ -32,6 +33,7 @@ import type { Archive } from '../data';
 import { FIELD, GLASS, glassField, innerRadius, levelOf } from '../glassModel';
 import { cellar, mulberry32, wineY, type Measure } from '../layouts';
 import { LAKE_MOON, type World } from '../world';
+import { Choice } from './choice';
 import { OUTSIDE } from './crystal';
 import { hazeUniforms } from './haze';
 
@@ -104,7 +106,8 @@ function wineTexture(row: Measure[]) {
 }
 
 const FRAGMENT = /* glsl */ `
-  uniform sampler2D uField, uWine;
+  uniform sampler2D uField, uWine, uMine;
+  uniform vec2 uOnly;
   uniform vec3 uCentre;
   uniform float uLevel, uRow, uAmount, uTime, uPixel, uBottom, uPerPoint, uStir, uInside;
   uniform vec2 uTilt;
@@ -136,11 +139,12 @@ const FRAGMENT = /* glsl */ `
 
   /** What a unit of either wine takes out of the light. */
   const vec3 GOLD = vec3(0.002, 0.04, 0.13), RED = vec3(0.05, 0.32, 0.22);
-  vec4 wineAt(vec3 p){
+  float deep(vec3 p){
     // The layers lean with the surface, less the deeper they lie.
     float y = p.y - dot(p.xz, uTilt) * smoothstep(uBottom, uLevel, p.y);
-    return texture2D(uWine, vec2((y - uBottom) / (uLevel - uBottom), uRow));
+    return (y - uBottom) / (uLevel - uBottom);
   }
+  vec4 wineAt(vec3 p){ return texture2D(uWine, vec2(deep(p), uRow)); }
   vec3 seam(vec3 p, float pixel){
     vec4 wine = wineAt(p);
     float off = wine.b * NEAR * (uLevel - uBottom);
@@ -226,9 +230,17 @@ const FRAGMENT = /* glsl */ `
           // Each species ends in a thread of light around the wall, seen on both sides.
           glow += pass * seam(p, pixel) * 0.34;
           for (int s = 0; s < 4; s++){
-            vec4 wine = wineAt(p + d * go * (float(s) + 0.5) * 0.25);
+            vec3 spot = p + d * go * (float(s) + 0.5) * 0.25;
+            vec4 wine = wineAt(spot);
             vec3 drinks = mix(GOLD, RED, wine.g) * wine.r * 2.0;
             vec3 step4 = exp(-drinks * go * 0.25);
+            // The layer of a species in hand is lit from within, wherever it lies.
+            if (uOnly.y > 0.002) {
+              float own = texture2D(uMine, vec2(deep(spot), uRow)).r * uOnly.y;
+              glow += pass * own * (1.0 - exp(-go * 0.16)) * mix(vec3(1.0, 0.7, 0.24), vec3(1.0, 0.36, 0.26), wine.g) * 0.95;
+              drinks *= 1.0 + 0.7 * uOnly.y * (1.0 - own);
+              step4 = exp(-drinks * go * 0.25);
+            }
             // And some it scatters: a full glass holds a little light of its own.
             glow += pass * (1.0 - exp(-go * wine.r * 0.013)) * mix(vec3(0.62, 0.3, 0.05), vec3(0.16, 0.003, 0.012), wine.g);
             pass *= step4;
@@ -486,12 +498,19 @@ export function buildGlasses(archive: Archive, world: World, fine: boolean) {
   const field = fieldTexture();
   const row = cellar(archive);
   const wine = wineTexture(row);
+  /** Where in each glass the species in hand lies, by height. */
+  const MINE = 256;
+  const mine = new DataTexture(new Uint8Array(MINE * row.length), MINE, row.length, RedFormat);
+  mine.minFilter = LinearFilter;
+  mine.magFilter = LinearFilter;
   const box = new BoxGeometry(GLASS.reach * 2, GLASS.height + 0.2, GLASS.reach * 2);
   box.translate(0, GLASS.height / 2, 0);
   const shared = {
     ...hazeUniforms(world),
     uField: { value: field },
     uWine: { value: wine },
+    uMine: { value: mine },
+    uOnly: { value: new Choice() },
     uZenith: { value: world.sky.zenith },
     uMid: { value: world.sky.mid },
     uMoon: { value: LAKE_MOON },
@@ -581,9 +600,29 @@ export function buildGlasses(archive: Archive, world: World, fine: boolean) {
         m.depthTest = !within;
       });
     },
+    /** Marks the layer of one species in every glass that holds it. */
+    only(species: number) {
+      const data = mine.image.data as Uint8Array;
+      data.fill(0);
+      row.forEach(({ layers }, j) => {
+        // Heard and seen it lies in two places: in the white wine and in the red.
+        for (const l of layers.filter(o => o.species.id === species)) {
+          // A single record is a film too thin to be seen: it is shown a finger wide.
+          const mid = (l.from + l.to) / 2;
+          const half = Math.max((l.to - l.from) / 2, 0.022);
+          for (let i = 0; i < MINE; i += 1) {
+            const off = Math.abs((i + 0.5) / MINE - mid) - half;
+            const lit = 255 * Math.max(0, Math.min(1, 1 - off / 0.012));
+            data[j * MINE + i] = Math.max(data[j * MINE + i], lit);
+          }
+        }
+      });
+      mine.needsUpdate = true;
+    },
     dispose: () => {
       field.dispose();
       wine.dispose();
+      mine.dispose();
     },
   };
 }

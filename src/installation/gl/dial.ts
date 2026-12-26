@@ -197,6 +197,7 @@ export function buildDial(archive: Archive) {
 
   return {
     group,
+    corolla,
     /** Puts the hand, the sun and the moon where they belong at `minute`. */
     set(minute: number, level: number, time: number, pointed: number, delta: number) {
       const flower = corolla.uniforms;

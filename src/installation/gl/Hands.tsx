@@ -28,6 +28,8 @@ import { pinAt, type Pins } from './pins';
 import { drop } from './ripples';
 import {
   dayAt,
+  momentAt,
+  needleAt,
   dialAt,
   flockAt,
   glassAt,
@@ -67,7 +69,14 @@ interface Props {
   onKnock: (glass: number) => void;
   /** A stroke up (1) or down (-1) the screen. */
   onFlick: (way: -1 | 1) => void;
-  onDay: (day: number) => void;
+  /** The needle is set down on the record at this moment of the summer, in days. */
+  onNeedle: (at: number) => void;
+  /** The needle is taken in the hand and carried there; null when it is let go. */
+  onCarry: (at: number | null) => void;
+  /** A touch on the needle itself: it stops, or goes on. */
+  onPause: () => void;
+  /** The record is playing: the needle is on its way round. */
+  needleGoes: boolean;
   onLamp: (lantern: number) => void;
   onPetal: (hour: number) => void;
   onFlock: (station: number) => void;
@@ -121,7 +130,8 @@ export function Hands(props: Props) {
       const q = new Vector3(x, y, z).project(camera);
       return { x: r.left + (q.x * 0.5 + 0.5) * r.width, y: r.top + (0.5 - q.y * 0.5) * r.height };
     };
-    Object.assign((globalThis as { __piece?: object }).__piece ?? {}, { project });
+    const where = (at: number) => project(...needleAt(archive, at));
+    Object.assign((globalThis as { __piece?: object }).__piece ?? {}, { project, where });
   });
   const see = useRef(sight);
   see.current = sight;
@@ -163,10 +173,20 @@ export function Hands(props: Props) {
       ring: boolean;
       /** A finger on the strings or among the singers: it plays. */
       plays: boolean;
+      /** Took hold of the needle on the record of the summer. */
+      needle: boolean;
       id: number;
       since: number;
     } | null = null;
     const minuteAt = (p: { x: number; y: number }) => dialAt(see.current(p.x, p.y));
+    /** How far a point of the canvas is from the needle, in pixels. */
+    const fromNeedle = (p: { x: number; y: number }) => {
+      const at = controls.current.needle;
+      if (at < 0 || latest.current.act.key !== 'season' || progress.current < 1) return Infinity;
+      const q = new Vector3(...needleAt(archive, at)).project(camera);
+      const r = el.getBoundingClientRect();
+      return Math.hypot((q.x * 0.5 + 0.5) * r.width - p.x, (0.5 - q.y * 0.5) * r.height - p.y);
+    };
     const local = (e: PointerEvent) => {
       const r = el.getBoundingClientRect();
       return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -179,7 +199,9 @@ export function Hands(props: Props) {
       pins.current.hand = p;
       const { key } = latest.current.act;
       const finger = e.pointerType !== 'mouse' && progress.current >= 1;
-      const pin = pinAt(pins.current, p.x, p.y, e.pointerType === 'mouse' ? 20 : 30);
+      // Beside a point of the scene the needle is taken when it is the nearer of the two.
+      const far = fromNeedle(p);
+      const pin = pinAt(pins.current, p.x, p.y, Math.min(far, e.pointerType === 'mouse' ? 20 : 30));
       const plays =
         finger &&
         pin === null &&
@@ -187,6 +209,9 @@ export function Hands(props: Props) {
           (key === 'tail' && stringAt(see.current(p.x, p.y), strings, 2.4) !== null));
       const hit = latest.current.act.key === 'dial' && progress.current >= 1 ? minuteAt(p) : null;
       const ring = hit !== null && onRing(hit.radius);
+      // Going round it is harder to catch, and is given more room.
+      const needle =
+        pin === null && far < (finger ? 38 : 24) * (latest.current.needleGoes ? 1.45 : 1);
       down = {
         ...p,
         yaw: h.yaw,
@@ -194,6 +219,7 @@ export function Hands(props: Props) {
         moved: false,
         ring,
         plays,
+        needle,
         id: e.pointerId,
         since: e.timeStamp,
       };
@@ -269,6 +295,11 @@ export function Hands(props: Props) {
         if (hit && hit.radius > 4) latest.current.onTurn(hit.minute);
         return;
       }
+      if (down.needle) {
+        const m = momentAt(see.current(p.x, p.y), archive);
+        if (m) latest.current.onCarry(m.day + m.minute / 1440);
+        return;
+      }
       const [yaw, pitch] = latest.current.act.reach;
       h.held = true;
       const was = h.yaw;
@@ -284,7 +315,9 @@ export function Hands(props: Props) {
       el.style.cursor = '';
       const pressed = local(e);
       // A point can be pressed as soon as it is to be seen, the rest once all is in place.
-      const early = pinAt(pins.current, pressed.x, pressed.y, e.pointerType === 'mouse' ? 20 : 30);
+      const early = down?.needle
+        ? null
+        : pinAt(pins.current, pressed.x, pressed.y, e.pointerType === 'mouse' ? 20 : 30);
       if (down && !down.moved && (progress.current >= 1 || early)) {
         const p = pressed;
         const now = latest.current;
@@ -304,7 +337,7 @@ export function Hands(props: Props) {
         }
         /** What this touch opens, if anything. */
         let opens: string | null = null;
-        const fine = now.act.key === 'season' ? 10 : 22;
+        const fine = 22;
         // A lantern is taken whole; its records are heard, not read.
         const lamp =
           now.act.key === 'stations' ? lanternAt(see.current(p.x, p.y), lanterns(archive)) : -1;
@@ -312,7 +345,12 @@ export function Hands(props: Props) {
           now.act.key === 'dial'
             ? petalOn(see.current(p.x, p.y), archive.hourly.audio, controls.current.sweep)
             : -1;
-        const hit = lamp >= 0 || petal >= 0 ? -1 : find.current(p.x, p.y, mouse ? fine : fine + 16);
+        // On the record of the summer a touch belongs to the needle, not to a grain: the
+        // grooves lie closer together than a grain is wide.
+        const hit =
+          lamp >= 0 || petal >= 0 || now.act.key === 'season'
+            ? -1
+            : find.current(p.x, p.y, mouse ? fine : fine + 16);
         if (hit >= 0) opens = `record:${hit}`;
         if (now.act.key === 'estate') controls.current.clap = performance.now();
         if (now.act.key === 'land') {
@@ -347,9 +385,11 @@ export function Hands(props: Props) {
             opens = `species:${string.species}`;
           }
         }
-        if (hit < 0 && now.act.key === 'season') {
-          const day = dayAt(see.current(p.x, p.y), archive);
-          if (day >= 0) now.onDay(day);
+        if (now.act.key === 'season') {
+          const m = momentAt(see.current(p.x, p.y), archive);
+          if (down.needle) now.onPause();
+          else if (m) now.onNeedle(m.day + m.minute / 1440);
+          if (down.needle || m) tick(8);
         }
         if (lamp >= 0) now.onLamp(lamp);
         if (petal >= 0) now.onPetal(petal);
@@ -361,7 +401,8 @@ export function Hands(props: Props) {
         now.onOpen(opens);
       }
       if (down?.ring && down.moved) latest.current.onTurn(null);
-      if (down?.moved && !down.ring && !down.plays && e.type === 'pointerup') {
+      if (down?.needle && down.moved) latest.current.onCarry(null);
+      if (down?.moved && !down.ring && !down.plays && !down.needle && e.type === 'pointerup') {
         const p = local(e);
         const way = flick(p.x - down.x, p.y - down.y, e.timeStamp - down.since);
         if (way && e.pointerType !== 'mouse') latest.current.onFlick(way);
@@ -389,7 +430,20 @@ export function Hands(props: Props) {
       el.removeEventListener('pointercancel', release);
       el.removeEventListener('pointerleave', leave);
     };
-  }, [gl, handle, pointer, controls, progress, archive, places, stands, strings, over, pins]);
+  }, [
+    gl,
+    camera,
+    handle,
+    pointer,
+    controls,
+    progress,
+    archive,
+    places,
+    stands,
+    strings,
+    over,
+    pins,
+  ]);
 
   useFrame(() => {
     const now = performance.now();
@@ -453,13 +507,22 @@ export function Hands(props: Props) {
       }
       if (day >= 0) under = 'pointer';
     }
+    if (free && act.key === 'season' && controls.current.needle >= 0) {
+      // The needle can be taken and carried.
+      v.set(...needleAt(archive, controls.current.needle)).project(camera);
+      const off = Math.hypot(
+        (v.x * 0.5 + 0.5) * size.width - p.x,
+        (0.5 - v.y * 0.5) * size.height - p.y
+      );
+      if (off < 24) under = 'grab';
+    }
     controls.current.dayPoint = day;
     controls.current.lamp = lamp;
     controls.current.petal = petal;
     controls.current.flock = flock;
     controls.current.glass = glass;
     if (!handle.current.held && gl.domElement.style.cursor !== 'grabbing')
-      gl.domElement.style.cursor = hit < 0 ? under : 'pointer';
+      gl.domElement.style.cursor = hit < 0 || under === 'grab' ? under : 'pointer';
     if (hit === l.hover) return;
     l.hover = hit;
     latest.current.onHover(hit < 0 || !p ? null : { index: hit, x: p.x, y: p.y });

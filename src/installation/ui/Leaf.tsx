@@ -90,7 +90,7 @@ export function Leaf({
                   aria-pressed={held}
                   onClick={() => onHold(s.species ?? -1)}
                 >
-                  {held ? 'Показать всех' : 'Оставить только этот вид'}
+                  {held ? 'Отпустить вид' : 'Взять вид с собой'}
                 </button>
               )}
               {s.leads === 'notes' && (

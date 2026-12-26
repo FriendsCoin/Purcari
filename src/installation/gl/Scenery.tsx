@@ -31,6 +31,8 @@ import { buildLanterns } from './lanterns';
 import { buildSingers } from './singers';
 import { swellTexture } from '../voices';
 import { buildSpiral } from './spiral';
+import { Choice } from './choice';
+import { traceOf } from '../held';
 
 function stationMarks(archive: Archive) {
   const group = new Group();
@@ -106,7 +108,14 @@ export function Scenery({
     const row = piece(harp.group, 'lake', 'tail');
     const cups = piece(glasses.group, 'lake', 'index');
     const choir = piece(singers.group, 'lake', 'choir');
+    // One species in hand is the same choice for everything that stands in the scenes.
+    const only = new Choice();
+    for (const u of [strung.uniforms, dial.corolla.uniforms, spiral.uniforms, glasses.uniforms])
+      u.uOnly.value = only;
     return {
+      only,
+      /** The species whose days, hours and layers these pieces are marked with. */
+      marked: { species: -1 },
       pieces: [marks, lamps, round, thread, choir, row, cups],
       choir,
       singers,
@@ -175,6 +184,15 @@ export function Scenery({
     first.current = false;
 
     const c = controls.current;
+    const { x: mine } = set.only.follow(c.species, delta);
+    if (mine >= 0 && mine !== set.marked.species) {
+      set.marked.species = mine;
+      const trace = traceOf(archive, mine);
+      set.strung.only(mine);
+      set.dial.corolla.only(trace.hours);
+      set.spiral.only(trace.grid);
+      set.glasses.only(mine);
+    }
     set.dial.set(c.sweep, set.round.level, world.time, c.petal, delta);
     // The rising lake floats the ring off its place.
     set.dial.group.position.y = MathUtils.smoothstep(world.flood, 0.4, 1) * 1.15;
@@ -197,6 +215,7 @@ export function Scenery({
     // Left half wound, it goes as it is.
     if (c.dayCursor >= 0) thread.uHead.value = c.dayCursor;
     else if (act === 'season') thread.uHead.value = 1e3;
+    set.spiral.needle(act === 'season' ? c.needle : -1, delta);
 
     const harp = set.harp.uniforms;
     harp.uLevel.value = set.row.level;

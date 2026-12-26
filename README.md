@@ -159,7 +159,9 @@ picked by eye from the sonograms; names in `<work>/skip.json` are passed over.
 | Drag the ring of sky    | Turn the day, in «Сутки»                                      |
 | Click a petal           | Call the day to that hour, in «Сутки»                         |
 | Point at a lantern      | Read that station's day in «Станции»; click to hear it        |
-| Point at a turn         | Read that day in «Лето»; click to hear it                     |
+| Click a turn            | The needle comes down there in «Лето» and the record plays    |
+| Drag the needle         | Carry it along the record; `P` plays and pauses               |
+| «Взять вид с собой»     | One species stays in hand through all eight scenes            |
 | Sweep over the choir    | Conduct it in «Хор»: singers answer, louder higher up         |
 | Strum the harp          | Species answer one by one in «Арфа»                           |
 | Point at a glass        | Read that station in «Мера»; click to ring it and hear a bird |
@@ -168,7 +170,13 @@ picked by eye from the sonograms; names in `<work>/skip.json` are passed over.
 | `D`                     | Ledger: tables, filters by kind and hour, species search      |
 | `S`                     | Sound                                                         |
 | Space                   | Autoplay on or off; it resumes after 14 s without input       |
-| `Esc`                   | Close what is open, then clear filters                        |
+| `Esc`                   | Close what is open, then let the species go, clear filters    |
+
+The record of «Лето» plays like one: under the needle every record sounds in the order it was
+made, a day full of voices taking ten seconds and an empty one hardly more than one. A species
+taken along is answered by every scene in its own way: its lanterns in «Станции», its share of
+each hour in the petals of «Сутки», its days on the record, its layer in the glasses of «Мера»,
+its singer and its string on the lake.
 
 ### Code
 

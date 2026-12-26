@@ -116,6 +116,9 @@ export function buildLanterns(archive: Archive, world: World) {
   g.setAttribute('aMark', new InstancedBufferAttribute(mark, 2));
   const flare = new InstancedBufferAttribute(new Float32Array(all.length), 1);
   g.setAttribute('aFlare', flare);
+  /** How much of each lantern is the species in hand. */
+  const mine = new InstancedBufferAttribute(new Float32Array(all.length), 1);
+  g.setAttribute('aMine', mine);
   g.instanceCount = all.length;
 
   const uniforms = {
@@ -124,6 +127,8 @@ export function buildLanterns(archive: Archive, world: World) {
     uTime: { value: 0 },
     uLevel: { value: 0 },
     uStation: { value: new Choice() },
+    /** The species in hand: only the days it was recorded on stay lit. */
+    uOnly: { value: new Choice() },
   };
   const paper = new Mesh(
     g,
@@ -138,8 +143,8 @@ export function buildLanterns(archive: Archive, world: World) {
         attribute vec3 aFoot;
         attribute vec4 aForm;
         attribute vec2 aMark;
-        attribute float aFlare;
-        uniform vec2 uStation;
+        attribute float aFlare, aMine;
+        uniform vec2 uStation, uOnly;
         uniform float uLevel;
         varying vec3 vN, vW;
         varying float vT, vRow, vMany, vFlare, vLost, vTall;
@@ -147,6 +152,7 @@ export function buildLanterns(archive: Archive, world: World) {
           vT = position.y; vRow = aForm.z; vMany = aForm.w; vTall = aForm.x;
           vFlare = aFlare; vLost = aMark.y;
           vFlare = mix(vFlare, abs(uStation.x - aMark.x) < 0.5 ? max(aFlare, 0.35) : -0.75, uStation.y);
+          vFlare = mix(vFlare, aMine > 0.0 ? max(aFlare, aMine) : -0.8, uOnly.y);
           // They open one after another from the ground up.
           float open = smoothstep(0.0, 0.35, uLevel * 1.35 - (aFoot.y + aForm.x) * 0.034);
           vec3 p = aFoot + vec3(position.x * aForm.y * open, position.y * aForm.x, position.z * aForm.y * open);
@@ -302,6 +308,15 @@ export function buildLanterns(archive: Archive, world: World) {
       }
       if (pointed >= 0) level[place[pointed]] = Math.max(level[place[pointed]], 0.6);
       flare.needsUpdate = true;
+    },
+    /** Marks the lanterns of the days a species was recorded on, brighter the more of it. */
+    only(species: number) {
+      const level = mine.array as Float32Array;
+      all.forEach((l, k) => {
+        const own = l.records.reduce((n, i) => n + (archive.sp[i] === species ? 1 : 0), 0);
+        level[place[k]] = own ? 0.25 + 0.75 * Math.sqrt(own / l.records.length) : 0;
+      });
+      mine.needsUpdate = true;
     },
     dispose() {
       uniforms.uTones.value.dispose();
