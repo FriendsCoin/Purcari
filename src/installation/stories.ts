@@ -42,6 +42,8 @@ export interface Story {
   record?: number;
   /** Leads on to the page about the work. */
   leads?: 'notes';
+  /** It is told by the photographs themselves. */
+  photos?: true;
   /** Its words go to the left of it where they can: on the right they would lie on the picture. */
   left?: boolean;
 }
@@ -264,9 +266,9 @@ const TOLD: Record<string, (a: Archive, key: string) => Story> = {
     return {
       key,
       name: 'Глаза в траве',
-      tell: `${shots(a.meta.camera)} с фотоловушек. Чаще всех ${names(a, t.own, 3)}. Больше всего кадров в ${clock(top(a.hourly.camera) * 60)}.`,
-      beams: dayOf(new Array(24).fill(0), a.hourly.camera),
-      hours: true,
+      tell: `Летом 2025 года камеры сделали ${shots(a.meta.camera)}. Чаще всех попадались ${names(a, t.own, 3)}.`,
+      beams: [],
+      photos: true,
     };
   },
   chateau: (a, key) => {

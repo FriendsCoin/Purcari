@@ -898,6 +898,122 @@
   cursor: grabbing;
 }
 
+/* A real photograph: sharp where the animal is, and out of focus under the words. */
+.shot {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #0b0e1a;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  /* It goes only when the next one has come over it. */
+  transition:
+    opacity 0s 1s,
+    visibility 0s 1s;
+}
+
+.shot.is-on {
+  z-index: 1;
+  opacity: 1;
+  visibility: visible;
+  transition: none;
+  animation: shot-in 1s ease both;
+}
+
+@keyframes shot-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.shot__haze {
+  position: absolute;
+  inset: -6%;
+  width: 112%;
+  height: 112%;
+  object-fit: cover;
+  filter: blur(34px) brightness(0.42) saturate(0.85);
+}
+
+.shot__view {
+  position: absolute;
+  inset: 0 0 0 22%;
+  container-type: size;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 38%);
+  mask-image: linear-gradient(to right, transparent, #000 38%);
+}
+
+/* As large as covers its place, with the animal as near the middle as the edges allow. */
+.shot__view img {
+  --h: calc(var(--near) * max(100cqh, 100cqw / var(--wide)));
+  --w: calc(var(--h) * var(--wide));
+  position: absolute;
+  left: clamp(100cqw - var(--w), 52cqw - var(--x) * var(--w), 0px);
+  top: clamp(100cqh - var(--h), 47cqh - var(--y) * var(--h), 0px);
+  width: var(--w);
+  max-width: none;
+  height: var(--h);
+  opacity: 0;
+  transform-origin: calc(var(--x) * 100%) calc(var(--y) * 100%);
+  transition: opacity 0.6s;
+}
+
+.shot.is-there .shot__view img {
+  opacity: 1;
+}
+
+.shot.is-on .shot__view img {
+  animation: shot-near 16s cubic-bezier(0.2, 0.5, 0.4, 1) both;
+}
+
+@keyframes shot-near {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.07);
+  }
+}
+
+.study__sight,
+.study__shade,
+.study__words,
+.study__strip,
+.study__next {
+  z-index: 2;
+}
+
+.is-photo .study__sight {
+  cursor: default;
+}
+
+/* Skies are white here: the header needs more of the dusk. */
+.study__shade::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 190px;
+  background: linear-gradient(
+    to bottom,
+    rgba(8, 9, 18, 0.8),
+    rgba(8, 9, 18, 0.66) 30%,
+    rgba(8, 9, 18, 0.22) 68%,
+    transparent
+  );
+  opacity: 0;
+  transition: opacity 1s;
+}
+
+.is-photo .study__shade::before {
+  opacity: 1;
+}
+
+.album .study__sight {
+  cursor: pointer;
+}
+
 /* Dusk where the words are, with no edge to it. */
 .study__shade {
   position: absolute;
@@ -1060,7 +1176,8 @@
   transition: color 0.3s;
 }
 
-.study__strip canvas {
+.study__strip :is(canvas, img) {
+  display: block;
   width: 100%;
   height: auto;
   margin-bottom: 9px;
@@ -1072,12 +1189,12 @@
     filter 0.4s;
 }
 
-.study.is-ready .study__strip canvas {
+.study.is-ready .study__strip :is(canvas, img) {
   opacity: 1;
 }
 
-.study__strip button:hover canvas,
-.study__strip [aria-current] canvas {
+.study__strip button:hover :is(canvas, img),
+.study__strip [aria-current] :is(canvas, img) {
   filter: none;
 }
 
@@ -1150,6 +1267,36 @@
 
 .study__next button:hover {
   color: var(--lime);
+}
+
+/* The photographs of the camera traps: all of them in one row, and it runs on where it must. */
+.album__all {
+  color: var(--soft);
+}
+
+.album .study__strip {
+  right: var(--right);
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.album .study__strip::-webkit-scrollbar {
+  display: none;
+}
+
+.album .study__strip button {
+  flex: 1 0 58px;
+  width: auto;
+  max-width: 112px;
+}
+
+.album .study__strip img {
+  margin-bottom: 0;
+}
+
+.album .study__next {
+  display: none;
 }
 
 /* Held by the keyboard and read aloud; the points themselves are in the scene. */
@@ -1681,6 +1828,30 @@
       linear-gradient(to bottom, rgba(8, 9, 18, 0.42), transparent 12%);
   }
 
+  .study {
+    --foot: 45%;
+  }
+
+  .album {
+    --foot: 36%;
+  }
+
+  .is-photo .study__shade {
+    background: linear-gradient(
+      to top,
+      rgba(8, 9, 18, 0.92) calc(var(--foot) - 6%),
+      rgba(8, 9, 18, 0.4) calc(var(--foot) + 4%),
+      transparent calc(var(--foot) + 13%)
+    );
+  }
+
+  .shot__view {
+    --x: var(--face);
+    inset: 0 0 var(--foot) 0;
+    -webkit-mask-image: linear-gradient(to top, transparent, #000 20%);
+    mask-image: linear-gradient(to top, transparent, #000 20%);
+  }
+
   .study__words {
     top: auto;
     right: var(--right);
@@ -1746,7 +1917,7 @@
     font-size: 13px;
   }
 
-  .study__strip canvas {
+  .study__strip :is(canvas, img) {
     margin-bottom: 5px;
   }
 
@@ -1774,6 +1945,18 @@
 
   .study__next span {
     display: none;
+  }
+
+  .album .study__next {
+    display: flex;
+  }
+
+  .album .study__words {
+    bottom: calc(var(--edge) * 0.7 + 78px + var(--below));
+  }
+
+  .album .study__strip button {
+    flex: 0 0 74px;
   }
 
   .ledger {
@@ -1833,6 +2016,13 @@
   }
 }
 
+/* Where there is a photograph too, four pictures leave less room for the neighbours. */
+@media (min-width: 821px) and (max-width: 1400px) {
+  .study:not(.album) .study__strip:has(button:nth-child(4)) button {
+    width: clamp(104px, 9.6vw, 136px);
+  }
+}
+
 /* A low window: everything about a species a size smaller, and closer together. */
 @media (max-height: 749px) and (min-width: 821px) {
   .study__words {
@@ -1879,7 +2069,7 @@
     width: clamp(100px, 19vh, 136px);
   }
 
-  .study__strip canvas {
+  .study__strip :is(canvas, img) {
     margin-bottom: 5px;
   }
 }
@@ -1960,6 +2150,36 @@
     );
   }
 
+  .is-photo .study__shade {
+    background: linear-gradient(to top, rgba(8, 9, 18, 0.6), transparent 26%);
+  }
+
+  .shot__view {
+    inset: 0 0 0 26%;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 32%);
+    mask-image: linear-gradient(to right, transparent, #000 32%);
+  }
+
+  .album .study__words {
+    bottom: auto;
+  }
+
+  .album .study__strip {
+    right: var(--right);
+  }
+
+  .album .study__strip button {
+    flex: 0 0 56px;
+  }
+
+  .album .study__next {
+    display: none;
+  }
+
+  .album__all {
+    display: none;
+  }
+
   .is-studying .top__name {
     visibility: hidden;
   }
@@ -2009,7 +2229,7 @@
     width: auto;
   }
 
-  .study__strip canvas {
+  .study:not(.album) .study__strip :is(canvas, img) {
     display: none;
   }
 

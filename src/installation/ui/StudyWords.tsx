@@ -1,7 +1,8 @@
 /**
  * The page of one species: its stage fills the window, and all that is written lies on
  * the picture itself. Three frames to go through: who it is, what it does among the
- * vines, and what a vineyard can do for it.
+ * vines, and what a vineyard can do for it. Where a camera trap has a good likeness of it,
+ * the real photograph is the fourth.
  */
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -9,11 +10,14 @@ import type { Story } from '../stories';
 import type { Beat, Show } from '../study/show';
 import { toldOf } from '../study/roles';
 import type { Species } from '../data';
+import { pictureOf } from '../shotFiles';
+import { shotOf, stampOf } from '../shots';
+import { ShotView } from './ShotView';
 
 const FRAMES = ['Кто это', 'Что делает', 'Чем помочь'] as const;
-type Frame = 0 | 1 | 2;
-/** Seconds a frame stays when nobody turns the page: the first, after the action, the last. */
-const STAYS = [6.5, 2.6, 9];
+type Frame = 0 | 1 | 2 | 3;
+/** Seconds a frame stays when nobody turns the page: the first, after the action, the others. */
+const STAYS = [6.5, 2.6, 9, 9];
 /** Size of a small picture as it is drawn. */
 const PICTURE = { width: 336, height: 210 };
 
@@ -31,6 +35,7 @@ export function StudyWords({
   onSing,
   onTap,
   onNotes,
+  onShots,
   onStep,
   onClose,
 }: {
@@ -52,6 +57,8 @@ export function StudyWords({
   /** A hand on the animal itself. */
   onTap: () => void;
   onNotes: () => void;
+  /** On to all the photographs, from the one of this species. */
+  onShots: () => void;
   onStep: (by: -1 | 1) => void;
   onClose: () => void;
 }) {
@@ -65,6 +72,8 @@ export function StudyWords({
   const rolled = useRef(0);
   const drag = useRef<{ x: number; y: number; at: number; sx: number; sy: number } | null>(null);
   const told = toldOf(species);
+  const shot = shotOf(species.sci);
+  const last: Frame = shot ? 3 : 2;
   const { ready, line, over } = beat;
 
   const turn = (to: Frame) => {
@@ -73,7 +82,8 @@ export function StudyWords({
     if (to === frame) show.current.again += 1;
     setFrame(to);
   };
-  show.current.frame = frame;
+  // Under the photograph the stage stays as it was left.
+  if (frame !== 3) show.current.frame = frame;
 
   useEffect(() => {
     const now = show.current;
@@ -86,19 +96,19 @@ export function StudyWords({
 
   useEffect(() => {
     if (!itself || !ready || (frame === 1 && !over)) return undefined;
-    if (frame === 2 && !guided()) return undefined;
+    if (frame === last && !guided()) return undefined;
     const now = show.current;
     now.wait = {
       left: STAYS[frame],
       turn: () => {
-        if (frame === 2) onClose();
-        else setFrame(frame === 0 ? 1 : 2);
+        if (frame === last) onClose();
+        else setFrame((frame + 1) as Frame);
       },
     };
     return () => {
       now.wait = null;
     };
-  }, [itself, ready, frame, over, guided, onClose, show]);
+  }, [itself, ready, frame, last, over, guided, onClose, show]);
 
   // The picture keeps clear of the words: beside them on a wide page, over them on a tall one.
   useLayoutEffect(() => {
@@ -126,9 +136,9 @@ export function StudyWords({
     const onKey = (e: KeyboardEvent) => {
       if (covered || e.metaKey || e.ctrlKey || e.altKey) return;
       const key = e.key.toLowerCase();
-      if (key === 'arrowright' || key === 'pagedown') turn(Math.min(2, frame + 1) as Frame);
+      if (key === 'arrowright' || key === 'pagedown') turn(Math.min(last, frame + 1) as Frame);
       else if (key === 'arrowleft' || key === 'pageup') turn(Math.max(0, frame - 1) as Frame);
-      else if (/^[1-3]$/.test(key)) turn((Number(key) - 1) as Frame);
+      else if (/^[1-4]$/.test(key)) turn(Math.min(last, Number(key) - 1) as Frame);
       else if (key === '[' || key === 'х') onStep(-1);
       else if (key === ']' || key === 'ъ') onStep(1);
       else if (key === ' ' && !(e.target instanceof HTMLButtonElement)) turn(1);
@@ -153,7 +163,7 @@ export function StudyWords({
 
   return (
     <section
-      className={`study${ready ? ' is-ready' : ''}`}
+      className={`study${ready ? ' is-ready' : ''}${frame === 3 ? ' is-photo' : ''}`}
       aria-label={species.ru}
       onPointerDown={onTouch}
       onWheel={e => {
@@ -163,11 +173,12 @@ export function StudyWords({
         if (Math.abs(by) < 4) return;
         rolled.current = now + 260;
         if (!fresh) return;
-        const to = Math.max(0, Math.min(2, frame + Math.sign(by))) as Frame;
+        const to = Math.max(0, Math.min(last, frame + Math.sign(by))) as Frame;
         onTouch();
         if (to !== frame) turn(to);
       }}
     >
+      {shot && <ShotView shot={shot} on={frame === 3} />}
       <div
         className="study__sight"
         role="presentation"
@@ -179,7 +190,7 @@ export function StudyWords({
         }}
         onPointerMove={e => {
           const d = drag.current;
-          if (!d) return;
+          if (!d || frame === 3) return;
           const [dx, dy] = [e.clientX - d.x, e.clientY - d.y];
           if (Math.hypot(dx, dy) < 6) return;
           setItself(false);
@@ -202,7 +213,7 @@ export function StudyWords({
             Math.abs(dx) > 44 &&
             Math.abs(dx) > Math.abs(dy)
           )
-            turn(Math.max(0, Math.min(2, frame - Math.sign(dx))) as Frame);
+            turn(Math.max(0, Math.min(last, frame - Math.sign(dx))) as Frame);
           else if (Math.hypot(dx, dy) < 6) {
             if (frame === 0) onTap();
             else turn(frame);
@@ -233,6 +244,14 @@ export function StudyWords({
           <div className={page(2)} aria-hidden={frame !== 2}>
             <p className="study__help">{told.help}</p>
           </div>
+          {shot && (
+            <div className={page(3)} aria-hidden={frame !== 3}>
+              <p className="study__is">{shot.tell}</p>
+              <p>
+                Фотоловушка {shot.camera}, {stampOf(shot)}. Снимок: Every1Counts.
+              </p>
+            </div>
+          )}
         </div>
         <p className="study__do">
           {species.voice !== 'none' && (
@@ -243,8 +262,8 @@ export function StudyWords({
           <button type="button" aria-pressed={held} onClick={onHold}>
             {held ? 'Отпустить вид' : 'Взять вид с собой'}
           </button>
-          <button type="button" className="is-quiet" onClick={onNotes}>
-            Откуда это
+          <button type="button" className="is-quiet" onClick={frame === 3 ? onShots : onNotes}>
+            {frame === 3 ? 'Все снимки' : 'Откуда это'}
           </button>
         </p>
       </div>
@@ -274,6 +293,16 @@ export function StudyWords({
             )}
           </button>
         ))}
+        {shot && (
+          <button
+            type="button"
+            aria-current={frame === 3 ? 'step' : undefined}
+            onClick={() => turn(3)}
+          >
+            <img src={pictureOf(shot, true)} alt="" draggable={false} />
+            <span>Снимок</span>
+          </button>
+        )}
       </div>
 
       <nav className="study__next" aria-label="Соседние виды">

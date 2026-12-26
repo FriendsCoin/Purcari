@@ -99,6 +99,9 @@ does the same, coarser, for the twenty kilometres around it.
 - Relief: Terrain Tiles (Mapzen, AWS Open Data), exaggerated 3×
 - Vineyards, buildings, roads, water: © OpenStreetMap contributors, ODbL
 
+- Photographs in `assets/shots`: camera traps of Every1Counts, August 2025 to July 2026. The
+  rights stay with their owners; the licence of the code does not cover them
+
 Keep these credits wherever the piece is shown; they are in its «О работе» panel.
 The château is modelled from photographs and is a likeness, not a survey. It stands
 larger than life in the valley scenes. The garden and the woods are grown, not

@@ -64,6 +64,7 @@ import { Valley } from './gl/Valley';
 import { Tilt } from './ui/gesture';
 import { Ledger, type Filters } from './ui/Ledger';
 import { Notes } from './ui/Notes';
+import { Album } from './ui/Album';
 import { Leaf } from './ui/Leaf';
 import { makeLeaf } from './ui/leafNodes';
 import { StudyWords } from './ui/StudyWords';
@@ -401,9 +402,13 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   /** What the archive holds of the species in hand. */
   const trace = useMemo(() => (held >= 0 ? traceOf(archive, held) : null), [archive, held]);
   const pins = useRef(makePins());
-  pins.current.open = story?.key ?? null;
   /** A species opens on a stage of its own; any other point opens where it is. */
   const studied = story?.species === undefined ? null : story;
+  /** The photographs of the camera traps, behind the eyes in the grass. */
+  const album = story?.photos ? story : null;
+  /** One or the other has the whole window. */
+  const paged = !!(studied ?? album);
+  pins.current.open = album ? null : (story?.key ?? null);
   const show = useRef(makeShow());
   const focus = useRef<Focus>({ at: new Vector3(), weight: 0 });
   const toward = useRef<Focus>({ at: new Vector3(), weight: 0 });
@@ -502,8 +507,32 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   c.station = act.key === 'index' ? -1 : (alone?.station ?? -1);
 
   /** The page's state as the loops and listeners see it. */
-  const live = useRef({ ledger, notes, open, held, filters, auto, started, index, sound, studied });
-  live.current = { ledger, notes, open, held, filters, auto, started, index, sound, studied };
+  const live = useRef({
+    ledger,
+    notes,
+    open,
+    held,
+    filters,
+    auto,
+    started,
+    index,
+    sound,
+    studied,
+    paged,
+  });
+  live.current = {
+    ledger,
+    notes,
+    open,
+    held,
+    filters,
+    auto,
+    started,
+    index,
+    sound,
+    studied,
+    paged,
+  };
 
   // ------------------------------------------------------------------ sound
   const scape = useRef<Soundscape | null>(null);
@@ -597,6 +626,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   // -------------------------------------------------------------- navigation
   const touched = useRef(performance.now());
   const dwell = useRef(0);
+  /** Species the photographs were asked for from, or null. */
+  const cameFrom = useRef<string | null>(null);
   /** The show has opened a point by itself, and will shut it. */
   const guided = useRef(false);
   const summer = useRef(-1);
@@ -866,6 +897,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const openAt = useCallback(
     (key: string | null) => {
       guided.current = false;
+      cameFrom.current = null;
       if (key === null || key === live.current.open) {
         setOpen(null);
         return;
@@ -963,7 +995,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     let lock = 0;
     const onWheel = (e: WheelEvent) => {
       if (!live.current.started || (e.target as HTMLElement).closest('.ledger, .notes')) return;
-      if (live.current.studied) return;
+      if (live.current.paged) return;
       touch();
       const now = performance.now();
       if (now < lock) return;
@@ -1358,7 +1390,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
 
   return (
     <div
-      className={`piece${showing ? ' is-showing' : ''}${ledger ? ' has-ledger' : ''}${started ? '' : ' is-closed'}${story ? ' is-telling' : ''}${studied ? ' is-studying' : ''}`}
+      className={`piece${showing ? ' is-showing' : ''}${ledger ? ' has-ledger' : ''}${started ? '' : ' is-closed'}${story ? ' is-telling' : ''}${paged ? ' is-studying' : ''}`}
     >
       <Canvas
         dpr={[1, quality.dpr]}
@@ -1593,7 +1625,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       </div>
       <Tip archive={archive} except={story?.record} show={tip} />
       <Leaf
-        story={studied ? null : story}
+        story={paged ? null : story}
         nodes={leaf}
         onNotes={() => setNotes(true)}
         onClose={() => openAt(null)}
@@ -1626,10 +1658,29 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
             if (sound) singStory(studied);
           }}
           onNotes={() => setNotes(true)}
+          onShots={() => {
+            openAt('eyes');
+            cameFrom.current = archive.species[studied.species ?? 0].sci;
+          }}
           onStep={by =>
             openAt(`species:${neighbours(archive, studied.species ?? 0)[by > 0 ? 1 : 0].id}`)
           }
           onClose={shut}
+        />
+      )}
+      {album && (
+        <Album
+          story={album}
+          species={archive.species}
+          from={cameFrom.current}
+          calm={calm}
+          covered={notes}
+          onTouch={() => {
+            guided.current = false;
+            touch();
+          }}
+          onSpecies={id => openAt(`species:${id}`)}
+          onNotes={() => setNotes(true)}
         />
       )}
       {/* The same points for the keyboard and for a reader of the page. */}
@@ -1662,7 +1713,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
             <button type="button" aria-pressed={sound} onClick={() => toggleSound(!sound)}>
               {sound ? 'Звук включён' : 'Включить звук'}
             </button>
-            {!studied && (
+            {!paged && (
               <button type="button" aria-pressed={ledger} onClick={() => setLedger(v => !v)}>
                 Книга записей
               </button>
@@ -1670,12 +1721,12 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
             <button type="button" onClick={() => setNotes(true)}>
               О работе
             </button>
-            {studied && (
+            {paged && (
               <button type="button" className="top__shut" onClick={shut}>
                 Закрыть
               </button>
             )}
-            {onExit && !studied && (
+            {onExit && !paged && (
               <button type="button" className="top__exit" onClick={onExit}>
                 Дэшборд
               </button>
