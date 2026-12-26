@@ -446,8 +446,8 @@ export function standOf(a: Archive, act: ActKey, key: string): P3 | null {
     return seat ? [seat.x, singerHeight(a.species[n]) + 1.1, seat.z] : null;
   }
   if (what === 'species' && act === 'tail') {
-    const [x, z] = tailAt(a, n);
-    return [x, stringHeight(a.species[n]) + 1, z];
+    const [x, z, foot] = tailAt(a, n);
+    return [x, foot + stringHeight(a.species[n]) + 1, z];
   }
   if (what === 'glass') {
     const m = cellar(a).find(x => x.station === n);

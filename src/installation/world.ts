@@ -9,6 +9,7 @@
 
 import { Color, Vector3 } from 'three';
 import { MODEL } from './layouts';
+import { LAKE_PHASE, litOf } from './moon';
 
 const RAD = Math.PI / 180;
 const LAT = 46.52 * RAD;
@@ -197,6 +198,10 @@ export interface World {
   fog: Color;
   /** 0 by day, 1 in full dark; lamps and stars follow it. */
   night: number;
+  /** The moon over the lake: 0 new, 0.5 full. The night there is as light as it is. */
+  phase: number;
+  /** How far the lens is open: 1, or less where a scene looks into the sun. */
+  exposure: number;
   /** Seconds since the piece began; frozen for visitors who ask for less motion. */
   time: number;
 }
@@ -219,6 +224,8 @@ export const makeWorld = (hour: number, stage: Stage): World => {
     sun: new Vector3(0, 1, 0),
     fog: new Color(),
     night: 0,
+    phase: LAKE_PHASE,
+    exposure: 1,
     time: 0,
   };
   updateWorld(w);
@@ -264,8 +271,16 @@ export function updateWorld(w: World): void {
   if (w.stage === 'model') moon.lerp(OPPOSITE, w.aloft).lerp(LAKE_MOON, w.flood).normalize();
   w.key.lerp(moon, dark).normalize();
   w.night = smooth(1, -7, elevation);
+  if (w.stage === 'lake') {
+    // The night over the lake is the moon's: with less of it the air and the woods go dark.
+    const shade = 1 + (moonlight(w) - 1) * 0.5 * w.night;
+    for (const c of [w.sky.zenith, w.sky.mid, w.sky.horizon, w.sky.glow]) c.multiplyScalar(shade);
+  }
   w.fog.copy(w.sky.horizon).lerp(w.sky.mid, 0.25);
 }
+
+/** How much light the moon gives against the moon the lake was lit for: 0 new, a little over 1 full. */
+export const moonlight = (w: World) => litOf(w.phase) / litOf(LAKE_PHASE);
 
 /** Runs the clock forward only; the piece never rewinds. */
 export const hoursUntil = (from: number, to: number) => (((to - from) % 24) + 24) % 24;

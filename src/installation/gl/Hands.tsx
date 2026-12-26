@@ -7,7 +7,7 @@
 
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Vector3, type Vector4 } from 'three';
+import { Vector3, type PerspectiveCamera, type Vector4 } from 'three';
 import type { Act } from '../acts';
 import type { Archive } from '../data';
 import {
@@ -21,7 +21,7 @@ import {
   type Layout,
 } from '../layouts';
 import { flick, tick } from '../ui/gesture';
-import type { World } from '../world';
+import { LAKE_MOON, type World } from '../world';
 import type { Handle } from './Director';
 import type { FieldControls } from './ParticleField';
 import { pinAt, type Pins } from './pins';
@@ -79,6 +79,8 @@ interface Props {
   needleGoes: boolean;
   /** Whose voice the needle has just let out is written here, and goes with the needle. */
   tag: React.RefObject<HTMLElement | null>;
+  /** The handle of the moon of «Лето»: it is kept on the moon in the sky. */
+  moon: React.RefObject<HTMLElement | null>;
   onLamp: (lantern: number) => void;
   onPetal: (hour: number) => void;
   onFlock: (station: number) => void;
@@ -104,8 +106,8 @@ export function Hands(props: Props) {
   const strings = useMemo(
     () =>
       archive.species.map(s => {
-        const [x, z] = tailAt(archive, s.id);
-        return { species: s.id, x, z, height: stringHeight(s) };
+        const [x, z, foot] = tailAt(archive, s.id);
+        return { species: s.id, x, z, height: stringHeight(s), foot };
       }),
     [archive]
   );
@@ -463,6 +465,27 @@ export function Hands(props: Props) {
         tag.style.transform = `translate3d(${x.toFixed(1)}px, ${((0.5 - v.y * 0.5) * size.height).toFixed(1)}px, 0)`;
       }
       tag.classList.toggle('is-down', down);
+    }
+
+    const sky = props.moon.current;
+    if (sky) {
+      let out = act.key === 'season' && progress.current >= 1;
+      if (out) {
+        v.copy(LAKE_MOON).multiplyScalar(600).add(camera.position).project(camera);
+        const x = (v.x * 0.5 + 0.5) * size.width;
+        const y = (0.5 - v.y * 0.5) * size.height;
+        out = v.z < 1 && x > 16 && x < size.width - 16 && y > 30 && y < size.height - 30;
+        if (out) {
+          // As large as the sky draws it.
+          const lens = (camera as PerspectiveCamera).projectionMatrix.elements[5];
+          sky.style.setProperty('--r', `${(0.0131 * 1.8 * lens * size.height * 0.5).toFixed(1)}px`);
+          sky.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+          // Its name goes under it, and keeps to the page.
+          const within = Math.min(Math.max(x, 84), size.width - 84);
+          sky.style.setProperty('--aside', `${(within - x).toFixed(1)}px`);
+        }
+      }
+      sky.classList.toggle('is-out', out);
     }
 
     const wet = world.stage === 'estate' || world.stage === 'lake';

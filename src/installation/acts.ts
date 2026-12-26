@@ -35,6 +35,8 @@ export interface Shot {
   eye: [number, number, number];
   at: [number, number, number];
   fov: number;
+  /** Its own idle sway, where the act's would carry something out of the frame. */
+  sway?: number;
 }
 
 export interface Act {
@@ -59,6 +61,8 @@ export interface Act {
   /** Amplitude of the flock's own motion, scene units. */
   drift: number;
   skyGain: number;
+  /** Stops the lens down or opens it: 1 unless the scene looks into the light. */
+  exposure?: number;
   build: (ctx: LayoutContext) => Layout;
 }
 
@@ -179,9 +183,10 @@ export const ACTS: Act[] = [
     ],
     hour: 23.6,
     stage: 'lake',
-    shot: { eye: [-24, 40, 168], at: [0, 31, 0], fov: 42 },
-    // Upright, the record takes the whole width and its mirror goes under the words.
-    tall: { eye: [-14, 32, 114], at: [0, 30, 0], fov: 50 },
+    // The moon is this scene's handle: the sway never carries it behind the record or out.
+    shot: { eye: [-36, 40, 165], at: [0, 31, 0], fov: 42, sway: 0.1 },
+    // Upright, the moon that can be taken has to stay in the frame, over the record's shoulder.
+    tall: { eye: [6, 42, 140], at: [0, 25, 0], fov: 50, sway: 0.05 },
     shift: [0.145, 0],
     sway: 0.16,
     reach: [0.95, 0.3],
@@ -251,9 +256,13 @@ export const ACTS: Act[] = [
         [String(row.filter(m => !m.kinds).length), 'точки без записей'],
       ];
     },
-    hour: 5.1,
+    // The sun is just up, straight behind the row: it stands in the empty half of a glass,
+    // on the wine, and the sway never takes it out of that bowl.
+    hour: 6.08,
+    // Looked at against the sun, everything but the light itself goes deep.
+    exposure: 0.5,
     stage: 'lake',
-    shot: { eye: [0, 15, 92], at: [0, 11, 0], fov: 38 },
+    shot: { eye: [-2.6, 15, 92], at: [0, 11, 0], fov: 38, sway: 0.028 },
     // Upright the row goes up the frame from corner to corner, seen from above.
     tall: { eye: [46, 34, 92], at: [-7, 6, -34], fov: 42 },
     shift: [0.03, 0.03],

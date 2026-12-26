@@ -15,7 +15,8 @@ import {
 } from 'three';
 import moonUrl from '../assets/moon.webp';
 import { MODEL, mulberry32 } from '../layouts';
-import { LAKE_MOON, type World } from '../world';
+import { litOf } from '../moon';
+import { LAKE_MOON, moonlight, type World } from '../world';
 import { HAZE, MIST, air, bound, drift, hazeUniforms, stand } from './haze';
 import { loadPicture } from './picture';
 
@@ -54,6 +55,8 @@ function buildDome(world: World) {
         uSeas: { value: seas() },
         /** Apparent size, and how far past half it has waxed; 0 is the thin crescent. */
         uFace: { value: new Vector2(1, 0) },
+        /** Over the lake: where its shadow's edge is, which side is lit, how much of it is. */
+        uPhase: { value: new Vector3(0.8, 1, 0.9) },
         uTime: { value: 0 },
       },
       vertexShader: /* glsl */ `
@@ -69,6 +72,7 @@ function buildDome(world: World) {
         uniform sampler2D uSeas;
         uniform float uAloft, uGain, uNight, uStars, uTime, uMirror;
         uniform vec2 uFace;
+        uniform vec3 uPhase;
         varying vec3 vDir;
         float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         float h3(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
@@ -158,7 +162,8 @@ function buildDome(world: World) {
             // Waxing toward full, lit from the right; the terminator is half an ellipse.
             vec2 q = mat2(0.9, 0.43, -0.43, 0.9) * face;
             float x = q.x / sqrt(max(1.0 - q.y * q.y, 0.03));
-            lit *= smoothstep(-0.12, 0.16, x + uFace.y);
+            // The dark of it is never quite dark: the Earth shines on it.
+            lit *= mix(0.07, 1.0, smoothstep(-0.12, 0.16, x * uPhase.y + uPhase.x));
             // Its real face, from the maps of the Lunar Reconnaissance Orbiter.
             float seas = texture2D(uSeas, q * 0.485 + 0.5).r;
             lit *= 0.3 + 0.85 * seas;
@@ -168,7 +173,7 @@ function buildDome(world: World) {
           }
           c += vec3(1.0, 0.95, 0.85) * lit * uNight * (1.0 - uAloft) * mix(1.4, 0.95, step(0.01, uFace.y)) * (1.0 - 0.6 * uMirror);
           // A fuller moon lights the air around itself.
-          float ring = uNight * (1.0 - uAloft) * step(0.01, uFace.y);
+          float ring = uNight * (1.0 - uAloft) * step(0.01, uFace.y) * uPhase.z * 1.1;
           c += vec3(0.62, 0.7, 0.9) * ring * (exp(-m * 16.0) * 0.1 + exp(-m * 3.4) * 0.02);
           c *= uGain;
           c += (hash(gl_FragCoord.xy) - 0.5) * 0.004;
@@ -289,6 +294,11 @@ export function Sky({ world, gain }: { world: World; gain: React.MutableRefObjec
     if (world.stage === 'model') u.uNight.value *= world.flood;
     u.uMoon.value = lake ? LAKE_MOON : ESTATE_MOON;
     u.uFace.value.set(lake ? 1.8 : 1, lake ? 0.8 : 0);
+    u.uPhase.value.set(
+      -Math.cos(world.phase * Math.PI * 2),
+      world.phase < 0.5 ? 1 : -1,
+      litOf(world.phase)
+    );
     // By first light it pales.
     if (lake) u.uNight.value *= 1 - 0.55 * MathUtils.smoothstep(world.sky.elevation, -10, -5);
     u.uStars.value = Math.max(world.night, world.aloft * 0.8);
@@ -298,6 +308,8 @@ export function Sky({ world, gain }: { world: World; gain: React.MutableRefObjec
     const s = (stars.material as ShaderMaterial).uniforms;
     // Round the model of the day they are out at every hour: it hangs among them.
     s.uNight.value = Math.max(world.night, world.aloft * 1.15) * (0.4 + 0.6 * gain.current);
+    // With the moon down to a sliver there are more of them.
+    if (lake) s.uNight.value *= 1 + 0.55 * Math.max(0, 1 - moonlight(world));
     s.uAloft.value = world.aloft;
     s.uTime.value = world.time;
     s.uPx.value = gl.getPixelRatio();

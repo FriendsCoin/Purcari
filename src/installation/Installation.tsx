@@ -31,6 +31,7 @@ import {
   makeContext,
   singerHeight,
   stringHeight,
+  stringPeg,
   tailAt,
   wineY,
   type Layout,
@@ -39,6 +40,7 @@ import { PHRASE, SWELL_STEPS, swellOf } from './voices';
 import { GLASS, levelOf } from './glassModel';
 import { bodiesFor, labelsFor } from './labels';
 import { heldFigures, heldLine, traceOf, type Trace } from './held';
+import { LAKE_PHASE, moonStory, phaseAt, towards, type MoonStory } from './moon';
 import { ONSET_GAP, drop as setDown, grooveOf, heard, lifted, play } from './needle';
 import { makeWorld } from './world';
 import { Director, type Flight, type Focus, type Handle } from './gl/Director';
@@ -122,8 +124,10 @@ function Words({
   enter,
   leaving = false,
   trace = null,
+  lunar = null,
   onLet,
   onStep,
+  onMoon,
 }: {
   act: Act;
   archive: Archive;
@@ -135,9 +139,13 @@ function Words({
   onLet?: () => void;
   /** To the species before or after it in the book of records. */
   onStep?: (by: number) => void;
+  /** The moon in the hand: the scene then speaks of the nights it stood like that. */
+  lunar?: MoonStory | null;
+  /** A step on round its phases, or back; null lets it go. */
+  onMoon?: (by: number | null) => void;
 }) {
   const Title = leaving ? 'p' : 'h1';
-  const mine = trace && !enter ? archive.species[trace.species] : null;
+  const mine = trace && !enter && !lunar ? archive.species[trace.species] : null;
   // Taken while the scene stands, its name comes at once, not in step with the scene's words.
   const [came] = useState(() => mine !== null);
   return (
@@ -176,8 +184,41 @@ function Words({
           </button>
         </p>
       )}
-      <p className="caption__line">
-        {mine && trace ? heldLine(archive, trace, act.key) : act.line(archive)}
+      {lunar && !enter && (
+        <p className="caption__held">
+          <span>{lunar.name}</span>
+          <span className="caption__turn">
+            <button
+              type="button"
+              onClick={() => onMoon?.(-1)}
+              disabled={leaving}
+              aria-label="Луна на шаг назад"
+              title="Луна на шаг назад"
+            >
+              ‹
+            </button>
+            <small>освещено {lunar.lit}</small>
+            <button
+              type="button"
+              onClick={() => onMoon?.(1)}
+              disabled={leaving}
+              aria-label="Луна на шаг вперёд"
+              title="Луна на шаг вперёд"
+            >
+              ›
+            </button>
+          </span>
+          <button type="button" onClick={() => onMoon?.(null)} disabled={leaving}>
+            Отпустить луну
+          </button>
+        </p>
+      )}
+      <p className="caption__line" aria-live={lunar ? 'polite' : undefined}>
+        {lunar && !enter
+          ? lunar.line
+          : mine && trace
+            ? heldLine(archive, trace, act.key)
+            : act.line(archive)}
       </p>
       {enter ? (
         <div className="caption__enter">
@@ -191,8 +232,13 @@ function Words({
         </div>
       ) : (
         <dl>
-          {(mine && trace ? heldFigures(archive, trace) : act.figures(archive)).map(([n, what]) => (
-            <div key={what}>
+          {(lunar
+            ? lunar.figures
+            : mine && trace
+              ? heldFigures(archive, trace)
+              : act.figures(archive)
+          ).map(([n, what], i) => (
+            <div key={lunar ? i : what}>
               <dt>{n}</dt>
               <dd>{what}</dd>
             </div>
@@ -281,8 +327,11 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   /** The point of the scene that is open, as `stories.ts` names it. */
   const [open, setOpen] = useState<string | null>(null);
   const [held, setHeld] = useState(-1);
+  /** The moon of «Лето» taken in the hand: its phase to a thirty-second of the round, or null. */
+  const [moon, setMoon] = useState<number | null>(null);
   const [filters, setFilters] = useState<Filters>({ kind: -1, window: [0, 1440] });
   const act = ACTS[index];
+  const lunar = useMemo(() => (moon === null ? null : moonStory(archive, moon)), [archive, moon]);
   // The words of the scene before stay on the page while they fade.
   const [told, setTold] = useState({ act, started });
   const [left, setLeft] = useState<typeof told | null>(null);
@@ -351,6 +400,11 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const reading = useRef<HTMLSpanElement>(null);
   /** Whose voice the needle has just let out: written beside the needle itself. */
   const said = useRef<HTMLDivElement>(null);
+  /** The moon's handle: it goes where the moon is in the sky. */
+  const moonNode = useRef<HTMLDivElement>(null);
+  /** The same moon as it is being turned, to the pixel; the words wait for whole steps. */
+  const moonLive = useRef<number | null>(null);
+  const moonDrag = useRef<{ x: number; from: number; moved: boolean } | null>(null);
   const controls = useRef<FieldControls>({
     pointer: pointerWorld,
     pointerStrength: 0,
@@ -374,6 +428,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     knock: -1,
     swing: 0,
     dayPoint: -1,
+    moon: new Vector2(LAKE_PHASE, 0),
     needle: -1,
     onset: new Vector2(-99, 0),
     lamp: -1,
@@ -428,9 +483,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         const s = archive.species[id];
         const seat = act.key === 'choir' ? seats.get(id) : undefined;
         if (seat) return [seat.x, singerHeight(s) + 1, seat.z];
-        if (act.key !== 'tail') return null;
-        const [x, z] = tailAt(archive, id);
-        return [x, stringHeight(s) + 0.4, z];
+        return act.key === 'tail' ? stringPeg(archive, id) : null;
       },
       write: id => {
         const s = archive.species[id];
@@ -484,7 +537,11 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       const rank = at === 'tail' ? (species / archive.species.length) * 1.6 - 0.8 : 0;
       scape.current?.sing(archive.species[species], seat ? seat.x / 30 : rank, near);
       if (seat) drop(ripples.current, seat.x, seat.z, world.time, 1.2);
-      else if (at === 'tail') drop(ripples.current, ...tailAt(archive, species), world.time, 0.4);
+      else if (at === 'tail') {
+        // A hung string lets its note fall to the water under it.
+        const [x, z] = tailAt(archive, species);
+        drop(ripples.current, x, z, world.time, 0.4);
+      }
     },
     [archive, world, seats]
   );
@@ -787,12 +844,32 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     [chant, sing]
   );
 
+  /** Takes the moon at a phase, or lets it go back to where it hung. */
+  const takeMoon = useCallback(
+    (phase: number | null) => {
+      moonLive.current = phase === null ? null : phase - Math.floor(phase);
+      setMoon(phase === null ? null : (((Math.round(phase * 32) % 32) + 32) % 32) / 32);
+      if (phase !== null) setOpen(null);
+      touch();
+    },
+    [touch]
+  );
+
+  // The moon is taken in «Лето» alone, and is let go on the way out of it.
+  useEffect(() => {
+    if (act.key === 'season') return;
+    moonLive.current = null;
+    setMoon(null);
+  }, [act.key]);
+
   // Order of retreat for Escape, and for a room that has gone quiet.
   const reset = useCallback(() => {
     setLedger(false);
     setNotes(false);
     setOpen(null);
     setHeld(-1);
+    moonLive.current = null;
+    setMoon(null);
     setFilters({ kind: -1, window: [0, 1440] });
     liftNeedle();
   }, [liftNeedle]);
@@ -891,7 +968,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           : mine >= 0 && key === 'tail'
             ? [
                 tailAt(archive, mine)[0],
-                stringHeight(archive.species[mine]) * 0.5,
+                tailAt(archive, mine)[2] + stringHeight(archive.species[mine]) * 0.5,
                 tailAt(archive, mine)[1],
               ]
             : null;
@@ -912,6 +989,18 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       }
       if (was !== n.playing) setPlaying(n.playing);
       ctl.needle = key === 'season' ? n.at : -1;
+      // The moon over the lake: the one in the hand, the one of the night the needle is in,
+      // or as it hung before anybody touched it.
+      const taken = key === 'season' ? moonLive.current : null;
+      const hung = key === 'season' && n.at >= 0 ? phaseAt(archive, n.at) : LAKE_PHASE;
+      world.phase = towards(
+        world.phase,
+        taken ?? hung,
+        1 - Math.exp(-delta * (taken === null ? 2.2 : 10))
+      );
+      if (taken !== null) ctl.moon.x = taken;
+      ctl.moon.y += ((taken === null ? 0 : 1) - ctl.moon.y) * (1 - Math.exp(-delta * 4.5));
+      if (ctl.moon.y < 0.002) ctl.moon.y = 0;
       const hiss = key === 'season' && (n.playing || carried.current);
       if (hiss !== hissing.current) scape.current?.groove(hiss);
       hissing.current = hiss;
@@ -1199,9 +1288,11 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         needle,
         setNeedle,
         playSummer,
+        takeMoon,
+        phaseAt: (at: number) => phaseAt(archive, at),
       },
     });
-  }, [archive, go, begin, openAt, playSummer, setNeedle, world]);
+  }, [archive, go, begin, openAt, playSummer, setNeedle, takeMoon, world]);
 
   const peek = useCallback((what: { species?: number; station?: number } | null) => {
     controls.current.species = what?.species ?? live.current.held;
@@ -1295,6 +1386,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           plate={plate}
           world={world}
           pins={pins}
+          ringed={act.key === 'season'}
         />
         <Hotspots
           archive={archive}
@@ -1335,6 +1427,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           onPause={pauseNeedle}
           needleGoes={playing}
           tag={said}
+          moon={moonNode}
           onLamp={playLamp}
           onPetal={callHour}
           onFlock={flush}
@@ -1372,6 +1465,61 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       <div className="needle-tag" ref={said} aria-hidden="true">
         <span />
       </div>
+      {act.key === 'season' && started && (
+        <div className={`moon${moon === null ? '' : ' is-held'}`} ref={moonNode}>
+          <button
+            type="button"
+            className="moon__disc"
+            aria-label={
+              lunar
+                ? `Луна: ${lunar.name.toLowerCase()}. Стрелки меняют фазу, Escape отпускает`
+                : 'Луна: потяните в сторону или нажмите стрелку, чтобы сменить фазу'
+            }
+            onPointerDown={e => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              moonDrag.current = {
+                x: e.clientX,
+                from: moonLive.current ?? world.phase,
+                moved: false,
+              };
+            }}
+            onPointerMove={e => {
+              const d = moonDrag.current;
+              if (!d) return;
+              const by = e.clientX - d.x;
+              if (Math.abs(by) > 3) d.moved = true;
+              // Once across a third of the page is the whole round of it.
+              if (d.moved) takeMoon(d.from + by / Math.min(340, globalThis.innerWidth * 0.8));
+            }}
+            onPointerUp={() => {
+              const d = moonDrag.current;
+              moonDrag.current = null;
+              // A touch without a stroke takes it as it is.
+              if (d && !d.moved && moonLive.current === null) takeMoon(world.phase);
+            }}
+            onPointerCancel={() => {
+              moonDrag.current = null;
+            }}
+            onKeyDown={e => {
+              const way =
+                e.key === 'ArrowRight' || e.key === 'ArrowUp'
+                  ? 1
+                  : e.key === 'ArrowLeft' || e.key === 'ArrowDown'
+                    ? -1
+                    : 0;
+              if (way) takeMoon((moon ?? Math.round(world.phase * 16) / 16) + way / 16);
+              else if (e.key === 'Escape' && moon !== null) takeMoon(null);
+              else return;
+              // The arrows turn the moon here, not the page.
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+          />
+          <p className="moon__said" aria-hidden="true">
+            {lunar ? <strong>{lunar.name}</strong> : 'Луну можно вести'}
+          </p>
+        </div>
+      )}
       <div className="voice" ref={singer} aria-hidden="true">
         <span />
         <small />
@@ -1460,14 +1608,29 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           archive={archive}
           enter={started ? undefined : begin}
           trace={trace}
+          lunar={lunar}
           onLet={() => setHeld(-1)}
           onStep={stepHeld}
+          onMoon={by =>
+            takeMoon(by === null ? null : (moon ?? Math.round(world.phase * 16) / 16) + by / 16)
+          }
         />
         {started && act.key === 'season' && (
           <p className="caption__play">
             <button type="button" className="act-button" onClick={playSummer}>
               {playing ? 'Пауза' : 'Играть лето'}
             </button>
+            {!lunar && (
+              // On a narrow page the moon hangs among the record's own points, with no room
+              // for a word beside it: it is taken from here.
+              <button
+                type="button"
+                className="act-button caption__moon"
+                onClick={() => takeMoon(Math.round(world.phase * 16) / 16)}
+              >
+                Вести луну
+              </button>
+            )}
           </p>
         )}
         <span className="reading" ref={reading} aria-hidden="true" />

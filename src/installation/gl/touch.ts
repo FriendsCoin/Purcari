@@ -137,6 +137,8 @@ export interface Stand {
   x: number;
   z: number;
   height: number;
+  /** How high its lower end is; on the water if not said. */
+  foot?: number;
 }
 
 /** The singer the ray passes closest to, within reach, and how high up it passes, 0–1. */
@@ -160,7 +162,7 @@ export function singerAt({ from, along }: Ray, stands: Stand[], reach = 2.1) {
   return best;
 }
 
-/** The string the ray passes closest to, above the water or in it. */
+/** The string the ray passes closest to, above the water or in it, standing or hung. */
 export function stringAt(
   { from, along }: Ray,
   strings: Stand[],
@@ -177,11 +179,13 @@ export function stringAt(
     if (t <= 0) continue;
     // Past the surface the line of sight runs on into the mirrored world.
     const y = from.y + along.y * t;
-    const past = Math.max(Math.abs(y) - s.height - 0.4, 0);
+    const low = s.foot ?? 0;
+    const up = Math.abs(y) - low;
+    const past = Math.max(up - s.height - 0.4, -0.4 - up, 0);
     const d = Math.hypot((x * along.z - z * along.x) / flat, past);
     if (d >= near) continue;
     near = d;
-    best = { species: s.species, high: Math.min(1, Math.abs(y) / s.height) };
+    best = { species: s.species, high: Math.min(1, Math.max(0, up / s.height)) };
   }
   return best;
 }

@@ -51,6 +51,8 @@ const DEPTH = 512;
 const NEAR = 0.05;
 /** One species is a little denser than the next, or a full glass would be one flat colour. */
 const DENSE = [0.78, 1.3, 0.92, 1.45, 0.7, 1.15];
+/** And of its own shade: how far the white leans to amber, the red to rosé. */
+const SHADE = [0, 0.13, 0.04, 0.17, 0.08];
 /**
  * The wine by height, a row for each glass: how dense it is, how red, how far off the
  * nearest seam between two species lies, and how much there is on both sides of it.
@@ -70,11 +72,22 @@ function wineTexture(row: Measure[]) {
       const k = order.get(l.seen) ?? 0;
       order.set(l.seen, k + 1);
       const known = Math.min(1, (l.to - l.from) / 0.035);
-      return { dense: 1 + (DENSE[k % DENSE.length] - 1) * known, red: l.seen ? 1 : 0 };
+      // Its own shade as well: straw to amber in the white, ruby to garnet in the red.
+      const shade = SHADE[k % SHADE.length] * known;
+      return {
+        dense: 1 + (DENSE[k % DENSE.length] - 1) * known,
+        red: l.seen ? 1 - shade : shade,
+        known,
+        from: l.from,
+        to: l.to,
+      };
     });
     const at = (y: number) => {
       const i = layers.findIndex(l => y < l.to);
-      return own[i < 0 ? own.length - 1 : i];
+      const o = own[i < 0 ? own.length - 1 : i];
+      // A layer has depth: heavier at its floor, clearing towards the one above.
+      const within = Math.min(1, Math.max(0, (y - o.from) / Math.max(o.to - o.from, 1e-4)));
+      return { dense: o.dense * (1 + (0.3 - 0.58 * within) * o.known), red: o.red };
     };
     for (let i = 0; i < DEPTH; i += 1) {
       const y = (i + 0.5) / DEPTH;
@@ -111,6 +124,7 @@ const FRAGMENT = /* glsl */ `
   uniform vec3 uCentre;
   uniform float uLevel, uRow, uAmount, uTime, uPixel, uBottom, uPerPoint, uStir, uInside;
   uniform vec2 uTilt;
+  #define SUNLIT
   ${OUTSIDE}
   varying vec3 vW;
 
@@ -194,6 +208,8 @@ const FRAGMENT = /* glsl */ `
     vec3 gleam = shine(reflect(d, n)) * fresnel;
     vec3 pass = vec3(1.0 - fresnel);
     vec3 glow = vec3(0.0);
+    // Against the light: how much of the risen sun stands behind what is looked at.
+    float lit = daybreak() * (0.35 + 0.65 * pow(max(dot(straight, normalize(vec3(uSun.x, 0.0, uSun.z) + 1e-5)), 0.0), 3.0));
     d = refract(d, n, dive ? 1.0 / 1.34 : 1.0 / 1.5);
     p += d * 0.02;
     int medium = dive ? 2 : 1; // 0 air, 1 glass, 2 wine
@@ -241,8 +257,10 @@ const FRAGMENT = /* glsl */ `
               drinks *= 1.0 + 0.7 * uOnly.y * (1.0 - own);
               step4 = exp(-drinks * go * 0.25);
             }
-            // And some it scatters: a full glass holds a little light of its own.
+            // And some it scatters: a full glass holds a little light of its own,
+            // and a great deal of it with the sun standing behind.
             glow += pass * (1.0 - exp(-go * wine.r * 0.013)) * mix(vec3(0.62, 0.3, 0.05), vec3(0.16, 0.003, 0.012), wine.g);
+            glow += pass * (1.0 - exp(-go * wine.r * 0.03)) * mix(vec3(1.0, 0.56, 0.1), vec3(0.9, 0.05, 0.04), wine.g) * lit * 0.26;
             pass *= step4;
           }
           glow += pass * seam(p + d * go, pixel) * 0.26;
@@ -268,9 +286,13 @@ const FRAGMENT = /* glsl */ `
     // Not through water: there even a straight ray belongs to the picture it hangs in.
     float clear = smoothstep(0.985, 0.9995, dot(d, straight)) * (1.0 - wet);
     // Wine evens out the light it gathers: a blue zenith would turn a white one green.
-    vec3 far = around(d);
+    vec3 far = nightSide(d);
     float light = dot(far, vec3(0.34, 0.46, 0.2));
+    // That was measured for the night; a morning sky would bleach the wine white.
+    light /= 1.0 + 2.4 * daybreak() * light;
     far = mix(far * 1.15, light * (0.55 + 1.5 * light) * vec3(3.0, 2.3, 1.8) + vec3(0.13, 0.09, 0.06), 0.88 * wet);
+    // The sun is no part of that evening out: through a full glass it is still the sun.
+    far += sunIn(d) * mix(vec3(1.0), vec3(1.25, 1.05, 0.8), wet);
     vec3 c = far * pass * (1.0 - clear) + gleam + glow;
 
     // Just inside the lip a ray can lose its way among the walls and come back black.
@@ -365,13 +387,16 @@ function buildPools(row: Measure[], shared: Record<string, { value: unknown }>) 
       uniforms: shared,
       vertexShader: /* glsl */ `
         attribute vec2 aLie, aTint;
-        uniform vec3 uMoon;
+        uniform vec3 uMoon, uSun;
         varying vec2 vLie, vTint;
         varying vec3 vW;
+        varying float vDay;
         void main(){
-          vec2 away = normalize(vec2(1e-5) - uMoon.xz);
+          // By night it is the moon's light, short; a sun just up lays it out long.
+          vDay = smoothstep(-0.03, 0.02, uSun.y);
+          vec2 away = normalize(vec2(1e-5) - mix(uMoon.xz, uSun.xz, vDay));
           vec3 w = position;
-          w.xz += away * aLie.y + vec2(away.y, -away.x) * aLie.x;
+          w.xz += away * aLie.y * (1.0 + 1.5 * vDay) + vec2(away.y, -away.x) * aLie.x * (1.0 - 0.2 * vDay);
           vLie = aLie;
           vTint = aTint;
           vW = w;
@@ -382,6 +407,7 @@ function buildPools(row: Measure[], shared: Record<string, { value: unknown }>) 
         uniform float uAmount, uTime;
         varying vec2 vLie, vTint;
         varying vec3 vW;
+        varying float vDay;
         void main(){
           // The water it lies on is never quite still.
           vec2 p = vLie;
@@ -396,7 +422,9 @@ function buildPools(row: Measure[], shared: Record<string, { value: unknown }>) 
           float beam = exp(-abs(p.x) * 1.8) * smoothstep(6.0, 11.0, p.y) * smoothstep(21.0, 11.0, p.y);
           float grain = 0.72 + 0.28 * sin(vW.z * 6.0 + sin(vW.x * 1.7 + uTime * 0.8) * 1.4 - uTime * 1.6);
           vec3 tone = vTint.x < 0.0 ? vec3(0.5, 0.55, 0.7) : mix(vec3(1.0, 0.56, 0.13), vec3(0.95, 0.03, 0.07), vTint.x);
-          vec3 c = tone * (body * 0.2 + (fold * 0.5 + beam * 0.45) * grain) * vTint.y;
+          // Sunlight through wine is the wine's own colour at full strength.
+          tone = mix(tone, tone * tone * 1.5 + tone * 0.35, vDay);
+          vec3 c = tone * (body * 0.2 + (fold * 0.5 + beam * 0.45) * grain) * vTint.y * (1.0 + 1.3 * vDay);
           gl_FragColor = vec4(c * uAmount, 1.0);
         }`,
     })

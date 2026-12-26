@@ -5,6 +5,7 @@
  */
 
 import { LEAN } from './corolla';
+import { SYNODIC } from '../moon';
 import { CHANTS, PLUCK } from './harp';
 
 const SIMPLEX_3D = /* glsl */ `
@@ -60,7 +61,7 @@ float snoise(vec3 v){
 const PLACE = /* glsl */ `
 attribute vec3 aTo, aColorFrom, aColorTo, aScatter;
 attribute float aSizeFrom, aSizeTo;
-attribute vec2 aWhen;
+attribute vec3 aWhen; // minute, day, whether it was dark
 attribute vec3 aAxis;
 attribute vec4 aTag; // seed, index, whether in doubt, size on the wing
 attribute vec4 aWho;
@@ -70,6 +71,7 @@ uniform float uPicked, uSpread, uAloft;
 // What is chosen, and how far the choice has taken hold.
 uniform vec2 uDayPoint, uDayCursor, uSpecies, uStation, uKind, uSweep;
 uniform vec2 uWindow;
+uniform vec4 uMoonHeld; // the moon in the hand: phase, how firmly, how wide, when it was full
 uniform float uPetal[24]; // how long each hour's petal stands against its full length
 ${PLUCK}
 ${LEAN}
@@ -133,7 +135,7 @@ void place(){
 
   // On a string, a grain goes where the string goes.
   if (aAxis.x > 0.0 && aAxis.z == 0.0) {
-    vec2 swing = pluck(aSpecies, pos.y, aAxis.x, uTime);
+    vec2 swing = pluck(aSpecies, pos.y - aAxis.y, aAxis.x, uTime);
     vec3 right = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]));
     pos += right * (swing.x + swing.y * (aSeed - 0.5) * 0.5) * uWhirl;
   }
@@ -218,6 +220,14 @@ void place(){
     float hit = step(abs(aSpecies - uSpecies.x), 0.5);
     alpha *= mix(1.0, mix(0.06, 1.0, hit), uSpecies.y);
     size *= mix(1.0, mix(0.8, 1.8, hit), uSpecies.y);
+  }
+  if (uMoonHeld.y > 0.0) {
+    // Of a moon in the hand only what was recorded in the dark under such a moon is left.
+    float under = fract(0.5 + (aDay + aMinute / 1440.0 - uMoonHeld.w) / ${SYNODIC.toFixed(6)});
+    float hit = aWhen.z * step(abs(fract(under - uMoonHeld.x + 0.5) - 0.5), uMoonHeld.z);
+    alpha *= mix(1.0, mix(0.05, 1.0, hit), uMoonHeld.y);
+    size *= mix(1.0, mix(0.8, 2.0, hit), uMoonHeld.y);
+    hot = max(hot, 0.45 * hit * uMoonHeld.y);
   }
   alpha *= mix(1.0, mix(0.07, 1.0, step(abs(aStation - uStation.x), 0.5)), uStation.y);
   alpha *= mix(1.0, mix(0.04, 1.0, step(abs(aKind - uKind.x), 0.5)), uKind.y);

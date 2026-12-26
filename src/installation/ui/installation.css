@@ -277,6 +277,11 @@
   pointer-events: auto;
 }
 
+/* Wide, the moon says for itself that it can be led. */
+.caption__moon {
+  display: none;
+}
+
 /* Whose voice the needle has just passed, written beside the needle and going round with it. */
 .needle-tag {
   position: absolute;
@@ -314,6 +319,83 @@
 .needle-tag--back span {
   right: 18px;
   left: auto;
+}
+
+.moon {
+  --r: 26px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  visibility: hidden;
+}
+
+.moon.is-out {
+  visibility: visible;
+}
+
+/* The handle: a ring a little off the moon, with a mark on either side to say which way. */
+.moon__disc {
+  position: absolute;
+  top: calc(var(--r) * -1 - 15px);
+  left: calc(var(--r) * -1 - 15px);
+  width: calc(var(--r) * 2 + 30px);
+  height: calc(var(--r) * 2 + 30px);
+  padding: 0;
+  border: 1px solid rgba(244, 238, 226, 0.22);
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+  transition: border-color 0.3s ease;
+}
+
+.moon__disc::before,
+.moon__disc::after {
+  content: '‹';
+  position: absolute;
+  top: 50%;
+  left: -18px;
+  font: 400 22px/1 var(--book);
+  color: rgba(244, 238, 226, 0.8);
+  transform: translateY(-54%);
+}
+
+.moon__disc::after {
+  content: '›';
+  right: -18px;
+  left: auto;
+}
+
+.moon__disc:hover,
+.moon__disc:focus-visible,
+.moon.is-held .moon__disc {
+  border-color: rgba(255, 226, 178, 0.75);
+}
+
+.moon__disc:active {
+  cursor: grabbing;
+}
+
+.moon__said {
+  position: absolute;
+  bottom: calc(var(--r) + 22px);
+  left: var(--aside, 0);
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: rgba(244, 238, 226, 0.7);
+  text-shadow:
+    0 0 22px rgba(8, 9, 18, 0.8),
+    0 0 10px rgba(8, 9, 18, 0.95),
+    0 0 3px rgba(8, 9, 18, 0.9);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.moon__said strong {
+  font: italic 400 19px/1.1 var(--book);
+  color: #ffe2b2;
 }
 
 .reading {
@@ -1177,6 +1259,16 @@
 }
 
 @media (max-width: 820px) {
+  /* Upright the bar of the page is over the moon and the record's points are beside it:
+     its word is said in the caption, and it can be taken from there. */
+  .moon__said {
+    display: none;
+  }
+
+  .caption__moon {
+    display: inline-block;
+  }
+
   .piece {
     font-size: 15px;
   }

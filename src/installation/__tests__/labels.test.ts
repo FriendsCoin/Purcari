@@ -2,7 +2,7 @@ import payload from '../../../public/installation.json';
 import { widen, type Landscape, type Payload } from '../data';
 import { labelsFor } from '../labels';
 import { GLASS, levelOf } from '../glassModel';
-import { cellar, moons, stringHeight, wineY } from '../layouts';
+import { cellar, moons, stringHeight, stringPeg, tailAt, wineY } from '../layouts';
 import landscape from '../../../public/landscape.json';
 
 const archive = widen(payload as unknown as Payload, landscape as unknown as Landscape);
@@ -31,8 +31,12 @@ describe('labels', () => {
   it('hangs the name of a species over the top of its string', () => {
     const named = labelsFor(archive, 'tail').filter(l => l.species !== undefined);
     expect(named.length).toBeGreaterThan(4);
-    for (const l of named)
-      expect(l.at[1]).toBeCloseTo(1 + stringHeight(archive.species[l.species ?? -1]));
+    for (const l of named) {
+      const id = l.species ?? -1;
+      expect(l.at[1]).toBeCloseTo(1 + tailAt(archive, id)[2] + stringHeight(archive.species[id]));
+      // The name of the one singing stands on the same peg, or it would hide its own point.
+      expect(l.at).toEqual(stringPeg(archive, id));
+    }
   });
 
   it('writes the hours round the record of the summer, but not the one under water', () => {

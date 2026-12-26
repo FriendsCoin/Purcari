@@ -18,6 +18,7 @@ import {
 import type { ActKey } from '../acts';
 import type { Archive } from '../data';
 import { MODEL } from '../layouts';
+import { SAME, litOf } from '../moon';
 import { INK } from '../theme';
 import type { Stage, World } from '../world';
 import type { FieldControls } from './ParticleField';
@@ -25,6 +26,7 @@ import type { Flight } from './Director';
 import { buildDial } from './dial';
 import { buildGlasses } from './glass';
 import { STANDS } from './routes';
+import { buildEyes } from './eyes';
 import { buildHarp } from './harp';
 import { callUniforms, lightPools } from './calls';
 import { buildLanterns } from './lanterns';
@@ -86,7 +88,7 @@ export function Scenery({
   const set = useMemo(() => {
     const dial = buildDial(archive);
     const spiral = buildSpiral(archive);
-    const harp = buildHarp(archive, controls.current.chant, swellTexture(archive));
+    const harp = buildHarp(archive, world, controls.current.chant, swellTexture(archive));
     const glasses = buildGlasses(archive, world, fine);
     const singers = buildSingers(
       archive,
@@ -105,6 +107,10 @@ export function Scenery({
     const lamps = piece(strung.group, 'valley', 'stations');
     const round = piece(dial.group, 'model', 'dial');
     const thread = piece(spiral.group, 'lake', 'season');
+    const eyes = buildEyes(archive);
+    const shoreline = new Group();
+    shoreline.add(eyes.points);
+    const watch = piece(shoreline, 'lake', 'season');
     const row = piece(harp.group, 'lake', 'tail');
     const cups = piece(glasses.group, 'lake', 'index');
     const choir = piece(singers.group, 'lake', 'choir');
@@ -115,7 +121,9 @@ export function Scenery({
       only,
       /** The species whose days, hours and layers these pieces are marked with. */
       marked: { species: -1, flower: -1 },
-      pieces: [marks, lamps, round, thread, choir, row, cups],
+      pieces: [marks, lamps, round, thread, watch, choir, row, cups],
+      eyes,
+      watch,
       choir,
       singers,
       strung,
@@ -250,15 +258,23 @@ export function Scenery({
     c.knock = -1;
     c.swing = 0;
     thread.uPoint.value.follow(c.dayPoint, delta);
+    thread.uMoon.value.x = c.moon.x;
+    thread.uMoon.value.y = c.moon.y;
+    const eyes = set.eyes.uniforms;
+    eyes.uMoon.value.set(c.moon.x, c.moon.y, SAME, litOf(c.moon.x));
+    eyes.uLevel.value = set.watch.level;
+    eyes.uTime.value = world.time;
+    eyes.uDense.value = gl.getPixelRatio();
     const lens = (camera as PerspectiveCamera).projectionMatrix.elements[5];
     cups.uPixel.value = 2 / (lens * size.height);
     harp.uPixel.value = cups.uPixel.value;
+    eyes.uPixel.value = cups.uPixel.value;
   });
 
   return (
     <>
       {set.pieces.map(p => (
-        <primitive key={p.acts.join()} object={p.group} />
+        <primitive key={p.group.uuid} object={p.group} />
       ))}
     </>
   );

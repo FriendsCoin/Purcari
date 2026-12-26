@@ -748,23 +748,90 @@ export function layoutChoir(ctx: LayoutContext): Layout {
 }
 
 export const TAIL = { x: -2, z: -12, turn: 0.49, perRecord: 0.064 };
-/** Height of a species' string: linear in its records, plus a little to hold it by. */
+/** Length of a species' string: linear in its records, plus a little to hold it by. */
 export const stringHeight = (s: Species) => 0.35 + s.count * TAIL.perRecord;
+
 /**
- * Where a rank stands on the water. The tall strings stand across the view with room
- * between them; then the row turns away and its far end runs into the moonlight.
+ * The harp, in its own plane: `u` along the row from the tallest string, `v` up from the
+ * water. The common species stand in a row; those recorded a few times hang in the scroll
+ * the neck ends in, where they face the view instead of running away from it.
  */
-export function tailAt(archive: Archive, rank: number): [x: number, z: number] {
-  const q = (rank / (archive.species.length - 1)) ** 0.62;
-  const across = -16 + 49 * q;
-  const away = -22 + 52 * q ** 2.4;
+export const HARP = {
+  /** Records at or below which a species hangs in the scroll. */
+  few: 5,
+  /** Where the row begins across the view, and how far from it. */
+  left: -17.5,
+  near: -17,
+  /** The far end comes nearer, so the short strings are seen larger. */
+  lean: -0.33,
+  /** Width of the standing row. */
+  run: 25,
+  /** The scroll: its rim, its eye, its turns, how low its rim hangs and how far past the row. */
+  rim: 5.4,
+  eye: 1.3,
+  turns: 2.3,
+  low: 1.02,
+  past: 1.1,
+  /** The column stands this far before the first string, and this much above it. */
+  column: -1.9,
+  crown: 1.7,
+};
+
+/** The first species that hangs in the scroll. Species come in the order of their counts. */
+export function scrollFrom(archive: Archive): number {
+  const at = archive.species.findIndex(s => s.count <= HARP.few);
+  return at < 0 ? archive.species.length : at;
+}
+
+/** A place in the plane of the harp, on the lake. */
+export function harpTo(u: number): [x: number, z: number] {
+  const across = HARP.left + u;
+  const away = HARP.near + HARP.lean * u;
   const [c, s] = [Math.cos(TAIL.turn), Math.sin(TAIL.turn)];
   return [TAIL.x + across * c - away * s, TAIL.z - across * s - away * c];
 }
 
+/** The scroll at a share of its length, 0 at the rim and 1 at the eye. */
+export function scrollAt(share: number): [u: number, v: number] {
+  const { rim, eye, turns, low, run, past } = HARP;
+  // Equal steps of its length, not of its angle: the inner turns are short.
+  const k = (eye - rim) / rim;
+  const t = Math.abs(k) < 1e-6 ? share : (Math.sqrt(1 + share * k * (2 + k)) - 1) / k;
+  const a = -Math.PI / 2 + t * turns * Math.PI * 2;
+  const r = rim + (eye - rim) * t;
+  return [run + past + Math.cos(a) * r, low + rim + Math.sin(a) * r];
+}
+
+/** Where the top of a string is fastened to the neck, in the plane of the harp. */
+export function pegAt(archive: Archive, rank: number): [u: number, v: number] {
+  const from = scrollFrom(archive);
+  if (rank < from)
+    return [HARP.run * (rank / Math.max(from, 1)) ** 0.62, stringHeight(archive.species[rank])];
+  return scrollAt((rank - from + 1) / (archive.species.length - from + 1));
+}
+
 /**
- * The harp: a string of records for each species, those of the small hours at the water
- * and those of the evening on top. Suspect identifications are violet.
+ * Where a string is on the lake, and how high its lower end is: on the water for the
+ * strings that stand, in the air for those that hang in the scroll.
+ */
+export function tailAt(archive: Archive, rank: number): [x: number, z: number, foot: number] {
+  const [u, v] = pegAt(archive, rank);
+  const foot = rank < scrollFrom(archive) ? 0 : v - stringHeight(archive.species[rank]);
+  return [...harpTo(u), foot];
+}
+
+/**
+ * The peg a string is tied at, just over its upper end. A species' point stands here, and
+ * so does the foot of its name while it sings: apart, the one would hide under the other.
+ */
+export function stringPeg(archive: Archive, rank: number): [number, number, number] {
+  const [x, z, foot] = tailAt(archive, rank);
+  return [x, 1 + foot + stringHeight(archive.species[rank]), z];
+}
+
+/**
+ * The harp: a string of records for each species, those of the small hours at its lower
+ * end and those of the evening on top. Suspect identifications are violet.
  */
 export function layoutTail(ctx: LayoutContext): Layout {
   const { archive } = ctx;
@@ -778,13 +845,13 @@ export function layoutTail(ctx: LayoutContext): Layout {
   for (const i of order) {
     const s = archive.species[archive.sp[i]];
     const j = seen[s.id]++;
-    const [x, z] = tailAt(archive, s.id);
-    put(out, i, x, 0.3 + j * TAIL.perRecord, z);
-    // A string has a height and does not turn.
-    out.axis.set([stringHeight(s), 0, 0], i * 3);
+    const [x, z, foot] = tailAt(archive, s.id);
+    put(out, i, x, foot + 0.3 + j * TAIL.perRecord, z);
+    // A string has a length and a lower end, and does not turn.
+    out.axis.set([stringHeight(s), foot, 0], i * 3);
     if (s.doubtful) doubt.toArray(out.color, i * 3);
-    // A single record is one grain; make it a visible one.
-    if (s.count < 6) out.size[i] = 0.6;
+    // A single record is one grain; make it a visible one, and a bead where it hangs.
+    if (s.count < 6) out.size[i] = foot > 0 ? 0.8 : 0.6;
   }
   return out;
 }

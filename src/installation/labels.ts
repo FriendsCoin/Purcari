@@ -6,24 +6,28 @@
 import type { ActKey } from './acts';
 import { clock, dateOf, formatDate, nf, plural, type Archive } from './data';
 import {
+  cellar,
   CHOIR_STEP,
-  heardOf,
-  singerHeight,
+  choirSeats,
   COLUMN_HEIGHT,
   DIAL,
+  flocks,
+  HARP,
+  harpTo,
+  heardOf,
+  hourAngle,
+  ISLETS,
   LIFT,
-  PETAL,
-  SECTIONS,
   moonAt,
   moons,
-  cellar,
-  ISLETS,
-  choirSeats,
-  flocks,
-  hourAngle,
+  pegAt,
+  PETAL,
   petalAt,
   seasonAt,
+  SECTIONS,
+  singerHeight,
   stringHeight,
+  stringPeg,
   tailAt,
 } from './layouts';
 import { GLASS, levelOf } from './glassModel';
@@ -333,10 +337,7 @@ function choir(a: Archive, held = -1): Label[] {
 }
 
 function tail(a: Archive, held = -1): Label[] {
-  const over = (id: number): [number, number, number] => {
-    const [x, z] = tailAt(a, id);
-    return [x, 1 + stringHeight(a.species[id]), z];
-  };
+  const over = (id: number) => stringPeg(a, id);
   const pick = (id: number, note = nf.format(a.species[id].count)): Label => ({
     id: `sp${id}`,
     at: over(id),
@@ -350,13 +351,15 @@ function tail(a: Archive, held = -1): Label[] {
   const alone = a.species.filter(s => s.count === 1);
   const odd = a.species.find(s => s.sci === 'Cygnus cygnus');
   const out: Label[] = [
-    pick(0, plural(a.species[0].count, 'запись', 'записи', 'записей')),
+    // The tallest string stands beside the column: its name goes over the crown.
+    { ...pick(0, plural(a.species[0].count, 'запись', 'записи', 'записей')), lifts: [46, 68] },
     {
       id: 'alone',
-      at: over(alone[alone.length >> 1].id),
+      // They are the inner turns of the scroll; the words stand clear of the outer one.
+      at: over(alone.reduce((top, s) => (pegAt(a, s.id)[1] > pegAt(a, top.id)[1] ? s : top)).id),
       text: `Ещё ${plural(alone.length, 'вид', 'вида', 'видов')}`,
       note: 'по одной записи',
-      lifts: [46, 74, 22],
+      lifts: [92, 118, 22],
       opens: 'alone',
     },
     pick(5),
@@ -420,10 +423,19 @@ export function bodiesFor(a: Archive, act: ActKey): Body[] {
       }));
   }
   if (act === 'tail') {
-    return a.species.map(s => {
-      const [x, z] = tailAt(a, s.id);
-      return { foot: [x, 0, z], height: stringHeight(s), girth: 0.3 };
-    });
+    const [x, z] = harpTo(HARP.column);
+    const column: Body = {
+      foot: [x, 0, z],
+      height: stringHeight(a.species[0]) + HARP.crown + 0.8,
+      girth: 1.6,
+    };
+    return [
+      column,
+      ...a.species.map((s): Body => {
+        const [sx, sz, foot] = tailAt(a, s.id);
+        return { foot: [sx, foot, sz], height: stringHeight(s), girth: 0.3 };
+      }),
+    ];
   }
   return [];
 }

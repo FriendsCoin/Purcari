@@ -256,7 +256,7 @@ export function PostFX({
     // It drains off in a few seconds once the lens is out.
     const wet = line > 0.5 ? 1 : lens.z * Math.exp(-delta * 0.75);
     lens.set(line, full, wet < 0.02 ? 0 : wet);
-    gl.toneMappingExposure = exposure;
+    gl.toneMappingExposure = exposure * world.exposure;
     chain.composer.render(delta);
   }, 1);
 

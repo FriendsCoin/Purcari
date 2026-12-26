@@ -21,23 +21,14 @@ import {
 import type { ActKey } from '../acts';
 import { ISLETS, MODEL, mulberry32 } from '../layouts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { LAKE_MOON, type World } from '../world';
+import { LAKE_MOON, moonlight, type World } from '../world';
 import { Grove, KIND, lightGrove } from './grove';
 import { HAZE, hazeUniforms } from './haze';
 import { buildLake } from './pond';
 import { drop } from './ripples';
+import { rise, shoreAt } from './shore';
 
 const TAU = Math.PI * 2;
-/** Waterline of the far shore, in every direction from the middle of the lake. */
-const shoreAt = (a: number) =>
-  150 + 9 * Math.sin(a * 3 + 0.7) + 5 * Math.sin(a * 7 + 2) + 2 * Math.sin(a * 17);
-/** The land behind it climbs into low hills. */
-const rise = (a: number, out: number) => {
-  const t = Math.min(1, out / 120);
-  const hill = 13 + 7 * Math.sin(a * 2 + 1.2) + 4 * Math.sin(a * 5 + 0.4);
-  return -0.6 + Math.min(1, out / 5) * 1.4 + t * t * (3 - 2 * t) * hill;
-};
-
 function shore(world: World) {
   const AROUND = 220;
   const STEPS = [0, 2, 5, 12, 26, 48, 80, 120];
@@ -309,7 +300,8 @@ export function Lake({
     set.air.material.uniforms.uTime.value = world.time;
     const u = (set.water.material as ShaderMaterial).uniforms;
     u.uTime.value = world.time;
-    u.uMoonlight.value = world.night * seen;
+    // Its road on the water is as bright as the moon is full.
+    u.uMoonlight.value = world.night * seen * moonlight(world) ** 1.4;
     u.uRipples.value = ripples.current;
   });
 

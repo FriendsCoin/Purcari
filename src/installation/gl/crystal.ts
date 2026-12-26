@@ -27,11 +27,28 @@ export const OUTSIDE = /* glsl */ `
     c = mix(c, near * 1.5 + vec3(0.02, 0.028, 0.045), 0.8 * smoothstep(0.055, 0.0, h));
     return under ? c * (0.82 - 0.4 * h) : c;
   }
-  vec3 around(vec3 d){
-    // Curved glass draws the moon out into a soft drop, with its glow around it.
+  /** Curved glass draws the moon out into a soft drop, with its glow around it. */
+  vec3 moonIn(vec3 d){
     float near = max(dot(d, uMoon), 0.0);
-    return scene(d) + vec3(1.0, 0.95, 0.85) * (0.95 * pow(near, 1700.0) + 0.24 * pow(near, 160.0));
+    return vec3(1.0, 0.95, 0.85) * (0.95 * pow(near, 1700.0) + 0.24 * pow(near, 160.0));
   }
+  // Glass is asked for its surroundings many times a pixel, so only the scene that sees
+  // the sun come up pays for the sun.
+  #ifdef SUNLIT
+  /** How far the sun is over the edge of the world: 0 before daybreak, 1 once it is up. */
+  float daybreak(){ return smoothstep(-0.03, 0.02, uSun.y); }
+  /** The sun itself, once it is up: a point too bright to look at, in a wide warm air. */
+  vec3 sunIn(vec3 d){
+    float sunward = max(dot(d, uSun), 0.0);
+    vec3 fire = uGlow / max(max(uGlow.r, uGlow.g), 0.001);
+    return fire * daybreak() * (6.0 * pow(sunward, 1100.0) + 1.0 * pow(sunward, 90.0) + 0.2 * pow(sunward, 10.0));
+  }
+  /** All of it but the sun. */
+  vec3 nightSide(vec3 d){ return scene(d) + moonIn(d) * (1.0 - daybreak()); }
+  vec3 around(vec3 d){ return nightSide(d) + sunIn(d); }
+  #else
+  vec3 around(vec3 d){ return scene(d) + moonIn(d); }
+  #endif
   /** What the glass itself catches: the moon behind us and the paling east. */
   vec3 shine(vec3 d){
     vec3 c = around(d);

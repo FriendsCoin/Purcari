@@ -145,13 +145,14 @@ export function Director({
   /** An act's resting pose with sway, visitor offset and parallax applied. */
   function rest(target: Act, out: Pose): Pose {
     const upright = size.width < size.height * 0.85;
-    const { eye, at, fov } = (upright && target.tall) || target.shot;
+    const shot = (upright && target.tall) || target.shot;
+    const { eye, at, fov } = shot;
     const portrait = MathUtils.clamp(1.25 - size.width / size.height, 0, 0.8);
     out.look.set(at[0], at[1], at[2]);
     s.v.set(eye[0] - at[0], eye[1] - at[1], eye[2] - at[2]);
     const r = s.v.length() * (1 + portrait * 0.55);
     const h = handle.current;
-    const sway = calm ? 0 : Math.sin(world.time * SWAY_RATE) * target.sway;
+    const sway = calm ? 0 : Math.sin(world.time * SWAY_RATE) * (shot.sway ?? target.sway);
     const yaw =
       Math.atan2(s.v.x, s.v.z) + sway + h.yaw + pointer.current.x * 0.025 + tilt.x * 0.085;
     const base = Math.asin(s.v.y / s.v.length());
@@ -247,6 +248,8 @@ export function Director({
       world.hour = (world.hour + gap * (1 - Math.exp(-delta * 3)) + 24) % 24;
     }
     gain.current = f.t < 1 ? MathUtils.lerp(from.current.skyGain, act.skyGain, t) : act.skyGain;
+    const open = act.exposure ?? 1;
+    world.exposure = f.t < 1 ? MathUtils.lerp(from.current.exposure ?? 1, open, t) : open;
     updateWorld(world);
 
     const cam = camera as PerspectiveCamera;

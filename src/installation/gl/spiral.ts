@@ -26,9 +26,11 @@ import {
   ShaderMaterial,
   Vector2,
   Vector3,
+  Vector4,
 } from 'three';
 import type { Archive } from '../data';
 import { SEASON, moonAt, moons, seasonAt, tip } from '../layouts';
+import { LAKE_PHASE, SAME, SYNODIC, fullAt } from '../moon';
 import { reliefOf } from '../relief';
 import { skyAt } from '../world';
 import { sizeToTarget } from './points';
@@ -70,7 +72,8 @@ function skyTexture(archive: Archive) {
       data[k] = DataUtils.toHalfFloat(c.r);
       data[k + 1] = DataUtils.toHalfFloat(c.g);
       data[k + 2] = DataUtils.toHalfFloat(c.b);
-      data[k + 3] = DataUtils.toHalfFloat(1);
+      // And how dark it was: the nights are what a moon in the hand picks out.
+      data[k + 3] = DataUtils.toHalfFloat(Math.min(1, Math.max(0, (-1 - e) / 5)));
     }
   }
   const t = new DataTexture(data, W, H, RGBAFormat, HalfFloatType);
@@ -159,6 +162,8 @@ export function buildSpiral(archive: Archive) {
     /** The species in hand, and the hours of the days it was recorded in. */
     uOnly: { value: new Choice() },
     uMine: { value: mine },
+    /** The moon taken in the hand: its phase, how firmly, how wide it is the same moon, and when it was full. */
+    uMoon: { value: new Vector4(LAKE_PHASE, 0, SAME, fullAt(archive)) },
     /** Where the needle is, in days from the first midnight, and how far down it is. */
     uNeedle: { value: new Vector2(-1, 0) },
     /** The voice the needle last let out: seconds ago, and whether it was a photograph. */
@@ -193,6 +198,7 @@ export function buildSpiral(archive: Archive) {
           uniform vec2 uPoint, uOnly, uNeedle;
           uniform float uLevel, uDays, uHead, uTime;
           uniform vec2 uSound;
+          uniform vec4 uMoon;
           varying vec3 vAt, vN, vW;
           void main(){
             float s = vAt.y, day = floor(s + 0.5);
@@ -251,8 +257,20 @@ export function buildSpiral(archive: Archive) {
               vec3 kept = lit * 0.2 + (c * 0.7 + vec3(1.0, 0.64, 0.26)) * own * (0.35 + 0.65 * round1) * 1.05;
               lit = mix(lit, kept, uOnly.y);
             }
-            // The needle: what it has played glows behind it for a turn, what is to come waits.
             float groove = day + vAt.x;
+            // A moon taken in the hand: the nights it stood like that stay alight, in its own
+            // light, and the rest of the summer goes dark.
+            if (uMoon.y > 0.002) {
+              float under = fract(0.5 + (groove - uMoon.w) / ${SYNODIC.toFixed(6)});
+              float off = abs(fract(under - uMoon.x + 0.5) - 0.5);
+              float same = 1.0 - smoothstep(uMoon.z * 0.85, uMoon.z * 1.1, off);
+              float dark = texture2D(uSky, vec2(vAt.x, (day + 0.5) / uDays)).a;
+              float full = 0.5 - 0.5 * cos(6.28318 * uMoon.x);
+              vec3 silver = mix(vec3(0.2, 0.24, 0.42), vec3(0.78, 0.86, 1.0), full);
+              vec3 kept = lit * 0.14 + (lit * 1.6 + silver * (0.2 + 0.8 * round1) * (0.5 + 1.1 * high)) * same * dark;
+              lit = mix(lit, kept, uMoon.y);
+            }
+            // The needle: what it has played glows behind it for a turn, what is to come waits.
             float behind = uNeedle.x - groove;
             float tail = step(0.0, behind) * exp(-max(behind, 0.0) * 2.6);
             lit *= mix(1.0, behind < 0.0 ? 0.56 : 1.0, uNeedle.y);

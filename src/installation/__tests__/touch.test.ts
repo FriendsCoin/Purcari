@@ -25,6 +25,7 @@ import {
   choirSeats,
   figureOf,
   girthAt,
+  HARP,
   heardOf,
   hourAngle,
   lanterns,
@@ -34,12 +35,14 @@ import {
   layoutStations,
   layoutTail,
   makeContext,
+  pegAt,
   petalAt,
   petalLean,
   seasonAt,
   seasonDish,
   seasonRadius,
   singerHeight,
+  scrollFrom,
   stringHeight,
   tailAt,
   tipBack,
@@ -350,10 +353,11 @@ describe('relief of the summer', () => {
 
 describe('harp', () => {
   const strings = archive.species.map(s => {
-    const [x, z] = tailAt(archive, s.id);
-    return { species: s.id, x, z, height: stringHeight(s) };
+    const [x, z, foot] = tailAt(archive, s.id);
+    return { species: s.id, x, z, height: stringHeight(s), foot };
   });
   const eye = new Vector3(31, 8, 50);
+  const from = scrollFrom(archive);
 
   it('sounds the string that is touched, or its reflection', () => {
     for (const s of strings.slice(0, 40)) {
@@ -366,6 +370,46 @@ describe('harp', () => {
     expect(stringAt(ray(eye, new Vector3(0, 60, -20)), strings)).toBeNull();
   });
 
+  it('sounds a string that hangs in the scroll, and not the turn above it', () => {
+    for (const s of strings.slice(from)) {
+      for (const way of [1, -1]) {
+        const y = way * (s.foot + s.height * 0.5);
+        expect(stringAt(ray(eye, new Vector3(s.x, y, s.z)), strings)?.species).toBe(s.species);
+      }
+    }
+  });
+
+  it('stands the common species in a row and hangs the rare ones in the scroll', () => {
+    expect(from).toBeGreaterThan(40);
+    expect(archive.species.length - from).toBeGreaterThan(40);
+    const centre = [HARP.run + HARP.past, HARP.low + HARP.rim];
+    archive.species.forEach((s, i) => {
+      const [u, v] = pegAt(archive, i);
+      const [, , foot] = tailAt(archive, i);
+      if (i < from) {
+        // On the water, each further along than the last, and as tall as its count.
+        expect(foot).toBe(0);
+        expect(v).toBeCloseTo(stringHeight(s), 6);
+        if (i > 0) expect(u).toBeGreaterThan(pegAt(archive, i - 1)[0] + 0.1);
+        return;
+      }
+      expect(s.count).toBeLessThanOrEqual(HARP.few);
+      // Hung from the scroll, clear of the water, with room between it and the next.
+      const out = Math.hypot(u - centre[0], v - centre[1]);
+      expect(out).toBeLessThanOrEqual(HARP.rim + 1e-6);
+      expect(out).toBeGreaterThan(HARP.eye);
+      expect(foot).toBeGreaterThan(0.05);
+      expect(foot + stringHeight(s)).toBeCloseTo(v, 6);
+      if (i > from) {
+        const [pu, pv] = pegAt(archive, i - 1);
+        expect(Math.hypot(u - pu, v - pv)).toBeGreaterThan(0.5);
+      }
+    });
+    // A turn of the scroll is further from the next than its longest string is long.
+    const turn = (HARP.rim - HARP.eye) / HARP.turns;
+    expect(turn).toBeGreaterThan(stringHeight(archive.species[from]) * 1.6);
+  });
+
   it('strings every record in the order of the day, as tall as the count', () => {
     const { position, axis } = layoutTail(makeContext(archive));
     const last = new Map<number, [number, number]>();
@@ -374,17 +418,18 @@ describe('harp', () => {
     );
     for (const i of order) {
       const sp = archive.sp[i];
-      const [x, z] = tailAt(archive, sp);
+      const [x, z, foot] = tailAt(archive, sp);
       expect(position[i * 3]).toBeCloseTo(x, 4);
       expect(position[i * 3 + 2]).toBeCloseTo(z, 4);
       expect(archive.minute[i]).toBeGreaterThanOrEqual(last.get(sp)?.[0] ?? 0);
       last.set(sp, [archive.minute[i], position[i * 3 + 1]]);
       expect(axis?.[i * 3]).toBeCloseTo(stringHeight(archive.species[sp]), 4);
+      expect(axis?.[i * 3 + 1]).toBeCloseTo(foot, 4);
       expect(axis?.[i * 3 + 2]).toBe(0);
     }
     for (const s of archive.species) {
       const top = last.get(s.id)?.[1] ?? 0;
-      expect(Math.abs(top - stringHeight(s))).toBeLessThan(0.13);
+      expect(Math.abs(top - tailAt(archive, s.id)[2] - stringHeight(s))).toBeLessThan(0.13);
     }
   });
 });

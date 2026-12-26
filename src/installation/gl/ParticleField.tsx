@@ -26,6 +26,7 @@ import {
 import type { Archive } from '../data';
 import { Murmuration, type Threat } from '../flock';
 import { MODEL, PETAL, petalAt, petalLean, turnAbout, type Layout } from '../layouts';
+import { LAKE_PHASE, SAME, fullAt } from '../moon';
 import type { World } from '../world';
 import { spread } from '../plumage';
 import { swellTexture } from '../voices';
@@ -72,6 +73,8 @@ export interface FieldControls {
   swing: number;
   /** Day of the summer a visitor is pointing at, or -1. */
   dayPoint: number;
+  /** The moon taken in the hand: its phase, and how firmly it is held, 0–1. */
+  moon: Vector2;
   /** Where the needle is on the record of the summer, in days; −1 while it is lifted. */
   needle: number;
   /** When the needle last let a voice out, and whether that was a photograph (1) or not. */
@@ -216,17 +219,19 @@ export function ParticleField({
     add('aScatter', scatter, 3);
     add('aAxis', buffers.axis, 3);
     // Packed: WebGL guarantees only sixteen attributes.
-    const when = new Float32Array(n * 2);
+    const when = new Float32Array(n * 3);
     const who = new Float32Array(n * 4);
     const tag = new Float32Array(n * 4);
     for (let i = 0; i < n; i += 1) {
-      when.set([archive.minute[i], archive.day[i]], i * 2);
+      const [rise, set] = archive.sun[archive.day[i]];
+      const dark = archive.minute[i] < rise || archive.minute[i] > set ? 1 : 0;
+      when.set([archive.minute[i], archive.day[i], dark], i * 3);
       who.set([archive.sp[i], archive.st[i], archive.kind[i], archive.src[i]], i * 4);
       const kind = archive.sp[i];
       const doubt = archive.species[kind].doubtful ? 1 : 0;
       tag.set([seed[i], i, doubt, buffers.span[i]], i * 4);
     }
-    add('aWhen', when, 2);
+    add('aWhen', when, 3);
     add('aWho', who, 4);
     add('aTag', tag, 4);
 
@@ -270,6 +275,7 @@ export function ParticleField({
         uWine: { value: controls.current.wine },
         uPoured: { value: 0 },
         uDayPoint: { value: new Choice() },
+        uMoonHeld: { value: new Vector4(LAKE_PHASE, 0, SAME, fullAt(archive)) },
         uSpin: { value: 0 },
         uWhirl: { value: 0 },
         uAspect: { value: 1.6 },
@@ -468,6 +474,8 @@ export function ParticleField({
     u.uWindow.value = c.window;
     u.uDayCursor.value.follow(c.dayCursor, delta, true);
     u.uDayPoint.value.follow(c.dayPoint, delta);
+    u.uMoonHeld.value.x = c.moon.x;
+    u.uMoonHeld.value.y = c.moon.y;
     u.uSpecies.value.follow(c.species, delta);
     u.uStation.value.follow(c.station, delta);
     u.uKind.value.follow(c.kind, delta);

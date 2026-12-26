@@ -62,6 +62,8 @@ interface Spot {
 
 /** Radius of the lake's moon on a picture one unit away. */
 const MOON = 1.8 * 0.0131;
+/** How far the ring of the moon's handle stands off it, with the marks at its sides, px. */
+const RING = 22;
 
 const hits = (a: Box, b: Box, x: number, y: number) =>
   a[0] < b[2] + x && a[2] > b[0] - x && a[1] < b[3] + y && a[3] > b[1] - y;
@@ -126,6 +128,7 @@ export function Labels({
   plate,
   world,
   pins,
+  ringed,
 }: {
   labels: Label[];
   bodies: Body[];
@@ -136,6 +139,8 @@ export function Labels({
   plate: Plate;
   world: World;
   pins: React.MutableRefObject<Pins>;
+  /** The moon of this scene is a handle with a ring about it: names keep off the ring too. */
+  ringed: boolean;
 }) {
   const { camera, size } = useThree();
   const sung = useRef({ since: -1, w: 0, h: 0, level: 0, x: 0, y: 0 }).current;
@@ -168,7 +173,8 @@ export function Labels({
     if (world.stage === 'lake') {
       v.copy(LAKE_MOON).multiplyScalar(500).add(camera.position);
       const [mx, my] = screen();
-      const r = (MOON * camera.projectionMatrix.elements[5] * size.height) / 2;
+      const r =
+        (MOON * camera.projectionMatrix.elements[5] * size.height) / 2 + (ringed ? RING : 0);
       if (v.z < 1) moon = [mx - r, my - r, mx + r, my + r];
     }
     // The singer's name goes first, and the others make way for it.
