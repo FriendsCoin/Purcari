@@ -154,8 +154,9 @@ for (const [titles, ru, sci, kind] of MAMMALS) {
 /**
  * Records the specialists have renamed since these files were exported, by record id.
  * The five martens of CT49 left the platform as pine martens. The expert review of
- * 30 September 2026 has the same five, hour for hour, as stone martens, and no pine
- * marten at that camera. The export itself is left as it came.
+ * 30 September 2026 has five stone martens at that camera and no pine marten. Its
+ * figures carry no record ids: the match is by camera, number and hour, and its clock
+ * runs an hour ahead of this archive for every species. The export is left as it came.
  */
 export const REVIEWED = new Map(
   [
