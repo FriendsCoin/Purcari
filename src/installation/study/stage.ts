@@ -29,6 +29,8 @@ export type Frame = 0 | 1 | 2;
 
 export interface Craft {
   shells: number;
+  /** Hairs drawn one by one. */
+  strands: number;
   coarse: number;
   shadows: number;
   /** Several samples to a pixel. */
@@ -115,7 +117,7 @@ export class Stage {
       plan,
       live,
       glow,
-      { shells: craft.shells, coarse: craft.coarse },
+      { shells: craft.shells, strands: craft.cover ? craft.strands : 0, coarse: craft.coarse },
       told.aid
     );
     s.play = yield* scenario.play(s.cast);

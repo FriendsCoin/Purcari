@@ -111,7 +111,7 @@ const TIERS: { [k: string]: Tier } = {
     dpr: 1.75,
     tufts: 90000,
     detail: 1,
-    craft: { shells: 14, coarse: 1.1, shadows: 2048, cover: true, sparse: 1 },
+    craft: { shells: 14, strands: 16000, coarse: 1.1, shadows: 2048, cover: true, sparse: 1 },
   },
   low: {
     samples: 2,
@@ -120,7 +120,7 @@ const TIERS: { [k: string]: Tier } = {
     dpr: 1.4,
     tufts: 45000,
     detail: 0.5,
-    craft: { shells: 10, coarse: 1.3, shadows: 1024, cover: true, sparse: 0.6 },
+    craft: { shells: 10, strands: 8000, coarse: 1.3, shadows: 1024, cover: true, sparse: 0.6 },
   },
   // A small screen held close: as sharp as it can be drawn, and it works its way up to that.
   phone: {
@@ -131,7 +131,7 @@ const TIERS: { [k: string]: Tier } = {
     tufts: 45000,
     detail: 0.5,
     start: 2,
-    craft: { shells: 9, coarse: 1.35, shadows: 1024, cover: true, sparse: 0.5 },
+    craft: { shells: 9, strands: 7000, coarse: 1.35, shadows: 1024, cover: true, sparse: 0.5 },
   },
   min: {
     samples: 0,
@@ -140,7 +140,7 @@ const TIERS: { [k: string]: Tier } = {
     dpr: 1,
     tufts: 20000,
     detail: 0.5,
-    craft: { shells: 5, coarse: 1.6, shadows: 0, cover: false, sparse: 0.35 },
+    craft: { shells: 5, strands: 0, coarse: 1.6, shadows: 0, cover: false, sparse: 0.35 },
   },
 };
 const tier = (): Tier =>
@@ -1555,7 +1555,12 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
             }}
           >
             {l.text}
-            {l.note && <small>{l.note}</small>}
+            {l.note && (
+              <small>
+                {l.note}
+                {l.more && <span className="label__more">, {l.more}</span>}
+              </small>
+            )}
           </div>
         ))}
       </div>

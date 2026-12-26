@@ -553,6 +553,15 @@
     0 0 3px rgba(8, 9, 18, 0.9);
 }
 
+/* A breath of dusk behind the words, for the morning sky. */
+.label::before {
+  content: '';
+  position: absolute;
+  inset: -10px -18px;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(16, 13, 24, 0.36), rgba(16, 13, 24, 0));
+}
+
 .label small {
   display: block;
   margin-top: 2px;
@@ -584,7 +593,7 @@
 .label--lifted::after {
   content: '';
   position: absolute;
-  left: 50%;
+  left: calc(50% + var(--off, 0px));
   top: calc(100% + 4px);
   width: 1px;
   height: var(--stem, 0);
@@ -1686,6 +1695,10 @@
 }
 
 @media (max-width: 820px) {
+  .label__more {
+    display: none;
+  }
+
   /* Upright the bar of the page is over the moon and the record's points are beside it:
      its word is said in the caption, and it can be taken from there. */
   .moon__said {

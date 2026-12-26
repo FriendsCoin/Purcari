@@ -38,7 +38,7 @@ import { underSky, type World } from '../world';
 import { UNIT, facadeGeometry, pictures } from './baked';
 import { CALLED, callUniforms } from './calls';
 import { COVER, buildClouds, coverUniforms } from './clouds';
-import { AERIAL, HAZE, MIST, beyond, dusk, hazeUniforms, hazed, pool } from './haze';
+import { AERIAL, HAZE, MIST, beyond, dusk, hazeUniforms, hazed, lanes, pool } from './haze';
 import { Grove, KIND, lightGrove } from './grove';
 import { REACH, loadHorizon, type Horizon } from './horizon';
 
@@ -988,6 +988,8 @@ export function Valley({
       far.uFarMap.value = h.map;
       far.uFarWater.value = h.water;
       far.uFarBox.value.set(...h.box);
+      lanes.map.value = h.water;
+      lanes.box.value.set(...h.box);
       const outer = terrainMaterial(world, p, h.map, h.water, disc, far, true);
       faraway.uniforms = outer.uniforms;
       // The two share the place they stand in.

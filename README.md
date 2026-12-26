@@ -70,6 +70,9 @@ the result contradicts itself.
   30 September 2026 has five stone martens at that camera and no pine marten, so `REVIEWED` in
   `scripts/species-book.mjs` renames them; the export itself is untouched. The match is by camera,
   number and hour, since the review's figures carry no record ids.
+- **Heights.** The receivers count height from the ellipsoid, which lies some 29.5 m
+  under the level of the sea here. The build takes that off, and a test holds the ten
+  stations to within 12 m of the terrain model they stand on.
 - **Effort.** The recorder listens for the first ten minutes of each hour, the
   cameras wait continuously, and our acoustic export covers only 31 July to
   13 August. The two networks are never put on a common scale.

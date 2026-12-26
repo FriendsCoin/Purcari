@@ -49,6 +49,8 @@ interface Shown {
   due: boolean;
   /** Which bird it is on. */
   bird: number;
+  /** How far the words stand aside from their hairline, px. */
+  off: number;
   /** The point it is the name of, if that opens. */
   pin: Pin | null;
 }
@@ -89,7 +91,7 @@ function crosses(a: Box, b: Bar, gap: number) {
 /** Second and third choices for each preferred side. */
 const TRY: Record<Side, Side[]> = {
   right: ['right', 'left', 'above'],
-  left: ['left', 'right', 'above'],
+  left: ['left', 'above', 'right'],
   above: ['above', 'right', 'left'],
   centre: ['centre'],
 };
@@ -109,10 +111,18 @@ function place(
   py: number,
   w: number,
   h: number,
-  pin: boolean
+  pin: boolean,
+  /** Left and right ends of the room there is. */
+  ends: readonly [number, number]
 ): Box {
   const room = pin ? PINNED : CLEAR;
-  const x = side === 'right' ? px + room.side : side === 'left' ? px - w - room.side : px - w / 2;
+  let x = side === 'right' ? px + room.side : side === 'left' ? px - w - room.side : px - w / 2;
+  if (side === 'above') {
+    // By the edge of the page the words draw in, as long as they are still over their point.
+    const least = Math.min(px - w * 0.12, ends[0]);
+    const most = Math.max(px - w * 0.88, ends[1] - w);
+    x = Math.max(least, Math.min(most, x));
+  }
   const y =
     side !== 'above' ? py - h / 2 : lift < 0 ? py + room.above - lift : py - h - room.above - lift;
   return [x, y, x + w, y + h];
@@ -219,6 +229,7 @@ export function Labels({
       el0.style.opacity = sung.level.toFixed(2);
       el0.style.visibility = sung.level < 0.02 ? 'hidden' : 'visible';
     }
+    const ends = [13, size.width - m.right - 1] as const;
     const free = (b: Box, gap: number) =>
       b[0] > 12 &&
       b[2] < size.width - m.right &&
@@ -247,6 +258,7 @@ export function Labels({
           y: 0,
           due: false,
           bird: 0,
+          off: 0,
           pin,
         };
         seen.set(label, box);
@@ -318,7 +330,7 @@ export function Labels({
       const { w, h, ways, pin, x: px, y: py, due } = box;
       const across = (b: Box) =>
         pins.current.all.some(
-          o => o !== pin && o.on && hits(b, [o.x - 10, o.y - 10, o.x + 10, o.y + 10], 2, 1)
+          o => o !== pin && o.on && hits(b, [o.x - 10, o.y - 10, o.x + 10, o.y + 10], 7, 3)
         );
       const stem = (b: Box): Box =>
         b[1] > py
@@ -329,7 +341,7 @@ export function Labels({
       const way =
         ready && due && (!pin || pin.on)
           ? ways.findIndex((option, i) => {
-              const b = place(option, px, py, w, h, pin !== null);
+              const b = place(option, px, py, w, h, pin !== null, ends);
               return (
                 free(b, i < held ? 10 : 0) &&
                 !across(b) &&
@@ -341,7 +353,7 @@ export function Labels({
         box.way = way;
         box.level = 0;
       }
-      const spot = place(ways[box.way], px, py, w, h, pin !== null);
+      const spot = place(ways[box.way], px, py, w, h, pin !== null, ends);
       if (pin) pin.box = way >= 0 ? spot : null;
       if (way >= 0) {
         taken.push(spot);
@@ -353,6 +365,12 @@ export function Labels({
           `${Math.max(0, Math.abs(ways[box.way].lift) - (pin ? 0 : 4))}px`
         );
       const [x0, y0] = spot;
+      // The hairline stays on the point when the words have drawn aside.
+      const off = ways[box.way].lift === 0 ? 0 : Math.round(px - x0 - w / 2);
+      if (off !== box.off) {
+        box.off = off;
+        el.style.setProperty('--off', `${off}px`);
+      }
       const clear = way >= 0;
       box.level += ((clear ? 1 : 0) - box.level) * (1 - Math.exp(-delta * 7));
       el.style.transform = `translate3d(${x0.toFixed(1)}px, ${y0.toFixed(1)}px, 0)`;

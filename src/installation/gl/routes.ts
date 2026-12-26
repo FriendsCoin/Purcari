@@ -2,6 +2,8 @@
  * How the piece gets from one stage to the next. Neighbouring acts each have a
  * passage of their own, and every one of them is a single unbroken shot:
  *
+ * - `round`: between the two views of the valley the camera walks round it, turning
+ *   the way the sun goes, while the sun goes.
  * - `shrink`: the valley is the model. At the scale the model is shown the two
  *   make the same picture, so the stage changes on the first frame, unseen, and
  *   the camera simply backs away until the edge of the world comes into view.
@@ -18,10 +20,20 @@ import type { Act } from '../acts';
 import { MODEL } from '../layouts';
 import { DRY, type Stage, type World } from '../world';
 
-export type Route = 'orbit' | 'sky' | 'shrink' | 'unfurl' | 'flood' | 'drain' | 'wine' | 'pour';
+export type Route =
+  | 'orbit'
+  | 'round'
+  | 'sky'
+  | 'shrink'
+  | 'unfurl'
+  | 'flood'
+  | 'drain'
+  | 'wine'
+  | 'pour';
 
 export const SECONDS: Record<Route, number> = {
   orbit: 4.6,
+  round: 8,
   sky: 6.8,
   shrink: 7.4,
   unfurl: 7.4,
@@ -33,7 +45,7 @@ export const SECONDS: Record<Route, number> = {
 
 /** `from` is the act being left, or null if it had not been reached yet. */
 export function routeOf(stage: Stage, from: Act | null, to: Act): Route {
-  if (stage === to.stage) return 'orbit';
+  if (stage === to.stage) return stage === 'valley' ? 'round' : 'orbit';
   if (stage === 'valley' && to.stage === 'model') return 'shrink';
   if (stage === 'model' && to.stage === 'valley') return 'unfurl';
   if (stage === 'model' && to.stage === 'lake') return 'flood';
@@ -123,7 +135,7 @@ export function stageFor(w: World, route: Route, t: number, was: Ground, to: Sta
     });
   } else {
     if (t >= 0.5) w.stage = to;
-    if (route === 'orbit') mix(was, groundOf(to), all(t));
+    if (route === 'orbit' || route === 'round') mix(was, groundOf(to), all(t));
     else if (route === 'sky') {
       const next = groundOf(to);
       const set = t < 0.5 ? was : next;
@@ -194,9 +206,9 @@ function bezier(out: Vector3, a: Vector3, b: Vector3, c: Vector3, d: Vector3, t:
 }
 
 /** Between two views on one stage: round the subject, never through it. */
-function orbit(out: Pose, a: Pose, b: Pose, t: number, arc = 0.12) {
+function orbit(out: Pose, a: Pose, b: Pose, t: number) {
   out.eye.lerpVectors(a.eye, b.eye, t);
-  out.eye.y += Math.sin(Math.PI * t) * a.eye.distanceTo(b.eye) * arc;
+  out.eye.y += Math.sin(Math.PI * t) * a.eye.distanceTo(b.eye) * 0.12;
   const near = Math.hypot(out.eye.x, out.eye.z);
   const want = lerp(Math.hypot(a.eye.x, a.eye.z), Math.hypot(b.eye.x, b.eye.z), t);
   if (near > 1 && near < want) {
@@ -204,6 +216,29 @@ function orbit(out: Pose, a: Pose, b: Pose, t: number, arc = 0.12) {
     out.eye.z *= 1 + (want / near - 1) * 0.8;
   }
   out.look.lerpVectors(a.look, b.look, t);
+  out.fov = lerp(a.fov, b.fov, t);
+}
+
+/**
+ * Round the subject at arm's length, whichever side of it the next view is from. East by
+ * south to west is the way the sun goes, and `ahead` is how far round it may be followed.
+ */
+function round(out: Pose, a: Pose, b: Pose, t: number, arc: number, ahead: number) {
+  v.subVectors(a.eye, a.look);
+  const [r0, h0, w0] = [Math.hypot(v.x, v.z), v.y, Math.atan2(v.z, v.x)];
+  v.subVectors(b.eye, b.look);
+  const [r1, h1, w1] = [Math.hypot(v.x, v.z), v.y, Math.atan2(v.z, v.x)];
+  const back = Math.PI * 2 - ahead;
+  const turn = MathUtils.euclideanModulo(w1 - w0 + back, Math.PI * 2) - back;
+  const w = w0 + turn * t;
+  // Sizes go by ratio: a view from twice as far is as long a way again.
+  const r = r0 * (r1 / r0) ** t;
+  out.look.lerpVectors(a.look, b.look, t);
+  out.eye.set(
+    out.look.x + Math.cos(w) * r,
+    out.look.y + lerp(h0, h1, t) + Math.sin(Math.PI * t) * Math.abs(turn) * r * arc,
+    out.look.z + Math.sin(w) * r
+  );
   out.fov = lerp(a.fov, b.fov, t);
 }
 
@@ -295,7 +330,9 @@ export function fly(
       w.wine.full = 1 - smoothstep(x, 1.02, 1.26);
       out.shift.copy(pond.shift).multiplyScalar(smoothstep(x, 1.2, 1.9));
     }
-  } else orbit(out, a, b, t, route === 'shrink' || route === 'unfurl' ? 0.02 : 0.12);
+  } else if (route === 'round') round(out, a, b, t, 0.04, Math.PI * 1.5);
+  else if (route === 'shrink' || route === 'unfurl') round(out, a, b, t, 0.01, Math.PI);
+  else orbit(out, a, b, t);
 }
 
 /** How far the clock has run at `t`. Hours that would only flicker pass unseen. */

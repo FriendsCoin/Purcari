@@ -88,7 +88,7 @@ export function buildPips() {
           float core = 1.0 - smoothstep(2.0 + hand, 3.3 + hand, r);
           float ring = 1.0 - smoothstep(0.2, 1.2, abs(r - 9.0 - 4.5 * hand));
           float beat = fract(uTime * 0.22 + vState.w);
-          float call = (1.0 - smoothstep(0.4, 1.7, abs(r - 9.0 - 22.0 * beat))) * (1.0 - beat) * (1.0 - beat);
+          float call = (1.0 - smoothstep(0.4, 1.7, abs(r - 9.0 - 13.0 * beat))) * (1.0 - beat) * (1.0 - beat);
           call *= (1.0 - vState.z) * (1.0 - hand);
           float light = core + ring * mix(0.72, 1.0, hand) * mix(1.0, 0.6, vState.z) + call * 0.7;
           vec3 tone = mix(vec3(1.0, 0.9, 0.72), vec3(1.0, 0.68, 0.3), hand);

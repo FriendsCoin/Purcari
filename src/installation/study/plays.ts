@@ -139,8 +139,8 @@ const along = (line: Array<[number, number]>, t: number): [number, number, numbe
 /** Voles in their runs: they gnaw until somebody comes. */
 function* voles(c: Cast) {
   const [one, two] = [
-    c.beast('VOLE', { shells: 6, coarse: 1.2 }),
-    c.beast('VOLE', { shells: 6, coarse: 1.2 }),
+    c.beast('VOLE', { shells: 6, strands: 0, coarse: 1.2 }),
+    c.beast('VOLE', { shells: 6, strands: 0, coarse: 1.2 }),
   ];
   yield;
   const z = PLOT.front + 0.012;
@@ -1388,7 +1388,7 @@ function raptor(species: Species): Scenario {
       yield;
       const wing = c.flyer(species);
       yield;
-      const prey = c.beast('VOLE', { shells: 8, coarse: 1 });
+      const prey = c.beast('VOLE', { shells: 8, strands: 0, coarse: 1 });
       yield;
       const mice = yield* voles(c);
       const f = sits.fowl;

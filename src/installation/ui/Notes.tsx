@@ -195,10 +195,12 @@ export function Notes({ archive, onClose }: { archive: Archive; onClose: () => v
           <p>
             Земля: Sentinel-2 cloudless 2016, EOX IT Services GmbH (содержит изменённые данные
             Copernicus Sentinel, CC BY 4.0). Рельеф: Terrain Tiles, Mapzen и AWS, увеличен втрое.
-            Дальние холмы и Днестр за краем долины взяты оттуда же, на 20 км вокруг. Карта: ©
-            участники OpenStreetMap, ODbL. Шато построено по фотографиям, это подобие, а не обмер.
-            Леса, лозы и дома стоят по карте, отдельные деревья придуманы. Луна: карта аппарата
-            Lunar Reconnaissance Orbiter, NASA. Шрифт вывески: Monsieur La Doulaise, OFL.
+            Дальние холмы и Днестр за краем долины взяты оттуда же, на 20 км вокруг. Высоты станций
+            даны над уровнем моря: приёмники отсчитывают их от эллипсоида, поэтому из показаний
+            вычтены 29,5 м. Карта: © участники OpenStreetMap, ODbL. Шато построено по фотографиям,
+            это подобие, а не обмер. Леса, лозы и дома стоят по карте, отдельные деревья придуманы.
+            Луна: карта аппарата Lunar Reconnaissance Orbiter, NASA. Шрифт вывески: Monsieur La
+            Doulaise, OFL.
           </p>
           <details className="voices">
             <summary>О пользе зверей и птиц</summary>

@@ -151,6 +151,12 @@ const LONG_DATE = new Intl.DateTimeFormat('ru-RU', {
 });
 export const formatDate = (archive: Archive, day: number) => LONG_DATE.format(dateOf(archive, day));
 
+/** Day of the survey whose sky the piece stands under: 4 August. */
+export const SKY_DAY = 67;
+/** Its sunrise and sunset, minutes of the day. */
+export const skyOf = (archive: Archive): [number, number] =>
+  archive.sun[Math.min(SKY_DAY, archive.sun.length - 1)];
+
 export const nf = new Intl.NumberFormat('ru-RU');
 
 /** Russian plural: plural(5, 'вид', 'вида', 'видов') → «5 видов». */

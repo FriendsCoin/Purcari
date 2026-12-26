@@ -191,10 +191,16 @@ const wet = (x, y, v = 255) => {
     rgb[k] = Math.max(rgb[k], v);
   }
 };
-/** Even-odd fill of a set of rings, four lines to the pixel. */
+/**
+ * Even-odd fill of a set of rings, eight lines to the pixel, by how much of a pixel they
+ * cover: a pixel is 86 metres, and the drained meadows by the river are ruled all over with
+ * ditches a few metres wide, which would otherwise come out as one lake.
+ */
+const cover = new Float32Array(N * N);
 function fill(rings) {
-  for (let s = 0; s < N * 4; s += 1) {
-    const y = (s + 0.5) / 4;
+  const LINES = 8;
+  for (let s = 0; s < N * LINES; s += 1) {
+    const y = (s + 0.5) / LINES;
     const cuts = [];
     for (const r of rings) {
       for (let i = 0; i + 1 < r.length; i += 1) {
@@ -204,8 +210,9 @@ function fill(rings) {
     }
     cuts.sort((a, b) => a - b);
     for (let i = 0; i + 1 < cuts.length; i += 2) {
-      for (let x = Math.max(0, Math.round(cuts[i])); x < Math.min(N, cuts[i + 1]); x += 1)
-        wet(x, y);
+      const [from, to] = [Math.max(0, cuts[i]), Math.min(N, cuts[i + 1])];
+      for (let x = Math.floor(from); x < to; x += 1)
+        cover[Math.floor(y) * N + x] += (Math.min(to, x + 1) - Math.max(from, x)) / LINES;
     }
   }
 }
@@ -236,6 +243,7 @@ if (existsSync(file)) {
       }
     } else if (e.geometry) fill([e.geometry.map(toPx)]);
   }
+  cover.forEach((part, i) => wet(i % N, Math.floor(i / N), Math.round(Math.min(1, part) * 255)));
   console.log(`water from ${elements.length} shapes`);
 }
 const png = encode(rgb, N, N);

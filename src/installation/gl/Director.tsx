@@ -14,7 +14,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import type { Act } from '../acts';
 import { MODEL } from '../layouts';
-import { DRY, hoursUntil, updateWorld, type World } from '../world';
+import { DRY, daystop, hoursUntil, updateWorld, type World } from '../world';
 import {
   fly,
   groundOf,
@@ -251,6 +251,7 @@ export function Director({
     const open = act.exposure ?? 1;
     world.exposure = f.t < 1 ? MathUtils.lerp(from.current.exposure ?? 1, open, t) : open;
     updateWorld(world);
+    world.exposure *= daystop(world);
 
     const cam = camera as PerspectiveCamera;
     cam.position.copy(now.eye);

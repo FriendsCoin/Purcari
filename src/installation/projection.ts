@@ -36,7 +36,7 @@ export const LANDSCAPE_SPAN = 112;
 
 /**
  * Relief is exaggerated, but only as far as it takes to see it: the estate drops
- * 170 m across five kilometres, which at true scale is under four units on a
+ * 160 m across five kilometres, which at true scale is under four units on a
  * field of a hundred and twelve.
  */
 export const VERTICAL_EXAGGERATION = 3;

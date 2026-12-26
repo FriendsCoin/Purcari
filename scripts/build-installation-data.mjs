@@ -39,19 +39,29 @@ const SITE = { lat: 46.52, lng: 29.873 };
 /**
  * Field reference for the network. `lost` covers stolen and missing equipment;
  * CT47 was relocated rather than lost, which is not the same thing.
+ *
+ * `gps` is the height the receivers wrote down. A receiver measures from the ellipsoid, and
+ * the sea lies GEOID metres above that here (EGM96 at 46.52° N, 29.87° E), so heights over
+ * the sea are that much less. The terrain model says the same to within six metres.
  */
+const GEOID = 29.5;
 const STATIONS = {
-  CT41: { lat: 46.5229, lng: 29.87434, alt: 105, status: 'active' },
-  CT42: { lat: 46.52783, lng: 29.86744, alt: 129, status: 'lost', since: 'июнь' },
-  CT43: { lat: 46.51911, lng: 29.86366, alt: 168, status: 'lost', since: 'август' },
-  CT44: { lat: 46.53128, lng: 29.86926, alt: 64, status: 'active' },
-  CT45: { lat: 46.50326, lng: 29.8767, alt: 190, status: 'active' },
-  CT46: { lat: 46.51381, lng: 29.87948, alt: 127, status: 'active' },
-  CT47: { lat: 46.53061, lng: 29.87206, alt: 53, status: 'moved', since: 'август' },
-  CT48: { lat: 46.50836, lng: 29.87452, alt: 171, status: 'active' },
-  CT49: { lat: 46.51642, lng: 29.87586, alt: 79, status: 'lost', since: 'август' },
-  CT50: { lat: 46.52168, lng: 29.85947, alt: 174, status: 'lost', since: 'июнь' },
+  CT41: { lat: 46.5229, lng: 29.87434, gps: 105, status: 'active' },
+  CT42: { lat: 46.52783, lng: 29.86744, gps: 129, status: 'lost', since: 'июнь' },
+  CT43: { lat: 46.51911, lng: 29.86366, gps: 168, status: 'lost', since: 'август' },
+  CT44: { lat: 46.53128, lng: 29.86926, gps: 64, status: 'active' },
+  CT45: { lat: 46.50326, lng: 29.8767, gps: 190, status: 'active' },
+  CT46: { lat: 46.51381, lng: 29.87948, gps: 127, status: 'active' },
+  CT47: { lat: 46.53061, lng: 29.87206, gps: 53, status: 'moved', since: 'август' },
+  CT48: { lat: 46.50836, lng: 29.87452, gps: 171, status: 'active' },
+  CT49: { lat: 46.51642, lng: 29.87586, gps: 79, status: 'lost', since: 'август' },
+  CT50: { lat: 46.52168, lng: 29.85947, gps: 174, status: 'lost', since: 'июнь' },
 };
+
+function place(id) {
+  const { gps, ...rest } = STATIONS[id];
+  return { ...rest, alt: Math.round(gps - GEOID) };
+}
 
 // --------------------------------------------------------------------- sun
 
@@ -73,14 +83,16 @@ export function solarElevation(ms) {
   );
 }
 
-/** Local minute of day at which the sun crosses the horizon, morning and evening. */
+/** Local minute of day nearest to the sun's crossing the horizon, morning and evening. */
 function sunTimes(dayMs) {
+  const over = (m) => solarElevation(dayMs + (m - LOCAL_UTC_OFFSET * 60) * 60000) + 0.833;
   let rise = 0;
   let set = 0;
   for (let m = 1; m < 1440; m += 1) {
-    const at = (x) => solarElevation(dayMs + (x - LOCAL_UTC_OFFSET * 60) * 60000) > -0.833;
-    if (at(m) && !at(m - 1)) rise = m;
-    if (!at(m) && at(m - 1)) set = m;
+    const [was, is] = [over(m - 1), over(m)];
+    const nearest = Math.abs(was) < Math.abs(is) ? m - 1 : m;
+    if (is > 0 && was <= 0) rise = nearest;
+    if (is <= 0 && was > 0) set = nearest;
   }
   return [rise, set];
 }
@@ -195,7 +207,7 @@ export function build() {
   const stations = stationIds.map((id) => {
     const own = records.filter((r) => r.station === id);
     return {
-      id, ...STATIONS[id], audio: own.filter((r) => !r.camera).length,
+      id, ...place(id), audio: own.filter((r) => !r.camera).length,
       camera: own.filter((r) => r.camera).length, total: own.length,
       richness: new Set(own.map((r) => r.sci)).size,
     };

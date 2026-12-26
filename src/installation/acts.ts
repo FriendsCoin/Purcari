@@ -5,7 +5,7 @@
  * and the valley at dusk are the same shot with a day passed between them.
  */
 
-import { nf, plural, type Archive } from './data';
+import { SKY_DAY, clock, formatDate, nf, plural, skyOf, type Archive } from './data';
 import {
   cellar,
   layoutChoir,
@@ -68,6 +68,22 @@ export interface Act {
 
 const top10 = (a: Archive) =>
   Math.round((a.species.slice(0, 10).reduce((n, s) => n + s.count, 0) / a.meta.records) * 100);
+/** From the highest vines to the Dniester, metres, to the nearest ten: the river's own level
+ *  is a few metres of noise in the terrain model. */
+function drop(a: Archive) {
+  const { landscape: land, projection: p } = a;
+  if (!land?.terrain) return 0;
+  const water = land.rivers
+    .filter(r => r.kind === 'river')
+    .flatMap(r => r.pts)
+    .filter(
+      ([lat, lng]) =>
+        lat > p.bbox.lat0 && lat < p.bbox.lat1 && lng > p.bbox.lng0 && lng < p.bbox.lng1
+    )
+    .map(([lat, lng]) => p.metres(lat, lng))
+    .sort((x, y) => x - y);
+  return Math.round((land.terrain.max - (water[water.length >> 1] ?? 0)) / 10) * 10;
+}
 const peak = (series: number[]) =>
   `${String(series.indexOf(Math.max(...series))).padStart(2, '0')}:00`;
 
@@ -100,7 +116,7 @@ export const ACTS: Act[] = [
       'Стая поднимается там, где стоял микрофон; глаза светятся там, где сработала камера.',
     figures: a => [
       [String(a.stations.length), 'станций'],
-      ['170 м', 'перепад до Днестра'],
+      [`${drop(a)} м`, 'перепад до Днестра'],
       [
         plural(a.landscape?.vineyards.length ?? 0, 'участок', 'участка', 'участков').split(' ')[0],
         'участка лоз',
@@ -134,11 +150,13 @@ export const ACTS: Act[] = [
     },
     hour: 21.2,
     stage: 'valley',
-    // Low among the rows, where the strings stand up against the sky and, however the
-    // camera sways, never one behind another.
-    shot: { eye: [-6, 15, 50], at: [-4, 14, -4], fov: 42 },
-    tall: { eye: [-5.6, 22.8, 67], at: [-2, 11.5, 1], fov: 38 },
-    shift: [0.115, -0.03],
+    // From across the Dniester: the points lie in a line along the slope, so from here they
+    // are all as far off, and a taller string does mean more records.
+    shot: { eye: [94, 19, -42], at: [-3, 11, 7], fov: 31 },
+    // Upright the line fits only end on: from a long way off, or the near ones would win, and
+    // high enough for the hill not to hide the feet of those behind it.
+    tall: { eye: [-27, 75, 170], at: [-5.5, 15, 1], fov: 13.2 },
+    shift: [0.1, -0.03],
     sway: 0.055,
     reach: [0.8, 0.3],
     creature: 0,
@@ -154,7 +172,7 @@ export const ACTS: Act[] = [
     figures: a => [
       [peak(a.hourly.audio), 'пик голосов'],
       [peak(a.hourly.camera), 'пик зверей'],
-      ['05:46', 'восход 4 августа'],
+      [clock(skyOf(a)[0]), `восход ${formatDate(a, SKY_DAY)}`],
     ],
     hour: 22.8,
     stage: 'model',

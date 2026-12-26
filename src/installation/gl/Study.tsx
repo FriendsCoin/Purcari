@@ -229,6 +229,7 @@ export function Study({
       s.rehearsing = Stage.make(species, 12, {
         ...craft,
         shells: Math.min(craft.shells, 3),
+        strands: Math.min(craft.strands, 40),
         coarse: 3.4,
         shadows: craft.shadows && 64,
         sparse: 0.05,

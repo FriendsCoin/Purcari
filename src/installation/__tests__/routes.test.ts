@@ -32,7 +32,9 @@ const shot = (key: string): Pose => {
 
 describe('passages', () => {
   it('give neighbours a shot of their own, and the way back its reverse', () => {
-    expect(between('land', 'stations')).toBe('orbit');
+    expect(between('land', 'stations')).toBe('round');
+    expect(between('stations', 'land')).toBe('round');
+    expect(between('choir', 'tail')).toBe('orbit');
     expect(between('stations', 'dial')).toBe('shrink');
     expect(between('dial', 'stations')).toBe('unfurl');
     expect(between('dial', 'season')).toBe('flood');
@@ -53,7 +55,9 @@ describe('passages', () => {
   });
 
   const all: Array<[Route, string, string]> = [
-    ['orbit', 'land', 'stations'],
+    ['round', 'land', 'stations'],
+    ['round', 'stations', 'land'],
+    ['orbit', 'choir', 'tail'],
     ['sky', 'estate', 'choir'],
     ['shrink', 'stations', 'dial'],
     ['unfurl', 'dial', 'stations'],
@@ -98,6 +102,27 @@ describe('passages', () => {
     }
     expect(now.eye.distanceTo(b.eye)).toBeLessThan(1e-3);
     expect(w.wine.full).toBe(0);
+  });
+
+  it('walks round the valley the way the sun goes, keeping its distance', () => {
+    for (const [from, to] of [
+      ['land', 'stations'],
+      ['stations', 'land'],
+    ]) {
+      const [a, b] = [shot(from), shot(to)];
+      const w = makeWorld(12, 'valley');
+      const now = pose();
+      const heading = () => Math.atan2(now.look.z - now.eye.z, now.look.x - now.eye.x);
+      const near = Math.min(a.eye.distanceTo(a.look), b.eye.distanceTo(b.look));
+      let last = 0;
+      for (let i = 0; i <= 200; i += 1) {
+        fly(now, 'round', i / 200, a, b, new Vector3(), w);
+        const h = heading();
+        if (i) expect(Math.sin(h - last)).toBeGreaterThan(0);
+        expect(now.eye.distanceTo(now.look)).toBeGreaterThan(near * 0.95);
+        last = h;
+      }
+    }
   });
 
   // Someone swipes twice: the valley is still being cut down to the model.

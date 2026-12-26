@@ -10,7 +10,7 @@ const { species } = JSON.parse(
 ) as Archive;
 
 /** As rough as it can be: here only the movement matters. */
-const ROUGH: Craft = { shells: 0, coarse: 4, shadows: 0, cover: false, sparse: 0.02 };
+const ROUGH: Craft = { shells: 0, strands: 0, coarse: 4, shadows: 0, cover: false, sparse: 0.02 };
 const make = (s: Species) => {
   const steps = Stage.make(s, 12, ROUGH);
   for (;;) {

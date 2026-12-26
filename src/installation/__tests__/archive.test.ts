@@ -1,4 +1,6 @@
 import archive from '../../../public/installation.json';
+import landscape from '../../../public/landscape.json';
+import { makeProjection } from '../projection';
 import { solarAt } from '../world';
 
 const { meta, species, stations } = archive;
@@ -28,6 +30,18 @@ describe('installation archive', () => {
     expect(species.some(s => s.sci === 'Martes martes')).toBe(false);
     const at = detections.sp.flatMap((sp, i) => (sp === marten?.id ? [detections.st[i]] : []));
     expect(new Set(at.map(i => stations[i].id))).toEqual(new Set(['CT49']));
+  });
+
+  // Receivers count height from the ellipsoid, thirty metres under the sea's level here.
+  it('gives the heights of the stations from the level of the sea, as the terrain does', () => {
+    const land = makeProjection(landscape.bbox, landscape.terrain);
+    for (const s of stations) expect(Math.abs(s.alt - land.metres(s.lat, s.lng))).toBeLessThan(12);
+    const off = total(stations.map(s => s.alt - land.metres(s.lat, s.lng))) / stations.length;
+    expect(Math.abs(off)).toBeLessThan(4);
+  });
+
+  it('knows when the sun rose and set on the day the dial shows', () => {
+    expect(archive.sun[67].map(m => Math.round(m))).toEqual([5 * 60 + 45, 20 * 60 + 27]);
   });
 
   // The export carries no time zone. These two families settle it: read the stamps

@@ -5,7 +5,7 @@
 
 import { useMemo, useState } from 'react';
 import type { Act } from '../acts';
-import { clock, dateOf, nf, plural, type Archive, type Species } from '../data';
+import { clock, dateOf, nf, plural, skyOf, type Archive, type Species } from '../data';
 import { SITE_RU, cellar } from '../layouts';
 
 export interface Filters {
@@ -40,7 +40,7 @@ function HourRange({
 }) {
   const heard = Math.max(...archive.hourly.audio);
   const seen = Math.max(...archive.hourly.camera);
-  const [rise, set] = archive.sun[Math.min(67, archive.sun.length - 1)];
+  const [rise, set] = skyOf(archive);
   const lit = (h: number) => (h + 1) * 60 > value[0] && h * 60 < value[1];
   const x = (m: number) => `${(m / 1440) * 100}%`;
   const row = (series: number[], max: number, tone: string, name: string) => (

@@ -106,8 +106,9 @@ const KEYS: SkyKey[] = [
     at: 60,
     zenith: '#2c5c96',
     mid: '#7ba6cb',
-    horizon: '#abc1cf',
-    glow: '#fff0d0',
+    horizon: '#97b7d0',
+    // High up it lights the whole sky alike and no longer hugs the horizon.
+    glow: '#c9d8e0',
     light: '#fff3dd',
     power: 1.95,
     ambient: 0.82,
@@ -278,6 +279,12 @@ export function updateWorld(w: World): void {
   }
   w.fog.copy(w.sky.horizon).lerp(w.sky.mid, 0.25);
 }
+
+/** How far the lens stops down for a high sun over the valley: 1 at dawn, dusk and on the model. */
+export const daystop = (w: World) => {
+  const land = w.stage === 'valley' ? 1 : w.stage === 'model' ? 1 - w.aloft : 0;
+  return 1 - 0.34 * land * smooth(6, 34, w.sky.elevation);
+};
 
 /** How much light the moon gives against the moon the lake was lit for: 0 new, a little over 1 full. */
 export const moonlight = (w: World) => litOf(w.phase) / litOf(LAKE_PHASE);

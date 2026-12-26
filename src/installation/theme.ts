@@ -20,7 +20,7 @@ export const INK = {
   doubt: '#8a6fb0',
 };
 
-/** Tuned to 4 August: sunrise 05:46, sunset 20:28. */
+/** Tuned to 4 August: sunrise 05:45, sunset 20:27. */
 const HOURS: Array<[number, string]> = [
   [0, '#5570d6'],
   [4.2, '#6f7fe0'],

@@ -182,5 +182,11 @@ export const DOUBTFUL = new Set([
   'Ptyonoprogne rupestris', 'Emberiza cirlus',
 ]);
 
-/** Global IUCN categories worth surfacing; everything else here is Least Concern. */
-export const IUCN = { 'Streptopelia turtur': 'VU', 'Numenius arquata': 'NT' };
+/**
+ * Global IUCN categories worth surfacing; everything else here is Least Concern. The dunlin
+ * went up in October 2024; the redwing came back down in October 2025.
+ */
+export const IUCN = {
+  'Streptopelia turtur': 'VU', 'Numenius arquata': 'NT',
+  'Calidris alpina': 'NT', 'Somateria mollissima': 'NT',
+};

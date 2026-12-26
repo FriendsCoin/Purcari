@@ -19,7 +19,8 @@ import {
   SphereGeometry,
   Vector3,
 } from 'three';
-import { coatMaterial, type Glow, type Wear } from './coat';
+import { coatMaterial, strandsOver, type Glow, type Wear } from './coat';
+import { withEars, type Ear } from './ears';
 import { step } from './ink';
 import { sculpt, type P3, type Paint, type Piece } from './sculpt';
 
@@ -58,6 +59,7 @@ export interface Plan {
   pieces: Piece[];
   beads: Bead[];
   horns?: Horn[];
+  ears?: Ear[];
   leaves?: Leafage[];
   /** Where its feet stand at rest: left before right, fore before hind. */
   soles?: P3[];
@@ -68,6 +70,8 @@ export interface Plan {
 }
 export interface Finish {
   shells: number;
+  /** Hairs drawn one by one. */
+  strands: number;
   /** How much coarser than drawn it may be. */
   coarse: number;
 }
@@ -167,7 +171,12 @@ const kept = new Map<string, { geometry: BufferGeometry; count: number }>();
 export function buildRig(key: string, plan: Plan, glow: Glow, finish: Finish): Rig {
   const id = `${key}/${finish.coarse}`;
   const clay =
-    kept.get(id) ?? sculpt(plan.pieces, plan.cell * finish.coarse, plan.soft, plan.paint);
+    kept.get(id) ??
+    withEars(
+      sculpt(plan.pieces, plan.cell * finish.coarse, plan.soft, plan.paint),
+      plan.ears ?? [],
+      plan.paint
+    );
   kept.set(id, clay);
   clay.geometry.computeBoundingBox();
   const { min, max } = clay.geometry.boundingBox!;
@@ -188,8 +197,8 @@ export function buildRig(key: string, plan: Plan, glow: Glow, finish: Finish): R
     plan.joints.map(j => new Matrix4().makeTranslation(-j.at[0], -j.at[1], -j.at[2]))
   );
   const roots = bones.filter((_, i) => plan.joints[i].parent < 0);
-  const wear = (geometry: BufferGeometry, shells: number) => {
-    const material = coatMaterial(plan.wear, glow, shells);
+  const wear = (geometry: BufferGeometry, shells: number, strands = false) => {
+    const material = coatMaterial(plan.wear, glow, shells, strands);
     const mesh = new SkinnedMesh(geometry, material);
     mesh.bind(skeleton, new Matrix4());
     mesh.frustumCulled = false;
@@ -207,6 +216,11 @@ export function buildRig(key: string, plan: Plan, glow: Glow, finish: Finish): R
     layered.instanceCount = finish.shells;
     wear(layered, finish.shells);
     made.push(layered);
+  }
+  if (finish.strands > 0 && !plan.wear.feathers) {
+    const hairs = strandsOver(clay.geometry, finish.strands);
+    wear(hairs, 0, true).material.side = DoubleSide;
+    made.push(hairs);
   }
   const ball = new SphereGeometry(1, 20, 14);
   made.push(ball, skeleton);

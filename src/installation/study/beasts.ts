@@ -4,7 +4,8 @@
  */
 
 import { ink, mottle, over, step, type Ink } from './ink';
-import type { Plan } from './rig';
+import type { Ear } from './ears';
+import type { Horn, Plan } from './rig';
 import { surface, type P3, type Paint, type Piece, type Place } from './sculpt';
 
 export const PART = {
@@ -18,8 +19,7 @@ export const PART = {
   paw: 7,
   tail: 8,
   belly: 9,
-  horn: 10,
-  nose: 11,
+  nose: 10,
 };
 /** Bones by number: the same in every one of them. */
 export const BONE = {
@@ -61,6 +61,8 @@ interface Frame {
   nose: number;
   tail: Array<[...P2, number]>;
   extra?: Piece[];
+  /** Tusks and antlers. */
+  horns?: Horn[];
   hair: { body: number; leg: number; head: number; ear: number; tail: number };
   cell: number;
   soft: number;
@@ -109,6 +111,7 @@ function frame(f: Frame): Plan {
   const back: P3 = [-1, -0.25, 0];
   const down: P3 = [-0.25, -1, 0];
   const thin = { along: [0, 0, 1] as P3, to: f.slim };
+  const ears: Ear[] = [];
   const pieces: Piece[] = [
     // The trunk.
     {
@@ -210,17 +213,30 @@ function frame(f: Frame): Plan {
     // An ear is a leaf: flat, and its flat side looks forward and out.
     const [ahead, out] = f.hark ?? [0.75, 0.66];
     const face: P3 = [ahead, -(lean[0] * ahead + lean[2] * out * s) / (lean[1] || 1e-3), out * s];
+    const long = Math.hypot(...lean);
+    const go = (k: number): P3 => [e[0] + lean[0] * k, e[1] + lean[1] * k, s * z + lean[2] * k];
+    ears.push({
+      bone: s > 0 ? 4 : 5,
+      head: 3,
+      part: PART.ear,
+      from: go(-0.08),
+      tip: go(1 + r1 / long),
+      face,
+      wide: r0 * 1.06,
+      round: r1 / r0,
+      hair: hair.ear,
+    });
+    // The muscle it sits on.
     pieces.push({
       bone: s > 0 ? 4 : 5,
       a: at(e, s * z),
-      b: at(tip, s * tz),
-      ra: r0,
-      rb: r1,
-      thin: { along: face, to: 0.32 },
-      part: PART.ear,
-      hair: hair.ear,
+      b: go(0.12),
+      ra: r0 * 0.74,
+      rb: r0 * 0.5,
+      part: PART.head,
+      hair: hair.head,
       lie: lean,
-      soft: f.soft * 0.5,
+      soft: f.soft * 0.6,
     });
     const leg = (p: P2[], r: number[], bone: number, w: number, first: number) => {
       p.slice(0, 3).forEach((q, k) => {
@@ -303,6 +319,8 @@ function frame(f: Frame): Plan {
   return {
     joints,
     pieces,
+    horns: f.horns,
+    ears,
     soles: [fore, hind].flatMap((p, i) => [1, -1].map(s => at(p[3], s * wide[i]))),
     cell: f.cell,
     soft: f.soft,
@@ -323,7 +341,6 @@ function frame(f: Frame): Plan {
         over(o, bare, p.of[PART.nose] * 1.5);
         o.hair *= 1 - p.of[PART.nose];
       }
-      if (p.of[PART.horn] > 0) o.hair *= 1 - Math.min(1, p.of[PART.horn] * 2);
     },
     beads: [
       ...eyes.map((q, i) => ({
@@ -365,7 +382,7 @@ function frame(f: Frame): Plan {
 function scaled(f: Frame, k: number): Frame {
   const go = (v: unknown): unknown =>
     typeof v === 'number' ? v * k : Array.isArray(v) ? v.map(go) : v;
-  const { slim, dense, paint, extra, hair, hark, ...rest } = f;
+  const { slim, dense, paint, extra, horns, hair, hark, ...rest } = f;
   const out = Object.fromEntries(
     Object.entries(rest).map(([key, v]) => [key, go(v)])
   ) as unknown as Frame;
@@ -375,6 +392,7 @@ function scaled(f: Frame, k: number): Frame {
     ...(hark ? { hark } : {}),
     dense: dense / k,
     hair: Object.fromEntries(Object.entries(hair).map(([a, v]) => [a, v * k])) as Frame['hair'],
+    horns: horns?.map(h => ({ ...h, along: go(h.along) as Horn['along'] })),
     extra: extra?.map(p => ({
       ...p,
       a: go(p.a) as P3,
@@ -697,21 +715,39 @@ const BOAR: Frame = {
     [-0.55, 0.32, 0.014],
     [-0.55, 0.26, 0.02],
   ],
-  extra: [1, -1].map(s => ({
-    bone: 3,
-    a: [0.835, 0.395, 0.05 * s] as P3,
-    b: [0.855, 0.46, 0.082 * s] as P3,
-    ra: 0.012,
-    rb: 0.004,
-    part: PART.horn,
-    soft: 0.004,
-  })),
-  hair: { body: 0.05, leg: 0.012, head: 0.02, ear: 0.022, tail: 0.02 },
+  // The lower tusk comes out of the lip and turns up and back; the upper one rubs on it.
+  horns: [1, -1].flatMap((s): Horn[] => [
+    {
+      bone: 3,
+      along: [
+        [0.85, 0.366, 0.044 * s, 0.0095],
+        [0.862, 0.384, 0.066 * s, 0.0092],
+        [0.866, 0.41, 0.079 * s, 0.0078],
+        [0.859, 0.437, 0.085 * s, 0.0052],
+        [0.846, 0.458, 0.085 * s, 0.0014],
+      ],
+      colour: '#a8946c',
+      end: '#efe6cf',
+      rough: 0.32,
+    },
+    {
+      bone: 3,
+      along: [
+        [0.822, 0.372, 0.05 * s, 0.0085],
+        [0.827, 0.386, 0.07 * s, 0.0078],
+        [0.826, 0.406, 0.078 * s, 0.0034],
+      ],
+      colour: '#a8946c',
+      end: '#e2d6b8',
+      rough: 0.32,
+    },
+  ]),
+  hair: { body: 0.05, leg: 0.012, head: 0.02, ear: 0.014, tail: 0.02 },
   cell: 0.0155,
   soft: 0.06,
   dense: 150,
   paint: (() => {
-    const [pale, black, brown, ivory] = ['#a8937a', '#1c1613', '#6a5340', '#e8dcc0'].map(ink);
+    const [pale, black, brown] = ['#a8937a', '#1c1613', '#6a5340'].map(ink);
     return base('#4c3d31', (p, o) => {
       over(o, brown, 0.6 + 0.4 * mottle(p.x * 22, p.y * 18, p.z * 22));
       over(o, pale, 0.16 * mottle(p.x * 90, p.y * 24, p.z * 90) + 0.12 * step(0.1, 0.9, p.ny));
@@ -724,7 +760,6 @@ const BOAR: Frame = {
         step(0.8, 0.98, p.ny) * (p.of[PART.body] + p.of[PART.neck]) * step(-0.35, 0.1, p.x);
       o.hair *= 1 + 0.9 * crest;
       over(o, black, crest * 0.8);
-      over(o, ivory, p.of[PART.horn] * 1.4);
     });
   })(),
 };
@@ -761,36 +796,39 @@ const ROE: Frame = {
     [-0.372, 0.64, 0.016],
     [-0.38, 0.62, 0.01],
   ],
-  extra: [1, -1].flatMap(s => {
-    const beam = [
-      [0.428, 0.972, 0.02, 0.0095],
-      [0.418, 1.06, 0.036, 0.0075],
-      [0.408, 1.14, 0.046, 0.0062],
-      [0.392, 1.2, 0.05, 0.0025],
+  // A buck's antlers in summer: rough and dark below, a point forward, a point back, pale ends.
+  horns: [1, -1].flatMap((s): Horn[] => {
+    const [low, high] = ['#4a3626', '#cdb894'];
+    const beam: Array<[number, number, number, number]> = [
+      [0.43, 0.966, 0.018, 0.0125],
+      [0.426, 0.984, 0.022, 0.0135],
+      [0.423, 1.0, 0.026, 0.0092],
+      [0.415, 1.05, 0.036, 0.0082],
+      [0.41, 1.1, 0.044, 0.0074],
+      [0.403, 1.15, 0.049, 0.0058],
+      [0.398, 1.205, 0.05, 0.0012],
     ];
-    const tine = (x: number, y: number): Piece => ({
+    const point = (k: number, x: number, y: number): Horn => ({
       bone: 3,
-      a: [beam[y][0], beam[y][1], beam[y][2] * s] as P3,
-      b: [beam[y][0] + x, beam[y][1] + 0.05, beam[y][2] * s * 1.1] as P3,
-      ra: 0.006,
-      rb: 0.002,
-      part: PART.horn,
-      soft: 0.004,
+      along: [
+        [beam[k][0], beam[k][1], beam[k][2] * s, 0.0062],
+        [beam[k][0] + x * 0.55, beam[k][1] + y * 0.3, beam[k][2] * s * 1.04, 0.0052],
+        [beam[k][0] + x, beam[k][1] + y, beam[k][2] * s * 1.08, 0.001],
+      ],
+      colour: low,
+      end: high,
+      rough: 0.6,
     });
     return [
-      ...beam.slice(0, -1).map(
-        (q, i): Piece => ({
-          bone: 3,
-          a: [q[0], q[1], q[2] * s],
-          b: [beam[i + 1][0], beam[i + 1][1], beam[i + 1][2] * s],
-          ra: q[3],
-          rb: beam[i + 1][3],
-          part: PART.horn,
-          soft: 0.004,
-        })
-      ),
-      tine(0.045, 1),
-      tine(-0.035, 2),
+      {
+        bone: 3,
+        along: beam.map(([x, y, z, r]) => [x, y, z * s, r] as [...P3, number]),
+        colour: low,
+        end: high,
+        rough: 0.62,
+      },
+      point(3, 0.048, 0.056),
+      point(5, -0.036, 0.034),
     ];
   }),
   hair: { body: 0.014, leg: 0.004, head: 0.006, ear: 0.006, tail: 0.012 },
@@ -798,7 +836,7 @@ const ROE: Frame = {
   soft: 0.04,
   dense: 280,
   paint: (() => {
-    const [white, black, deep, bone] = ['#f0e8da', '#191311', '#7c4a26', '#8d7355'].map(ink);
+    const [white, black, deep] = ['#f0e8da', '#191311', '#7c4a26'].map(ink);
     return base('#9a6440', (p, o) => {
       over(o, deep, 0.45 * step(0.3, 1, p.ny) * (p.of[PART.body] + p.of[PART.neck]));
       over(o, deep, 0.2 * mottle(p.x * 30, p.y * 25, p.z * 30));
@@ -808,8 +846,6 @@ const ROE: Frame = {
       over(o, black, snout(p) * step(0.545, 0.556, p.x) * 0.9);
       over(o, white, p.of[PART.ear] * step(0, 0.5, p.nx) * 0.75);
       over(o, black, p.of[PART.paw] * step(0.03, 0.02, p.y) * 0.9);
-      over(o, bone, p.of[PART.horn] * 1.5);
-      over(o, white, p.of[PART.horn] * step(1.13, 1.2, p.y) * 0.6);
     });
   })(),
 };

@@ -4,7 +4,7 @@
  */
 
 import type { ActKey } from './acts';
-import { clock, dateOf, formatDate, nf, plural, type Archive } from './data';
+import { clock, dateOf, formatDate, nf, plural, skyOf, type Archive } from './data';
 import {
   cellar,
   CHOIR_STEP,
@@ -47,6 +47,8 @@ export interface Label {
   at: [number, number, number];
   text: string;
   note?: string;
+  /** The rest of the note, where the page is wide enough for it. */
+  more?: string;
   tone?: 'place' | 'lost' | 'quiet';
   /** Where the words prefer to stand; they step aside if that spot is taken. */
   side?: Side;
@@ -99,7 +101,17 @@ function places(a: Archive): Label[] {
     else if (s.kind === 'village')
       out.push({ id: s.name, at: [x, y + 1.4, z], text: PLACES[s.name] ?? s.name, tone: 'quiet' });
   }
-  const [dx, dz] = p.project(46.5395, 29.8895);
+  // On the water itself, at the reach that shows between the woods from the vines.
+  const [dx, dz] = (a.landscape?.rivers ?? [])
+    .filter(r => r.kind === 'river')
+    .flatMap(r => r.pts.map(([lat, lng]) => p.project(lat, lng)))
+    .reduce(
+      (best, q) =>
+        Math.hypot(q[0] - 35.4, q[1] + 37.7) < Math.hypot(best[0] - 35.4, best[1] + 37.7)
+          ? q
+          : best,
+      p.project(46.5395, 29.8895)
+    );
   out.push({ id: 'dniester', at: [dx, 0.8, dz], text: 'Днестр', tone: 'quiet', opens: 'dniester' });
   return out;
 }
@@ -128,9 +140,8 @@ function stations(a: Archive, columns: boolean): Label[] {
         id: s.id,
         at: [x, top, z] as [number, number, number],
         text: s.id,
-        note: [s.total ? `${nf.format(s.total)} зап.` : 'пусто', columns ? fate : '']
-          .filter(Boolean)
-          .join(', '),
+        note: s.total ? `${nf.format(s.total)} зап.` : 'пусто',
+        ...(columns && fate ? { more: fate } : {}),
         tone: columns && s.status === 'lost' ? ('lost' as const) : undefined,
         // Two flocks that meet put one name over the other.
         ...(!columns && over.has(i) ? { flock: i, lifts: [10, 52] } : { side: 'above' as const }),
@@ -163,7 +174,7 @@ function dial(a: Archive, held: number): Label[] {
     const t = hourAngle(minute);
     return [Math.cos(t) * r, y, Math.sin(t) * r];
   };
-  const [rise, set] = a.sun[Math.min(67, a.sun.length - 1)];
+  const [rise, set] = skyOf(a);
   // Over the tip of the longest petal: with a species in hand that is its loudest hour.
   const mine = held >= 0 ? traceOf(a, held) : null;
   const loud = mine ? mine.loud : 7;
@@ -352,7 +363,10 @@ function tail(a: Archive, held = -1): Label[] {
   const odd = a.species.find(s => s.sci === 'Cygnus cygnus');
   const out: Label[] = [
     // The tallest string stands beside the column: its name goes over the crown.
-    { ...pick(0, plural(a.species[0].count, 'запись', 'записи', 'записей')), lifts: [46, 68] },
+    {
+      ...pick(0, plural(a.species[0].count, 'запись', 'записи', 'записей')),
+      lifts: [46, 68, 26, 14],
+    },
     {
       id: 'alone',
       // They are the inner turns of the scroll; the words stand clear of the outer one.
@@ -454,6 +468,7 @@ export function labelsFor(a: Archive, act: ActKey, held = -1): Label[] {
       note: own[i]
         ? `${nf.format(own[i])} из ${nf.format(a.stations[i].total)} зап.`
         : 'не записан',
+      more: undefined,
       tone: own[i] ? l.tone : (l.tone ?? 'quiet'),
     };
   });

@@ -4,7 +4,7 @@
  * ground has no visible end.
  */
 
-import { Vector4, type Material } from 'three';
+import { DataTexture, Vector4, type Material, type Texture } from 'three';
 import type { World } from '../world';
 
 export const HAZE = /* glsl */ `
@@ -61,6 +61,8 @@ export const MIST = /* glsl */ `
  */
 export const AERIAL = /* glsl */ `
   uniform float uPool, uFar, uDusk;
+  uniform sampler2D uLanes;
+  uniform vec4 uLanesBox;
   /** Once the sun is down the eye loses colour before it loses light: grass goes grey-blue
       wherever no lamp is near, and only what is lit stays green. */
   vec3 dusky(vec3 c){
@@ -77,7 +79,9 @@ export const AERIAL = /* glsl */ `
     vec2 p = at.xz * 0.055 + vec2(uDrift * 0.012, uDrift * 0.005);
     float bank = mistNoise(p) * 0.55 + mistNoise(p * 2.3 + 5.0) * 0.3 + mistNoise(p * 5.1 + 9.0) * 0.15;
     // Banks with clear lanes between them, and no deeper for being further off.
-    float pool = uPool * far / (1.0 + far * 0.006) * between * 1.15 * smoothstep(0.38, 0.8, bank);
+    // Moving water keeps a lane of clear air over it.
+    float lane = 1.0 - 0.95 * smoothstep(0.1, 0.55, textureLod(uLanes, (at.xz - uLanesBox.xy) * uLanesBox.zw, 1.0).r);
+    float pool = lane * uPool * far / (1.0 + far * 0.006) * between * 1.15 * smoothstep(0.38, 0.8, bank);
     return 1.0 - (1.0 - thin) * exp(-pool);
   }
   /** Its colour: the haze of that quarter, burning where the sun is behind it. */
@@ -100,6 +104,12 @@ export const bound = { value: 1 };
 export const dusk = { value: 0 };
 /** Mist lying in the low ground, 0–1. */
 export const pool = { value: 0 };
+/** Where the water is, for the mist to keep off it, and the ground the picture covers: see
+ *  Horizon's box. All dry until the country beyond has come. */
+export const lanes = {
+  map: { value: new DataTexture(new Uint8Array(4), 1, 1) as Texture },
+  box: { value: new Vector4(0, 0, 0, 0) },
+};
 /** 1 while the country beyond the valley is there; without it the edge is mist. */
 export const beyond = { value: 0 };
 
@@ -114,6 +124,8 @@ export const hazeUniforms = (world: World) => ({
   uPool: pool,
   uDusk: dusk,
   uFar: beyond,
+  uLanes: lanes.map,
+  uLanesBox: lanes.box,
 });
 
 /** Puts distance between the eye and a stock lit material, as the ground has it. */

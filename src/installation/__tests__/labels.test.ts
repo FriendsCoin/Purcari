@@ -7,13 +7,24 @@ import landscape from '../../../public/landscape.json';
 
 const archive = widen(payload as unknown as Payload, landscape as unknown as Landscape);
 const text = (act: Parameters<typeof labelsFor>[1]) =>
-  labelsFor(archive, act).map(l => `${l.text} ${l.note ?? ''}`);
+  labelsFor(archive, act).map(l => `${l.text} ${[l.note, l.more].filter(Boolean).join(', ')}`);
 
 describe('labels', () => {
   it('declines the month a station was lost in', () => {
     const lost = text('stations').filter(t => t.includes('потеряна'));
     expect(lost).toHaveLength(4);
     for (const t of lost) expect(t).toMatch(/потеряна в (июне|августе)$/);
+  });
+
+  it("puts the river's name on the river", () => {
+    const name = labelsFor(archive, 'land').find(l => l.id === 'dniester');
+    const nearest = Math.min(
+      ...landscape.rivers
+        .filter(r => r.kind === 'river')
+        .flatMap(r => r.pts.map(([lat, lng]) => archive.projection.project(lat, lng)))
+        .map(([x, z]) => Math.hypot(x - name!.at[0], z - name!.at[2]))
+    );
+    expect(nearest).toBeLessThan(0.1);
   });
 
   // Half the pheasants were photographed; the choir shows only what was heard.

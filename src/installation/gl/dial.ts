@@ -16,7 +16,7 @@ import {
   SphereGeometry,
   Vector2,
 } from 'three';
-import type { Archive } from '../data';
+import { skyOf, type Archive } from '../data';
 import { DIAL, MODEL, hourAngle } from '../layouts';
 import { INK } from '../theme';
 import { skyAt, solarAt } from '../world';
@@ -166,7 +166,7 @@ export function buildDial(archive: Archive) {
       long ? 0.95 : hour ? 0.5 : 0.22
     );
   }
-  const [rise, set] = archive.sun[Math.min(67, archive.sun.length - 1)];
+  const [rise, set] = skyOf(archive);
   for (const m of [rise, set]) {
     const a = hourAngle(m);
     lines.add(

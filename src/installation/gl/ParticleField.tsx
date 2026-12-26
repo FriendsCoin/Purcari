@@ -127,6 +127,7 @@ interface Props {
 /** How big birds are between two places. Over the shrinking valley they are close by. */
 const SOARING: Record<Route, number> = {
   orbit: 1,
+  round: 1,
   sky: 1,
   flood: 0.85,
   drain: 0.85,

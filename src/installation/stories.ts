@@ -5,7 +5,16 @@
  */
 
 import type { ActKey } from './acts';
-import { clock, formatDate, nf, plural, type Archive, type Species, type Station } from './data';
+import {
+  clock,
+  formatDate,
+  nf,
+  plural,
+  skyOf,
+  type Archive,
+  type Species,
+  type Station,
+} from './data';
 import { GLASS } from './glassModel';
 import { cellar, choirSeats, singerHeight, stringHeight, tailAt } from './layouts';
 import { INK, hourColor } from './theme';
@@ -303,7 +312,7 @@ const TOLD: Record<string, (a: Archive, key: string) => Story> = {
     };
   },
   rise: (a, key) => {
-    const h = Math.floor(a.sun[Math.min(67, a.sun.length - 1)][0] / 60);
+    const h = Math.floor(skyOf(a)[0] / 60);
     const { audio } = a.hourly;
     return {
       key,
@@ -315,7 +324,7 @@ const TOLD: Record<string, (a: Archive, key: string) => Story> = {
     };
   },
   set: (a, key) => {
-    const h = Math.floor(a.sun[Math.min(67, a.sun.length - 1)][1] / 60);
+    const h = Math.floor(skyOf(a)[1] / 60);
     const { audio } = a.hourly;
     const night = tally(a, i => a.src[i] === 0 && (a.minute[i] >= 22 * 60 || a.minute[i] < 4 * 60));
     return {

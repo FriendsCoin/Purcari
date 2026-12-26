@@ -211,6 +211,8 @@ export function PostFX({
       shafts,
       heart: new Vector3(),
       frames: 0,
+      /** Height of the picture as it is drawn, pixels. */
+      tall: 900,
     };
   }, [gl, scene, camera, samples, world]);
   const governor = useMemo(() => new Governor(PINNED ? 0 : start), [start]);
@@ -225,6 +227,7 @@ export function PostFX({
     );
     chain.composer.setPixelRatio(1);
     chain.composer.setSize(w, h);
+    chain.tall = h;
     chain.finish.uniforms.uPixel.value.set(1 / w, 1 / h, 0.045 + 0.24 * (1 - share));
   }, [chain, size, dpr, governor]);
 
@@ -250,6 +253,7 @@ export function PostFX({
       chain.finish.uniforms.uAspect.value = size.width / size.height;
       gl.shadowMap.needsUpdate = true;
       gl.toneMappingExposure = stage.exposure * light;
+      stage.glow.tall.value = chain.tall;
       chain.composer.render(0);
       staged.current = true;
     },
