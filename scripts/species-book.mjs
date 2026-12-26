@@ -135,6 +135,7 @@ const MAMMALS = [
   [['Badger'], 'Барсук', 'Meles meles', 'mammal'],
   [['European Roe'], 'Европейская косуля', 'Capreolus capreolus', 'mammal'],
   [['European Pine Marten'], 'Лесная куница', 'Martes martes', 'mammal'],
+  [['Stone Marten'], 'Каменная куница', 'Martes foina', 'mammal'],
   [['Wildcat'], 'Лесной кот', 'Felis silvestris', 'mammal'],
   [['Dog', '2 Chiens', '3 Chiens'], 'Собака', 'Canis familiaris', 'domestic'],
   [['Cat'], 'Домашняя кошка', 'Felis catus', 'domestic'],
@@ -149,6 +150,22 @@ for (const [titles, ru, sci, voice] of BIRDS) {
 for (const [titles, ru, sci, kind] of MAMMALS) {
   for (const t of titles) BOOK.set(t, { ru, sci, kind, voice: 'none' });
 }
+
+/**
+ * Records the specialists have renamed since these files were exported, by record id.
+ * The five martens of CT49 left the platform as pine martens. The expert review of
+ * 30 September 2026 has the same five, hour for hour, as stone martens, and no pine
+ * marten at that camera. The export itself is left as it came.
+ */
+export const REVIEWED = new Map(
+  [
+    '49f47649-5225-4e53-bc52-bc023e3e5665',
+    'd20c2418-1eb2-425e-8b31-8715ee656c9a',
+    'baf0b612-1894-4b5a-b3fc-66032c0fe919',
+    '12813765-bd50-4284-a811-4dfcd3c6fed1',
+    'ac7daf90-d17f-44b4-8f9b-c495c953db30',
+  ].map((id) => [id, { was: 'European Pine Marten', is: 'Stone Marten' }])
+);
 
 /**
  * Species that have no business in a steppe vineyard in early August: arctic sea

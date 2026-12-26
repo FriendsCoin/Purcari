@@ -946,13 +946,13 @@ const MARTEN: Frame = {
   soft: 0.02,
   dense: 340,
   paint: (() => {
-    const [bib, black, pale, deep] = ['#f0c878', '#1d1310', '#d9c6a4', '#3f2a1d'].map(ink);
-    return base('#5e4130', (p, o) => {
+    const [bib, black, pale, deep] = ['#f4eee2', '#1f1613', '#d8cdbb', '#463428'].map(ink);
+    return base('#6f5844', (p, o) => {
       over(o, deep, 0.5 * step(0.2, 0.9, p.ny));
       over(o, deep, 0.25 * mottle(p.x * 60, p.y * 50, p.z * 60));
       over(o, black, leg(p) * 0.75);
       over(o, black, p.of[PART.tail] * 0.45);
-      // The yellow bib of a pine marten.
+      // The white bib of a stone marten, that parts and runs down on to its forelegs.
       over(
         o,
         bib,
@@ -1125,7 +1125,7 @@ export const BEAST_OF: Record<string, BeastName> = {
   'Meles meles': 'BADGER',
   'Sus scrofa': 'BOAR',
   'Capreolus capreolus': 'ROE',
-  'Martes martes': 'MARTEN',
+  'Martes foina': 'MARTEN',
   'Felis silvestris': 'WILDCAT',
   'Felis catus': 'HOUSECAT',
   'Canis familiaris': 'DOG',

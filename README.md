@@ -66,6 +66,9 @@ the result contradicts itself.
   implausible here in August, common eider among them, and are marked as such. The
   list in `scripts/species-book.mjs` is an editorial judgement for an ornithologist
   to correct. So is the grouping by voice.
+- **Martens.** The export names five records of CT49 pine martens. The expert review of
+  30 September 2026 has the same five as stone martens, so `REVIEWED` in `scripts/species-book.mjs`
+  renames them by record id; the export itself is untouched.
 - **Effort.** The recorder listens for the first ten minutes of each hour, the
   cameras wait continuously, and our acoustic export covers only 31 July to
   13 August. The two networks are never put on a common scale.

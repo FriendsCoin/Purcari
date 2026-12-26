@@ -28,7 +28,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BOOK, DOUBTFUL, IUCN } from './species-book.mjs';
+import { BOOK, DOUBTFUL, IUCN, REVIEWED } from './species-book.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'public');
@@ -111,7 +111,9 @@ function readRecords() {
   const add = (id, title, raw, station, camera, flaggedNight) => {
     if (seen.has(id)) return;
     seen.add(id);
-    const entry = BOOK.get(title);
+    const review = REVIEWED.get(id);
+    if (review && review.was !== title) throw new Error(`${id} is "${title}", not "${review.was}"`);
+    const entry = BOOK.get(review ? review.is : title);
     if (!entry) throw new Error(`"${title}" is not in scripts/species-book.mjs`);
     records.push({ ...entry, raw, utc: toUtc(raw), station, camera, flaggedNight });
   };
@@ -125,6 +127,7 @@ function readRecords() {
     const [lng, lat] = it.geojson.coordinates;
     add(it.id, it.title, it.startdate, stationAt(lat, lng), it.datatype !== 'sound');
   }
+  for (const id of REVIEWED.keys()) if (!seen.has(id)) throw new Error(`no record ${id} to rename`);
   const duplicates = cameraRows.length + geo.items.length - unnamed - records.length;
   return { records: records.sort((a, b) => a.utc - b.utc), duplicates, unnamed, geo };
 }

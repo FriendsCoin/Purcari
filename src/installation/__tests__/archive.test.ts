@@ -22,6 +22,14 @@ describe('installation archive', () => {
     for (const s of species) expect(s.ru).toMatch(/^[А-ЯЁ]/);
   });
 
+  it('calls the martens of CT49 what the specialists called them', () => {
+    const marten = species.find(s => s.sci === 'Martes foina');
+    expect(marten).toMatchObject({ ru: 'Каменная куница', count: 5, camera: 5 });
+    expect(species.some(s => s.sci === 'Martes martes')).toBe(false);
+    const at = detections.sp.flatMap((sp, i) => (sp === marten?.id ? [detections.st[i]] : []));
+    expect(new Set(at.map(i => stations[i].id))).toEqual(new Set(['CT49']));
+  });
+
   // The export carries no time zone. These two families settle it: read the stamps
   // an hour or two out and nightjars sing at noon.
   it('keeps nocturnal and diurnal birds on their own side of the sun', () => {
