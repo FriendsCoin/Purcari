@@ -799,14 +799,9 @@
   text-wrap: balance;
 }
 
-.leaf__sci,
 .leaf__also {
   margin-top: 6px;
   color: var(--soft);
-}
-
-.leaf__sci {
-  font: italic 400 18px/1.2 var(--book);
 }
 
 .leaf__tell {
@@ -814,16 +809,6 @@
   font-size: 16px;
   line-height: 1.5;
   text-wrap: pretty;
-}
-
-.leaf__doubt {
-  margin-top: 10px;
-  color: #cbb3ee;
-}
-
-.leaf__rare {
-  margin-top: 10px;
-  color: var(--ember);
 }
 
 .leaf__do {
@@ -870,6 +855,301 @@
 
 .leaf__words > :nth-child(n + 4) {
   animation-delay: 0.56s;
+}
+
+/* ----------------------------------------------------------- one species */
+
+/* Its stage has the whole window. Whatever belongs to the scene steps out of it. */
+.is-studying :is(.caption, .score, .labels, .leaf-layer, .needle-tag, .moon, .voice, .shade, .tip) {
+  opacity: 0 !important;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.is-studying .top {
+  z-index: 6;
+}
+
+.top__do .top__shut {
+  color: var(--lime);
+  border-bottom-color: var(--rule);
+}
+
+.study {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  --in: cubic-bezier(0.2, 0.7, 0.2, 1);
+  text-shadow:
+    0 0 18px rgba(8, 9, 18, 0.7),
+    0 0 3px rgba(8, 9, 18, 0.55);
+}
+
+.study__sight {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.study__sight:active {
+  cursor: grabbing;
+}
+
+/* Dusk where the words are, with no edge to it. */
+.study__shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(to right, rgba(8, 9, 18, 0.62), rgba(8, 9, 18, 0.34) 24%, transparent 46%),
+    linear-gradient(to top, rgba(8, 9, 18, 0.72), transparent 30%),
+    linear-gradient(to bottom, rgba(8, 9, 18, 0.4), transparent 13%);
+}
+
+.study__words {
+  position: absolute;
+  left: var(--left);
+  top: clamp(104px, 17vh, 190px);
+  width: min(23.5rem, 34vw);
+  pointer-events: none;
+}
+
+.study__words h2 {
+  font: 400 clamp(38px, 4.1vw, 62px) / 0.98 var(--book);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  animation: rise 0.9s 0.25s var(--in) both;
+}
+
+.study__sci {
+  margin-top: 10px;
+  font: italic 400 20px/1.2 var(--book);
+  color: var(--soft);
+  animation: rise 0.9s 0.38s var(--in) both;
+}
+
+.study__frame {
+  margin-top: 22px;
+  font-size: 16px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.study__page:not(.is-on) {
+  display: none;
+}
+
+.study__page.is-on > * {
+  animation: rise 0.8s 0.1s var(--in) both;
+}
+
+.study__page > * + * {
+  margin-top: 10px;
+}
+
+.study__page.is-on > * + * {
+  animation-delay: 0.2s;
+}
+
+.study__is,
+.study__help {
+  font: 400 23px/1.3 var(--book);
+}
+
+.study__is {
+  color: var(--amber);
+}
+
+.study__doubt {
+  color: #cbb3ee;
+}
+
+.study__rare {
+  color: var(--ember);
+}
+
+/* Three lines, each lit while it is being played. */
+.study__does {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.study__does li {
+  font: 400 23px/1.28 var(--book);
+  transition:
+    opacity 0.7s,
+    color 0.7s;
+}
+
+.study__does li + li {
+  margin-top: 12px;
+}
+
+.study__does .is-to-come {
+  opacity: 0.3;
+}
+
+.study__does .is-said {
+  opacity: 0.66;
+}
+
+.study__does .is-now {
+  color: #fff3dc;
+}
+
+.study__but {
+  min-height: 1.5em;
+  color: var(--soft);
+  opacity: 0;
+  transition: opacity 0.9s 0.4s;
+  animation: none !important;
+}
+
+.study__but.is-said {
+  opacity: 1;
+}
+
+.study__do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 22px;
+  margin-top: 16px;
+  animation: rise 0.9s 0.5s var(--in) both;
+}
+
+.study__do button {
+  padding: 8px 0 6px;
+  font-size: 14px;
+  color: var(--amber);
+  border-bottom: 1px solid rgba(255, 182, 92, 0.4);
+  text-shadow: inherit;
+  pointer-events: auto;
+  transition: border-color 0.2s;
+}
+
+.study__do .is-quiet {
+  color: var(--soft);
+  border-color: var(--rule);
+}
+
+.study__do button:hover {
+  border-color: currentColor;
+}
+
+/* Three pictures taken on the stage itself. */
+.study__strip {
+  position: absolute;
+  left: var(--left);
+  bottom: calc(var(--edge) * 0.7 + var(--below));
+  display: flex;
+  gap: 14px;
+}
+
+.study__strip button {
+  position: relative;
+  width: 168px;
+  padding-bottom: 6px;
+  font-size: 14px;
+  text-align: left;
+  color: var(--soft);
+  text-shadow: inherit;
+  transition: color 0.3s;
+}
+
+.study__strip canvas {
+  width: 100%;
+  height: auto;
+  margin-bottom: 9px;
+  cursor: pointer;
+  opacity: 0;
+  filter: brightness(0.72);
+  transition:
+    opacity 0.7s,
+    filter 0.4s;
+}
+
+.study.is-ready .study__strip canvas {
+  opacity: 1;
+}
+
+.study__strip button:hover canvas,
+.study__strip [aria-current] canvas {
+  filter: none;
+}
+
+.study__strip button:hover,
+.study__strip [aria-current] {
+  color: var(--lime);
+}
+
+.study__strip button::after,
+.study__strip i {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 1px;
+  background: var(--rule);
+  transform-origin: left;
+}
+
+.study__strip [aria-current]::after {
+  background: var(--amber);
+}
+
+/* Under the action the line grows as it goes. */
+.study__strip [aria-current]:has(i)::after {
+  background: var(--rule);
+}
+
+.study__strip i {
+  z-index: 1;
+  background: var(--amber);
+  transform: scaleX(0);
+}
+
+.study__next {
+  position: absolute;
+  right: var(--right);
+  bottom: calc(var(--edge) * 0.7 + var(--below));
+  display: flex;
+  gap: 30px;
+  pointer-events: none;
+}
+
+.study__next button {
+  pointer-events: auto;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 0 6px;
+  font: 400 19px/1.2 var(--book);
+  color: var(--soft);
+  text-shadow: inherit;
+  transition: color 0.2s;
+}
+
+/* An arrow drawn and not typed: in the book face it is a mere hair. */
+.study__next b {
+  align-self: center;
+  width: 9px;
+  height: 9px;
+  border: solid var(--amber);
+  border-width: 0 0 1.5px 1.5px;
+  transform: rotate(45deg);
+}
+
+.study__next button:last-child b {
+  transform: rotate(225deg);
+}
+
+.study__next button:hover {
+  color: var(--lime);
 }
 
 /* Held by the keyboard and read aloud; the points themselves are in the scene. */
@@ -1394,6 +1674,108 @@
     padding: 12px 0 9px;
   }
 
+  /* The picture above, the words under it. */
+  .study__shade {
+    background:
+      linear-gradient(to top, rgba(8, 9, 18, 0.94) 34%, rgba(8, 9, 18, 0.6) 48%, transparent 62%),
+      linear-gradient(to bottom, rgba(8, 9, 18, 0.42), transparent 12%);
+  }
+
+  .study__words {
+    top: auto;
+    right: var(--right);
+    bottom: calc(var(--edge) * 0.7 + 116px + var(--below));
+    width: auto;
+  }
+
+  .study__words h2 {
+    padding-right: 96px;
+    font-size: 33px;
+  }
+
+  .study__sci {
+    margin-top: 6px;
+    font-size: 17px;
+  }
+
+  /* All three lie on one another, so that the name stays where it is. */
+  .study__frame {
+    display: grid;
+    margin-top: 12px;
+    font-size: 15px;
+    line-height: 1.42;
+  }
+
+  .study__page {
+    grid-area: 1 / 1;
+  }
+
+  .study__page:not(.is-on) {
+    display: block;
+    visibility: hidden;
+  }
+
+  .study__is,
+  .study__help,
+  .study__does li {
+    font-size: 19px;
+  }
+
+  .study__does li + li {
+    margin-top: 7px;
+  }
+
+  .study__do {
+    margin-top: 6px;
+    gap: 0 20px;
+  }
+
+  .study__do button {
+    padding: 11px 0 8px;
+  }
+
+  .study__strip {
+    right: var(--right);
+    gap: 10px;
+  }
+
+  .study__strip button {
+    flex: 1 1 0;
+    width: auto;
+    max-width: 126px;
+    font-size: 13px;
+  }
+
+  .study__strip canvas {
+    margin-bottom: 5px;
+  }
+
+  /* The arrows of a gallery, at the sides of the picture. */
+  .study__next {
+    top: 25vh;
+    bottom: auto;
+    left: calc(var(--left) - 10px);
+    right: calc(var(--right) - 10px);
+    justify-content: space-between;
+  }
+
+  .study__next button {
+    padding: 20px 18px;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(8, 9, 18, 0.5), transparent);
+  }
+
+  .study__next b {
+    width: 15px;
+    height: 15px;
+    border-color: #fff3dc;
+    border-width: 0 0 2px 2px;
+  }
+
+  .study__next span {
+    display: none;
+  }
+
   .ledger {
     top: auto;
     left: 0;
@@ -1435,6 +1817,70 @@
 
   .caption dl {
     display: none;
+  }
+}
+
+/* A window not so wide: the neighbours stand one over the other, clear of the pictures. */
+@media (min-width: 821px) and (max-width: 1180px) {
+  .study__strip button {
+    width: 124px;
+  }
+
+  .study__next {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0;
+  }
+}
+
+/* A low window: everything about a species a size smaller, and closer together. */
+@media (max-height: 749px) and (min-width: 821px) {
+  .study__words {
+    top: clamp(66px, 13vh, 94px);
+    width: min(23.5rem, 38vw);
+  }
+
+  .study__words h2 {
+    font-size: clamp(30px, min(6.2vh, 4.1vw), 46px);
+  }
+
+  .study__sci {
+    margin-top: 6px;
+    font-size: 17px;
+  }
+
+  .study__frame {
+    margin-top: 14px;
+    font-size: 15px;
+    line-height: 1.42;
+  }
+
+  .study__is,
+  .study__help,
+  .study__does li {
+    font-size: clamp(18px, 3vh, 21.5px);
+    line-height: 1.24;
+  }
+
+  .study__page > * + *,
+  .study__does li + li {
+    margin-top: 7px;
+  }
+
+  .study__do {
+    margin-top: 8px;
+  }
+
+  .study__strip {
+    gap: 12px;
+  }
+
+  .study__strip button {
+    width: clamp(100px, 19vh, 136px);
+  }
+
+  .study__strip canvas {
+    margin-bottom: 5px;
   }
 }
 
@@ -1505,12 +1951,125 @@
     font-size: 14px;
   }
 
+  .study__shade {
+    background: linear-gradient(
+      to right,
+      rgba(8, 9, 18, 0.8),
+      rgba(8, 9, 18, 0.5) 30%,
+      transparent 56%
+    );
+  }
+
+  .is-studying .top__name {
+    visibility: hidden;
+  }
+
+  .is-studying .top__do {
+    justify-content: flex-end;
+  }
+
+  .study__words {
+    top: 26px;
+    bottom: auto;
+    width: min(20rem, 42vw);
+  }
+
+  .study__words h2 {
+    padding: 0;
+    font-size: 27px;
+  }
+
+  .study__sci {
+    margin-top: 3px;
+    font-size: 15px;
+  }
+
+  .study__frame {
+    display: block;
+    margin-top: 8px;
+    font-size: 14px;
+  }
+
+  .study__is,
+  .study__help,
+  .study__does li {
+    font-size: 17px;
+  }
+
+  .study__page:not(.is-on) {
+    display: none;
+  }
+
+  .study__strip {
+    right: auto;
+  }
+
+  .study__strip button {
+    flex: none;
+    width: auto;
+  }
+
+  .study__strip canvas {
+    display: none;
+  }
+
   .ledger {
     top: 0;
     left: auto;
     right: 0;
     width: min(26rem, 60vw);
     height: 100%;
+  }
+}
+
+/* The lowest of them. */
+@media (max-height: 380px) and (orientation: landscape) {
+  .study__words {
+    top: 16px;
+  }
+
+  .study__words h2 {
+    font-size: 23px;
+  }
+
+  .study__frame {
+    margin-top: 5px;
+    font-size: 13px;
+    line-height: 1.36;
+  }
+
+  .study__is,
+  .study__help,
+  .study__does li {
+    font-size: 15px;
+    line-height: 1.22;
+  }
+
+  .study__page > * + *,
+  .study__does li + li {
+    margin-top: 4px;
+  }
+
+  .study__do {
+    margin-top: 0;
+  }
+}
+
+@media (max-height: 340px) and (orientation: landscape) {
+  .study__words h2 {
+    font-size: 20px;
+  }
+
+  .study__sci {
+    display: none;
+  }
+}
+
+/* The narrowest. */
+@media (max-width: 340px) {
+  .study__words h2 {
+    padding: 0;
+    font-size: 28px;
   }
 }
 

@@ -20,7 +20,7 @@ import './ui/golos.css';
 import './ui/installation.css';
 import { ACTS, type Act, type ActKey } from './acts';
 import { Soundscape } from './audio';
-import { clock, formatDate, plural, type Archive } from './data';
+import { clock, formatDate, plural, type Archive, type Species } from './data';
 import {
   SECTIONS,
   cellar,
@@ -59,12 +59,16 @@ import { Metronome } from './gl/pace';
 import { Rehearsal } from './gl/Rehearsal';
 import { Scenery } from './gl/Scenery';
 import { Sky } from './gl/Sky';
+import { Study } from './gl/Study';
 import { Valley } from './gl/Valley';
 import { Tilt } from './ui/gesture';
 import { Ledger, type Filters } from './ui/Ledger';
 import { Notes } from './ui/Notes';
 import { Leaf } from './ui/Leaf';
 import { makeLeaf } from './ui/leafNodes';
+import { StudyWords } from './ui/StudyWords';
+import { makeShow } from './study/show';
+import type { Craft } from './study/stage';
 import { storyOf, type Story } from './stories';
 import { makePins } from './gl/pins';
 import { Hotspots } from './gl/Hotspots';
@@ -95,19 +99,60 @@ type Tier = {
   /** Share of the baked pictures' full size to keep in memory. */
   detail: number;
   start?: number;
+  /** How finely a species is made for its own stage. */
+  craft: Craft;
 };
 const TIERS: { [k: string]: Tier } = {
-  high: { samples: 4, mirror: 1024, shadows: 2048, dpr: 1.75, tufts: 90000, detail: 1 },
-  low: { samples: 2, mirror: 512, shadows: 1024, dpr: 1.4, tufts: 45000, detail: 0.5 },
+  high: {
+    samples: 4,
+    mirror: 1024,
+    shadows: 2048,
+    dpr: 1.75,
+    tufts: 90000,
+    detail: 1,
+    craft: { shells: 14, coarse: 1.1, shadows: 2048, cover: true, sparse: 1 },
+  },
+  low: {
+    samples: 2,
+    mirror: 512,
+    shadows: 1024,
+    dpr: 1.4,
+    tufts: 45000,
+    detail: 0.5,
+    craft: { shells: 10, coarse: 1.3, shadows: 1024, cover: true, sparse: 0.6 },
+  },
   // A small screen held close: as sharp as it can be drawn, and it works its way up to that.
-  phone: { samples: 2, mirror: 512, shadows: 1024, dpr: 2, tufts: 45000, detail: 0.5, start: 2 },
-  min: { samples: 0, mirror: 256, shadows: 0, dpr: 1, tufts: 20000, detail: 0.5 },
+  phone: {
+    samples: 2,
+    mirror: 512,
+    shadows: 1024,
+    dpr: 2,
+    tufts: 45000,
+    detail: 0.5,
+    start: 2,
+    craft: { shells: 9, coarse: 1.35, shadows: 1024, cover: true, sparse: 0.5 },
+  },
+  min: {
+    samples: 0,
+    mirror: 256,
+    shadows: 0,
+    dpr: 1,
+    tufts: 20000,
+    detail: 0.5,
+    craft: { shells: 5, coarse: 1.6, shadows: 0, cover: false, sparse: 0.35 },
+  },
 };
 const tier = (): Tier =>
   TIERS[query.get('q') ?? ''] ??
   (globalThis.matchMedia?.('(pointer: coarse), (max-width: 820px)').matches
     ? TIERS.phone
     : TIERS.high);
+
+/** The species before and after one in the book of records, which goes round. */
+const neighbours = (archive: Archive, id: number): [Species, Species] => {
+  const n = archive.species.length;
+  return [archive.species[(id + n - 1) % n], archive.species[(id + 1) % n]];
+};
 
 /** Whatever moves by itself moves once a frame, before the camera does. */
 function Beat({ step }: { step: (delta: number) => void }) {
@@ -357,6 +402,9 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const trace = useMemo(() => (held >= 0 ? traceOf(archive, held) : null), [archive, held]);
   const pins = useRef(makePins());
   pins.current.open = story?.key ?? null;
+  /** A species opens on a stage of its own; any other point opens where it is. */
+  const studied = story?.species === undefined ? null : story;
+  const show = useRef(makeShow());
   const focus = useRef<Focus>({ at: new Vector3(), weight: 0 });
   const toward = useRef<Focus>({ at: new Vector3(), weight: 0 });
   const leaf = useRef(makeLeaf());
@@ -454,8 +502,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   c.station = act.key === 'index' ? -1 : (alone?.station ?? -1);
 
   /** The page's state as the loops and listeners see it. */
-  const live = useRef({ ledger, notes, open, held, filters, auto, started, index, sound });
-  live.current = { ledger, notes, open, held, filters, auto, started, index, sound };
+  const live = useRef({ ledger, notes, open, held, filters, auto, started, index, sound, studied });
+  live.current = { ledger, notes, open, held, filters, auto, started, index, sound, studied };
 
   // ------------------------------------------------------------------ sound
   const scape = useRef<Soundscape | null>(null);
@@ -836,6 +884,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     },
     [archive, chant, flush, sing, world]
   );
+  const shut = useCallback(() => setOpen(null), []);
+  const isGuided = useCallback(() => guided.current, []);
   const singStory = useCallback(
     (s: Story) => {
       if (s.record !== undefined) sing(s.record, 1);
@@ -882,12 +932,16 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       const key = e.key.toLowerCase();
       const onButton = e.target instanceof HTMLButtonElement;
       if (!s.started) return;
+      // The notes are read and scrolled: only what shuts them is not theirs.
+      if (s.notes && !['escape', '?', '/', 's', 'ы'].includes(key)) return;
       if (key === 'arrowright' || key === 'pagedown') go(s.index + 1);
       else if (key === 'arrowleft' || key === 'pageup') go(s.index - 1);
       else if (/^[1-8]$/.test(key)) go(Number(key) - 1);
       else if (key === ' ' && !onButton) setAuto(a => !a);
-      else if (key === 'd' || key === 'в') setLedger(v => !v);
-      else if (key === 's' || key === 'ы')
+      else if (key === 'd' || key === 'в') {
+        setOpen(null);
+        setLedger(v => !v);
+      } else if (key === 's' || key === 'ы')
         setSound(on => {
           toggleSound(!on);
           return !on;
@@ -909,6 +963,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     let lock = 0;
     const onWheel = (e: WheelEvent) => {
       if (!live.current.started || (e.target as HTMLElement).closest('.ledger, .notes')) return;
+      if (live.current.studied) return;
       touch();
       const now = performance.now();
       if (now < lock) return;
@@ -1049,7 +1104,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         s.started && s.auto && quiet > (busy ? IDLE_READING : IDLE) && !document.hidden;
       setShowing(v => (v === running ? v : running));
       if (running && busy) reset();
-      if (running && arrived) dwell.current += dt;
+      // Its own stage takes as long as it takes, and shuts by itself.
+      if (running && arrived && !s.studied) dwell.current += dt;
       // Left alone, a scene opens one of its points itself, for whoever is passing by.
       if (
         running &&
@@ -1284,6 +1340,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         openAt,
         pins,
         focus,
+        show,
         hold: setHeld,
         needle,
         setNeedle,
@@ -1301,7 +1358,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
 
   return (
     <div
-      className={`piece${showing ? ' is-showing' : ''}${ledger ? ' has-ledger' : ''}${started ? '' : ' is-closed'}${story ? ' is-telling' : ''}`}
+      className={`piece${showing ? ' is-showing' : ''}${ledger ? ' has-ledger' : ''}${started ? '' : ' is-closed'}${story ? ' is-telling' : ''}${studied ? ' is-studying' : ''}`}
     >
       <Canvas
         dpr={[1, quality.dpr]}
@@ -1436,12 +1493,21 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           pins={pins}
           onOpen={openAt}
         />
-        <Rehearsal flight={flight} samples={quality.samples} />
+        <Rehearsal flight={flight} show={show} samples={quality.samples} />
+        <Study
+          archive={archive}
+          story={studied}
+          show={show}
+          craft={quality.craft}
+          flight={flight}
+          calm={calm}
+        />
         <PostFX
           world={world}
           samples={quality.samples}
           flight={flight}
           focus={focus}
+          show={show}
           start={quality.start}
         />
       </Canvas>
@@ -1527,20 +1593,45 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       </div>
       <Tip archive={archive} except={story?.record} show={tip} />
       <Leaf
-        story={story}
+        story={studied ? null : story}
         nodes={leaf}
-        held={held >= 0 && held === story?.species}
-        canSing={
-          sound && story?.species !== undefined && archive.species[story.species].voice !== 'none'
-        }
-        onHold={hold}
-        onSing={singStory}
         onNotes={() => setNotes(true)}
         onClose={() => openAt(null)}
         onHand={at => {
           pins.current.hand = at;
         }}
       />
+      {studied?.species !== undefined && (
+        <StudyWords
+          key={studied.key}
+          story={studied}
+          species={archive.species[studied.species]}
+          near={neighbours(archive, studied.species)}
+          show={show}
+          held={held === studied.species}
+          calm={calm}
+          guided={isGuided}
+          covered={notes}
+          onTouch={() => {
+            // From here on it is the visitor's, and is not shut on them.
+            guided.current = false;
+            touch();
+          }}
+          onHold={() => hold(studied.species ?? -1)}
+          onSing={() => {
+            if (!sound) toggleSound(true);
+            singStory(studied);
+          }}
+          onTap={() => {
+            if (sound) singStory(studied);
+          }}
+          onNotes={() => setNotes(true)}
+          onStep={by =>
+            openAt(`species:${neighbours(archive, studied.species ?? 0)[by > 0 ? 1 : 0].id}`)
+          }
+          onClose={shut}
+        />
+      )}
       {/* The same points for the keyboard and for a reader of the page. */}
       <ul className="points" aria-label="Точки сцены">
         {labels.map(l =>
@@ -1571,13 +1662,20 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
             <button type="button" aria-pressed={sound} onClick={() => toggleSound(!sound)}>
               {sound ? 'Звук включён' : 'Включить звук'}
             </button>
-            <button type="button" aria-pressed={ledger} onClick={() => setLedger(v => !v)}>
-              Книга записей
-            </button>
+            {!studied && (
+              <button type="button" aria-pressed={ledger} onClick={() => setLedger(v => !v)}>
+                Книга записей
+              </button>
+            )}
             <button type="button" onClick={() => setNotes(true)}>
               О работе
             </button>
-            {onExit && (
+            {studied && (
+              <button type="button" className="top__shut" onClick={shut}>
+                Закрыть
+              </button>
+            )}
+            {onExit && !studied && (
               <button type="button" className="top__exit" onClick={onExit}>
                 Дэшборд
               </button>

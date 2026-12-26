@@ -10,20 +10,12 @@ import type { LeafNodes } from './leafNodes';
 export function Leaf({
   story,
   nodes,
-  held,
-  canSing,
-  onHold,
-  onSing,
   onNotes,
   onClose,
   onHand,
 }: {
   story: Story | null;
   nodes: React.MutableRefObject<LeafNodes>;
-  held: boolean;
-  canSing: boolean;
-  onHold: (species: number) => void;
-  onSing: (story: Story) => void;
   onNotes: () => void;
   onClose: () => void;
   /** The hand is on one of its buttons, which the canvas under them cannot see. */
@@ -73,26 +65,9 @@ export function Leaf({
         {s && (
           <div key={s.key} className="leaf__words">
             <h2>{s.name}</h2>
-            {s.also && <p className={s.latin ? 'leaf__sci' : 'leaf__also'}>{s.also}</p>}
+            {s.also && <p className="leaf__also">{s.also}</p>}
             <p className="leaf__tell">{s.tell}</p>
-            {s.doubt && <p className="leaf__doubt">{s.doubt}</p>}
-            {s.rare && <p className="leaf__rare">{s.rare}</p>}
             <p className="leaf__do">
-              {canSing && (
-                <button type="button" disabled={!story} onClick={() => onSing(s)}>
-                  Послушать
-                </button>
-              )}
-              {s.species !== undefined && (
-                <button
-                  type="button"
-                  disabled={!story}
-                  aria-pressed={held}
-                  onClick={() => onHold(s.species ?? -1)}
-                >
-                  {held ? 'Отпустить вид' : 'Взять вид с собой'}
-                </button>
-              )}
               {s.leads === 'notes' && (
                 <button type="button" disabled={!story} onClick={onNotes}>
                   Откуда эти данные

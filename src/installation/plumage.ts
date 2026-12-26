@@ -128,7 +128,7 @@ const BOOK: Record<string, Row> = {
   ],
   'Muscicapa striata': ['songbird', 24, 'b8a998 efe7dc 8e8175'],
   'Columba palumbus': ['dove', 75, '9fadc4 c8bccb 5c6377', { bar: 'ffffff', breast: 'd7a3ae' }],
-  'Caprimulgus europaeus': ['nightjar', 57, 'a99378 b09a7d 6f5f52', { tailSides: 'f4ead8' }],
+  'Caprimulgus europaeus': ['nightjar', 57, 'a99378 b09a7d 6f5f52'],
   'Strix aluco': ['owl', 99, 'c09468 e6cda6 8f6c4c', { stripes: 'e8cfa4' }],
   'Otus scops': ['owl', 54, 'b9a48c d8c6ab 87745f', { stripes: 'd9c8ae' }, { point: 0.4 }],
   'Dendrocopos syriacus': [
@@ -415,6 +415,10 @@ export function lookOf(species: Pick<Species, 'sci'>): Look {
     marks: Object.entries(marks).map(([w, c]) => [w as Mark[0], `#${c}`]),
   };
 }
+
+/** Name of the build it was given: a finch, an owl. */
+export const buildOf = (species: Pick<Species, 'sci'>): keyof typeof BUILD =>
+  (BOOK[species.sci] ?? PLAIN)[0];
 
 export const described = (species: Pick<Species, 'sci'>) => species.sci in BOOK;
 

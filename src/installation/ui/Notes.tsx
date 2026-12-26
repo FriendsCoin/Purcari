@@ -4,6 +4,50 @@ import { plural, type Archive } from '../data';
 import { HARP } from '../layouts';
 import { RECORDINGS } from '../voices';
 
+/** What is behind the words about their use to a vineyard. */
+const STUDIES: Array<[string, string, string]> = [
+  [
+    'Дуплянки и гусеницы на винограднике',
+    'Jedlicka и др., PLOS One, 2011',
+    'https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0027347',
+  ],
+  [
+    'Синицы в яблоневых садах',
+    'Mols, Visser, PLOS One, 2007',
+    'https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0000202',
+  ],
+  [
+    'Птицы, летучие мыши и вредители лозы',
+    'Korányi и др., Journal of Applied Ecology, 2025',
+    'https://onlinelibrary.wiley.com/doi/full/10.1111/1365-2664.70094',
+  ],
+  [
+    'Сипухи и грызуны на виноградниках',
+    'St. George, Johnson, Agriculture, Ecosystems & Environment, 2021',
+    'https://www.sciencedirect.com/science/article/pii/S0167880921000268',
+  ],
+  [
+    'Помогают ли сипухи: что ещё не ясно',
+    'Johnson и др., обзор',
+    'https://www.humboldt.edu/sites/default/files/wildlife/2025-03/johnsonetalp180.pdf',
+  ],
+  [
+    'Чем кормится шакал',
+    'Lange и др., Mammal Review, 2021',
+    'https://onlinelibrary.wiley.com/doi/full/10.1111/mam.12235',
+  ],
+  [
+    'Чем кормится лисица',
+    'Kidawa, Kowalczyk, 2011',
+    'https://pmc.ncbi.nlm.nih.gov/articles/PMC3109248',
+  ],
+  [
+    'Чем кормится барсук',
+    'Goszczyński и др., Journal of Zoology, 2000',
+    'https://www.cambridge.org/core/journals/journal-of-zoology/article/abs/diet-composition-of-badgers-meles-meles-in-a-pristine-forest-and-rural-habitats-of-poland-compared-to-other-european-populations/3E13FFADE7E58AEA40E45B33DF9DE0C9',
+  ],
+];
+
 export function Notes({ archive, onClose }: { archive: Archive; onClose: () => void }) {
   const m = archive.meta;
   const names = new Map(archive.species.map(s => [s.sci, s.ru]));
@@ -11,9 +55,15 @@ export function Notes({ archive, onClose }: { archive: Archive; onClose: () => v
   const rare = archive.species.filter(s => s.count <= HARP.few).length;
   const from = (where: string) => RECORDINGS.filter(([, r]) => r.from === where).length;
   const keys: Array<[string, string]> = [
-    ['Нажать на точку в сцене', 'она раскроется цветком из лучей'],
-    ['Навести на луч', 'узнать его цифру'],
-    ['Нажать на птицу, глаза, фигуру, струну или бокал', 'раскрыть их запись'],
+    [
+      'Нажать на птицу, глаза, фигуру или струну',
+      'откроется сцена вида: кто это, что делает на винограднике, чем ему помочь',
+    ],
+    ['Сцена вида: потянуть', 'обойти кругом'],
+    ['Сцена вида: ← →, пробел', 'сменить кадр, показать действие ещё раз'],
+    ['Сцена вида: ‹ ›, клавиши [ и ]', 'перейти к соседнему виду'],
+    ['Телефон, сцена вида: смахнуть вбок', 'сменить кадр'],
+    ['Нажать на станцию, усадьбу или луну', 'точка раскроется цветком, луч — это цифра'],
     ['Потянуть сцену', 'повернуть взгляд'],
     ['«Живой архив»: провести рукой по стае', 'она расступится, пойдёт волна'],
     ['«Долина»: нажать на стаю', 'она взлетит, голоса станции прозвучат'],
@@ -90,6 +140,20 @@ export function Notes({ archive, onClose }: { archive: Archive; onClose: () => v
             точкой.
           </p>
           <p>
+            Сцены видов нарисованы, а не сняты. Звери и птицы вылеплены по описаниям, действие
+            перерисовано с роликов о жизни виноградника. На снимках и записях этого лета самих
+            действий нет: «что делает» и «чем помочь» говорят о том, как вид живёт вообще, а
+            измерены здесь только числа в первом кадре. Свет в сцене стоит на тот час, когда вид
+            попадался чаще всего.
+          </p>
+          <p>
+            Насколько звери и птицы бережут лозу, известно не до конца. В Калифорнии рядом со
+            скворечниками на винограднике пропадало в 2,4 раза больше подложенных гусениц; в части
+            яблоневых садов, где гнездились синицы, порченых яблок было вдвое меньше; одна семья
+            сипух выносила за выводок около тысячи грызунов. Но держат ли хищники полёвок в узде
+            надолго, учёные ещё спорят, и в Пуркарь этого никто не мерил.
+          </p>
+          <p>
             Озеро ночных сцен, облака, туман и слои почвы под макетом придуманы. На «Станциях» обруч
             на бумаге фонаря стоит через каждые 25 записей, а цвета идут снизу вверх по часам.
             «Лето» намотано от мая в середине к августу на краю и поднимается там, где записей
@@ -123,6 +187,19 @@ export function Notes({ archive, onClose }: { archive: Archive; onClose: () => v
             Леса, лозы и дома стоят по карте, отдельные деревья придуманы. Луна: карта аппарата
             Lunar Reconnaissance Orbiter, NASA. Шрифт вывески: Monsieur La Doulaise, OFL.
           </p>
+          <details className="voices">
+            <summary>О пользе зверей и птиц</summary>
+            <ul>
+              {STUDIES.map(([what, who, page]) => (
+                <li key={page}>
+                  {what}:{' '}
+                  <a href={page} target="_blank" rel="noreferrer">
+                    {who}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </details>
           {RECORDINGS.length > 0 && (
             <details className="voices">
               <summary>Кто записал птиц</summary>

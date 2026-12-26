@@ -4,7 +4,7 @@
  * Once in the piece the lens also goes under the surface of a glass of wine.
  */
 
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Vector2, Vector3 } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -12,6 +12,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import type { Show } from '../study/show';
 import { DRY, type World } from '../world';
 import type { Flight, Focus } from './Director';
 import { Governor } from './pace';
@@ -161,6 +162,7 @@ export function PostFX({
   samples,
   flight,
   focus,
+  show,
   exposure = 1,
   start = 0,
 }: {
@@ -169,6 +171,8 @@ export function PostFX({
   flight: React.MutableRefObject<Flight>;
   /** An open point is read, so nothing round it is out of focus. */
   focus: React.MutableRefObject<Focus>;
+  /** The stage of one species, when it is on in place of the scene. */
+  show: React.MutableRefObject<Show>;
   exposure?: number;
   /** Which of the governor's steps to begin at. */
   start?: number;
@@ -178,7 +182,8 @@ export function PostFX({
 
   const chain = useMemo(() => {
     const composer = new EffectComposer(gl, withDepth(samples));
-    composer.addPass(new RenderPass(scene, camera));
+    const sight = new RenderPass(scene, camera);
+    composer.addPass(sight);
     const depth = new Depth();
     composer.addPass(depth);
     const streak = samples > 0 ? new Streak(camera, world, depth) : null;
@@ -196,7 +201,17 @@ export function PostFX({
     composer.addPass(new OutputPass());
     const finish = new ShaderPass(Finish);
     composer.addPass(finish);
-    return { composer, finish, macro, streak, shafts, heart: new Vector3(), frames: 0 };
+    return {
+      composer,
+      sight,
+      depth,
+      finish,
+      macro,
+      streak,
+      shafts,
+      heart: new Vector3(),
+      frames: 0,
+    };
   }, [gl, scene, camera, samples, world]);
   const governor = useMemo(() => new Governor(PINNED ? 0 : start), [start]);
 
@@ -223,8 +238,50 @@ export function PostFX({
     [chain]
   );
 
+  /** Another scene through the same lens, with nothing in it that belongs to the first. */
+  const staged = useRef(false);
+  const drawStage = useCallback(
+    (light = 1) => {
+      const { stage } = show.current;
+      if (!stage) return;
+      Object.assign(chain.sight, { scene: stage.scene, camera: stage.camera });
+      for (const pass of [chain.macro, chain.streak, chain.shafts]) if (pass) pass.enabled = false;
+      chain.finish.uniforms.uWine.value.set(DRY, 0, 0);
+      chain.finish.uniforms.uAspect.value = size.width / size.height;
+      gl.shadowMap.needsUpdate = true;
+      gl.toneMappingExposure = stage.exposure * light;
+      chain.composer.render(0);
+      staged.current = true;
+    },
+    [chain, gl, show, size]
+  );
+  useEffect(() => {
+    const now = show.current;
+    now.draw = drawStage;
+    return () => {
+      now.draw = null;
+    };
+  }, [drawStage, show]);
+  /** The canvas is black already, and stays so. */
+  const black = useRef(false);
+
   useFrame((_, delta) => {
-    if (!PINNED && governor.frame(delta, flight.current.t >= 1)) fit();
+    const { on, dark, stage } = show.current;
+    if (!PINNED && governor.frame(delta, flight.current.t >= 1 && dark === 0)) fit();
+    if (dark >= 1 && black.current) return;
+    black.current = dark >= 1;
+    const light = (1 - dark) ** 2;
+    chain.finish.uniforms.uTime.value += delta;
+    if (on && stage) {
+      drawStage(light);
+      return;
+    }
+    if (staged.current) {
+      staged.current = false;
+      Object.assign(chain.sight, { scene, camera });
+      // Its shadows are as they were left, but what was asked for meanwhile went elsewhere.
+      gl.shadowMap.needsUpdate = true;
+    }
     // Passes that wait for their moment are gone through once before it, one a frame.
     const { composer } = chain;
     if (++chain.frames > 40) {
@@ -249,14 +306,13 @@ export function PostFX({
     chain.shafts?.step();
     if (chain.shafts && governor.lean) chain.shafts.enabled = false;
     const u = chain.finish.uniforms;
-    u.uTime.value += delta;
     u.uAspect.value = size.width / size.height;
     const { line, full } = world.wine;
     const lens = u.uWine.value;
     // It drains off in a few seconds once the lens is out.
     const wet = line > 0.5 ? 1 : lens.z * Math.exp(-delta * 0.75);
     lens.set(line, full, wet < 0.02 ? 0 : wet);
-    gl.toneMappingExposure = exposure * world.exposure;
+    gl.toneMappingExposure = exposure * world.exposure * light;
     chain.composer.render(delta);
   }, 1);
 

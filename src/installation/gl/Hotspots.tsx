@@ -155,7 +155,7 @@ export function Hotspots(props: Props) {
         s.shown = wanted;
         s.open = 0;
         s.fresh = true;
-        if (wanted) flower.plant(wanted.beams, wanted.lit);
+        if (wanted && wanted.species === undefined) flower.plant(wanted.beams, wanted.lit);
       }
     } else if (wanted) s.open = Math.min(1, s.open + delta / (calm ? 0.2 : OPENS));
 
@@ -178,6 +178,13 @@ export function Hotspots(props: Props) {
       if (f.weight < 0.02) f.at.copy(s.to);
     } else s.at.lerp(s.to, 1 - Math.exp(-delta * 16));
     f.at.lerp(s.at, 1 - Math.exp(-delta * 1.6));
+    // A species has a stage of its own: here the camera only leans in to where it was found.
+    if (s.shown.species !== undefined) {
+      s.fresh = false;
+      flower.group.visible = false;
+      pins.current.bloom = null;
+      return;
+    }
 
     const narrow = size.width <= 820 && size.height > 500;
     const reach = MathUtils.clamp(Math.min(size.width * 0.26, size.height * 0.15), 62, 150);

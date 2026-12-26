@@ -16,8 +16,9 @@ import {
   type Scene,
   type ShaderMaterial,
   type Texture,
-  type WebGLRenderer,
 } from 'three';
+import type { Show } from '../study/show';
+import { built } from './built';
 import type { Flight } from './Director';
 
 /** How many objects are drawn for the first time in one frame. */
@@ -87,32 +88,14 @@ interface Sleeper {
   parts: Drawn[];
 }
 
-/**
- * When all of these are ready. three's own `compileAsync` waits for ever, and throws where
- * nobody can catch it, if one of them is thrown away meanwhile, as a change of quality does.
- */
-function built(gl: WebGLRenderer, materials: Set<Material>) {
-  const waiting = new Set(materials);
-  return new Promise<void>(resolve => {
-    const look = () => {
-      for (const m of waiting) {
-        const { currentProgram } = gl.properties.get(m) as {
-          currentProgram?: { isReady(): boolean };
-        };
-        if (!currentProgram || currentProgram.isReady()) waiting.delete(m);
-      }
-      if (waiting.size) setTimeout(look, 10);
-      else resolve();
-    };
-    setTimeout(look, 10);
-  });
-}
-
 export function Rehearsal({
   flight,
+  show,
   samples,
 }: {
   flight: React.MutableRefObject<Flight>;
+  /** Nor while the stage of a species has the picture. */
+  show: React.MutableRefObject<Show>;
   samples: number;
 }) {
   const { gl, scene, camera } = useThree();
@@ -136,7 +119,7 @@ export function Rehearsal({
 
   useFrame((_, delta) => {
     // Never while the camera is flying: it is what all this is for.
-    if (flight.current.t < 1) return;
+    if (flight.current.t < 1 || show.current.dark > 0 || show.current.on) return;
     const task = s.queue.shift();
     if (task) {
       task();
