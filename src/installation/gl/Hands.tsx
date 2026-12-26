@@ -77,6 +77,8 @@ interface Props {
   onPause: () => void;
   /** The record is playing: the needle is on its way round. */
   needleGoes: boolean;
+  /** Whose voice the needle has just let out is written here, and goes with the needle. */
+  tag: React.RefObject<HTMLElement | null>;
   onLamp: (lantern: number) => void;
   onPetal: (hour: number) => void;
   onFlock: (station: number) => void;
@@ -343,7 +345,7 @@ export function Hands(props: Props) {
           now.act.key === 'stations' ? lanternAt(see.current(p.x, p.y), lanterns(archive)) : -1;
         const petal =
           now.act.key === 'dial'
-            ? petalOn(see.current(p.x, p.y), archive.hourly.audio, controls.current.sweep)
+            ? petalOn(see.current(p.x, p.y), controls.current.petals, controls.current.sweep)
             : -1;
         // On the record of the summer a touch belongs to the needle, not to a grain: the
         // grooves lie closer together than a grain is wide.
@@ -450,6 +452,19 @@ export function Hands(props: Props) {
     const l = last.current;
     const p = at.current;
 
+    const tag = props.tag.current;
+    if (tag) {
+      const down = act.key === 'season' && controls.current.needle >= 0 && progress.current >= 1;
+      if (down) {
+        v.set(...needleAt(archive, controls.current.needle)).project(camera);
+        const x = (v.x * 0.5 + 0.5) * size.width;
+        // Where there is no room to the right of the needle, the name is written to its left.
+        tag.classList.toggle('needle-tag--back', x > size.width - Math.min(260, size.width * 0.5));
+        tag.style.transform = `translate3d(${x.toFixed(1)}px, ${((0.5 - v.y * 0.5) * size.height).toFixed(1)}px, 0)`;
+      }
+      tag.classList.toggle('is-down', down);
+    }
+
     const wet = world.stage === 'estate' || world.stage === 'lake';
     if (p && wet && now - l.ripple > 130) {
       // Where the hand meets the water, whatever the act is about.
@@ -483,7 +498,7 @@ export function Hands(props: Props) {
       free && act.key === 'stations' ? lanternAt(sight(p.x, p.y), lanterns(archive)) : -1;
     const petal =
       free && act.key === 'dial'
-        ? petalOn(sight(p.x, p.y), archive.hourly.audio, controls.current.sweep)
+        ? petalOn(sight(p.x, p.y), controls.current.petals, controls.current.sweep)
         : -1;
     const hit =
       free && lamp < 0 && petal < 0 ? find.current(p.x, p.y, act.key === 'season' ? 7 : 16) : -1;

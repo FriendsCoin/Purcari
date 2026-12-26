@@ -74,10 +74,18 @@ export interface FieldControls {
   dayPoint: number;
   /** Where the needle is on the record of the summer, in days; −1 while it is lifted. */
   needle: number;
+  /** When the needle last let a voice out, and whether that was a photograph (1) or not. */
+  onset: Vector2;
   /** Lantern over the stations a visitor is pointing at, or -1. */
   lamp: number;
   /** Hour of the petal a visitor is pointing at, or -1. */
   petal: number;
+  /**
+   * How long each hour's petal stands against its length with everyone in it, and as
+   * many voices as it is long for now: one species in hand folds the flower to its own day.
+   */
+  petalScale: Float32Array;
+  petals: number[];
   /** Station whose flock a visitor is pointing at, or -1. */
   flock: number;
   /** Stations whose flocks are about to be put up. */
@@ -253,6 +261,7 @@ export function ParticleField({
         uKind: { value: new Choice() },
         uPicked: { value: -1 },
         uSweep: { value: new Choice() },
+        uPetal: { value: controls.current.petalScale },
         uMirror: { value: 0 },
         uWing: { value: 0 },
         uSung: { value: controls.current.sung },
@@ -333,9 +342,10 @@ export function ParticleField({
         turnAbout(b.to, i, b.axis[i * 3], b.axis[i * 3 + 1], controls.current.spin * rate);
       // And from the petal as far as the hour had bent it.
       else if (b.axis[i * 3] < 0 && swept.y > 0) {
-        const along = b.axis[i * 3 + 1];
-        const lean = petalLean(-b.axis[i * 3] - 1, swept.x);
-        const [shut, low] = petalAt(along, PETAL.shut);
+        const hour = -b.axis[i * 3] - 1;
+        const along = b.axis[i * 3 + 1] * controls.current.petalScale[hour];
+        const lean = petalLean(hour, swept.x);
+        const [shut, low] = petalAt(b.axis[i * 3 + 1], PETAL.shut);
         const [r, y] = petalAt(along, PETAL.shut + (lean - PETAL.shut) * swept.y);
         const out = Math.hypot(b.to[i * 3], b.to[i * 3 + 2]) || 1;
         b.to[i * 3] *= 1 + ((r - shut) * whirl) / out;

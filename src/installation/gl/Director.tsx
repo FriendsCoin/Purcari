@@ -177,8 +177,16 @@ export function Director({
       out.eye.lerp(spot, weight * (calm ? 0 : 0.15));
     }
     // Far enough round for it to stand clear of the words.
-    if (toward.current.weight > 0.001)
-      out.look.lerp(toward.current.at, toward.current.weight * MathUtils.lerp(0.95, 0.85, wide));
+    if (toward.current.weight > 0.001) {
+      const by = toward.current.weight;
+      out.look.lerp(toward.current.at, by * MathUtils.lerp(0.95, 0.85, wide));
+      // And nearer, until it stands a third of the page high: among a hundred others a small
+      // figure is lost from where the scene is seen, and a tall one needs no help.
+      // The place given is the middle of it, so it is twice as high as that.
+      const far = Math.max(1, out.eye.distanceTo(toward.current.at));
+      const near = MathUtils.clamp(1 - (toward.current.at.y * 8) / far, 0, 0.36);
+      out.eye.lerp(toward.current.at, by * (calm ? 0 : near));
+    }
     return out;
   }
 

@@ -217,7 +217,9 @@
   animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
-.caption__held span {
+.caption__held > span:first-child {
+  /* The name has the line to itself: what is done with it always stands under it. */
+  flex: 0 0 100%;
   font: 400 27px/1.1 var(--book);
   color: var(--amber);
   text-shadow: 0 0 14px rgba(8, 9, 18, 0.75);
@@ -239,11 +241,34 @@
   border-color: var(--lime);
 }
 
+/* One species gives way to the next in the book, without letting go. */
+.caption__turn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.caption__held .caption__turn button {
+  width: 32px;
+  padding: 3px 0 7px;
+  font: 400 20px/1 var(--sans);
+  color: var(--lime);
+}
+
+.caption__held .caption__turn small {
+  min-width: 5.6em;
+  font: 400 12px/1 var(--sans);
+  color: var(--soft);
+  text-align: center;
+  text-shadow: 0 0 10px rgba(8, 9, 18, 0.8);
+  font-variant-numeric: tabular-nums;
+}
+
 .caption__held + .caption__line {
   margin-top: 0.45em;
 }
 
-/* The record is played from here; beside the button, whose voice the needle has just passed. */
+/* The record is played from here. */
 .caption__play {
   display: flex;
   align-items: center;
@@ -252,10 +277,43 @@
   pointer-events: auto;
 }
 
-.caption__play span {
-  font: italic 400 18px/1.2 var(--book);
-  color: var(--amber);
-  text-shadow: 0 0 12px rgba(8, 9, 18, 0.8);
+/* Whose voice the needle has just passed, written beside the needle and going round with it. */
+.needle-tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.needle-tag.is-down {
+  visibility: visible;
+}
+
+.needle-tag span {
+  position: absolute;
+  bottom: 20px;
+  left: 18px;
+  font: italic 400 19px/1.2 var(--book);
+  color: #ffe2b2;
+  white-space: nowrap;
+  text-shadow:
+    0 0 22px rgba(8, 9, 18, 0.95),
+    0 0 10px rgba(8, 9, 18, 0.95),
+    0 0 3px rgba(8, 9, 18, 0.9);
+  opacity: 0;
+  transition: opacity 0.9s ease;
+}
+
+.needle-tag.is-said span {
+  opacity: 1;
+  transition-duration: 0.12s;
+}
+
+.needle-tag--back span {
+  right: 18px;
+  left: auto;
 }
 
 .reading {
@@ -1176,7 +1234,7 @@
     font-size: clamp(38px, 11.5vw, 60px);
   }
 
-  .caption__held span {
+  .caption__held > span:first-child {
     font-size: 22px;
   }
 

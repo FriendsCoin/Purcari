@@ -123,6 +123,7 @@ function Words({
   leaving = false,
   trace = null,
   onLet,
+  onStep,
 }: {
   act: Act;
   archive: Archive;
@@ -132,6 +133,8 @@ function Words({
   /** The species in hand: the scene then speaks of it alone. */
   trace?: Trace | null;
   onLet?: () => void;
+  /** To the species before or after it in the book of records. */
+  onStep?: (by: number) => void;
 }) {
   const Title = leaving ? 'p' : 'h1';
   const mine = trace && !enter ? archive.species[trace.species] : null;
@@ -140,10 +143,33 @@ function Words({
   return (
     <>
       <Title className="caption__title">{act.title}</Title>
-      {mine && (
+      {mine && trace && (
         <p className={`caption__held${came ? '' : ' is-taken'}`}>
           <span>
             {mine.ru} <em>{mine.sci}</em>
+          </span>
+          <span className="caption__turn">
+            <button
+              type="button"
+              onClick={() => onStep?.(-1)}
+              disabled={leaving}
+              aria-label="Предыдущий вид"
+              title="Предыдущий вид  [ "
+            >
+              ‹
+            </button>
+            <small>
+              {trace.species + 1} из {archive.species.length}
+            </small>
+            <button
+              type="button"
+              onClick={() => onStep?.(1)}
+              disabled={leaving}
+              aria-label="Следующий вид"
+              title="Следующий вид  ] "
+            >
+              ›
+            </button>
           </span>
           <button type="button" onClick={onLet} disabled={leaving}>
             Отпустить
@@ -323,8 +349,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const bar = useRef<HTMLSpanElement>(null);
   const tip = useRef<(hover: Hover | null) => void>(() => undefined);
   const reading = useRef<HTMLSpanElement>(null);
-  /** Whose voice the needle has just let out. */
-  const said = useRef<HTMLSpanElement>(null);
+  /** Whose voice the needle has just let out: written beside the needle itself. */
+  const said = useRef<HTMLDivElement>(null);
   const controls = useRef<FieldControls>({
     pointer: pointerWorld,
     pointerStrength: 0,
@@ -349,8 +375,11 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     swing: 0,
     dayPoint: -1,
     needle: -1,
+    onset: new Vector2(-99, 0),
     lamp: -1,
     petal: -1,
+    petalScale: new Float32Array(24).fill(1),
+    petals: [...archive.hourly.audio],
     flock: -1,
     startled: [],
     clap: -Infinity,
@@ -536,6 +565,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const utter = useCallback(
     (i: number) => {
       onset.current = { when: world.time, species: archive.sp[i], record: i };
+      controls.current.onset.set(world.time, archive.src[i]);
       if (archive.src[i] !== 1) {
         sing(i, 0.72);
         return;
@@ -628,6 +658,19 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     [archive, chant]
   );
 
+  /** The species in hand gives way to its neighbour in the book: fewer records, or more. */
+  const stepHeld = useCallback(
+    (by: number) => {
+      const from = live.current.held;
+      if (from < 0) return;
+      const many = archive.species.length;
+      const next = (from + by + many) % many;
+      setHeld(next);
+      if (archive.species[next].voice !== 'none') chant(next);
+    },
+    [archive, chant]
+  );
+
   /** When a visitor last led the choir or the harp; for a while after, neither leads itself. */
   const conducted = useRef(-Infinity);
   const conduct = useCallback(
@@ -674,9 +717,16 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     (hour: number) => {
       turned.current = hour * 60 + 5;
       globalThis.setTimeout(() => (turned.current = null), 260);
+      // Of a flower folded to one species the petal is that species' alone.
+      const only = live.current.held;
       const heard: number[] = [];
       for (let i = 0; i < archive.count; i += 1)
-        if (archive.src[i] === 0 && Math.floor(archive.minute[i] / 60) === hour) heard.push(i);
+        if (
+          archive.src[i] === 0 &&
+          Math.floor(archive.minute[i] / 60) === hour &&
+          (only < 0 || archive.sp[i] === only)
+        )
+          heard.push(i);
       const n = Math.min(6, heard.length);
       for (let k = 0; k < n; k += 1)
         sing(heard[Math.floor(((k + 0.5) / n) * heard.length)], 0.8, 0.15 + k * 0.18);
@@ -766,6 +816,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           return !on;
         });
       else if ((key === 'p' || key === 'з') && ACTS[s.index].key === 'season') playSummer();
+      else if (key === '[' || key === 'х') stepHeld(-1);
+      else if (key === ']' || key === 'ъ') stepHeld(1);
       else if (key === '?' || key === '/') setNotes(v => !v);
       else if (key === 'escape') {
         if (s.notes) setNotes(false);
@@ -800,7 +852,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       globalThis.removeEventListener('pointerdown', onAny);
       globalThis.removeEventListener('pointermove', onAny);
     };
-  }, [go, playSummer, reset, toggleSound, touch]);
+  }, [go, playSummer, reset, stepHeld, toggleSound, touch]);
 
   const spot = useRef(new Vector3()).current;
   /** The hand of the day and the thread of the summer, once a frame. */
@@ -944,7 +996,14 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         readout =
           ctl.petal < 0
             ? clock(sweep)
-            : `${clock(ctl.petal * 60)} · ${plural(archive.hourly.audio[ctl.petal], 'голос', 'голоса', 'голосов')}`;
+            : `${clock(ctl.petal * 60)} · ${plural(
+                live.current.held < 0
+                  ? archive.hourly.audio[ctl.petal]
+                  : traceOf(archive, live.current.held).sung[ctl.petal],
+                'голос',
+                'голоса',
+                'голосов'
+              )}`;
         const step = ((sweep - before + 2160) % 1440) - 720;
         const passed =
           Math.abs(step) < 240 && Math.sign(step) * (sweep - before) > 0
@@ -980,7 +1039,13 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           saying =
             archive.species[species].ru + (archive.src[record] === 1 ? ' — снимок камеры' : '');
       }
-      if (said.current && said.current.textContent !== saying) said.current.textContent = saying;
+      // The name stays written while it fades: only the next voice writes over it.
+      const tag = said.current;
+      if (tag) {
+        if (saying && tag.firstElementChild && tag.firstElementChild.textContent !== saying)
+          tag.firstElementChild.textContent = saying;
+        tag.classList.toggle('is-said', saying !== '');
+      }
       if (key === 'stations' && ctl.lamp >= 0) {
         const { station, day, records } = lanterns(archive)[ctl.lamp];
         readout = `${archive.stations[station].id} · ${formatDate(archive, day)} · ${plural(records.length, 'запись', 'записи', 'записей')}`;
@@ -1269,6 +1334,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           onCarry={carry}
           onPause={pauseNeedle}
           needleGoes={playing}
+          tag={said}
           onLamp={playLamp}
           onPetal={callHour}
           onFlock={flush}
@@ -1303,6 +1369,9 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         ))}
       </div>
 
+      <div className="needle-tag" ref={said} aria-hidden="true">
+        <span />
+      </div>
       <div className="voice" ref={singer} aria-hidden="true">
         <span />
         <small />
@@ -1392,13 +1461,13 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           enter={started ? undefined : begin}
           trace={trace}
           onLet={() => setHeld(-1)}
+          onStep={stepHeld}
         />
         {started && act.key === 'season' && (
           <p className="caption__play">
             <button type="button" className="act-button" onClick={playSummer}>
               {playing ? 'Пауза' : 'Играть лето'}
             </button>
-            <span ref={said} aria-hidden="true" />
           </p>
         )}
         <span className="reading" ref={reading} aria-hidden="true" />

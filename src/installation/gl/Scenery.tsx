@@ -110,12 +110,11 @@ export function Scenery({
     const choir = piece(singers.group, 'lake', 'choir');
     // One species in hand is the same choice for everything that stands in the scenes.
     const only = new Choice();
-    for (const u of [strung.uniforms, dial.corolla.uniforms, spiral.uniforms, glasses.uniforms])
-      u.uOnly.value = only;
+    for (const u of [strung.uniforms, spiral.uniforms, glasses.uniforms]) u.uOnly.value = only;
     return {
       only,
       /** The species whose days, hours and layers these pieces are marked with. */
-      marked: { species: -1 },
+      marked: { species: -1, flower: -1 },
       pieces: [marks, lamps, round, thread, choir, row, cups],
       choir,
       singers,
@@ -143,6 +142,7 @@ export function Scenery({
         })
       );
       set.strung.dispose();
+      set.dial.corolla.dispose();
       set.spiral.dispose();
       set.glasses.dispose();
       set.singers.dispose();
@@ -189,10 +189,18 @@ export function Scenery({
       set.marked.species = mine;
       const trace = traceOf(archive, mine);
       set.strung.only(mine);
-      set.dial.corolla.only(trace.hours);
       set.spiral.only(trace.grid);
       set.glasses.only(mine);
     }
+    // The flower folds straight from one species to the next, without opening between.
+    if (c.species !== set.marked.flower) {
+      set.marked.flower = c.species;
+      const day = c.species >= 0 ? traceOf(archive, c.species) : null;
+      set.dial.corolla.only(day?.sung ?? null, day?.shots);
+    }
+    set.dial.corolla.tick(delta);
+    set.dial.corolla.scale(c.petalScale);
+    set.dial.corolla.voices(c.petals);
     set.dial.set(c.sweep, set.round.level, world.time, c.petal, delta);
     // The rising lake floats the ring off its place.
     set.dial.group.position.y = MathUtils.smoothstep(world.flood, 0.4, 1) * 1.15;
@@ -216,6 +224,7 @@ export function Scenery({
     if (c.dayCursor >= 0) thread.uHead.value = c.dayCursor;
     else if (act === 'season') thread.uHead.value = 1e3;
     set.spiral.needle(act === 'season' ? c.needle : -1, delta);
+    set.spiral.voice(world.time - c.onset.x, c.onset.y > 0.5);
 
     const harp = set.harp.uniforms;
     harp.uLevel.value = set.row.level;

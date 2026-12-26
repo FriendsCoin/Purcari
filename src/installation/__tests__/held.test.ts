@@ -22,7 +22,40 @@ describe('a species in hand', () => {
       expect(t.days[t.last]).toBeGreaterThan(0);
       expect(t.first).toBeLessThanOrEqual(t.last);
       expect(t.hours[t.peak]).toBe(Math.max(...t.hours));
+      // Its day by voice and by photograph: together they are its hours again.
+      expect(sum(t.sung)).toBe(t.heard);
+      expect(sum(t.shots)).toBe(t.seen);
+      t.hours.forEach((n, h) =>
+        expect(t.sung[h] + sum(t.shots.subarray(h * 6, h * 6 + 6))).toBe(n)
+      );
+      expect(t.loud >= 0).toBe(t.heard > 0);
+      expect(t.watched >= 0).toBe(t.seen > 0);
+      if (t.heard) expect(t.sung[t.loud]).toBe(Math.max(...t.sung));
     }
+  });
+
+  it('folds the flower of the day to its own hours, and says which', () => {
+    const both = archive.species.find(s => s.camera > 0 && s.camera < s.count);
+    const voice = archive.species.find(s => s.camera === 0);
+    const lens = archive.species.find(s => s.camera === s.count);
+    expect(both && voice && lens).toBeTruthy();
+    if (!both || !voice || !lens) return;
+    const [b, v, l] = [both, voice, lens].map(s => traceOf(archive, s.id));
+    expect(heldLine(archive, b, 'dial')).toContain(`в ${b.loud} ч`);
+    expect(heldLine(archive, b, 'dial')).toContain(`в ${b.watched} ч`);
+    expect(heldLine(archive, v, 'dial')).toContain(`в ${v.loud} ч`);
+    expect(heldLine(archive, v, 'dial')).not.toMatch(/снимк/);
+    expect(heldLine(archive, l, 'dial')).toMatch(/Голоса его нет/);
+    // The words over the flower go to its hours, and there are none for what it has not.
+    const ids = (held: number) => labelsFor(archive, 'dial', held).map(x => x.id);
+    expect(ids(both.id)).toEqual(expect.arrayContaining(['heard', 'seen']));
+    expect(ids(voice.id)).toContain('heard');
+    expect(ids(voice.id)).not.toContain('seen');
+    expect(ids(lens.id)).toContain('seen');
+    expect(ids(lens.id)).not.toContain('heard');
+    expect(ids(-1)).toEqual(expect.arrayContaining(['heard', 'seen']));
+    const note = labelsFor(archive, 'dial', both.id).find(x => x.id === 'heard')?.note;
+    expect(note).toBe(`чаще всего в ${b.loud} ч`);
   });
 
   it('is counted once, however often it is asked for', () => {

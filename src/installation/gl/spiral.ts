@@ -161,6 +161,8 @@ export function buildSpiral(archive: Archive) {
     uMine: { value: mine },
     /** Where the needle is, in days from the first midnight, and how far down it is. */
     uNeedle: { value: new Vector2(-1, 0) },
+    /** The voice the needle last let out: seconds ago, and whether it was a photograph. */
+    uVoice: { value: new Vector2(99, 0) },
   };
   const side = (which: typeof FrontSide | typeof BackSide) => {
     const mesh = new Mesh(
@@ -420,6 +422,7 @@ export function buildSpiral(archive: Archive) {
       uniforms: {
         uLevel: uniforms.uLevel,
         uNeedle: uniforms.uNeedle,
+        uVoice: uniforms.uVoice,
         uTime: uniforms.uTime,
         uScale: { value: 500 },
       },
@@ -428,20 +431,34 @@ export function buildSpiral(archive: Archive) {
         void main(){
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
           gl_Position = projectionMatrix * mv;
-          gl_PointSize = clamp(9.0 * uScale / -mv.z, 14.0, 96.0);
+          gl_PointSize = clamp(27.0 * uScale / -mv.z, 42.0, 288.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform vec2 uNeedle;
+        uniform vec2 uNeedle, uVoice;
         uniform float uLevel, uTime;
         void main(){
-          vec2 p = gl_PointCoord * 2.0 - 1.0;
+          // The light itself keeps to the middle third; the rest is room for a voice to ring in.
+          vec2 p = (gl_PointCoord * 2.0 - 1.0) * 3.0;
           float r = length(p);
           // A hard point in a soft light, and four fine rays that breathe.
           float core = exp(-r * r * 70.0);
           float glow = exp(-r * 5.0) * 0.3;
           float rays = (exp(-abs(p.x) * 34.0) + exp(-abs(p.y) * 34.0)) * exp(-r * 3.2) * (0.5 + 0.12 * sin(uTime * 3.1));
-          float a = (core * 1.6 + glow + rays) * smoothstep(1.0, 0.7, r);
-          gl_FragColor = vec4(vec3(1.0, 0.88, 0.66) * a * uNeedle.y * uLevel, 1.0);
+          float a = (core * 1.6 + glow + rays) * (1.0 - smoothstep(0.7, 1.0, r));
+          vec3 c = vec3(1.0, 0.88, 0.66) * a;
+          // Each voice goes out from the point as a ring, and a second, fainter, after it.
+          float age = max(uVoice.x, 0.0);
+          float gone = 1.0 - smoothstep(0.0, 1.15, age);
+          float out1 = 0.22 + 2.3 * (1.0 - exp(-age * 2.6));
+          float out2 = 0.22 + 2.3 * (1.0 - exp(-max(age - 0.16, 0.0) * 2.6));
+          float thin = 26.0 / (1.0 + age * 5.0) + 7.0;
+          float ring = exp(-(r - out1) * (r - out1) * thin * thin * 0.25)
+            + 0.45 * step(0.16, age) * exp(-(r - out2) * (r - out2) * thin * thin * 0.25);
+          vec3 tint = mix(vec3(1.0, 0.86, 0.6), vec3(1.0, 0.46, 0.3), uVoice.y);
+          c += tint * ring * gone * gone * 0.7 * (1.0 - smoothstep(2.4, 3.0, r));
+          // The point itself starts at the voice.
+          c += vec3(1.0, 0.9, 0.72) * exp(-r * r * 9.0) * exp(-age * 5.0) * 0.8;
+          gl_FragColor = vec4(c * uNeedle.y * uLevel, 1.0);
         }`,
     })
   );
@@ -471,6 +488,10 @@ export function buildSpiral(archive: Archive) {
       if (n.x < 0) return;
       tipAt.attributes.position.setXYZ(0, ...needleAt(archive, n.x, 0.5));
       tipAt.attributes.position.needsUpdate = true;
+    },
+    /** The needle has let a voice out, `ago` seconds since; a photograph rings redder. */
+    voice(ago: number, shot: boolean) {
+      uniforms.uVoice.value.set(Math.min(ago, 99), shot ? 1 : 0);
     },
     dispose: () => {
       sky.dispose();

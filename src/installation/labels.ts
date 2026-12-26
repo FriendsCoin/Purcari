@@ -154,14 +154,19 @@ function estate(a: Archive): Label[] {
   ];
 }
 
-function dial(a: Archive): Label[] {
+function dial(a: Archive, held: number): Label[] {
   const pin = (minute: number, r: number, y = 0): [number, number, number] => {
     const t = hourAngle(minute);
     return [Math.cos(t) * r, y, Math.sin(t) * r];
   };
   const [rise, set] = a.sun[Math.min(67, a.sun.length - 1)];
-  // Over the tip of the longest petal.
-  const [tipR, tipY] = petalAt(a.hourly.audio[7] * DIAL.audioStep, PETAL.shut);
+  // Over the tip of the longest petal: with a species in hand that is its loudest hour.
+  const mine = held >= 0 ? traceOf(a, held) : null;
+  const loud = mine ? mine.loud : 7;
+  const [tipR, tipY] = petalAt(
+    (mine ? Math.max(...a.hourly.audio) : a.hourly.audio[7]) * DIAL.audioStep,
+    PETAL.shut
+  );
   const out: Label[] = [
     {
       id: 'rise',
@@ -181,23 +186,25 @@ function dial(a: Archive): Label[] {
       side: 'left',
       opens: 'set',
     },
-    {
+  ];
+  if (loud >= 0)
+    out.push({
       id: 'heard',
-      at: pin(7 * 60 + 5, tipR, tipY + 0.6),
-      text: 'Услышано',
-      note: 'по 10 минут в час',
+      at: pin(loud * 60 + 5, tipR, tipY + 0.6),
+      text: mine ? 'Его голос' : 'Услышано',
+      note: mine ? `чаще всего в ${loud} ч` : 'по 10 минут в час',
       lifts: [4, 24],
       opens: 'heard',
-    },
-    {
+    });
+  if (!mine || mine.seen)
+    out.push({
       id: 'seen',
-      at: pin(100, DIAL.outer + 1, 2),
-      text: 'Увидено',
-      note: 'камеры, без перерыва',
+      at: pin(mine ? mine.watched * 60 + 30 : 100, DIAL.outer + 1, 2),
+      text: mine ? 'Его снимки' : 'Увидено',
+      note: mine ? `чаще всего в ${mine.watched} ч` : 'камеры, без перерыва',
       lifts: [2, 20],
       opens: 'seen',
-    },
-  ];
+    });
   for (let h = 0; h < 24; h += 3) {
     out.push({
       id: `h${h}`,
@@ -449,7 +456,7 @@ function namesFor(a: Archive, act: ActKey, held: number): Label[] {
     case 'stations':
       return [...stations(a, true), ...places(a)];
     case 'dial':
-      return dial(a);
+      return dial(a, held);
     case 'season':
       return season(a);
     case 'choir':

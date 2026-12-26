@@ -70,6 +70,7 @@ uniform float uPicked, uSpread, uAloft;
 // What is chosen, and how far the choice has taken hold.
 uniform vec2 uDayPoint, uDayCursor, uSpecies, uStation, uKind, uSweep;
 uniform vec2 uWindow;
+uniform float uPetal[24]; // how long each hour's petal stands against its full length
 ${PLUCK}
 ${LEAN}
 uniform float uSpin, uWhirl, uAspect;
@@ -140,7 +141,8 @@ void place(){
   // On a petal, it goes out with the petal.
   if (aAxis.x < 0.0 && aAxis.z == 0.0) {
     vec2 shut = petalAt(aAxis.y, leanOf(0.0, vec2(-1.0, 0.0)));
-    vec2 open = petalAt(aAxis.y, leanOf(-aAxis.x - 1.0, uSweep));
+    // A petal folded to one species takes its grains in with it.
+    vec2 open = petalAt(aAxis.y * uPetal[int(-aAxis.x - 0.5)], leanOf(-aAxis.x - 1.0, uSweep));
     pos += vec3(normalize(pos.xz) * (open.x - shut.x), open.y - shut.y).xzy * uWhirl;
   }
 
@@ -215,7 +217,7 @@ void place(){
   if (uSpecies.y > 0.0) {
     float hit = step(abs(aSpecies - uSpecies.x), 0.5);
     alpha *= mix(1.0, mix(0.06, 1.0, hit), uSpecies.y);
-    size *= mix(1.0, mix(0.8, 1.5, hit), uSpecies.y);
+    size *= mix(1.0, mix(0.8, 1.8, hit), uSpecies.y);
   }
   alpha *= mix(1.0, mix(0.07, 1.0, step(abs(aStation - uStation.x), 0.5)), uStation.y);
   alpha *= mix(1.0, mix(0.04, 1.0, step(abs(aKind - uKind.x), 0.5)), uKind.y);

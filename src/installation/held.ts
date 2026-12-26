@@ -20,6 +20,12 @@ export interface Trace {
   /** Records in each hour of the day, and the fullest of them. */
   hours: number[];
   peak: number;
+  /** Voices in each hour of the day, and the hour it sang in most; -1 if it never sang. */
+  sung: number[];
+  loud: number;
+  /** Photographs in each ten minutes of the day, and the hour it was seen in most. */
+  shots: Uint16Array;
+  watched: number;
   /** Records on each day of the survey. */
   days: number[];
   dayCount: number;
@@ -49,6 +55,10 @@ export function traceOf(archive: Archive, species: number): Trace {
     top: -1,
     hours: Array.from({ length: 24 }, () => 0),
     peak: 0,
+    sung: Array.from({ length: 24 }, () => 0),
+    loud: -1,
+    shots: new Uint16Array(144),
+    watched: -1,
     days: Array.from({ length: days }, () => 0),
     dayCount: 0,
     first: -1,
@@ -60,8 +70,13 @@ export function traceOf(archive: Archive, species: number): Trace {
     if (archive.sp[i] !== species) continue;
     const hour = Math.min(23, Math.floor(archive.minute[i] / 60));
     t.total += 1;
-    if (archive.src[i] === 1) t.seen += 1;
-    else t.heard += 1;
+    if (archive.src[i] === 1) {
+      t.seen += 1;
+      t.shots[Math.min(143, Math.floor(archive.minute[i] / 10))] += 1;
+    } else {
+      t.heard += 1;
+      t.sung[hour] += 1;
+    }
     t.stations[archive.st[i]] += 1;
     t.hours[hour] += 1;
     t.days[archive.day[i]] += 1;
@@ -73,6 +88,11 @@ export function traceOf(archive: Archive, species: number): Trace {
   if (t.total) {
     t.top = most(t.stations);
     t.peak = most(t.hours);
+    if (t.heard) t.loud = most(t.sung);
+    if (t.seen)
+      t.watched = most(
+        t.hours.map((_, h) => t.shots.slice(h * 6, h * 6 + 6).reduce((a, n) => a + n, 0))
+      );
     t.best = most(t.days);
     t.first = t.days.findIndex(Boolean);
     t.last = days - 1 - [...t.days].reverse().findIndex(Boolean);
@@ -105,7 +125,11 @@ export function heldLine(archive: Archive, t: Trace, act: ActKey): string {
     case 'stations':
       return `Горят фонари тех дней, когда вид записан: ${plural(t.dayCount, 'день', 'дня', 'дней')} на ${plural(t.places, 'станции', 'станциях', 'станциях')}.`;
     case 'dial':
-      return `В каждом лепестке светится его доля часа. Чаще всего — в ${t.peak} ч: ${records(t.hours[t.peak])}.`;
+      return t.heard && t.seen
+        ? `Цветок сложился по его суткам: лепестки — голос, чаще всего в ${t.loud} ч; тычинки — снимки, чаще всего в ${t.watched} ч.`
+        : t.heard
+          ? `Цветок сложился по его суткам: чаще всего он пел в ${t.loud} ч — ${records(t.sung[t.loud])}.`
+          : `Голоса его нет, и лепестки сложены. Остались тычинки — его снимки, чаще всего в ${t.watched} ч.`;
     case 'season':
       return t.dayCount === 1
         ? `На пластинке светится его единственный день — ${formatDate(archive, t.first)}.`

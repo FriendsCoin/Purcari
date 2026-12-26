@@ -12,13 +12,15 @@ import {
   CustomBlending,
   DoubleSide,
   Group,
+  type LineSegments,
+  type Material,
   Mesh,
   OneFactor,
   OneMinusSrcAlphaFactor,
   ShaderMaterial,
 } from 'three';
 import type { Archive } from '../data';
-import { DIAL, PETAL, STAMEN, hourAngle, petalSpan, stamenAt } from '../layouts';
+import { DIAL, PETAL, STAMEN, hourAngle, stamenAt } from '../layouts';
 import { INK, hourColor } from '../theme';
 import { skyAt } from '../world';
 import { Lines } from './lines';
@@ -51,9 +53,11 @@ export function buildCorolla(archive: Archive) {
   const deep: number[] = [];
   const index: number[] = [];
   const c = new Color();
+  /** The longest petal there is: the fullest hour of a species in hand is as long. */
+  const top = Math.max(...archive.hourly.audio) * DIAL.audioStep;
   archive.hourly.audio.forEach((count, hour) => {
+    // An hour nobody sang in has a petal too, of no length: one species may yet fill it.
     const long = count * DIAL.audioStep;
-    if (!long) return;
     hourColor(hour + 0.1, c);
     const { mid, zenith } = skyAt(hour + 0.1);
     const root = mid.clone().lerp(zenith, 0.45);
@@ -62,7 +66,7 @@ export function buildCorolla(archive: Archive) {
       const t = j / ALONG;
       for (let i = 0; i <= ACROSS; i += 1) {
         const u = (i / ACROSS) * 2 - 1;
-        at.push(hourAngle(hour * 60 + 5) + u * petalSpan(t, long), t * long, u);
+        at.push(hourAngle(hour * 60 + 5), t, u);
         hourly.push(hour, long);
         tint.push(c.r, c.g, c.b);
         deep.push(root.r, root.g, root.b);
@@ -74,7 +78,7 @@ export function buildCorolla(archive: Archive) {
     }
   });
   const g = new BufferGeometry();
-  // Angle, distance along the petal, and side: the shader bends it from there.
+  // Angle of its hour, share of its length, and side: the shader bends it from there.
   g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
   g.setAttribute('aHour', new BufferAttribute(new Float32Array(hourly), 2));
   g.setAttribute('aTint', new BufferAttribute(new Float32Array(tint), 3));
@@ -86,10 +90,13 @@ export function buildCorolla(archive: Archive) {
     uTime: { value: 0 },
     /** Hour of the petal pointed at, or −1. */
     uPoint: { value: new Choice() },
-    /** The species in hand, and how far up each hour's petal its light goes. */
-    uOnly: { value: new Choice() },
+    /** How far the flower has folded to the day of the species in hand, and that day. */
+    uHeld: { value: 0 },
     uMine: { value: new Float32Array(24) },
   };
+  /** The day the flower is folding to: each hour against the fullest. */
+  const goal = new Float32Array(24);
+  let held = false;
   const petals = new Mesh(
     g,
     new ShaderMaterial({
@@ -104,24 +111,32 @@ export function buildCorolla(archive: Archive) {
         attribute vec2 aHour;
         attribute vec3 aTint, aDeep;
         uniform vec2 uNow;
-        uniform float uLevel, uTime;
+        uniform float uLevel, uTime, uHeld;
         uniform float uMine[24];
         varying vec3 vTint, vDeep, vP;
         varying vec2 vAt;
-        varying float vNear, vHour, vMine;
+        varying float vNear, vHour;
         ${LEAN}
+        /** Half of a petal's width at a share of its length: petalSpan of the layouts. */
+        float spanOf(float t, float reach){
+          return (min(2.75, 0.45 + 0.42 * reach) / ${f(DIAL.inner)})
+            * (0.46 + 0.54 * sin(min(1.0, t / 0.5) * 1.5707963))
+            * pow(max(1.0 - pow(max(t, 0.0), 2.3), 0.0), 0.85);
+        }
         void main(){
           float hour = aHour.x;
           float lean = leanOf(hour, uNow);
           vNear = (lean - ${f(PETAL.shut)}) / ${f(PETAL.open - PETAL.shut)};
           vHour = hour;
-          vMine = uMine[int(hour + 0.5)];
+          // With a species in hand every petal is as long as that species sang in its hour.
+          float reach = mix(aHour.y, ${f(top)} * uMine[int(hour + 0.5)], uHeld);
           // They come up one after another, and stir a little.
           float up = smoothstep(0.0, 0.5, uLevel * 1.5 - hour / 24.0);
           lean += 0.02 * sin(uTime * 0.8 + hour * 1.9);
-          vec2 q = petalAt(position.y * up, lean);
-          vec3 p = vec3(cos(position.x) * q.x, q.y, sin(position.x) * q.x);
-          vAt = vec2(position.z, position.y / aHour.y);
+          vec2 q = petalAt(position.y * reach * up, lean);
+          float turn = position.x + position.z * spanOf(position.y, reach);
+          vec3 p = vec3(cos(turn) * q.x, q.y, sin(turn) * q.x);
+          vAt = vec2(position.z, position.y);
           vTint = aTint;
           vDeep = aDeep;
           vec4 w = modelMatrix * vec4(p, 1.0);
@@ -129,11 +144,11 @@ export function buildCorolla(archive: Archive) {
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
       fragmentShader: /* glsl */ `
-        uniform vec2 uPoint, uOnly;
-        uniform float uLevel, uTime;
+        uniform vec2 uPoint;
+        uniform float uLevel, uTime, uHeld;
         varying vec3 vTint, vDeep, vP;
         varying vec2 vAt;
-        varying float vNear, vHour, vMine;
+        varying float vNear, vHour;
         float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         float noise(vec2 p){
           vec2 i = floor(p), f = fract(p);
@@ -153,9 +168,8 @@ export function buildCorolla(archive: Archive) {
           float rim = smoothstep(0.82, 1.0, side) * (0.35 + 0.65 * t);
           float lit = 0.62 + 1.0 * vNear;
           lit *= mix(1.0, abs(uPoint.x - vHour) < 0.5 ? 1.5 : 0.65, uPoint.y);
-          // Of a species in hand only its own hours are lit, as far up as it was heard in them.
-          float own = step(0.001, vMine) * (1.0 - smoothstep(vMine - 0.04, vMine + 0.04, t));
-          lit *= mix(1.0, mix(0.28, 1.5, own), uOnly.y);
+          // Folded to one species the flower is fewer petals, and they are lit the more.
+          lit *= 1.0 + 0.3 * uHeld;
           // The sky of its hour at the root, the light of it at the tip.
           vec3 body = mix(vDeep * 1.5 + vTint * 0.06, vTint * (0.55 + 0.45 * vTint), smoothstep(0.02, 0.72, t + (silk - 0.5) * 0.22));
           // At noon that light is white, and white silk is a blank: by day the petal keeps
@@ -170,8 +184,8 @@ export function buildCorolla(archive: Archive) {
           float a = (0.2 + 0.32 * t + 0.2 * rim) * (0.8 + 0.2 * vNear);
           // The clay behind would turn that blue to grey.
           a = mix(a, 0.5 + 0.25 * t, noon);
-          a *= mix(1.0, mix(0.6, 1.35, own), uOnly.y);
-          c += vec3(1.0, 0.76, 0.4) * own * uOnly.y * (0.16 + 0.2 * vein + 0.34 * rim);
+          a *= 1.0 + 0.25 * uHeld;
+          c += vec3(1.0, 0.76, 0.4) * uHeld * (0.05 + 0.16 * vein + 0.3 * rim);
           float foot = smoothstep(-0.02, 0.14, t);
           c *= foot;
           a *= foot;
@@ -183,28 +197,81 @@ export function buildCorolla(archive: Archive) {
   petals.renderOrder = 7;
   group.add(petals);
 
-  const threads = new Lines();
   const seen = new Int32Array(144);
   for (let i = 0; i < archive.count; i += 1)
     if (archive.src[i] === 1) seen[Math.floor(archive.minute[i] / 10)] += 1;
-  seen.forEach((many, bin) => {
-    if (many) threads.add(stamenAt(bin, 0), stamenAt(bin, many - 0.4), INK.ember, 0.34);
-  });
-  threads.path(
+  /** Stamens: the photographs of every ten minutes of the day. */
+  const stems = (has: (bin: number) => boolean, level: number) => {
+    const l = new Lines();
+    seen.forEach((many, bin) => {
+      if (many && has(bin)) l.add(stamenAt(bin, 0), stamenAt(bin, many - 0.4), INK.ember, level);
+    });
+    return l.build();
+  };
+  const everyone = stems(() => true, 0.34);
+  group.add(everyone);
+  const ring = new Lines();
+  ring.path(
     t => [Math.cos(t * Math.PI * 2) * STAMEN.r, 0, Math.sin(t * Math.PI * 2) * STAMEN.r],
     220,
     INK.ember,
     0.16
   );
-  group.add(threads.build());
+  group.add(ring.build());
+  /** The stamens a species in hand was photographed on. */
+  let own: LineSegments | null = null;
+  const drop = () => {
+    if (!own) return;
+    group.remove(own);
+    own.geometry.dispose();
+    (own.material as Material).dispose();
+    own = null;
+  };
 
   return {
     group,
     uniforms,
-    /** The hours of one species, each against its fullest. */
-    only(hours: number[]) {
-      const top = Math.max(1, ...hours);
-      hours.forEach((n, h) => (uniforms.uMine.value[h] = n ? 0.12 + 0.88 * (n / top) : 0));
+    /**
+     * Folds the flower to one species: the hours it sang in, each against its fullest,
+     * and the ten-minute stretches it was photographed in. Null opens it to everyone again.
+     */
+    only(sung: ArrayLike<number> | null, shots?: ArrayLike<number>) {
+      held = sung !== null;
+      if (!sung) return;
+      const most = Math.max(1, ...Array.from(sung));
+      for (let h = 0; h < 24; h += 1) goal[h] = sung[h] ? 0.12 + 0.88 * (sung[h] / most) : 0;
+      drop();
+      own = stems(bin => (shots?.[bin] ?? 0) > 0, 0.6);
+      own.userData.level = uniforms.uHeld.value;
+      group.add(own);
     },
+    /** One species' flower grows out of another's, and out of everyone's. */
+    tick(delta: number) {
+      const u = uniforms;
+      u.uHeld.value += ((held ? 1 : 0) - u.uHeld.value) * (1 - Math.exp(-delta * 4));
+      if (u.uHeld.value < 0.002 && !held) u.uHeld.value = 0;
+      const k = 1 - Math.exp(-delta * 6);
+      for (let h = 0; h < 24; h += 1) u.uMine.value[h] += (goal[h] - u.uMine.value[h]) * k;
+      everyone.userData.level = 1 - 0.8 * u.uHeld.value;
+      if (own) own.userData.level = u.uHeld.value;
+      if (own && !held && u.uHeld.value === 0) drop();
+    },
+    /** How long each petal stands now against its length with everyone in it. */
+    scale(out: Float32Array) {
+      const folded = uniforms.uHeld.value;
+      archive.hourly.audio.forEach((count, h) => {
+        const long = count * DIAL.audioStep;
+        out[h] = long > 0 ? 1 + ((top * uniforms.uMine.value[h]) / long - 1) * folded : 1;
+      });
+    },
+    /** As many voices as each petal is long for now: where a hand finds it. */
+    voices(out: number[]) {
+      const folded = uniforms.uHeld.value;
+      archive.hourly.audio.forEach((count, h) => {
+        const mine = (top / DIAL.audioStep) * uniforms.uMine.value[h];
+        out[h] = count + (mine - count) * folded;
+      });
+    },
+    dispose: drop,
   };
 }
