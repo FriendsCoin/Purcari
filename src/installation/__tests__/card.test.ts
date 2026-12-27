@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 interface Card {
   configResolved: (config: { base: string }) => void;
-  transformIndexHtml: { handler: (html: string) => string };
+  transformIndexHtml: { handler: (html: string, page: { path: string }) => string };
 }
 // Belongs to the build, which has a tsconfig of its own.
 const { card } = jest.requireActual<{ card: (o: { alone: boolean }) => Card }>(
@@ -18,7 +18,9 @@ const page = (file: string, base: string, vars: Record<string, string> = {}, alo
   process.env = { ...vars };
   const plugin = card({ alone });
   plugin.configResolved({ base });
-  return plugin.transformIndexHtml.handler(readFileSync(resolve(root, file), 'utf8'));
+  return plugin.transformIndexHtml.handler(readFileSync(resolve(root, file), 'utf8'), {
+    path: `/${file}`,
+  });
 };
 const said = (html: string, key: string) =>
   new RegExp(`(?:name|property)="${key}" content="([^"]*)"`).exec(html)?.[1];
@@ -35,6 +37,10 @@ describe('what a link to the piece shows', () => {
     expect(said(html, 'og:title')).toBe('Purcari — Живой архив');
     expect(said(html, 'og:description')).toBe(said(html, 'description'));
     expect(said(html, 'description')?.length).toBeLessThan(200);
+  });
+
+  it.each(['indoor.html', 'outdoor.html', 'pocket.html'])('leaves %s its own', file => {
+    expect(page(file, '/')).toBe(readFileSync(resolve(root, file), 'utf8'));
   });
 
   it('gives the picture by its whole address where the address is known', () => {

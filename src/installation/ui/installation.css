@@ -1,2349 +1,1049 @@
 /*
- * The scene is the page. Type is set the way a natural-history plate is: a
- * nineteenth-century book face for names and figures, a plain sans for anything
- * you operate. Nothing on screen is smaller than 12px or fainter than it can be
- * read across a room.
+ * Installation chrome.
+ *
+ * Deliberately not Tailwind: this is a fixed-resolution kiosk piece with a small,
+ * highly specific type system, and the utility classes fight that. Montserrat is
+ * the Purcari house face; the display serif carries the poetic register.
+ *
+ * Fonts are declared with system fallbacks and no network requests — installation
+ * machines are frequently offline, and a missing webfont must never blank a wall.
  */
 
-.piece {
-  --lime: #f1ebdf;
-  --soft: rgba(241, 235, 223, 0.78);
-  --rule: rgba(241, 235, 223, 0.24);
-  --amber: #ffb65c;
-  --ember: #ff8a5e;
-  --doubt: #bfa3e6;
-  --page: rgba(13, 14, 22, 0.95);
-  --book: 'Old Standard TT', 'Times New Roman', serif;
-  --sans: 'Golos', system-ui, sans-serif;
-  --edge: clamp(18px, 3vw, 44px);
-  /* What a phone keeps for its notch and its home bar. */
-  --left: max(var(--edge), env(safe-area-inset-left, 0px));
-  --right: max(var(--edge), env(safe-area-inset-right, 0px));
-  --above: env(safe-area-inset-top, 0px);
-  --below: env(safe-area-inset-bottom, 0px);
+:root {
+  --void: #05040a;
+  --cellar: #0b0812;
+  --sediment: #150b18;
+  --garnet: #5e0b2a;
+  --wine: #8c1338;
+  --gold: #c9a227;
+  --foil: #e8c86a;
+  --candle: #ffe9b0;
+  --bronze: #aa7d50;
+  --navy: #202f61;
+  --bone: #ede6d6;
+  --parchment: #c7bca5;
+  --ash: #7a7264;
 
+  --display: 'Cormorant Garamond', 'Didot', 'Playfair Display', Georgia, serif;
+  --body: 'Montserrat', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --mono: 'JetBrains Mono', 'SF Mono', ui-monospace, 'Courier New', monospace;
+
+  /* Touch targets on a kiosk must clear a gloved fingertip. */
+  --touch: 72px;
+}
+
+.inst-root {
   position: fixed;
   inset: 0;
+  background: var(--void);
+  color: var(--bone);
+  font-family: var(--body);
   overflow: hidden;
-  background: #0b0e1a;
-  color: var(--lime);
-  font: 400 15px/1.5 var(--sans);
-  -webkit-font-smoothing: antialiased;
+  /* Kiosk hygiene: no text selection, no callouts, no rubber-band scroll. */
+  user-select: none;
+  -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
-}
-
-.piece *,
-.piece *::before {
-  box-sizing: border-box;
-}
-
-.piece canvas {
-  display: block;
   touch-action: none;
-  -webkit-touch-callout: none;
-  -webkit-user-select: none;
-  user-select: none;
-  cursor: grab;
-  opacity: 0;
-  transition: opacity 0.9s;
+  cursor: none;
 }
 
-.piece.is-drawn canvas {
-  opacity: 1;
-}
-
-/* The dusk the piece opens on, until it is drawn. */
-.piece:not(.is-drawn, .piece--still) {
-  background: linear-gradient(
-    #0c1c4a,
-    #3a3166 20%,
-    #8d4a70 36%,
-    #a9596f 46%,
-    #55354f 48%,
-    #1b1a30 66%,
-    #0b0e1a
-  );
-}
-
-/* The doors stand there from the first moment and are pushed open when there is a way in. */
-.is-coming .caption__enter button {
-  opacity: 0.5;
-  cursor: progress;
-  animation: breathe 2.4s ease-in-out infinite alternate;
-}
-
-@keyframes breathe {
-  from {
-    opacity: 0.3;
-  }
-  to {
-    opacity: 0.6;
-  }
-}
-
-.piece :where(h1, h2, h3, p, dl, dd, ul, figure) {
-  margin: 0;
-  padding: 0;
-}
-
-.piece ul {
-  list-style: none;
-}
-
-.piece :where(button) {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.piece :focus-visible {
-  outline: 2px solid var(--amber);
-  outline-offset: 3px;
-}
-
-.piece--still {
-  display: grid;
-  place-items: center;
-  padding: var(--edge);
-  text-align: center;
-}
-
-.piece--still p {
-  max-width: 44ch;
-  font: 400 22px/1.4 var(--book);
-}
-
-/* Only as much shade as the caption needs to be read. */
-.shade {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse 62% 66% at 0% 100%, rgba(8, 9, 18, 0.78), transparent 72%),
-    linear-gradient(to top, rgba(8, 9, 18, 0.6), transparent 17%),
-    linear-gradient(to bottom, rgba(8, 9, 18, 0.42), transparent 13%);
-}
-
-/* ------------------------------------------------------------------- top */
-
-.top {
-  position: absolute;
-  top: calc(var(--edge) * 0.7 + var(--above));
-  left: var(--left);
-  right: var(--right);
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 20px;
-  pointer-events: none;
-  /* By day the sky behind it is as light as the words are. */
-  text-shadow: 0 0 14px rgba(8, 9, 18, 0.55);
-}
-
-.top__name {
-  font: italic 400 22px/1 var(--book);
-}
-
-.top__do {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 4px 22px;
-  pointer-events: auto;
-}
-
-.top__do button {
-  padding: 8px 0;
-  font-size: 14px;
-  color: var(--soft);
-  border-bottom: 1px solid transparent;
-  transition: color 0.2s;
-}
-
-.top__do button:hover {
-  color: var(--lime);
-}
-
-.top__do button[aria-pressed='true'] {
-  color: var(--amber);
-  border-color: currentColor;
-}
-
-/* --------------------------------------------------------------- caption */
-
-.caption {
-  position: absolute;
-  left: var(--left);
-  bottom: calc(var(--edge) * 0.6 + 74px + var(--below));
-  width: min(30rem, calc(100vw - var(--left) - var(--right)));
-  pointer-events: none;
-}
-
-/* One set of words goes before the next one comes, line after line. */
-.caption--left {
-  animation: leave 0.5s cubic-bezier(0.5, 0, 0.8, 0.6) both;
-}
-
-.caption--come > * {
-  animation: rise 1.4s 0.42s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-
-.caption--come > :nth-child(2) {
-  animation-delay: 0.54s;
-}
-
-.caption--come > :nth-child(n + 3) {
-  animation-delay: 0.68s;
-}
-
-.caption__title {
-  font: 400 clamp(46px, 6.4vw, 104px) / 0.94 var(--book);
-  letter-spacing: -0.022em;
-  text-wrap: balance;
-}
-
-.caption__line {
-  margin-top: 0.9em;
-  font-size: 17px;
-  line-height: 1.5;
-  max-width: 27em;
-  text-wrap: pretty;
-  /* The moon's path on the water runs under these words. */
-  text-shadow:
-    0 0 3px rgba(8, 9, 18, 0.7),
-    0 0 14px rgba(8, 9, 18, 0.75);
-}
-
-.caption dl {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px 34px;
-  margin-top: 22px;
-}
-
-.caption dt {
-  font: 400 34px/1 var(--book);
-  font-variant-numeric: lining-nums;
-}
-
-.caption dd {
-  margin-top: 5px;
-  max-width: 11em;
-  font-size: 13px;
-  line-height: 1.3;
-  color: var(--soft);
-}
-
-/* The species in hand: its name under the scene's, and the way to let it go. */
-.caption__held {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8px 16px;
-  margin-top: 0.8em;
-  pointer-events: auto;
-}
-
-.caption--come > .caption__held.is-taken {
-  animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-
-.caption__held > span:first-child {
-  /* The name has the line to itself: what is done with it always stands under it. */
-  flex: 0 0 100%;
-  font: 400 27px/1.1 var(--book);
-  color: var(--amber);
-  text-shadow: 0 0 14px rgba(8, 9, 18, 0.75);
-}
-
-.caption__held em {
-  margin-left: 0.25em;
-  font-size: 0.62em;
-  color: var(--soft);
-}
-
-.caption__held button {
-  padding: 6px 12px;
-  border: 1px solid var(--rule);
-  font-size: 13px;
-}
-
-.caption__held button:hover {
-  border-color: var(--lime);
-}
-
-/* One species gives way to the next in the book, without letting go. */
-.caption__turn {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.caption__held .caption__turn button {
-  width: 32px;
-  padding: 3px 0 7px;
-  font: 400 20px/1 var(--sans);
-  color: var(--lime);
-}
-
-.caption__held .caption__turn small {
-  min-width: 5.6em;
-  font: 400 12px/1 var(--sans);
-  color: var(--soft);
-  text-align: center;
-  text-shadow: 0 0 10px rgba(8, 9, 18, 0.8);
-  font-variant-numeric: tabular-nums;
-}
-
-.caption__held + .caption__line {
-  margin-top: 0.45em;
-}
-
-/* The record is played from here. */
-.caption__play {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-top: 18px;
-  pointer-events: auto;
-}
-
-/* Wide, the moon says for itself that it can be led. */
-.caption__moon {
-  display: none;
-}
-
-/* Whose voice the needle has just passed, written beside the needle and going round with it. */
-.needle-tag {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 3;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.needle-tag.is-down {
-  visibility: visible;
-}
-
-.needle-tag span {
-  position: absolute;
-  bottom: 20px;
-  left: 18px;
-  font: italic 400 19px/1.2 var(--book);
-  color: #ffe2b2;
-  white-space: nowrap;
-  text-shadow:
-    0 0 22px rgba(8, 9, 18, 0.95),
-    0 0 10px rgba(8, 9, 18, 0.95),
-    0 0 3px rgba(8, 9, 18, 0.9);
-  opacity: 0;
-  transition: opacity 0.9s ease;
-}
-
-.needle-tag.is-said span {
-  opacity: 1;
-  transition-duration: 0.12s;
-}
-
-.needle-tag--back span {
-  right: 18px;
-  left: auto;
-}
-
-.moon {
-  --r: 26px;
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 3;
-  visibility: hidden;
-}
-
-.moon.is-out {
-  visibility: visible;
-}
-
-/* The handle: a ring a little off the moon, with a mark on either side to say which way. */
-.moon__disc {
-  position: absolute;
-  top: calc(var(--r) * -1 - 15px);
-  left: calc(var(--r) * -1 - 15px);
-  width: calc(var(--r) * 2 + 30px);
-  height: calc(var(--r) * 2 + 30px);
-  padding: 0;
-  border: 1px solid rgba(244, 238, 226, 0.22);
-  border-radius: 50%;
-  cursor: grab;
-  touch-action: none;
-  transition: border-color 0.3s ease;
-}
-
-.moon__disc::before,
-.moon__disc::after {
-  content: '‹';
-  position: absolute;
-  top: 50%;
-  left: -18px;
-  font: 400 22px/1 var(--book);
-  color: rgba(244, 238, 226, 0.8);
-  transform: translateY(-54%);
-}
-
-.moon__disc::after {
-  content: '›';
-  right: -18px;
-  left: auto;
-}
-
-.moon__disc:hover,
-.moon__disc:focus-visible,
-.moon.is-held .moon__disc {
-  border-color: rgba(255, 226, 178, 0.75);
-}
-
-.moon__disc:active {
-  cursor: grabbing;
-}
-
-.moon__said {
-  position: absolute;
-  bottom: calc(var(--r) + 22px);
-  left: var(--aside, 0);
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.2;
-  white-space: nowrap;
-  color: rgba(244, 238, 226, 0.7);
-  text-shadow:
-    0 0 22px rgba(8, 9, 18, 0.8),
-    0 0 10px rgba(8, 9, 18, 0.95),
-    0 0 3px rgba(8, 9, 18, 0.9);
-  pointer-events: none;
-  transform: translateX(-50%);
-}
-
-.moon__said strong {
-  font: italic 400 19px/1.1 var(--book);
-  color: #ffe2b2;
-}
-
-.reading {
-  position: absolute;
-  left: 0;
-  bottom: calc(100% + 14px);
-  font: 400 28px/1 var(--book);
-  color: var(--amber);
-  font-variant-numeric: tabular-nums lining-nums;
-}
-
-.caption__enter {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 30px;
-  pointer-events: auto;
-}
-
-/* Only for those who will find no wheel and no keys. */
-.caption__how {
-  display: none;
-  width: 100%;
-  font-size: 14px;
-  color: var(--soft);
-}
-
-@media (pointer: coarse) {
-  .caption__how {
-    display: block;
-  }
-
-  .top__do button {
-    padding: 12px 0;
-  }
-}
-
-.caption__enter button {
-  padding: 14px 24px;
-  border: 1px solid var(--rule);
-  font-size: 16px;
-  transition:
-    background 0.25s,
-    color 0.25s,
-    border-color 0.25s;
-}
-
-.caption__enter button:hover {
-  border-color: var(--lime);
-}
-
-.caption__enter .primary {
-  background: var(--lime);
-  border-color: var(--lime);
-  color: #14121a;
-}
-
-.caption__enter .primary:hover {
-  background: var(--amber);
-  border-color: var(--amber);
-}
-
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-}
-
-@keyframes leave {
-  to {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-}
-
-/* ----------------------------------------------------------------- score */
-
-.score {
-  position: absolute;
-  left: var(--left);
-  right: var(--right);
-  bottom: calc(var(--edge) * 0.6 + var(--below));
-  display: flex;
-  align-items: center;
-  gap: 6px clamp(14px, 1.9vw, 30px);
-  border-top: 1px solid var(--rule);
-}
-
-.score button {
-  position: relative;
-  padding: 15px 0 13px;
-  font-size: 15px;
-  white-space: nowrap;
-  color: var(--soft);
-  transition: color 0.2s;
-}
-
-.score button:hover {
-  color: var(--lime);
-}
-
-.score button[aria-current]::before {
-  content: '';
-  position: absolute;
-  top: -1px;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--lime);
-}
-
-.score button[aria-current] {
-  color: var(--lime);
-}
-
-.score__bar {
-  position: absolute;
-  top: -1px;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--amber);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 0.1s linear;
-}
-
-.score .score__auto {
-  margin-left: auto;
-  font-size: 13px;
-}
-
-/* ---------------------------------------------------------------- labels */
-
-.labels {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.label {
-  position: absolute;
-  top: 0;
-  left: 0;
-  visibility: hidden;
-  opacity: 0;
-  font-size: 14px;
-  line-height: 1.2;
-  white-space: nowrap;
-  text-shadow:
-    0 0 22px rgba(8, 9, 18, 0.8),
-    0 0 10px rgba(8, 9, 18, 0.95),
-    0 0 3px rgba(8, 9, 18, 0.9);
-}
-
-/* A breath of dusk behind the words, for the morning sky. */
-.label::before {
-  content: '';
-  position: absolute;
-  inset: -10px -18px;
-  z-index: -1;
-  background: radial-gradient(closest-side, rgba(16, 13, 24, 0.36), rgba(16, 13, 24, 0));
-}
-
-.label small {
-  display: block;
-  margin-top: 2px;
-  font-size: 12.5px;
-  color: rgba(244, 238, 226, 0.86);
-}
-
-.label--place {
-  font: italic 400 20px/1.1 var(--book);
-}
-
-.label--place small {
-  font: 400 12.5px/1.2 var(--sans);
-}
-
-.label--quiet {
-  font-size: 13px;
-  color: var(--soft);
-}
-
-.label--lost {
-  color: #cbb3ee;
-}
-
-.label--center {
-  text-align: center;
-}
-
-.label--lifted::after {
-  content: '';
-  position: absolute;
-  left: calc(50% + var(--off, 0px));
-  top: calc(100% + 4px);
-  width: 1px;
-  height: var(--stem, 0);
-  background: currentColor;
-  opacity: 0.55;
-}
-
-.label--hung::after {
-  top: auto;
-  bottom: calc(100% + 4px);
-}
-
-/* The name of whoever is singing, over them. */
-.voice {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 3;
-  visibility: hidden;
-  opacity: 0;
-  padding: 0 12px 26px;
-  white-space: nowrap;
-  pointer-events: none;
-  text-shadow:
-    0 0 26px rgba(8, 9, 18, 0.95),
-    0 0 12px rgba(8, 9, 18, 0.95),
-    0 0 3px rgba(8, 9, 18, 0.9);
-}
-
-/* The pole stands on the singer, wherever there was room to put the name. */
-.voice::before {
-  position: absolute;
-  top: var(--under, 0);
-  bottom: 0;
-  left: var(--pole, 0);
-  width: 1px;
-  content: '';
-  background: rgba(255, 226, 178, 0.6);
-}
-
-.voice i {
-  display: block;
-  height: 23px;
-  margin-top: 5px;
-}
-
-.voice svg {
-  fill: none;
-  stroke: rgba(255, 226, 178, 0.32);
-  stroke-width: 1.3;
-}
-
-.voice .on {
-  stroke: #ffe2b2;
-  animation: heard 3.2s linear forwards;
-}
-
-@keyframes heard {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-
-  to {
-    clip-path: inset(0);
-  }
-}
-
-.voice--back {
-  text-align: right;
-}
-
-.voice span {
-  display: block;
-  font: italic 400 24px/1.1 var(--book);
-}
-
-.voice small {
-  display: block;
-  margin-top: 3px;
-  font-size: 13px;
-  color: rgba(244, 238, 226, 0.86);
-}
-
-.tip {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 4;
-  font: italic 400 19px/1.15 var(--book);
-  pointer-events: none;
-  white-space: nowrap;
-  text-shadow:
-    0 0 22px rgba(8, 9, 18, 0.9),
-    0 0 10px rgba(8, 9, 18, 0.95),
-    0 0 3px rgba(8, 9, 18, 0.9);
-}
-
-.tip small {
-  display: block;
-  margin-top: 2px;
-  font: 400 12.5px/1.3 var(--sans);
-  color: rgba(244, 238, 226, 0.86);
-}
-
-/* ------------------------------------------------------- open points, ledger */
-
-.x {
-  position: absolute;
-  top: 10px;
-  right: 12px;
-  width: 36px;
-  height: 36px;
-  font: 400 26px/1 var(--sans) !important;
-  color: var(--soft) !important;
-}
-
-.x:hover {
-  color: var(--lime) !important;
-}
-
-.act-button {
-  padding: 9px 14px;
-  border: 1px solid var(--rule);
-  font-size: 14px;
-}
-
-.act-button:hover {
-  border-color: var(--lime);
-}
-
-.caption {
-  transition: opacity 0.45s;
-}
-
-.is-telling .caption {
-  opacity: 0;
-}
-
-.leaf-layer {
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  overflow: hidden;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.22s;
-}
-
-.leaf-layer.is-open {
-  opacity: 1;
-}
-
-.leaf-line {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  fill: none;
-  stroke: rgba(255, 238, 208, 0.62);
-  stroke-width: 1;
-}
-
-.leaf-mark,
-.leaf-says {
-  position: absolute;
-  top: 0;
-  left: 0;
-  font-size: 12.5px;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  text-shadow:
-    0 0 10px rgba(8, 9, 18, 0.95),
-    0 0 3px rgba(8, 9, 18, 0.9);
-}
-
-.leaf-mark {
-  color: rgba(244, 238, 226, 0.8);
-}
-
-.leaf-says {
-  color: var(--amber);
-  font-size: 13.5px;
-}
-
-.leaf {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 21.5rem;
-  text-shadow:
-    0 0 16px rgba(8, 9, 18, 0.85),
-    0 0 4px rgba(8, 9, 18, 0.75);
-}
-
-/* Dusk under the words, with no edge to it. */
-.leaf::before {
-  content: '';
-  position: absolute;
-  inset: -70px -90px;
-  z-index: -1;
-  background: radial-gradient(
-    closest-side,
-    rgba(8, 9, 18, 0.5),
-    rgba(8, 9, 18, 0.3) 55%,
-    transparent
-  );
-}
-
-.leaf h2 {
-  font: 400 34px/1.06 var(--book);
-  text-wrap: balance;
-}
-
-.leaf__also {
-  margin-top: 6px;
-  color: var(--soft);
-}
-
-.leaf__tell {
-  margin-top: 13px;
-  font-size: 16px;
-  line-height: 1.5;
-  text-wrap: pretty;
-}
-
-.leaf__do {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 22px;
-  margin-top: 12px;
-}
-
-.leaf__do button {
-  padding: 8px 0 6px;
-  font-size: 14px;
-  color: var(--amber);
-  border-bottom: 1px solid rgba(255, 182, 92, 0.4);
-  text-shadow: inherit;
-  transition: border-color 0.2s;
-}
-
-.leaf__do button:last-child {
-  color: var(--soft);
-  border-color: var(--rule);
-}
-
-.leaf__do button:hover {
-  border-color: currentColor;
-}
-
-.is-open .leaf__do button {
-  pointer-events: auto;
-}
-
-/* The words come one line after another, once the flower is on its way. */
-.leaf__words > * {
-  animation: rise 0.9s 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-
-.leaf__words > :nth-child(2) {
-  animation-delay: 0.38s;
-}
-
-.leaf__words > :nth-child(3) {
-  animation-delay: 0.46s;
-}
-
-.leaf__words > :nth-child(n + 4) {
-  animation-delay: 0.56s;
-}
-
-/* ----------------------------------------------------------- one species */
-
-/* Its stage has the whole window. Whatever belongs to the scene steps out of it. */
-.is-studying :is(.caption, .score, .labels, .leaf-layer, .needle-tag, .moon, .voice, .shade, .tip) {
-  opacity: 0 !important;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.is-studying .top {
-  z-index: 6;
-}
-
-.top__do .top__shut {
-  color: var(--lime);
-  border-bottom-color: var(--rule);
-}
-
-.study {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  --in: cubic-bezier(0.2, 0.7, 0.2, 1);
-  text-shadow:
-    0 0 18px rgba(8, 9, 18, 0.7),
-    0 0 3px rgba(8, 9, 18, 0.55);
-}
-
-.study__sight {
-  position: absolute;
-  inset: 0;
-  cursor: grab;
-  touch-action: none;
-  -webkit-user-select: none;
-  user-select: none;
-}
-
-.study__sight:active {
-  cursor: grabbing;
-}
-
-/* A real photograph: sharp where the animal is, and out of focus under the words. */
-.shot {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  background: #0b0e1a;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  /* It goes only when the next one has come over it. */
-  transition:
-    opacity 0s 1s,
-    visibility 0s 1s;
-}
-
-.shot.is-on {
-  z-index: 1;
-  opacity: 1;
-  visibility: visible;
-  transition: none;
-  animation: shot-in 1s ease both;
-}
-
-@keyframes shot-in {
-  from {
-    opacity: 0;
-  }
-}
-
-.shot__haze {
-  position: absolute;
-  inset: -6%;
-  width: 112%;
-  height: 112%;
-  object-fit: cover;
-  filter: blur(34px) brightness(0.42) saturate(0.85);
-}
-
-.shot__view {
-  position: absolute;
-  inset: 0 0 0 22%;
-  container-type: size;
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 38%);
-  mask-image: linear-gradient(to right, transparent, #000 38%);
-}
-
-/* As large as covers its place, with the animal as near the middle as the edges allow. */
-.shot__view img {
-  --h: calc(var(--near) * max(100cqh, 100cqw / var(--wide)));
-  --w: calc(var(--h) * var(--wide));
-  position: absolute;
-  left: clamp(100cqw - var(--w), 52cqw - var(--x) * var(--w), 0px);
-  top: clamp(100cqh - var(--h), 47cqh - var(--y) * var(--h), 0px);
-  width: var(--w);
-  max-width: none;
-  height: var(--h);
-  opacity: 0;
-  transform-origin: calc(var(--x) * 100%) calc(var(--y) * 100%);
-  transition: opacity 0.6s;
-}
-
-.shot.is-there .shot__view img {
-  opacity: 1;
-}
-
-.shot.is-on .shot__view img {
-  animation: shot-near 16s cubic-bezier(0.2, 0.5, 0.4, 1) both;
-}
-
-@keyframes shot-near {
-  from {
-    transform: scale(1);
-  }
-  to {
-    transform: scale(1.07);
-  }
-}
-
-.study__sight,
-.study__shade,
-.study__words,
-.study__strip,
-.study__next {
-  z-index: 2;
-}
-
-.is-photo .study__sight {
+.inst-root.inst-cursor-visible {
   cursor: default;
 }
 
-/* Skies are white here: the header needs more of the dusk. */
-.study__shade::before {
-  content: '';
+.inst-canvas {
   position: absolute;
-  inset: 0 0 auto;
-  height: 190px;
-  background: linear-gradient(
-    to bottom,
-    rgba(8, 9, 18, 0.8),
-    rgba(8, 9, 18, 0.66) 30%,
-    rgba(8, 9, 18, 0.22) 68%,
-    transparent
-  );
-  opacity: 0;
-  transition: opacity 1s;
+  inset: 0;
 }
 
-.is-photo .study__shade::before {
-  opacity: 1;
-}
+/* ---------------------------------------------------------------- overlays */
 
-.album .study__sight {
-  cursor: pointer;
-}
-
-/* Dusk where the words are, with no edge to it. */
-.study__shade {
+.inst-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background:
-    linear-gradient(to right, rgba(8, 9, 18, 0.62), rgba(8, 9, 18, 0.34) 24%, transparent 46%),
-    linear-gradient(to top, rgba(8, 9, 18, 0.72), transparent 30%),
-    linear-gradient(to bottom, rgba(8, 9, 18, 0.4), transparent 13%);
 }
 
-.study__words {
-  position: absolute;
-  left: var(--left);
-  top: clamp(104px, 17vh, 190px);
-  width: min(23.5rem, 34vw);
-  pointer-events: none;
-}
-
-.study__words h2 {
-  font: 400 clamp(38px, 4.1vw, 62px) / 0.98 var(--book);
-  letter-spacing: -0.01em;
-  text-wrap: balance;
-  animation: rise 0.9s 0.25s var(--in) both;
-}
-
-.study__sci {
-  margin-top: 10px;
-  font: italic 400 20px/1.2 var(--book);
-  color: var(--soft);
-  animation: rise 0.9s 0.38s var(--in) both;
-}
-
-.study__frame {
-  margin-top: 22px;
-  font-size: 16px;
-  line-height: 1.5;
-  text-wrap: pretty;
-}
-
-.study__page:not(.is-on) {
-  display: none;
-}
-
-.study__page.is-on > * {
-  animation: rise 0.8s 0.1s var(--in) both;
-}
-
-.study__page > * + * {
-  margin-top: 10px;
-}
-
-.study__page.is-on > * + * {
-  animation-delay: 0.2s;
-}
-
-.study__is,
-.study__help {
-  font: 400 23px/1.3 var(--book);
-}
-
-.study__is {
-  color: var(--amber);
-}
-
-.study__doubt {
-  color: #cbb3ee;
-}
-
-.study__rare {
-  color: var(--ember);
-}
-
-/* Three lines, each lit while it is being played. */
-.study__does {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.study__does li {
-  font: 400 23px/1.28 var(--book);
-  transition:
-    opacity 0.7s,
-    color 0.7s;
-}
-
-.study__does li + li {
-  margin-top: 12px;
-}
-
-.study__does .is-to-come {
-  opacity: 0.3;
-}
-
-.study__does .is-said {
-  opacity: 0.66;
-}
-
-.study__does .is-now {
-  color: #fff3dc;
-}
-
-.study__but {
-  min-height: 1.5em;
-  color: var(--soft);
-  opacity: 0;
-  transition: opacity 0.9s 0.4s;
-  animation: none !important;
-}
-
-.study__but.is-said {
-  opacity: 1;
-}
-
-.study__do {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 22px;
-  margin-top: 16px;
-  animation: rise 0.9s 0.5s var(--in) both;
-}
-
-.study__do button {
-  padding: 8px 0 6px;
-  font-size: 14px;
-  color: var(--amber);
-  border-bottom: 1px solid rgba(255, 182, 92, 0.4);
-  text-shadow: inherit;
+.inst-layer > * {
   pointer-events: auto;
-  transition: border-color 0.2s;
 }
 
-.study__do .is-quiet {
-  color: var(--soft);
-  border-color: var(--rule);
-}
-
-.study__do button:hover {
-  border-color: currentColor;
-}
-
-/* Three pictures taken on the stage itself. */
-.study__strip {
+/*
+ * A whole chapter's overlay, held on stage while it fades. Absolute and inert
+ * itself so it does not disturb the corners it contains, which keep their own
+ * positioning and their own touches.
+ *
+ * Not called `.inst-fade`: that name was already taken by the entrance
+ * animation below, and giving every element carrying it `position: absolute;
+ * inset: 0` stretched the totals corner and the outdoor title band across the
+ * whole frame.
+ */
+.inst-chapter-layer {
   position: absolute;
-  left: var(--left);
-  bottom: calc(var(--edge) * 0.7 + var(--below));
+  inset: 0;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.inst-chapter-layer > * {
+  pointer-events: auto;
+}
+
+/* Anything that should not eat touches. */
+.inst-pass {
+  pointer-events: none !important;
+}
+
+/* ------------------------------------------------------------------- type */
+
+.inst-display {
+  font-family: var(--display);
+  font-weight: 300;
+  letter-spacing: 0.01em;
+  line-height: 1.06;
+}
+
+.inst-title {
+  font-family: var(--display);
+  font-size: clamp(2.6rem, 6.2vw, 6.4rem);
+  font-weight: 300;
+  line-height: 0.98;
+  margin: 0;
+}
+
+.inst-subtitle {
+  font-family: var(--body);
+  font-size: clamp(0.72rem, 1.1vw, 1rem);
+  font-weight: 500;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: var(--foil);
+  margin: 0;
+}
+
+.inst-lede {
+  font-family: var(--display);
+  font-size: clamp(1.15rem, 1.9vw, 1.9rem);
+  font-weight: 300;
+  font-style: italic;
+  line-height: 1.42;
+  color: var(--parchment);
+  max-width: 34ch;
+}
+
+.inst-body {
+  font-size: clamp(0.82rem, 1.05vw, 1rem);
+  line-height: 1.62;
+  color: var(--parchment);
+  font-weight: 300;
+  max-width: 46ch;
+}
+
+.inst-label {
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--ash);
+}
+
+.inst-figure {
+  font-family: var(--display);
+  font-size: clamp(2rem, 4vw, 4rem);
+  font-weight: 300;
+  line-height: 1;
+  color: var(--candle);
+  font-variant-numeric: tabular-nums;
+}
+
+.inst-mono {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  color: var(--ash);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Stacked on the kiosk, wrapping inline on a phone — see the phone block. */
+.inst-statline {
   display: flex;
-  gap: 14px;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0;
 }
 
-.study__strip button {
-  position: relative;
-  width: 168px;
-  padding-bottom: 6px;
-  font-size: 14px;
-  text-align: left;
-  color: var(--soft);
-  text-shadow: inherit;
-  transition: color 0.3s;
+.inst-sci {
+  font-style: italic;
+  font-family: var(--display);
+  color: var(--foil);
 }
 
-.study__strip :is(canvas, img) {
-  display: block;
-  width: 100%;
-  height: auto;
-  margin-bottom: 9px;
+/* ------------------------------------------------------------------ chrome */
+
+.inst-corner {
+  position: absolute;
+  padding: clamp(1.6rem, 3vw, 3.4rem);
+}
+
+.inst-corner--tl { top: 0; left: 0; }
+.inst-corner--tr { top: 0; right: 0; text-align: right; }
+.inst-corner--br { bottom: 0; right: 0; text-align: right; }
+
+/*
+ * Held clear of the chapter nav, which is centred along the same edge. Left
+ * unbounded, the longest caption in the piece — the Refuge's "same community in
+ * every stage · one year, no before-and-after" — ran straight under THE ESTATE
+ * and became unreadable. That line is the one that says the chapter is not
+ * claiming cause, so of everything on screen it is the least acceptable thing
+ * to lose. The nav's left edge sits a little under 27% of the width, so the
+ * cap keeps a margin on that.
+ */
+.inst-corner--bl {
+  bottom: 0;
+  left: 0;
+  box-sizing: border-box;
+  max-width: min(30rem, 25vw);
+}
+
+.inst-rule {
+  height: 1px;
+  background: linear-gradient(90deg, var(--gold), transparent);
+  opacity: 0.4;
+  margin: 0.9rem 0;
+}
+
+/* -------------------------------------------------------------- navigation */
+
+.inst-nav {
+  position: absolute;
+  bottom: clamp(1.4rem, 3vh, 3rem);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: clamp(0.5rem, 1.4vw, 1.4rem);
+  align-items: center;
+}
+
+.inst-nav-item {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ash);
+  font-family: var(--body);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  padding: 1.1rem clamp(0.8rem, 1.6vw, 1.6rem);
+  min-height: var(--touch);
   cursor: pointer;
-  opacity: 0;
-  filter: brightness(0.72);
-  transition:
-    opacity 0.7s,
-    filter 0.4s;
+  position: relative;
+  transition: color 420ms ease;
 }
 
-.study.is-ready .study__strip :is(canvas, img) {
-  opacity: 1;
-}
-
-.study__strip button:hover :is(canvas, img),
-.study__strip [aria-current] :is(canvas, img) {
-  filter: none;
-}
-
-.study__strip button:hover,
-.study__strip [aria-current] {
-  color: var(--lime);
-}
-
-.study__strip button::after,
-.study__strip i {
+.inst-nav-item::after {
   content: '';
   position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 100%;
+  left: 50%;
+  bottom: 0.7rem;
+  width: 0;
   height: 1px;
-  background: var(--rule);
+  background: var(--foil);
+  transform: translateX(-50%);
+  transition: width 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.inst-nav-item[data-active='true'] {
+  color: var(--candle);
+}
+
+.inst-nav-item[data-active='true']::after {
+  width: calc(100% - 1.4rem);
+}
+
+/* Progress ring on the active chapter during the attract loop. */
+.inst-nav-progress {
+  position: absolute;
+  left: 50%;
+  bottom: 0.4rem;
+  transform: translateX(-50%);
+  width: calc(100% - 1.4rem);
+  height: 1px;
+  background: rgba(232, 200, 106, 0.16);
+}
+
+.inst-nav-progress span {
+  display: block;
+  height: 100%;
+  background: var(--foil);
   transform-origin: left;
 }
 
-.study__strip [aria-current]::after {
-  background: var(--amber);
+/* ------------------------------------------------------------------ panels */
+
+.inst-panel {
+  background: linear-gradient(
+    160deg,
+    rgba(21, 11, 24, 0.94),
+    rgba(11, 8, 18, 0.88)
+  );
+  border: 1px solid rgba(201, 162, 39, 0.18);
+  backdrop-filter: blur(18px) saturate(1.1);
+  -webkit-backdrop-filter: blur(18px) saturate(1.1);
+  padding: clamp(1.2rem, 2vw, 2.2rem);
 }
 
-/* Under the action the line grows as it goes. */
-.study__strip [aria-current]:has(i)::after {
-  background: var(--rule);
-}
-
-.study__strip i {
-  z-index: 1;
-  background: var(--amber);
-  transform: scaleX(0);
-}
-
-.study__next {
+/*
+ * Centred with auto margins rather than translateY(-50%): the .inst-rise
+ * entrance animates `transform`, which would otherwise overwrite the centring
+ * and drop the panel to the bottom half of the screen.
+ */
+.inst-panel--right {
   position: absolute;
-  right: var(--right);
-  bottom: calc(var(--edge) * 0.7 + var(--below));
-  display: flex;
-  gap: 30px;
-  pointer-events: none;
-}
-
-.study__next button {
-  pointer-events: auto;
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 8px 0 6px;
-  font: 400 19px/1.2 var(--book);
-  color: var(--soft);
-  text-shadow: inherit;
-  transition: color 0.2s;
-}
-
-/* An arrow drawn and not typed: in the book face it is a mere hair. */
-.study__next b {
-  align-self: center;
-  width: 9px;
-  height: 9px;
-  border: solid var(--amber);
-  border-width: 0 0 1.5px 1.5px;
-  transform: rotate(45deg);
-}
-
-.study__next button:last-child b {
-  transform: rotate(225deg);
-}
-
-.study__next button:hover {
-  color: var(--lime);
-}
-
-/* The photographs of the camera traps: all of them in one row, and it runs on where it must. */
-.album__all {
-  color: var(--soft);
-}
-
-.album .study__strip {
-  right: var(--right);
-  gap: 8px;
-  overflow-x: auto;
+  top: 0;
+  /*
+   * Stops above the chapter nav. The panel is centred in the space between
+   * `top` and `bottom`, so leaving `bottom: 0` let a tall species — one with a
+   * long station list — grow until its lower edge sat on top of THE REFUGE and
+   * ate the last nav item.
+   */
+  bottom: 5.5rem;
+  right: clamp(1.4rem, 3vw, 3.4rem);
+  margin: auto 0;
+  height: fit-content;
+  width: clamp(280px, 26vw, 440px);
+  /*
+   * border-box, or the padding is added on top of max-height and the panel
+   * stands ~66px taller than the number written here.
+   */
+  box-sizing: border-box;
+  max-height: 100%;
+  overflow-y: auto;
   scrollbar-width: none;
 }
 
-.album .study__strip::-webkit-scrollbar {
+.inst-panel--right::-webkit-scrollbar {
   display: none;
 }
 
-.album .study__strip button {
-  flex: 1 0 58px;
-  width: auto;
-  max-width: 112px;
+.inst-stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid rgba(201, 162, 39, 0.09);
+  gap: 1rem;
 }
 
-.album .study__strip img {
-  margin-bottom: 0;
+.inst-stat-row:last-child { border-bottom: none; }
+
+.inst-stat-row dt {
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ash);
+  font-weight: 500;
 }
 
-.album .study__next {
-  display: none;
+.inst-stat-row dd {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.92rem;
+  color: var(--candle);
+  font-variant-numeric: tabular-nums;
 }
 
-/* Held by the keyboard and read aloud; the points themselves are in the scene. */
-.points {
-  position: absolute;
-  width: 1px;
-  height: 1px;
+/* --------------------------------------------------------- the ring list */
+
+/*
+ * The Unseen's legend. Thirteen rows have to be a scannable column of bars, not
+ * a table — the eye compares the bar ends, and the percentage is there to be
+ * read only once one row has been chosen.
+ */
+.inst-ringlist {
+  padding-top: clamp(1rem, 1.6vw, 1.6rem);
+  padding-bottom: clamp(1rem, 1.6vw, 1.6rem);
+  /*
+   * Anchored below the totals rather than centred in the frame. Thirteen rows
+   * is a tall panel, and vertically centred it climbs straight into the
+   * top-right block that every chapter carries.
+   */
+  top: clamp(12rem, 42vh, 25rem);
+  bottom: auto;
+  margin: 0;
+}
+
+.inst-ring-row {
+  appearance: none;
+  border: none;
+  background: transparent;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 4.5rem 2.4rem;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.34rem 0;
+  cursor: pointer;
+  text-align: left;
+  color: var(--ash);
+  font-family: var(--body);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  transition: color 320ms ease;
+}
+
+.inst-ring-row[data-active='true'] { color: var(--candle); }
+.inst-ring-row[data-estate='true'] { color: var(--parchment); font-weight: 600; }
+.inst-ring-row[data-estate='true'][data-active='true'] { color: var(--candle); }
+
+.inst-ring-name {
   overflow: hidden;
-  clip-path: inset(50%);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.ledger {
-  position: absolute;
-  z-index: 6;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 480px;
-  max-width: 100vw;
-  padding: 24px 26px 30px 106px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  /* No edge: the scene goes dark towards the words. */
-  background: linear-gradient(to left, rgba(8, 9, 18, 0.9), rgba(8, 9, 18, 0.82) 62%, transparent);
-  scrollbar-width: thin;
-  scrollbar-color: var(--rule) transparent;
-  animation: slide 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+/* The bar is the same reading as the ring: filled to completeness, open after. */
+.inst-ring-bar {
+  height: 2px;
+  background: rgba(232, 200, 106, 0.14);
+  position: relative;
+  overflow: hidden;
 }
 
-@keyframes slide {
-  from {
-    transform: translateX(40px);
-    opacity: 0;
+.inst-ring-bar span {
+  display: block;
+  height: 100%;
+  background: var(--foil);
+  transform-origin: left;
+  transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.inst-ring-value {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* -------------------------------------------------------------- animations */
+
+@keyframes inst-rise {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes inst-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes inst-breathe {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.85; }
+}
+
+@keyframes inst-sweep {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.inst-rise { animation: inst-rise 1200ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.inst-fade { animation: inst-fade 1600ms ease both; }
+.inst-breathe { animation: inst-breathe 4.5s ease-in-out infinite; }
+
+.inst-delay-1 { animation-delay: 160ms; }
+.inst-delay-2 { animation-delay: 340ms; }
+.inst-delay-3 { animation-delay: 540ms; }
+.inst-delay-4 { animation-delay: 760ms; }
+
+/* Anyone who has asked the OS to reduce motion gets the piece without the
+   entrances — the WebGL scenes stay, since they are the artwork itself. */
+@media (prefers-reduced-motion: reduce) {
+  .inst-rise,
+  .inst-fade,
+  .inst-breathe {
+    animation: none;
   }
 }
 
-.ledger h2 {
-  font: 400 30px/1.1 var(--book);
+/* ------------------------------------------------------------ touch prompt */
+
+.inst-prompt {
+  position: absolute;
+  bottom: clamp(6rem, 12vh, 10rem);
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  color: var(--foil);
+  font-size: 0.7rem;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  font-weight: 500;
 }
 
-.ledger h3 {
-  margin-bottom: 10px;
-  font: 400 22px/1.1 var(--book);
-}
-
-.ledger section {
-  margin-top: 24px;
-}
-
-.segment {
-  display: flex;
-  border: 1px solid var(--rule);
-}
-
-.segment button {
-  flex: 1;
-  padding: 10px 0;
-  font-size: 14px;
-}
-
-.segment button[aria-pressed='true'] {
-  background: var(--lime);
-  color: #14121a;
-}
-
-.hours {
-  margin: 20px 0 14px;
-}
-
-.hours__key {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 14px;
-  margin-bottom: 8px;
-  font-size: 12.5px;
-  color: var(--soft);
-}
-
-.k-heard::before,
-.k-seen::before {
-  content: '';
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  margin-right: 6px;
-  background: var(--amber);
-}
-
-.k-seen::before {
-  background: var(--ember);
+.inst-prompt-ring {
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 1rem;
+  border: 1px solid var(--foil);
   border-radius: 50%;
-}
-
-.hours__plot {
   position: relative;
 }
 
-.hours__plot b {
+.inst-prompt-ring::after {
+  content: '';
   position: absolute;
-  top: 0;
-  bottom: 0;
-  background: rgba(98, 118, 220, 0.17);
+  inset: -1px;
+  border: 1px solid var(--foil);
+  border-radius: 50%;
+  animation: inst-ping 2.6s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 
-.hours__row {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(24, 1fr);
-  align-items: end;
-  gap: 2px;
-  height: 62px;
+@keyframes inst-ping {
+  0% { transform: scale(1); opacity: 0.9; }
+  80%, 100% { transform: scale(2.1); opacity: 0; }
 }
 
-.hours__row + .hours__row {
-  height: 40px;
-  margin-top: 8px;
+/* ------------------------------------------------------------------ meters */
+
+.inst-meter {
+  height: 2px;
+  background: rgba(201, 162, 39, 0.14);
+  overflow: hidden;
 }
 
-.hours i.heard,
-.days .heard {
-  background: var(--amber);
+.inst-meter span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--wine), var(--foil));
+  transform-origin: left;
+  transition: transform 320ms ease;
 }
 
-.hours i.seen,
-.days .seen {
-  background: var(--ember);
-}
+/* --------------------------------------------------------------- species */
 
-.hours i.is-out {
-  opacity: 0.22;
-}
-
-.hours__axis,
-.days__axis {
+.inst-species-line {
   display: flex;
-  justify-content: space-between;
-  padding-top: 5px;
-  border-top: 1px solid var(--rule);
-  font-size: 12.5px;
-  color: var(--soft);
-  font-variant-numeric: tabular-nums;
+  align-items: baseline;
+  gap: 0.7rem;
+  padding: 0.4rem 0;
 }
 
-.hours__range {
-  position: relative;
-  height: 30px;
-  margin-top: 4px;
+.inst-swatch {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  box-shadow: 0 0 12px currentColor;
+  background: currentColor;
 }
 
-.hours__range input {
+.inst-status {
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  padding: 0.14rem 0.42rem;
+  border: 1px solid currentColor;
+  color: var(--wine);
+}
+
+.inst-status[data-level='VU'] { color: #e2705a; }
+.inst-status[data-level='NT'] { color: var(--gold); }
+
+/* --------------------------------------------------------------- outdoor */
+
+/* The outdoor piece is read from several metres away, so everything scales up
+   and the contrast floor is higher. */
+.inst-outdoor .inst-body { font-size: clamp(1rem, 1.5vw, 1.5rem); max-width: 40ch; }
+.inst-outdoor .inst-label { font-size: 0.86rem; letter-spacing: 0.3em; color: var(--parchment); }
+.inst-outdoor .inst-figure { font-size: clamp(3.4rem, 8vw, 9rem); }
+.inst-outdoor .inst-mono { font-size: 1rem; }
+
+.inst-hint {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  margin: 0;
-  appearance: none;
-  background: none;
-  pointer-events: none;
+  left: 50%;
+  bottom: clamp(3rem, 8vh, 7rem);
+  transform: translateX(-50%);
+  text-align: center;
+  max-width: 60ch;
 }
 
-.hours__range input::-webkit-slider-thumb {
-  appearance: none;
-  width: 16px;
-  height: 24px;
-  background: var(--lime);
-  cursor: ew-resize;
-  pointer-events: auto;
+.inst-hint-title {
+  font-family: var(--display);
+  font-size: clamp(1.8rem, 3.6vw, 3.6rem);
+  font-weight: 300;
+  line-height: 1.12;
+  margin: 0 0 0.8rem;
+  transition: color 900ms ease;
 }
 
-.hours__range input::-moz-range-thumb {
-  width: 16px;
-  height: 24px;
-  border: 0;
-  border-radius: 0;
-  background: var(--lime);
-  cursor: ew-resize;
-  pointer-events: auto;
+/* ---------------------------------------------------------------- phone */
+
+/*
+ * A phone is not a small kiosk. The kiosk layout pins four independent blocks
+ * to four corners, which is right on a 55" panel and collides on every axis at
+ * 390px. On a handset the piece becomes a vertical stack instead: a title band
+ * at the top, the artwork taking the whole middle, and controls in the thumb
+ * zone at the bottom. Detail panels become bottom sheets.
+ *
+ * Everything below is layout only — the palette, type scale and motion are the
+ * same system the kiosk uses.
+ */
+@media (max-width: 820px) {
+  :root {
+    --touch: 56px;
+  }
+
+  .inst-corner {
+    padding: 1rem 1.1rem;
+  }
+
+  /* Title band, with a scrim so type stays legible over a bright scene. */
+  .inst-corner--tl {
+    top: 0;
+    left: 0;
+    right: 0;
+    padding-top: max(1rem, env(safe-area-inset-top));
+    background: linear-gradient(
+      180deg,
+      rgba(5, 4, 10, 0.92) 0%,
+      rgba(5, 4, 10, 0.72) 55%,
+      transparent 100%
+    );
+    padding-bottom: 2.2rem;
+  }
+
+  .inst-title {
+    font-size: clamp(2.1rem, 10vw, 3.1rem);
+    white-space: normal !important;
+  }
+
+  /* The lede is wall text — too long to hold a phone screen hostage. */
+  .inst-lede {
+    font-size: 0.98rem;
+    line-height: 1.4;
+    max-width: 100%;
+    margin-top: 0.7rem;
+  }
+
+  /*
+   * Totals collapse from a four-element corner block into one baseline row —
+   * "213 SPECIES · 37,948 DETECTIONS" — so it costs a single line instead of
+   * fighting the chapter controls for the bottom of the screen.
+   */
+  .inst-corner--tr {
+    top: auto;
+    bottom: calc(var(--touch) + 0.7rem + env(safe-area-inset-bottom));
+    right: 0;
+    left: 0;
+    text-align: left;
+    padding: 0 1.1rem;
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .inst-corner--tr .inst-figure {
+    font-size: 1.35rem;
+  }
+
+  .inst-corner--tr .inst-label,
+  .inst-corner--tr .inst-rule {
+    display: none;
+  }
+
+  .inst-corner--tr .inst-mono {
+    line-height: 1.4 !important;
+    font-size: 0.58rem;
+  }
+
+  /* The stacked totals become one row, separated properly rather than run together. */
+  .inst-statline {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+    overflow: hidden;
+  }
+
+  .inst-statline span + span::before {
+    content: '· ';
+    color: var(--gold);
+  }
+
+  /* Only the first two fit at 390px; Shannon stays on the kiosk. */
+  .inst-statline span:nth-child(3) {
+    display: none;
+  }
+
+  /*
+   * Chapter controls stack above the totals row.
+   *
+   * In portrait there is no gutter to put them in — they sit directly over the
+   * scene, which on a chapter as wide as the colonnade means over the subject
+   * itself. A scrim rising from the bottom keeps them legible without hiding
+   * what is behind them, mirroring the title band at the top of the frame.
+   */
+  .inst-corner--bl {
+    bottom: calc(var(--touch) + 3.1rem + env(safe-area-inset-bottom));
+    left: 0;
+    right: 0;
+    padding: 1.2rem 1.1rem 0;
+    background: linear-gradient(
+      0deg,
+      rgba(5, 4, 10, 0.92) 0%,
+      rgba(5, 4, 10, 0.8) 55%,
+      transparent 100%
+    );
+  }
+
+  /*
+   * The ring list is kiosk furniture. Thirteen rows and the chapter's own
+   * reading cannot both hold the bottom of a phone, and the list is the part a
+   * wall needs — from across a room the inner rings are indistinguishable. At
+   * arm's length they are not: the figure is directly touchable, and the reading
+   * under it is what the visitor came for.
+   */
+  .inst-ringlist {
+    display: none;
+  }
+
+  /* Wall credits and the touch prompt are gallery furniture; a phone has neither. */
+  .inst-corner--br,
+  .inst-prompt {
+    display: none;
+  }
+
+  .inst-nav {
+    bottom: max(0.5rem, env(safe-area-inset-bottom));
+    left: 0;
+    right: 0;
+    transform: none;
+    justify-content: space-around;
+    gap: 0;
+    background: linear-gradient(0deg, rgba(5, 4, 10, 0.94), transparent);
+    padding-top: 0.6rem;
+  }
+
+  .inst-nav-item {
+    min-height: var(--touch);
+    padding: 0.9rem 0.5rem;
+    font-size: 0.58rem;
+    letter-spacing: 0.14em;
+  }
+
+  /*
+   * Detail panels become bottom sheets, clear of the nav.
+   *
+   * The offset has to cover the whole nav, not just one touch target: the bar
+   * adds its own top padding and sits a little above the safe area, which put
+   * the last rows of the sheet under it — measured at 8px of overlap on a
+   * 390x844 phone. 2.4rem is that gap plus a margin.
+   */
+  .inst-panel--right {
+    top: auto;
+    bottom: calc(var(--touch) + 2.4rem + env(safe-area-inset-bottom));
+    left: 0.6rem;
+    right: 0.6rem;
+    margin: 0;
+    width: auto;
+    max-height: 52vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    animation: inst-sheet 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @keyframes inst-sheet {
+    from { opacity: 0; transform: translateY(24px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /*
+   * Outdoor: the headline is the piece on a phone, so it gets the room. The
+   * count and the clock share the top row, so the count must stop short of the
+   * clock rather than running the full width the way the indoor title does.
+   */
+  .inst-outdoor .inst-corner--tl {
+    background: none;
+    padding-bottom: 1rem;
+    right: auto;
+    max-width: 60%;
+  }
+
+  .inst-hint {
+    bottom: auto;
+    top: 42%;
+    left: 1.1rem;
+    right: 1.1rem;
+    transform: none;
+    max-width: 100%;
+  }
+
+  .inst-hint-title {
+    font-size: clamp(1.6rem, 8vw, 2.4rem);
+  }
+
+  .inst-outdoor .inst-body {
+    font-size: 0.95rem;
+    max-width: 100%;
+  }
+
+  .inst-outdoor .inst-figure {
+    font-size: 3.2rem;
+  }
+
+  /* Tightened so "SPECIES PRESENT · AWAKE NOW" holds one line beside the clock. */
+  .inst-outdoor .inst-label {
+    font-size: 0.56rem;
+    letter-spacing: 0.13em;
+  }
+
+  .inst-outdoor .inst-mono {
+    font-size: 0.72rem;
+  }
+
+  /* The returning-species ticker keeps to the bottom-left, above the fold. */
+  .inst-outdoor .inst-corner--bl {
+    bottom: max(0.8rem, env(safe-area-inset-bottom));
+  }
+
+  .inst-outdoor .inst-corner--tr {
+    top: max(1rem, env(safe-area-inset-top));
+    bottom: auto;
+    left: auto;
+    right: 0;
+    text-align: right;
+    display: block;
+  }
+
+  .inst-gate button {
+    padding: 1.1rem 2.2rem;
+  }
+
+  .inst-diag {
+    font-size: 0.58rem;
+    max-width: 100%;
+  }
 }
 
-.hours__say {
-  margin-top: 6px;
-  font-size: 14px;
+/* Landscape phone: short and wide, so the title band must not eat the scene. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .inst-title {
+    font-size: 1.7rem;
+  }
+  .inst-lede,
+  .inst-corner--br,
+  .inst-prompt {
+    display: none;
+  }
+  .inst-corner {
+    padding: 0.7rem 1rem;
+  }
+  .inst-hint {
+    top: auto;
+    bottom: 4.2rem;
+  }
 }
 
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
+/* ------------------------------------------------------------- time scrub */
+
+/*
+ * The clock control. A native range input styled to disappear into the piece:
+ * the visible track is the gradient of the day itself, so the control reads as
+ * a horizon rather than as a widget.
+ */
+.inst-clock {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  width: clamp(220px, 30vw, 460px);
 }
 
-.table th {
-  padding: 0 0 8px;
-  font-size: 12.5px;
-  font-weight: 400;
-  text-align: right;
-  color: var(--soft);
-}
-
-.table td {
-  padding: 9px 0;
-  border-top: 1px solid var(--rule);
-  text-align: right;
-  vertical-align: baseline;
-}
-
-.table :is(th, td):first-child {
-  text-align: left;
-}
-
-.table tr:is(:hover, :focus) td {
-  color: var(--amber);
-}
-
-.table small {
-  margin-left: 8px;
-  font-size: 12.5px;
-  color: var(--soft);
-}
-
-.search {
-  width: 100%;
-  margin-bottom: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--rule);
-  background: transparent;
-  color: var(--lime);
-  font: inherit;
-}
-
-.search::placeholder {
-  color: var(--soft);
-}
-
-.species button {
+.inst-clock-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  padding: 8px 0;
-  border-bottom: 1px solid rgba(241, 235, 223, 0.12);
-  text-align: left;
+  gap: 1rem;
 }
 
-.species button:is(:hover, [aria-pressed='true']) {
-  color: var(--amber);
-}
-
-.species small {
-  display: block;
-  font-size: 13px;
-  color: var(--soft);
-}
-
-.species em {
-  font: italic 400 15px/1.3 var(--book);
-}
-
-.species b {
-  margin-left: 10px;
-  font-weight: 400;
-}
-
-.is-doubt {
-  color: var(--doubt);
-}
-
-.is-rare {
-  color: var(--ember);
-}
-
-.species .n {
+.inst-clock-time {
+  font-family: var(--mono);
+  font-size: 1.15rem;
+  color: var(--candle);
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
 }
 
-.species .none {
-  padding: 14px 0;
-  color: var(--soft);
+.inst-clock input[type='range'] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 30px;
+  background: transparent;
+  cursor: pointer;
+  margin: 0;
 }
 
-.days {
+/* The track carries the day: night, dawn, noon, dusk, night. */
+.inst-clock input[type='range']::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    #2a3566 0%,
+    #4a4a86 18%,
+    #ff9a5a 27%,
+    #ffe9b0 50%,
+    #ff8a4a 80%,
+    #3d3f78 90%,
+    #2a3566 100%
+  );
+}
+
+.inst-clock input[type='range']::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    #2a3566 0%,
+    #4a4a86 18%,
+    #ff9a5a 27%,
+    #ffe9b0 50%,
+    #ff8a4a 80%,
+    #3d3f78 90%,
+    #2a3566 100%
+  );
+}
+
+.inst-clock input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -9px;
+  border-radius: 50%;
+  background: var(--candle);
+  border: 1px solid var(--gold);
+  box-shadow: 0 0 16px rgba(255, 233, 176, 0.65);
+}
+
+.inst-clock input[type='range']::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--candle);
+  border: 1px solid var(--gold);
+  box-shadow: 0 0 16px rgba(255, 233, 176, 0.65);
+}
+
+.inst-clock input[type='range']:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 4px;
+}
+
+.inst-clock-scale {
   display: flex;
-  align-items: end;
-  gap: 1px;
-  height: 110px;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 0.56rem;
+  color: var(--ash);
+  letter-spacing: 0.1em;
 }
 
-.days span {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: end;
-  height: 100%;
-}
+/* ------------------------------------------------------------ diagnostics */
 
-.days__axis {
-  margin-bottom: 16px;
-}
-
-.has-ledger .top__do {
-  visibility: hidden;
-}
-
-@media (min-width: 821px) {
-  .has-ledger .score {
-    right: calc(400px + var(--edge));
-  }
-
-  .has-ledger .score__auto {
-    display: none;
-  }
-}
-
-/* ----------------------------------------------------------------- notes */
-
-.notes {
+.inst-diag {
   position: absolute;
-  inset: 0;
-  z-index: 8;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  overflow-y: auto;
-  background: rgba(8, 9, 18, 0.66);
+  top: 0;
+  left: 0;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  line-height: 1.6;
+  color: #6de08f;
+  background: rgba(0, 0, 0, 0.82);
+  padding: 0.9rem 1.2rem;
+  border-right: 1px solid rgba(109, 224, 143, 0.3);
+  border-bottom: 1px solid rgba(109, 224, 143, 0.3);
+  z-index: 99;
+  white-space: pre;
 }
 
-.notes__page {
-  position: relative;
-  display: grid;
-  gap: 26px;
-  width: min(44rem, 100%);
-  padding: 34px 38px 38px;
-  background: #11121d;
-}
-
-.notes h2 {
-  margin-bottom: 10px;
-  font: 400 28px/1.1 var(--book);
-}
-
-.notes p + p {
-  margin-top: 0.7em;
-}
-
-.voices summary {
-  margin-top: 14px;
+.inst-diag button {
+  appearance: none;
+  background: transparent;
+  border: 1px solid #6de08f;
+  color: #6de08f;
+  font-family: inherit;
+  font-size: inherit;
+  padding: 0.3rem 0.7rem;
+  margin: 0.35rem 0.35rem 0 0;
   cursor: pointer;
 }
 
-.voices ul {
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 13px;
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-}
+/* -------------------------------------------------------------- gate/intro */
 
-.voices a {
-  color: inherit;
-}
-
-.notes dl > div {
+.inst-gate {
+  position: absolute;
+  inset: 0;
   display: grid;
-  grid-template-columns: 15em 1fr;
-  gap: 4px 16px;
-  padding: 6px 0;
+  place-items: center;
+  background: radial-gradient(ellipse at center, rgba(21, 11, 24, 0.6), var(--void) 72%);
+  z-index: 40;
+  text-align: center;
+  padding: 2rem;
 }
 
-.notes dd {
-  color: var(--soft);
+.inst-gate button {
+  appearance: none;
+  background: transparent;
+  border: 1px solid var(--gold);
+  color: var(--candle);
+  font-family: var(--body);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  padding: 1.3rem 3rem;
+  min-height: var(--touch);
+  cursor: pointer;
+  transition: background 500ms ease, letter-spacing 500ms ease;
 }
 
-/* ---------------------------------------------------- the empty room, small screens */
-
-.top__do,
-.score {
-  transition: opacity 0.8s;
+.inst-gate button:hover,
+.inst-gate button:focus-visible {
+  background: rgba(201, 162, 39, 0.12);
+  letter-spacing: 0.36em;
+  outline: none;
 }
 
-.is-showing .top__do,
-.is-showing .score .score__auto {
-  opacity: 0;
+/* --------------------------------------------------------- column captions */
+
+/*
+ * Captions for the Refuge columns, positioned from coordinates the scene
+ * reports. Rendered as DOM rather than in-canvas text because drawing type in
+ * WebGL needs a font file, and this piece is built to run with no network at
+ * all — a silent fallback would leave the comparison unlabelled.
+ */
+.inst-column-label {
+  position: absolute;
+  transform: translate(-50%, 0);
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ash);
+  transition: color 400ms ease;
+  pointer-events: none;
 }
 
-.is-showing .score button:not([aria-current]) {
-  opacity: 0.55;
+.inst-column-label[data-self='true'] {
+  color: var(--foil);
+  font-weight: 600;
 }
 
-@media (max-width: 820px) {
-  .label__more {
-    display: none;
-  }
-
-  /* Upright the bar of the page is over the moon and the record's points are beside it:
-     its word is said in the caption, and it can be taken from there. */
-  .moon__said {
-    display: none;
-  }
-
-  .caption__moon {
-    display: inline-block;
-  }
-
-  .piece {
-    font-size: 15px;
-  }
-
-  .shade {
-    background:
-      linear-gradient(to top, rgba(8, 9, 18, 0.86) 20%, transparent 62%),
-      linear-gradient(to bottom, rgba(8, 9, 18, 0.5), transparent 14%);
-  }
-
-  .top__name {
-    display: none;
-  }
-
-  .is-closed .top__name {
-    display: block;
-  }
-
-  .top__do {
-    width: 100%;
-    justify-content: space-between;
-    gap: 4px 14px;
-  }
-
-  .top__exit {
-    display: none;
-  }
-
-  .caption {
-    bottom: calc(var(--edge) * 0.6 + 66px + var(--below));
-  }
-
-  .caption__line {
-    font-size: 16px;
-  }
-
-  /* Both doors in one row leave the château in sight. */
-  .caption__enter {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    margin-top: 20px;
-  }
-
-  .caption__enter button {
-    padding: 14px 4px;
-    font-size: clamp(14px, 3.9vw, 16px);
-    white-space: nowrap;
-  }
-
-  .caption__how {
-    grid-column: 1 / -1;
-  }
-
-  .caption__title {
-    font-size: clamp(38px, 11.5vw, 60px);
-  }
-
-  .caption__held > span:first-child {
-    font-size: 22px;
-  }
-
-  .caption__play {
-    margin-top: 12px;
-  }
-
-  .caption__play button {
-    padding: 11px 16px;
-  }
-
-  /* Three figures in one row, so that the scene keeps the height a second one would take. */
-  .caption dl {
-    display: grid;
-    grid-template-columns: repeat(3, auto);
-    justify-content: start;
-    gap: 0 clamp(14px, 5vw, 28px);
-    margin-top: 14px;
-  }
-
-  .caption dt {
-    font-size: 25px;
-  }
-
-  .caption dd {
-    font-size: 12.5px;
-  }
-
-  .score {
-    left: 0;
-    right: 0;
-    padding: 0 var(--edge);
-    gap: 22px;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-    /* There is more to either side. */
-    mask-image: linear-gradient(to right, transparent, #000 28px calc(100% - 44px), transparent);
-  }
-
-  .score::-webkit-scrollbar {
-    display: none;
-  }
-
-  .score .score__auto {
-    margin-left: 0;
-    padding-right: var(--edge);
-  }
-
-  .leaf {
-    width: calc(100vw - var(--left) - var(--right));
-  }
-
-  .leaf h2 {
-    font-size: 30px;
-  }
-
-  .leaf__tell {
-    margin-top: 9px;
-    font-size: 15px;
-    line-height: 1.45;
-  }
-
-  .leaf__do button {
-    padding: 12px 0 9px;
-  }
-
-  /* The picture above, the words under it. */
-  .study__shade {
-    background:
-      linear-gradient(to top, rgba(8, 9, 18, 0.94) 34%, rgba(8, 9, 18, 0.6) 48%, transparent 62%),
-      linear-gradient(to bottom, rgba(8, 9, 18, 0.42), transparent 12%);
-  }
-
-  .study {
-    --foot: 45%;
-  }
-
-  .album {
-    --foot: 36%;
-  }
-
-  .is-photo .study__shade {
-    background: linear-gradient(
-      to top,
-      rgba(8, 9, 18, 0.92) calc(var(--foot) - 6%),
-      rgba(8, 9, 18, 0.4) calc(var(--foot) + 4%),
-      transparent calc(var(--foot) + 13%)
-    );
-  }
-
-  .shot__view {
-    --x: var(--face);
-    inset: 0 0 var(--foot) 0;
-    -webkit-mask-image: linear-gradient(to top, transparent, #000 20%);
-    mask-image: linear-gradient(to top, transparent, #000 20%);
-  }
-
-  .study__words {
-    top: auto;
-    right: var(--right);
-    bottom: calc(var(--edge) * 0.7 + 116px + var(--below));
-    width: auto;
-  }
-
-  .study__words h2 {
-    padding-right: 96px;
-    font-size: 33px;
-  }
-
-  .study__sci {
-    margin-top: 6px;
-    font-size: 17px;
-  }
-
-  /* All three lie on one another, so that the name stays where it is. */
-  .study__frame {
-    display: grid;
-    margin-top: 12px;
-    font-size: 15px;
-    line-height: 1.42;
-  }
-
-  .study__page {
-    grid-area: 1 / 1;
-  }
-
-  .study__page:not(.is-on) {
-    display: block;
-    visibility: hidden;
-  }
-
-  .study__is,
-  .study__help,
-  .study__does li {
-    font-size: 19px;
-  }
-
-  .study__does li + li {
-    margin-top: 7px;
-  }
-
-  .study__do {
-    margin-top: 6px;
-    gap: 0 20px;
-  }
-
-  .study__do button {
-    padding: 11px 0 8px;
-  }
-
-  .study__strip {
-    right: var(--right);
-    gap: 10px;
-  }
-
-  .study__strip button {
-    flex: 1 1 0;
-    width: auto;
-    max-width: 126px;
-    font-size: 13px;
-  }
-
-  .study__strip :is(canvas, img) {
-    margin-bottom: 5px;
-  }
-
-  /* The arrows of a gallery, at the sides of the picture. */
-  .study__next {
-    top: 25vh;
-    bottom: auto;
-    left: calc(var(--left) - 10px);
-    right: calc(var(--right) - 10px);
-    justify-content: space-between;
-  }
-
-  .study__next button {
-    padding: 20px 18px;
-    border-radius: 50%;
-    background: radial-gradient(closest-side, rgba(8, 9, 18, 0.5), transparent);
-  }
-
-  .study__next b {
-    width: 15px;
-    height: 15px;
-    border-color: #fff3dc;
-    border-width: 0 0 2px 2px;
-  }
-
-  .study__next span {
-    display: none;
-  }
-
-  .album .study__next {
-    display: flex;
-  }
-
-  .album .study__words {
-    bottom: calc(var(--edge) * 0.7 + 78px + var(--below));
-  }
-
-  .album .study__strip button {
-    flex: 0 0 74px;
-  }
-
-  .ledger {
-    top: auto;
-    left: 0;
-    width: 100%;
-    height: 68vh;
-  }
-
-  .notes__page {
-    padding: 28px 22px;
-  }
-
-  .voices summary {
-    margin-top: 14px;
-    cursor: pointer;
-  }
-
-  .voices ul {
-    margin: 10px 0 0;
-    padding: 0;
-    list-style: none;
-    font-size: 13px;
-    line-height: 1.55;
-    overflow-wrap: anywhere;
-  }
-
-  .voices a {
-    color: inherit;
-  }
-
-  .notes dl > div {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-height: 620px) and (min-width: 821px) {
-  .caption__title {
-    font-size: 48px;
-  }
-
-  .caption dl {
-    display: none;
-  }
-}
-
-/* A window not so wide: the neighbours stand one over the other, clear of the pictures. */
-@media (min-width: 821px) and (max-width: 1180px) {
-  .study__strip button {
-    width: 124px;
-  }
-
-  .study__next {
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 0;
-  }
-}
-
-/* Where there is a photograph too, four pictures leave less room for the neighbours. */
-@media (min-width: 821px) and (max-width: 1400px) {
-  .study:not(.album) .study__strip:has(button:nth-child(4)) button {
-    width: clamp(104px, 9.6vw, 136px);
-  }
-}
-
-/* A low window: everything about a species a size smaller, and closer together. */
-@media (max-height: 749px) and (min-width: 821px) {
-  .study__words {
-    top: clamp(66px, 13vh, 94px);
-    width: min(23.5rem, 38vw);
-  }
-
-  .study__words h2 {
-    font-size: clamp(30px, min(6.2vh, 4.1vw), 46px);
-  }
-
-  .study__sci {
-    margin-top: 6px;
-    font-size: 17px;
-  }
-
-  .study__frame {
-    margin-top: 14px;
-    font-size: 15px;
-    line-height: 1.42;
-  }
-
-  .study__is,
-  .study__help,
-  .study__does li {
-    font-size: clamp(18px, 3vh, 21.5px);
-    line-height: 1.24;
-  }
-
-  .study__page > * + *,
-  .study__does li + li {
-    margin-top: 7px;
-  }
-
-  .study__do {
-    margin-top: 8px;
-  }
-
-  .study__strip {
-    gap: 12px;
-  }
-
-  .study__strip button {
-    width: clamp(100px, 19vh, 136px);
-  }
-
-  .study__strip :is(canvas, img) {
-    margin-bottom: 5px;
-  }
-}
-
-/* A phone on its side: the words keep to the left third, the scene has the rest. */
-@media (max-height: 500px) and (orientation: landscape) {
-  .shade {
-    background:
-      radial-gradient(ellipse 48% 92% at 0% 100%, rgba(8, 9, 18, 0.8), transparent 78%),
-      linear-gradient(to top, rgba(8, 9, 18, 0.62), transparent 24%),
-      linear-gradient(to bottom, rgba(8, 9, 18, 0.46), transparent 22%);
-  }
-
-  .caption {
-    bottom: calc(var(--edge) * 0.4 + 56px + var(--below));
-    width: min(19rem, 38vw);
-  }
-
-  .caption__title {
-    font-size: 38px;
-  }
-
-  .caption__line {
-    margin-top: 0.6em;
-    font-size: 14px;
-    line-height: 1.42;
-  }
-
-  .caption dl {
-    display: none;
-  }
-
-  .caption__enter {
-    width: max-content;
-    margin-top: 18px;
-  }
-
-  .caption__enter button {
-    padding: 12px 18px;
-    font-size: 15px;
-  }
-
-  .top__name {
-    font-size: 19px;
-  }
-
-  .score {
-    bottom: calc(var(--edge) * 0.4 + var(--below));
-    left: var(--left);
-    right: var(--right);
-    padding: 0;
-    gap: 18px;
-  }
-
-  .score button {
-    padding: 12px 0 10px;
-    font-size: 14px;
-  }
-
-  .leaf {
-    width: min(20rem, 42vw);
-  }
-
-  .leaf h2 {
-    font-size: 26px;
-  }
-
-  .leaf__tell {
-    font-size: 14px;
-  }
-
-  .study__shade {
-    background: linear-gradient(
-      to right,
-      rgba(8, 9, 18, 0.8),
-      rgba(8, 9, 18, 0.5) 30%,
-      transparent 56%
-    );
-  }
-
-  .is-photo .study__shade {
-    background: linear-gradient(to top, rgba(8, 9, 18, 0.6), transparent 26%);
-  }
-
-  .shot__view {
-    inset: 0 0 0 26%;
-    -webkit-mask-image: linear-gradient(to right, transparent, #000 32%);
-    mask-image: linear-gradient(to right, transparent, #000 32%);
-  }
-
-  .album .study__words {
-    bottom: auto;
-  }
-
-  .album .study__strip {
-    right: var(--right);
-  }
-
-  .album .study__strip button {
-    flex: 0 0 56px;
-  }
-
-  .album .study__next {
-    display: none;
-  }
-
-  .album__all {
-    display: none;
-  }
-
-  .is-studying .top__name {
-    visibility: hidden;
-  }
-
-  .is-studying .top__do {
-    justify-content: flex-end;
-  }
-
-  .study__words {
-    top: 26px;
-    bottom: auto;
-    width: min(20rem, 42vw);
-  }
-
-  .study__words h2 {
-    padding: 0;
-    font-size: 27px;
-  }
-
-  .study__sci {
-    margin-top: 3px;
-    font-size: 15px;
-  }
-
-  .study__frame {
-    display: block;
-    margin-top: 8px;
-    font-size: 14px;
-  }
-
-  .study__is,
-  .study__help,
-  .study__does li {
-    font-size: 17px;
-  }
-
-  .study__page:not(.is-on) {
-    display: none;
-  }
-
-  .study__strip {
-    right: auto;
-  }
-
-  .study__strip button {
-    flex: none;
-    width: auto;
-  }
-
-  .study:not(.album) .study__strip :is(canvas, img) {
-    display: none;
-  }
-
-  .ledger {
-    top: 0;
-    left: auto;
-    right: 0;
-    width: min(26rem, 60vw);
-    height: 100%;
-  }
-}
-
-/* The lowest of them. */
-@media (max-height: 380px) and (orientation: landscape) {
-  .study__words {
-    top: 16px;
-  }
-
-  .study__words h2 {
-    font-size: 23px;
-  }
-
-  .study__frame {
-    margin-top: 5px;
-    font-size: 13px;
-    line-height: 1.36;
-  }
-
-  .study__is,
-  .study__help,
-  .study__does li {
-    font-size: 15px;
-    line-height: 1.22;
-  }
-
-  .study__page > * + *,
-  .study__does li + li {
-    margin-top: 4px;
-  }
-
-  .study__do {
-    margin-top: 0;
-  }
-}
-
-@media (max-height: 340px) and (orientation: landscape) {
-  .study__words h2 {
-    font-size: 20px;
-  }
-
-  .study__sci {
-    display: none;
-  }
-}
-
-/* The narrowest. */
-@media (max-width: 340px) {
-  .study__words h2 {
-    padding: 0;
-    font-size: 28px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .piece * {
-    animation: none !important;
-    transition: none !important;
-  }
+.inst-column-label[data-active='true'] {
+  color: var(--candle);
 }

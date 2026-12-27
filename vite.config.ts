@@ -29,6 +29,15 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: true,
     rollupOptions: {
+      // The living archive with the analytical dashboard behind it, and the pieces of
+      // docs/INSTALLATION.md. Each kiosk loads only its own bundle — the touchscreen never
+      // ships the sensor code, and the outdoor piece never ships Leaflet.
+      input: {
+        main: path.resolve(__dirname, 'index.html'),
+        indoor: path.resolve(__dirname, 'indoor.html'),
+        outdoor: path.resolve(__dirname, 'outdoor.html'),
+        pocket: path.resolve(__dirname, 'pocket.html'),
+      },
       output: {
         manualChunks: {
           three: ['three'],

@@ -234,6 +234,26 @@ the hills of the summer, `gl/spiral.ts` winds it, `gl/harp.ts` strings the speci
 - A phone starts at three quarters of its full size and climbs from there.
 - `?q=high`, `?q=low` and `?q=min` choose the quality by hand, `?pin` keeps the size fixed.
 
+## Terroir vivant and Presence
+
+The repository also contains two **media-art installations** built on the
+survey — a touchscreen piece for inside the château and a sensor-driven piece for
+outdoors. See **[docs/INSTALLATION.md](docs/INSTALLATION.md)**.
+
+|                                         | Entry           | Input                                   |
+| --------------------------------------- | --------------- | --------------------------------------- |
+| **Terroir vivant** — indoor touchscreen | `/indoor.html`  | Touch                                   |
+| **Presence** — outdoor sensor piece     | `/outdoor.html` | Camera + microphone (+ optional serial) |
+
+Both run unattended, share `public/data/installation.json`, and are built from a
+full survey year: 12 stations, 213 species, 37,948 detections, 363 days. On the site
+they are also at `/live/`, as one file (`docs/live/index.html`).
+
+```bash
+npm run data:survey  # rebuild the installation bundle from the raw sensor exports
+npm run dev          # then open /indoor.html or /outdoor.html
+```
+
 ## Features
 
 - **Interactive Map Visualization** - Leaflet-based mapping with hotspot markers and heatmaps

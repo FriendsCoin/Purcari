@@ -17,7 +17,7 @@ import '@fontsource/old-standard-tt/latin-400.css';
 import '@fontsource/old-standard-tt/cyrillic-400-italic.css';
 import '@fontsource/old-standard-tt/latin-400-italic.css';
 import './ui/golos.css';
-import './ui/installation.css';
+import './ui/archive.css';
 import { ACTS, type Act, type ActKey } from './acts';
 import { door } from './arrive';
 import { Soundscape } from './audio';

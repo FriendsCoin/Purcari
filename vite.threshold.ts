@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { HtmlTagDescriptor, Plugin } from 'vite';
+import { ours } from './vite.card';
 
 const words = path.resolve(__dirname, 'src/installation/ui/threshold.html');
 
@@ -27,17 +28,18 @@ export function threshold(): Plugin {
     name: 'purcari-threshold',
     transformIndexHtml: {
       order: 'post',
-      handler(html, { bundle }) {
+      handler(html, { bundle, path: page }) {
+        if (!ours(page)) return html;
         const tags: HtmlTagDescriptor[] = [];
-        let page = html.replace(
+        let made = html.replace(
           '<div id="root"></div>',
           () =>
             `<div id="root">${readFileSync(words, 'utf8').trim()}</div>\n    <script>${SCRIPT}</script>`
         );
-        if (!bundle) return page;
+        if (!bundle) return made;
 
         // The stylesheet goes inside: one journey less before anything can be painted.
-        page = page.replace(
+        made = made.replace(
           /<link rel="stylesheet"[^>]*href="([^"]*\/)?(assets\/[^"]+\.css)"[^>]*>/,
           (link, base: string | undefined, file: string) => {
             const css = bundle[file];
@@ -47,7 +49,7 @@ export function threshold(): Plugin {
             return `<style>${String(css.source).replace(/url\(\.\//g, `url(${at}`)}</style>`;
           }
         );
-        const base = /src="([^"]*)assets\/[^"]+\.js"/.exec(page)?.[1] ?? '/';
+        const base = /src="([^"]*)assets\/[^"]+\.js"/.exec(made)?.[1] ?? '/';
         const ahead = (file: string, as: string, more = {}) =>
           tags.push({
             tag: 'link',
@@ -57,7 +59,7 @@ export function threshold(): Plugin {
         for (const file of Object.keys(bundle))
           if (TYPE.test(file)) ahead(file, 'font', { type: 'font/woff2' });
         for (const file of DATA) ahead(file, 'fetch');
-        return { html: page, tags };
+        return { html: made, tags };
       },
     },
   };

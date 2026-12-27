@@ -26,6 +26,9 @@ const origin = () => {
     : '';
 };
 
+/** The pages of the living archive; the repository builds others beside them. */
+export const ours = (page: string) => /(^|\/)(index|standalone)\.html$/.test(page);
+
 const plain = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const own = (file: string) => path.resolve(__dirname, 'public', file);
 
@@ -43,7 +46,8 @@ export function card({ alone = false } = {}): Plugin {
     },
     transformIndexHtml: {
       order: 'pre',
-      handler(html) {
+      handler(html, { path: page }) {
+        if (!ours(page)) return html;
         // A relative base leaves the address of the folder itself to SITE_URL.
         const site = origin() + (base.startsWith('/') ? base : origin() && '/');
         const meta = (kind: 'name' | 'property', key: string, content: string | number) =>
