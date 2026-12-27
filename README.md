@@ -36,6 +36,11 @@ is needed. The estate's pictures come in three sizes (small at once, then the si
 screen can show), the valley's when the visitor is on the way there, a voice when its bird
 is first called on. `arrive.ts` keeps that order and asks again for whatever got lost.
 
+What a pasted link shows (name, line, picture, icons) is written by `vite.card.ts` from
+`public/`. Messengers need the picture's whole address: a build on GitHub works it out for
+Pages, any other is told with `SITE_URL=https://example.org`. The picture is the first scene
+without its words, 1200×630, with the château inside the middle square that some crop to.
+
 ### The scenes
 
 |     | Scene       | Hour        | What the records become                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |

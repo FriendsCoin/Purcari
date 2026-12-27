@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
+import { card } from './vite.card';
 
 /**
  * Build config for the self-contained single-file version of the installation.
@@ -9,7 +10,9 @@ import path from 'path';
  * has exactly one script and one stylesheet to inline.
  */
 export default defineConfig({
-  plugins: [react()],
+  // What the page needs from there is folded in by scripts/build-standalone.mjs.
+  publicDir: false,
+  plugins: [react(), card({ alone: true })],
   // The page has everything in it from the start, so it carries only the full sizes.
   define: { 'import.meta.env.VITE_ONE_FILE': '"yes"' },
   resolve: {

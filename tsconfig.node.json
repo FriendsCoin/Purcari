@@ -10,6 +10,7 @@
     "vite.config.ts",
     "vite.page.config.ts",
     "vite.standalone.config.ts",
-    "vite.threshold.ts"
+    "vite.threshold.ts",
+    "vite.card.ts"
   ]
 }

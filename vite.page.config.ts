@@ -2,14 +2,15 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { CARD_FILES, card } from './vite.card';
 import { threshold } from './vite.threshold';
 
-/** The two files of data, and the page under the name a host opens by itself. */
+/** The data, the icons and the picture for links, and the page under the name a host opens by itself. */
 const furnish = (): Plugin => ({
   name: 'purcari-furnish',
   enforce: 'post',
   generateBundle(_, bundle) {
-    for (const fileName of ['installation.json', 'landscape.json'])
+    for (const fileName of ['installation.json', 'landscape.json', ...CARD_FILES])
       this.emitFile({
         type: 'asset',
         fileName,
@@ -26,7 +27,7 @@ const furnish = (): Plugin => ({
 export default defineConfig({
   base: './',
   publicDir: false,
-  plugins: [react(), threshold(), furnish()],
+  plugins: [react(), card(), threshold(), furnish()],
   build: {
     outDir: 'dist-page',
     emptyOutDir: true,
