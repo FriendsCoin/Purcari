@@ -9,12 +9,14 @@ import {
   BufferGeometry,
   Color,
   DataTexture,
+  ImageLoader,
   LinearFilter,
   LinearMipmapLinearFilter,
   RedFormat,
   SRGBColorSpace,
   Texture,
 } from 'three';
+import { door, insist } from '../arrive';
 import groundUrl from '../assets/horizon.jpg';
 import reliefUrl from '../assets/horizon.png';
 import { mulberry32 } from '../layouts';
@@ -38,13 +40,7 @@ export interface Horizon {
   plant(grove: Grove, count: number): void;
 }
 
-const picture = (url: string) =>
-  new Promise<HTMLImageElement>((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('horizon'));
-    image.src = url;
-  });
+const picture = (url: string) => insist(() => new ImageLoader().loadAsync(url));
 
 function pixels(image: HTMLImageElement, size: number) {
   const canvas = document.createElement('canvas');
@@ -62,6 +58,7 @@ const smooth = (a: number, b: number, x: number) => {
 };
 
 export async function loadHorizon(p: Projection, base: number, fine: boolean): Promise<Horizon> {
+  await door.passed();
   const [ground, relief] = await Promise.all([picture(groundUrl), picture(reliefUrl)]);
   const N = relief.width;
   const raw = pixels(relief, N);

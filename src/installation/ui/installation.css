@@ -44,6 +44,41 @@
   -webkit-user-select: none;
   user-select: none;
   cursor: grab;
+  opacity: 0;
+  transition: opacity 0.9s;
+}
+
+.piece.is-drawn canvas {
+  opacity: 1;
+}
+
+/* The dusk the piece opens on, until it is drawn. */
+.piece:not(.is-drawn, .piece--still) {
+  background: linear-gradient(
+    #0c1c4a,
+    #3a3166 20%,
+    #8d4a70 36%,
+    #a9596f 46%,
+    #55354f 48%,
+    #1b1a30 66%,
+    #0b0e1a
+  );
+}
+
+/* The doors stand there from the first moment and are pushed open when there is a way in. */
+.is-coming .caption__enter button {
+  opacity: 0.5;
+  cursor: progress;
+  animation: breathe 2.4s ease-in-out infinite alternate;
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.3;
+  }
+  to {
+    opacity: 0.6;
+  }
 }
 
 .piece :where(h1, h2, h3, p, dl, dd, ul, figure) {

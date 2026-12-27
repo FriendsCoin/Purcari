@@ -1,5 +1,6 @@
 import { ImageLoader } from 'three';
-import { AGAIN, loadPicture } from '../gl/picture';
+import { AGAIN } from '../arrive';
+import { loadPicture } from '../gl/picture';
 
 describe('pictures', () => {
   beforeEach(() => jest.useFakeTimers());
@@ -25,29 +26,29 @@ describe('pictures', () => {
     return { image, load };
   };
 
-  it('asks once when the line holds', () => {
+  it('asks once when the line holds', async () => {
     const { image, load } = line(0);
     const texture = loadPicture('trees.webp');
-    jest.runAllTimers();
+    await jest.runAllTimersAsync();
     expect(load).toHaveBeenCalledTimes(1);
     expect(texture.image).toBe(image);
     expect(texture.version).toBe(1);
   });
 
-  it('asks again when it drops, and shows the picture then', () => {
+  it('asks again when it drops, and shows the picture then', async () => {
     const { image, load } = line(2);
     const texture = loadPicture('trees.webp');
     expect(texture.version).toBe(0);
-    jest.advanceTimersByTime(AGAIN[0] + AGAIN[1]);
+    await jest.advanceTimersByTimeAsync(AGAIN[0] + AGAIN[1]);
     expect(load).toHaveBeenCalledTimes(3);
     expect(texture.image).toBe(image);
     expect(texture.version).toBe(1);
   });
 
-  it('gives up in the end', () => {
+  it('gives up in the end', async () => {
     const { load } = line(Infinity);
     loadPicture('trees.webp');
-    jest.runAllTimers();
+    await jest.runAllTimersAsync();
     expect(load).toHaveBeenCalledTimes(AGAIN.length + 1);
   });
 });

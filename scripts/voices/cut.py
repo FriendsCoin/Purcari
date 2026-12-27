@@ -1,14 +1,14 @@
 """
 Cuts one phrase for each bird out of the recordings that `score.py` has listened to,
-and writes the two files the installation reads:
+and writes what the installation reads:
 
-  src/installation/assets/voices.json          the phrases, MP3 in base64
+  src/installation/assets/voices/*.mp3         the phrases, a file to a species
   src/installation/assets/voices-credits.json  whose they are, and how loud from step to step
 
     python scripts/voices/cut.py <work>
 """
 
-import base64
+import glob
 import json
 import os
 import re
@@ -164,16 +164,21 @@ def main():
         _, name, at, x, most = chosen[s['sci']]
         src = sources[name]
         cut = phrase(x, at, most)
-        pack[s['sci']] = base64.b64encode(mp3(cut)).decode()
+        pack[s['sci']] = mp3(cut)
         credits[s['sci']] = {
             'from': src['from'], 'by': src['by'], 'licence': src['licence'], 'page': src['page'],
             'seconds': round(len(cut) / SR, 2), 'swell': swell(cut),
         }
-    json.dump(pack, open(os.path.join(OUT, 'voices.json'), 'w'), separators=(',', ':'))
+    os.makedirs(os.path.join(OUT, 'voices'), exist_ok=True)
+    for old in glob.glob(os.path.join(OUT, 'voices', '*.mp3')):
+        os.remove(old)
+    for sci, phrase_of in pack.items():
+        with open(os.path.join(OUT, 'voices', sci.lower().replace(' ', '-') + '.mp3'), 'wb') as f:
+            f.write(phrase_of)
     with open(os.path.join(OUT, 'voices-credits.json'), 'w') as f:
         json.dump(credits, f, ensure_ascii=False, indent=2)
         f.write('\n')
-    size = os.path.getsize(os.path.join(OUT, 'voices.json')) / 1e6
+    size = sum(map(len, pack.values())) / 1e6
     birds = [s for s in species if s['kind'] == 'bird' and s['voice'] != 'none']
     print(f'{len(pack)} of {len(birds)} birds, {size:.2f} MB; without a voice:',
           ', '.join(s['sci'] for s in birds if s['sci'] not in pack) or 'none')

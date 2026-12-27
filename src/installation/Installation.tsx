@@ -19,6 +19,7 @@ import '@fontsource/old-standard-tt/latin-400-italic.css';
 import './ui/golos.css';
 import './ui/installation.css';
 import { ACTS, type Act, type ActKey } from './acts';
+import { door } from './arrive';
 import { Soundscape } from './audio';
 import { clock, formatDate, plural, type Archive, type Species } from './data';
 import {
@@ -46,6 +47,7 @@ import { makeWorld } from './world';
 import { Director, type Flight, type Focus, type Handle } from './gl/Director';
 import { SECONDS, routeOf } from './gl/routes';
 import { call } from './gl/calls';
+import { sendForHouse } from './gl/baked';
 import { Estate } from './gl/Estate';
 import { CHANTS } from './gl/harp';
 import { drop, makeRipples } from './gl/ripples';
@@ -74,6 +76,7 @@ import { storyOf, type Story } from './stories';
 import { makePins } from './gl/pins';
 import { Hotspots } from './gl/Hotspots';
 import { useArchive } from './useArchive';
+import threshold from './ui/threshold.html?raw';
 
 const ACT_SECONDS = 22;
 /** When in that time a point of the scene is open. */
@@ -160,6 +163,16 @@ function Beat({ step }: { step: (delta: number) => void }) {
   const latest = useRef(step);
   latest.current = step;
   useFrame((_, delta) => latest.current(Math.min(delta, 0.1)), -20);
+  return null;
+}
+
+/** Says when there is something on the canvas to look at. */
+function Unveil({ onDrawn }: { onDrawn: () => void }) {
+  const frames = useRef(0);
+  useFrame(() => {
+    frames.current += 1;
+    if (frames.current === 3) onDrawn();
+  });
   return null;
 }
 
@@ -332,7 +345,11 @@ function supportsWebGL() {
 
 export function Installation({ onExit }: { onExit?: () => void }) {
   const { archive, error } = useArchive();
-  const [webgl] = useState(supportsWebGL);
+  const [webgl] = useState(() => {
+    const can = supportsWebGL();
+    if (can) sendForHouse(tier().detail);
+    return can;
+  });
   if (!webgl) {
     return (
       <div className="piece piece--still">
@@ -349,11 +366,12 @@ export function Installation({ onExit }: { onExit?: () => void }) {
         <p>Архив не загрузился ({error}). Обновите страницу.</p>
       </div>
     );
+  // The same words the page came with, in the same places.
   if (!archive)
-    return (
-      <div className="piece piece--still">
-        <p>Открываем архив…</p>
-      </div>
+    return KIOSK ? (
+      <div className="piece is-closed" />
+    ) : (
+      <div style={{ display: 'contents' }} dangerouslySetInnerHTML={{ __html: threshold }} />
     );
   return <Piece archive={archive} onExit={onExit} />;
 }
@@ -365,6 +383,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   );
   const [index, setIndex] = useState(0);
   const [started, setStarted] = useState(KIOSK);
+  const [drawn, setDrawn] = useState(false);
   const [auto, setAuto] = useState(true);
   const [showing, setShowing] = useState(false);
   const [sound, setSound] = useState(false);
@@ -669,6 +688,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     (withSound: boolean) => {
       if (withSound) toggleSound(true);
       if (!calm) tilt.listen(withSound);
+      // Whoever goes in needs the valley now, whatever is still missing here.
+      door.open();
       setStarted(true);
       touch();
       go(1);
@@ -1390,7 +1411,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
 
   return (
     <div
-      className={`piece${showing ? ' is-showing' : ''}${ledger ? ' has-ledger' : ''}${started ? '' : ' is-closed'}${story ? ' is-telling' : ''}${paged ? ' is-studying' : ''}`}
+      className={`piece${showing ? ' is-showing' : ''}${ledger ? ' has-ledger' : ''}${started ? '' : ' is-closed'}${drawn ? ' is-drawn' : ''}${story ? ' is-telling' : ''}${paged ? ' is-studying' : ''}`}
     >
       <Canvas
         dpr={[1, quality.dpr]}
@@ -1406,6 +1427,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       >
         {/* The act as the scene has it, which is some frames later than the page. */}
         <Beat step={delta => step(delta, act.key)} />
+        <Unveil onDrawn={() => setDrawn(true)} />
         <Director
           act={act}
           world={world}
@@ -1756,7 +1778,12 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           />
         </div>
       )}
-      <main className="caption caption--come" ref={caption} key={act.key}>
+      <main
+        // At the door the words are there already.
+        className={`caption${started ? ' caption--come' : ''}`}
+        ref={caption}
+        key={act.key}
+      >
         <Words
           act={act}
           archive={archive}

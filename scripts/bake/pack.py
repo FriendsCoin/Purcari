@@ -2,11 +2,11 @@
 
     python pack.py RENDERS ../../src/installation/assets/estate
 
-Writes estate.json (geometry, base64) and four pictures: `plants` is every card
-and the lawn, `facade` every wall, each once by skylight and once by lamplight.
+Writes estate.json (scales and lamps), estate-shape.json (geometry, see squeeze.py) and
+four pictures in three sizes each: `plants` is every card and the lawn, `facade` every
+wall, each once by skylight and once by lamplight.
 """
 
-import base64
 import json
 import math
 import os
@@ -18,6 +18,7 @@ from scipy import ndimage
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from house import ground, shoreline  # noqa: E402
+from squeeze import shrink, squeeze  # noqa: E402
 
 SRC, OUT = sys.argv[1], sys.argv[2]
 WIDTH = 4096
@@ -197,7 +198,7 @@ for t in sorted(tiles, key=lambda t: t["order"]):
         continue
 
 # The lawn is real ground wearing the frame that was rendered of it.
-gp, gt, gi = [], [], []
+gp, gt, grids = [], [], []
 for t in G:
     lo0, lo1 = (math.radians(v / PPD - LON) for v in (t["x0"], t["x0"] + t["w"]))
     nx, nz = 44, 90
@@ -216,10 +217,7 @@ for t in G:
             fy = min(max((py - t["y0"]) / t["h"], 0), 1)
             gp.append((x, y, z))
             gt.append(((t["u"] + i / nx * t["w"]) / WIDTH, 1 - (t["v"] + fy * t["h"]) / H))
-    for j in range(nz):
-        for i in range(nx):
-            a = n0 + j * (nx + 1) + i
-            gi.extend((a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2))
+    grids.append((n0, nx, nz))  # triangles of a grid need no writing down
 
 # -- façades -------------------------------------------------------------------
 fc, fw = load("facade", "sky"), load("facade", "lamps")
@@ -246,16 +244,12 @@ print("windows", len(set(room[tri[:, 0]])))
 room = np.where(Z["lit"] > 0, (room * 97) % 251 + 1, 0)
 
 
-def pack(a, kind):
-    return base64.b64encode(np.ascontiguousarray(np.asarray(a, kind)).tobytes()).decode()
-
-
 def cm(a):
-    return pack(np.round(np.asarray(a) * 50), "<i2")  # two centimetres
+    return squeeze(np.round(np.asarray(a) * 50), 3)  # two centimetres
 
 
 def uv16(a):
-    return pack(np.round(np.clip(a, 0, 1) * 65535), "<u2")
+    return squeeze(np.round(np.clip(a, 0, 1) * 65535), 2)
 
 
 S = np.array(S)
@@ -263,11 +257,16 @@ data = {
     "unit": 0.02,
     "gain": {k: round(v, 5) for k, v in gain.items()},
     "bulbs": [[round(float(v), 2) for v in b] for b in M.get("bulbs", [])],
-    "cards": {"position": cm(P), "across": cm(S[:, 0]), "sway": pack(np.round(S[:, 1] * 255), "<u1"), "seed": pack(S[:, 2], "<f4"), "uv": uv16(T), "index": pack(I, "<u2")},
-    "ground": {"position": cm(gp), "uv": uv16(gt), "index": pack(gi, "<u2")},
-    "facade": {"position": cm(Z["pos"]), "uv": uv16(Z["uv"]), "room": pack(room, "<u1"), "index": pack(Z["idx"].ravel(), "<u2")},
+}
+shape = {
+    "cards": {"position": cm(P), "across": squeeze(np.round(S[:, 0] * 50)), "sway": squeeze(np.round(S[:, 1] * 255)), "seed": squeeze(np.round(S[:, 2] * 1000)), "uv": uv16(T), "index": squeeze(I)},
+    "ground": {"position": cm(gp), "uv": uv16(gt), "grids": grids},
+    "facade": {"position": cm(Z["pos"]), "uv": uv16(Z["uv"]), "room": squeeze(room), "index": squeeze(Z["idx"].ravel())},
 }
 assert len(P) < 65536 and len(gp) < 65536 and len(Z["pos"]) < 65536
-json.dump(data, open(f"{OUT}/estate.json", "w"), separators=(",", ":"))
+for name, what in (("estate", data), ("estate-shape", shape)):
+    json.dump(what, open(f"{OUT}/{name}.json", "w"), separators=(",", ":"))
+for name in ("plants-sky", "plants-lamps", "facade-sky", "facade-lamps"):
+    shrink(f"{OUT}/{name}.webp")
 print({k: round(v, 4) for k, v in gain.items()}, "cards", len(P), "ground", len(gp), "facade", len(Z["pos"]))
 print({f: f"{os.path.getsize(f'{OUT}/{f}') / 1e6:.2f} MB" for f in sorted(os.listdir(OUT))})

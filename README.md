@@ -21,13 +21,20 @@ It opens at `/`; the analytical dashboard lives at `/#dashboard`.
 npm install
 npm run dev              # http://localhost:3000
 npm run build:standalone # one self-contained HTML file, no server needed
+npm run build:page       # the piece alone as a folder of files, for a web host
 ```
 
 `build:standalone` writes `dist-standalone/purcari-living-archive.html`, about
-11 MB with code, fonts, data and images inlined. It opens from `file://`
+16 MB with code, fonts, data and images inlined. It opens from `file://`
 and makes no network requests, which is what you want on a gallery machine. For
 unattended use add `?kiosk` to skip the entrance; `?q=low` or `?q=min` lowers the
 rendering quality.
+
+`build:page` writes `dist-page/`, which is the one to put on the web: the first words are
+in the page itself, the doors open after about 0.8 MB, and the rest comes in the order it
+is needed. The estate's pictures come in three sizes (small at once, then the size the
+screen can show), the valley's when the visitor is on the way there, a voice when its bird
+is first called on. `arrive.ts` keeps that order and asks again for whatever got lost.
 
 ### The scenes
 
@@ -131,7 +138,8 @@ python pack.py OUT ../../src/installation/assets/estate
 python impostors.py ../../src/installation/assets/trees.webp ../../src/installation/assets/trees-normal.webp
 ```
 
-The first command takes a few minutes on an RTX 4090; leave out `--gpu` and
+`pack.py` also writes the smaller sizes of each picture and squeezes the geometry
+(`squeeze.py`). The first command takes a few minutes on an RTX 4090; leave out `--gpu` and
 lower `--ppd` and `--spp` for a draft on a laptop. The garden is baked for one point
 of view, which is why the camera only leans in that scene.
 

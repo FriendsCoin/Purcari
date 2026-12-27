@@ -10,6 +10,8 @@ import path from 'path';
  */
 export default defineConfig({
   plugins: [react()],
+  // The page has everything in it from the start, so it carries only the full sizes.
+  define: { 'import.meta.env.VITE_ONE_FILE': '"yes"' },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

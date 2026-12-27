@@ -1,5 +1,6 @@
+import { readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import payload from '../../../public/installation.json';
-import pack from '../assets/voices.json';
 import { widen, type Payload } from '../data';
 import { PHRASE, RECORDINGS, SWELL_STEPS, recordingOf, swellOf } from '../voices';
 
@@ -10,7 +11,10 @@ describe('voices', () => {
   it('belong to birds of this archive', () => {
     const known = new Set(birds.map(s => s.sci));
     expect(RECORDINGS.filter(([sci]) => !known.has(sci))).toEqual([]);
-    expect(Object.keys(pack).sort()).toEqual(RECORDINGS.map(([sci]) => sci).sort());
+    // A file to each, by its own name, and none left over.
+    expect(readdirSync(resolve(__dirname, '../assets/voices')).sort()).toEqual(
+      RECORDINGS.map(([sci]) => `${sci.toLowerCase().replace(/ /g, '-')}.mp3`).sort()
+    );
   });
 
   // A winery may play these to its guests: nothing "non-commercial", nothing "no derivatives".

@@ -17,6 +17,7 @@ import {
   InstancedMesh,
   MathUtils,
   Matrix4,
+  ImageLoader,
   Mesh,
   MeshDepthMaterial,
   MeshLambertMaterial,
@@ -35,7 +36,8 @@ import type { Archive, GeoShape, Landscape } from '../data';
 import { MODEL, mulberry32 } from '../layouts';
 import type { Projection } from '../projection';
 import { underSky, type World } from '../world';
-import { UNIT, facadeGeometry, pictures } from './baked';
+import { country, door, insist } from '../arrive';
+import { UNIT, shapes, wearPictures } from './baked';
 import { CALLED, callUniforms } from './calls';
 import { COVER, buildClouds, coverUniforms } from './clouds';
 import { AERIAL, HAZE, MIST, beyond, dusk, hazeUniforms, hazed, lanes, pool } from './haze';
@@ -135,8 +137,7 @@ function paintGround(p: Projection, land: Landscape, done: (x: CanvasRenderingCo
     poly.forEach(([a, b], i) => (i ? x.lineTo(px(a), pz(b)) : x.moveTo(px(a), pz(b))));
   };
 
-  const image = new Image();
-  image.onload = () => {
+  const paint = (image: HTMLImageElement) => {
     const x = canvas.getContext('2d');
     if (!x) return;
     x.drawImage(image, 0, 0, W, H);
@@ -161,7 +162,10 @@ function paintGround(p: Projection, land: Landscape, done: (x: CanvasRenderingCo
     map.needsUpdate = true;
     done(x);
   };
-  image.src = valleyUrl;
+  door
+    .passed()
+    .then(() => insist(() => new ImageLoader().loadAsync(valleyUrl)))
+    .then(paint, () => undefined);
 
   // Where the water is, for the shader to turn to sky.
   const mask = document.createElement('canvas');
@@ -948,6 +952,7 @@ export function Valley({
     const clouds = buildClouds(world);
 
     let lamps: MeshLambertMaterial | null = null;
+    let undress: () => void = () => undefined;
     if (land.chateau) {
       const landmark = new Group();
       const [x, z] = p.project(land.chateau.lat, land.chateau.lng);
@@ -959,22 +964,28 @@ export function Valley({
       landmark.scale.setScalar(LANDMARK);
       landmark.rotation.y = -0.45;
       const stone = hazed(new MeshLambertMaterial(), world);
-      const body = new Mesh(facadeGeometry(), stone);
-      body.geometry.computeVertexNormals();
-      body.scale.setScalar(UNIT);
-      body.castShadow = true;
-      // The skylight exposure stands in for paint; lamplight comes on as emission.
-      pictures(detail).then(
-        t => {
-          stone.map = t.facadeSky;
-          // It was lit by a blue dusk; take the blue back out.
-          stone.color.setRGB(4.6, 3.9, 2.3);
-          stone.emissiveMap = t.facadeLamps;
-          stone.emissive.set('#ffffff');
-          stone.needsUpdate = true;
+      const body = new Mesh(new BufferGeometry(), stone);
+      body.visible = false;
+      shapes().then(
+        ({ facade }) => {
+          facade.computeVertexNormals();
+          body.geometry = facade;
+          body.visible = true;
         },
         () => undefined
       );
+      body.scale.setScalar(UNIT);
+      body.castShadow = true;
+      // The skylight exposure stands in for paint; lamplight comes on as emission.
+      undress = wearPictures(detail, t => {
+        // Another picture on the same stone needs no new program.
+        if (!stone.map) stone.needsUpdate = true;
+        stone.map = t.facadeSky;
+        // It was lit by a blue dusk; take the blue back out.
+        stone.color.setRGB(4.6, 3.9, 2.3);
+        stone.emissiveMap = t.facadeLamps;
+        stone.emissive.set('#ffffff');
+      });
       lamps = stone;
       landmark.add(body);
       root.add(landmark);
@@ -1001,13 +1012,16 @@ export function Valley({
       h.plant(outskirts, tufts);
       grow('outskirts', outskirts);
     };
-    loadHorizon(p, land.terrain?.min ?? 0, detail > 0.5).then(open, () => undefined);
+    loadHorizon(p, land.terrain?.min ?? 0, detail > 0.5)
+      .then(open, () => undefined)
+      .then(country.open);
     for (const top of [root, clouds.group]) top.userData.lit = true;
-    return { root, plants, lights, lamps, uniforms, evening, disc, cut, clouds, faraway };
+    return { root, plants, lights, lamps, uniforms, evening, disc, cut, clouds, faraway, undress };
   }, [archive, world, tufts, detail, soft]);
 
   useEffect(
     () => () => {
+      set?.undress();
       for (const top of set ? [set.root, set.clouds.group] : [])
         top.traverse(o => {
           const m = o as Mesh;

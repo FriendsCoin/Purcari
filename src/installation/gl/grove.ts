@@ -23,6 +23,7 @@ import type { World } from '../world';
 import { CALLED, callUniforms } from './calls';
 import { COVER, coverUniforms } from './clouds';
 import { AERIAL, HAZE, MIST, hazeUniforms } from './haze';
+import { door } from '../arrive';
 import { loadPicture } from './picture';
 
 /** Cells on the sheet, by what they are for. */
@@ -39,9 +40,9 @@ export const KIND = {
 
 let sheet: ReturnType<typeof loadSheet> | null = null;
 function loadSheet() {
-  const color = loadPicture(sheetUrl);
+  const color = loadPicture(sheetUrl, door.passed());
   color.colorSpace = SRGBColorSpace;
-  const normal = loadPicture(normalUrl);
+  const normal = loadPicture(normalUrl, door.passed());
   normal.colorSpace = NoColorSpace;
   color.anisotropy = 4;
   return { color, normal };

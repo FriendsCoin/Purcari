@@ -1,6 +1,7 @@
 /** Fetches the two payloads once and widens them. */
 
 import { useEffect, useState } from 'react';
+import { arrived } from './arrive';
 import { widen, type Archive, type Landscape, type Payload } from './data';
 
 type Inlined = { installation: Payload; landscape: Landscape | null };
@@ -17,11 +18,8 @@ export function useArchive(): { archive: Archive | null; error: string | null } 
       setArchive(widen(inlined.installation, inlined.landscape));
       return undefined;
     }
-    const grab = async (file: string) => {
-      const r = await fetch(`${import.meta.env.BASE_URL}${file}`);
-      if (!r.ok) throw new Error(`${file}: ${r.status}`);
-      return r.json();
-    };
+    const grab = async (file: string) =>
+      JSON.parse(new TextDecoder().decode(await arrived(`${import.meta.env.BASE_URL}${file}`)));
     Promise.all([
       grab('installation.json') as Promise<Payload>,
       // Without the map the piece still plays; only the valley stays bare.

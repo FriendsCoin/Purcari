@@ -9,7 +9,7 @@
  */
 
 import type { Species } from './data';
-import { VoiceBank } from './voices';
+import { VoiceBank } from './voiceBank';
 
 type Patch = (v: Voice, t: number, tune: number) => number;
 

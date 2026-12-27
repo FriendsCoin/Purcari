@@ -1,13 +1,14 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
+import { threshold } from './vite.threshold';
 
 // https://vitejs.dev/config/
 export default defineConfig({
   // GitHub Pages serves a project site from /<repo>/, so the build needs to know
   // its own prefix. Everything that loads data goes through import.meta.env.BASE_URL.
   base: process.env.VITE_BASE_PATH ?? '/',
-  plugins: [react()],
+  plugins: [react(), threshold()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -29,6 +30,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
+          three: ['three'],
           'react-vendor': ['react', 'react-dom'],
           'map-vendor': ['leaflet', 'react-leaflet'],
           'ui-vendor': ['lucide-react'],

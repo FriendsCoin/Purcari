@@ -28,7 +28,7 @@ import {
 } from 'three';
 import { ESTATE_SCALE, estateGround, shoreline } from '../estateModel';
 import { skyAt, type Sky, type World } from '../world';
-import { BULBS, GAIN, UNIT, cardsGeometry, facadeGeometry, lawnGeometry, pictures } from './baked';
+import { BULBS, GAIN, UNIT, shapes, wearPictures } from './baked';
 import { sizeToTarget } from './points';
 import { HAZE, hazeUniforms } from './haze';
 import { buildPond } from './pond';
@@ -293,12 +293,12 @@ export function Estate({
           uFogRange: { value: new Vector3(90, 250, 0.42) },
         },
       });
-    const lawn = new Mesh(lawnGeometry(), plant(false));
-    const cards = new Mesh(cardsGeometry(), plant(true));
+    const lawn = new Mesh(new BufferGeometry(), plant(false));
+    const cards = new Mesh(new BufferGeometry(), plant(true));
     // Sorted back to front once, at the bake; blended after everything solid.
     cards.renderOrder = 2;
     const facade = new Mesh(
-      facadeGeometry(),
+      new BufferGeometry(),
       new ShaderMaterial({
         vertexShader: FACADE_VERTEX,
         fragmentShader: FACADE_FRAGMENT,
@@ -371,30 +371,40 @@ export function Estate({
 
   useEffect(() => {
     let live = true;
-    pictures(detail).then(
-      async p => {
-        // Sent one to a frame: together they would stop the birds in the air.
-        for (const picture of Object.values(p)) {
-          if (!live) return;
-          gl.initTexture(picture);
-          await new Promise(requestAnimationFrame);
-        }
+    const built = shapes().then(
+      made => {
         if (!live) return;
-        for (const m of [set.lawn, set.cards]) {
-          m.material.uniforms.uSky.value = p.plantsSky;
-          m.material.uniforms.uLamps.value = p.plantsLamps;
-        }
-        const { width, height } = p.plantsSky.image as { width: number; height: number };
-        set.cards.material.uniforms.uTexel.value.set(1 / width, 1 / height);
-        set.facade.material.uniforms.uSky.value = p.facadeSky;
-        set.facade.material.uniforms.uLamps.value = p.facadeLamps;
-        set.sign.material.uniforms.uMap.value = p.sign;
-        set.dressed.visible = true;
+        set.lawn.geometry = made.lawn;
+        set.cards.geometry = made.cards;
+        set.facade.geometry = made.facade;
       },
       () => undefined
     );
+    const undress = wearPictures(detail, async p => {
+      await built;
+      // Sent one to a frame: together they would stop the birds in the air.
+      for (const picture of Object.values(p)) {
+        if (!live) return;
+        gl.initTexture(picture);
+        await new Promise(requestAnimationFrame);
+      }
+      if (!live) return;
+      for (const m of [set.lawn, set.cards]) {
+        m.material.uniforms.uSky.value = p.plantsSky;
+        m.material.uniforms.uLamps.value = p.plantsLamps;
+      }
+      const { width, height } = p.plantsSky.image as { width: number; height: number };
+      // Leaves shiver as far on a coarse picture as they will on a fine one.
+      const wide = Math.max(width, 2048);
+      set.cards.material.uniforms.uTexel.value.set(1 / wide, width / height / wide);
+      set.facade.material.uniforms.uSky.value = p.facadeSky;
+      set.facade.material.uniforms.uLamps.value = p.facadeLamps;
+      set.sign.material.uniforms.uMap.value = p.sign;
+      set.dressed.visible = true;
+    });
     return () => {
       live = false;
+      undress();
       set.root.traverse(o => {
         const m = o as Mesh;
         m.geometry?.dispose();
