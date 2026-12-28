@@ -64,4 +64,3 @@ export function buildRings(data: InstallationData): RingLayout[] {
 
   return [...stations, estate];
 }
-

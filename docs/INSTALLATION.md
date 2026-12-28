@@ -97,13 +97,13 @@ nocturnality, and how few stations the animal tolerates. See
 
 ```bash
 npm install
-npm run data          # rebuild public/data/installation.json from raw CSV exports
+npm run data:survey   # rebuild public/data/installation.json from raw CSV exports
 npm run dev           # then open /indoor.html or /outdoor.html
 npm run build         # emits all three entries to dist/
 npm run preview
 ```
 
-`npm run data` expects the raw Every1Counts exports. Point it at new ones with:
+`npm run data:survey` expects the raw Every1Counts exports. Point it at new ones with:
 
 ```bash
 python3 scripts/build_installation_data.py \

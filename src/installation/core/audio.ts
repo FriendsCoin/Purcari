@@ -47,7 +47,16 @@ const GUILD_REGISTER: Record<string, [number, number]> = {
  * whistle with rapid frequency sweeps, which is why `warble` and `trill` carry
  * heavy modulation rather than added harmonics.
  */
-type Timbre = 'whistle' | 'trill' | 'warble' | 'coo' | 'rasp' | 'hoot' | 'knock' | 'bark' | 'chatter';
+type Timbre =
+  | 'whistle'
+  | 'trill'
+  | 'warble'
+  | 'coo'
+  | 'rasp'
+  | 'hoot'
+  | 'knock'
+  | 'bark'
+  | 'chatter';
 
 const GUILD_TIMBRE: Record<string, Timbre> = {
   songbird: 'warble',
@@ -115,9 +124,13 @@ export function voiceFor(species: Species): VoiceParams {
   return {
     frequency,
     timbre,
-    notes: percussive ? 3 + Math.floor(seed2 * 7) : long ? 1 + Math.floor(seed2 * 3) : 2 + Math.floor(seed2 * 5),
+    notes: percussive
+      ? 3 + Math.floor(seed2 * 7)
+      : long
+        ? 1 + Math.floor(seed2 * 3)
+        : 2 + Math.floor(seed2 * 5),
     spacing: percussive ? 0.055 + seed3 * 0.05 : long ? 0.5 + seed3 * 0.45 : 0.09 + seed3 * 0.16,
-    duration: long ? 0.34 + seed * 0.22 : percussive ? 0.05 : 0.10 + seed * 0.16,
+    duration: long ? 0.34 + seed * 0.22 : percussive ? 0.05 : 0.1 + seed * 0.16,
     space: 0.2 + species.nightRatio * 0.75,
     glide: seed2,
     vibratoRate: 14 + seed3 * 26,
@@ -149,13 +162,15 @@ function makeNoise(ctx: BaseAudioContext, seconds: number): AudioBuffer {
   const length = Math.floor(ctx.sampleRate * seconds);
   const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
   const data = buffer.getChannelData(0);
-  let b0 = 0, b1 = 0, b2 = 0;
+  let b0 = 0,
+    b1 = 0,
+    b2 = 0;
   for (let i = 0; i < length; i++) {
     const white = Math.random() * 2 - 1;
     // Paul Kellet's economy pink filter — cheap and smooth enough for a bed.
-    b0 = 0.99765 * b0 + white * 0.0990460;
-    b1 = 0.96300 * b1 + white * 0.2965164;
-    b2 = 0.57000 * b2 + white * 1.0526913;
+    b0 = 0.99765 * b0 + white * 0.099046;
+    b1 = 0.963 * b1 + white * 0.2965164;
+    b2 = 0.57 * b2 + white * 1.0526913;
     data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.22;
   }
   return buffer;
@@ -489,7 +504,7 @@ export class SoundField {
         send.disconnect();
         this.active = Math.max(0, this.active - 1);
       },
-      (start - ctx.currentTime + total) * 1000 + 150,
+      (start - ctx.currentTime + total) * 1000 + 150
     );
 
     return total;
@@ -500,7 +515,7 @@ export class SoundField {
     at: number,
     dest: GainNode,
     peakIn: number,
-    index: number,
+    index: number
   ) {
     let peak = peakIn;
     if (!this.ctx) return;
@@ -589,7 +604,7 @@ export class SoundField {
       case 'warble':
         // Rise then fall — the generic passerine phrase.
         osc.frequency.exponentialRampToValueAtTime(f0 * (1.18 + glide * 0.5), at + duration * 0.35);
-        osc.frequency.exponentialRampToValueAtTime(f0 * (0.80 - glide * 0.12), at + duration);
+        osc.frequency.exponentialRampToValueAtTime(f0 * (0.8 - glide * 0.12), at + duration);
         break;
       case 'trill':
         osc.frequency.exponentialRampToValueAtTime(f0 * (1.05 + glide * 0.22), at + duration * 0.5);
@@ -711,7 +726,7 @@ export class Chorus {
     // Weight the draw by how active each species actually is at this hour, so
     // the dawn chorus is dominated by the birds that really do sing at dawn.
     let total = 0;
-    const weights = candidates.map((s) => {
+    const weights = candidates.map(s => {
       const w = 0.05 + activityAtHour(s, hour);
       total += w;
       return w;
@@ -727,7 +742,7 @@ export class Chorus {
     }
 
     this.field.play(chosen, {
-      gain: 0.20 + density * 0.4,
+      gain: 0.2 + density * 0.4,
       pan: (Math.random() - 0.5) * 1.7,
     });
 

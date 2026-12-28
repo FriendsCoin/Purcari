@@ -12,10 +12,10 @@ name: Deploy installation preview
 # went dark instead. Both belong to the same site, so both go in the same
 # artifact and neither can win.
 #
-#   /              the dashboard (dist/index.html)
+#   /              the living archive (dist/index.html), with the dashboard at #dashboard
 #   /indoor.html   the touchscreen piece, served from its own bundle
 #   /outdoor.html  the sensor piece
-#   /live/         the installation as one self-contained file, works offline
+#   /live/         Terroir vivant and Presence as one self-contained file, works offline
 #   /stills/       press stills
 #
 # Pages must be switched on once by hand before this can run — set
@@ -97,7 +97,7 @@ jobs:
       # it. Passed on the command line rather than written into vite.config.ts:
       # `base` is a property of where this one deployment lands, not of the
       # project, and hard-coding it would break `npm run dev` and any other host.
-      - name: Build the dashboard and the two kiosk pages
+      - name: Build the living archive, the dashboard and the two kiosk pages
         run: npm run build -- --base="${{ steps.pages.outputs.base_path }}/"
 
       # Assemble one tree. dist/ supplies the root; docs/ is laid over the top,
@@ -129,8 +129,9 @@ jobs:
             echo ""
             echo "| | |"
             echo "|---|---|"
-            echo "| Dashboard | ${url} |"
-            echo "| Installation, offline single file | ${url}live/ |"
+            echo "| Living archive | ${url} |"
+            echo "| Dashboard | ${url}#dashboard |"
+            echo "| Terroir vivant and Presence, offline single file | ${url}live/ |"
             echo "| Touchscreen piece | ${url}indoor.html |"
             echo "| Sensor piece | ${url}outdoor.html |"
           } >> "$GITHUB_STEP_SUMMARY"

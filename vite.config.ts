@@ -1,10 +1,15 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
+import { card } from './vite.card';
+import { threshold } from './vite.threshold';
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  // GitHub Pages serves a project site from /<repo>/, so the build needs to know
+  // its own prefix. Everything that loads data goes through import.meta.env.BASE_URL.
+  base: process.env.VITE_BASE_PATH ?? '/',
+  plugins: [react(), card(), threshold()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -24,8 +29,8 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: true,
     rollupOptions: {
-      // Three entries: the analytical dashboard, plus the two installation
-      // versions. Each kiosk loads only its own bundle — the touchscreen never
+      // The living archive with the analytical dashboard behind it, and the pieces of
+      // docs/INSTALLATION.md. Each kiosk loads only its own bundle — the touchscreen never
       // ships the sensor code, and the outdoor piece never ships Leaflet.
       input: {
         main: path.resolve(__dirname, 'index.html'),
@@ -35,10 +40,10 @@ export default defineConfig({
       },
       output: {
         manualChunks: {
+          three: ['three'],
           'react-vendor': ['react', 'react-dom'],
           'map-vendor': ['leaflet', 'react-leaflet'],
           'ui-vendor': ['lucide-react'],
-          'three-vendor': ['three', '@react-three/fiber', '@react-three/drei'],
         },
       },
     },

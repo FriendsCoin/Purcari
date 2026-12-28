@@ -1,0 +1,1868 @@
+/**
+ * PURCARI — LIVING ARCHIVE
+ *
+ * 2 999 records of birds heard and animals seen at Château Purcari in the summer
+ * of 2025, staged as one night and one day at the place they were made.
+ *
+ * It has to work for a visitor who touches it and for an empty room. So: input
+ * always wins over the show, the show resumes when the room goes quiet, and
+ * whatever a visitor did to the camera or the filters undoes itself.
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame } from '@react-three/fiber';
+import { ACESFilmicToneMapping, PCFSoftShadowMap, Vector2, Vector3, Vector4 } from 'three';
+import '@fontsource/old-standard-tt/cyrillic-400.css';
+import '@fontsource/old-standard-tt/latin-400.css';
+import '@fontsource/old-standard-tt/cyrillic-400-italic.css';
+import '@fontsource/old-standard-tt/latin-400-italic.css';
+import './ui/golos.css';
+import './ui/archive.css';
+import { ACTS, type Act, type ActKey } from './acts';
+import { door } from './arrive';
+import { Soundscape } from './audio';
+import { clock, formatDate, plural, type Archive, type Species } from './data';
+import {
+  SECTIONS,
+  cellar,
+  choirSeats,
+  flocks,
+  heardOf,
+  lanterns,
+  makeContext,
+  singerHeight,
+  stringHeight,
+  stringPeg,
+  tailAt,
+  wineY,
+  type Layout,
+} from './layouts';
+import { PHRASE, SWELL_STEPS, swellOf } from './voices';
+import { GLASS, levelOf } from './glassModel';
+import { bodiesFor, labelsFor } from './labels';
+import { heldFigures, heldLine, traceOf, type Trace } from './held';
+import { LAKE_PHASE, moonStory, phaseAt, towards, type MoonStory } from './moon';
+import { ONSET_GAP, drop as setDown, grooveOf, heard, lifted, play } from './needle';
+import { makeWorld } from './world';
+import { Director, type Flight, type Focus, type Handle } from './gl/Director';
+import { SECONDS, routeOf } from './gl/routes';
+import { call } from './gl/calls';
+import { sendForHouse } from './gl/baked';
+import { Estate } from './gl/Estate';
+import { CHANTS } from './gl/harp';
+import { drop, makeRipples } from './gl/ripples';
+import { Hands, type Hover } from './gl/Hands';
+import { Lake } from './gl/Lake';
+import { Labels, type Insets, type LabelNodes, type Plate } from './gl/Labels';
+import { Lights } from './gl/Lights';
+import { ParticleField, type FieldControls } from './gl/ParticleField';
+import { PostFX } from './gl/PostFX';
+import { Metronome } from './gl/pace';
+import { Rehearsal } from './gl/Rehearsal';
+import { Scenery } from './gl/Scenery';
+import { Sky } from './gl/Sky';
+import { Study } from './gl/Study';
+import { Valley } from './gl/Valley';
+import { Tilt } from './ui/gesture';
+import { Ledger, type Filters } from './ui/Ledger';
+import { Notes } from './ui/Notes';
+import { Album } from './ui/Album';
+import { Leaf } from './ui/Leaf';
+import { makeLeaf } from './ui/leafNodes';
+import { StudyWords } from './ui/StudyWords';
+import { makeShow } from './study/show';
+import type { Craft } from './study/stage';
+import { storyOf, type Story } from './stories';
+import { makePins } from './gl/pins';
+import { Hotspots } from './gl/Hotspots';
+import { useArchive } from './useArchive';
+import threshold from './ui/threshold.html?raw';
+
+const ACT_SECONDS = 22;
+/** When in that time a point of the scene is open. */
+const SHOWS = [7, 18];
+/** Quiet time before the show takes over again; longer with something open. */
+const IDLE = 14;
+const IDLE_READING = 75;
+const SWEEP_SECONDS = 34;
+const SUMMER_SECONDS = 15;
+/** On arrival it is quicker: two thirds are there by the time the camera is. */
+const ARRIVAL_SECONDS = 10;
+/** The dial starts a little before the birds do. */
+const DAWN = 5 * 60;
+
+const query = new URLSearchParams(globalThis.location?.search ?? '');
+const KIOSK = query.has('kiosk');
+
+type Tier = {
+  samples: number;
+  mirror: number;
+  shadows: number;
+  dpr: number;
+  tufts: number;
+  /** Share of the baked pictures' full size to keep in memory. */
+  detail: number;
+  start?: number;
+  /** How finely a species is made for its own stage. */
+  craft: Craft;
+};
+const TIERS: { [k: string]: Tier } = {
+  high: {
+    samples: 4,
+    mirror: 1024,
+    shadows: 2048,
+    dpr: 1.75,
+    tufts: 90000,
+    detail: 1,
+    craft: { shells: 14, strands: 16000, coarse: 1.1, shadows: 2048, cover: true, sparse: 1 },
+  },
+  low: {
+    samples: 2,
+    mirror: 512,
+    shadows: 1024,
+    dpr: 1.4,
+    tufts: 45000,
+    detail: 0.5,
+    craft: { shells: 10, strands: 8000, coarse: 1.3, shadows: 1024, cover: true, sparse: 0.6 },
+  },
+  // A small screen held close: as sharp as it can be drawn, and it works its way up to that.
+  phone: {
+    samples: 2,
+    mirror: 512,
+    shadows: 1024,
+    dpr: 2,
+    tufts: 45000,
+    detail: 0.5,
+    start: 2,
+    craft: { shells: 9, strands: 7000, coarse: 1.35, shadows: 1024, cover: true, sparse: 0.5 },
+  },
+  min: {
+    samples: 0,
+    mirror: 256,
+    shadows: 0,
+    dpr: 1,
+    tufts: 20000,
+    detail: 0.5,
+    craft: { shells: 5, strands: 0, coarse: 1.6, shadows: 0, cover: false, sparse: 0.35 },
+  },
+};
+const tier = (): Tier =>
+  TIERS[query.get('q') ?? ''] ??
+  (globalThis.matchMedia?.('(pointer: coarse), (max-width: 820px)').matches
+    ? TIERS.phone
+    : TIERS.high);
+
+/** The species before and after one in the book of records, which goes round. */
+const neighbours = (archive: Archive, id: number): [Species, Species] => {
+  const n = archive.species.length;
+  return [archive.species[(id + n - 1) % n], archive.species[(id + 1) % n]];
+};
+
+/** Whatever moves by itself moves once a frame, before the camera does. */
+function Beat({ step }: { step: (delta: number) => void }) {
+  const latest = useRef(step);
+  latest.current = step;
+  useFrame((_, delta) => latest.current(Math.min(delta, 0.1)), -20);
+  return null;
+}
+
+/** Says when there is something on the canvas to look at. */
+function Unveil({ onDrawn }: { onDrawn: () => void }) {
+  const frames = useRef(0);
+  useFrame(() => {
+    frames.current += 1;
+    if (frames.current === 3) onDrawn();
+  });
+  return null;
+}
+
+/** What a scene says for itself. */
+function Words({
+  act,
+  archive,
+  enter,
+  leaving = false,
+  trace = null,
+  lunar = null,
+  onLet,
+  onStep,
+  onMoon,
+}: {
+  act: Act;
+  archive: Archive;
+  /** What the doors into the piece do, while nobody has come in. */
+  enter?: (withSound: boolean) => void;
+  leaving?: boolean;
+  /** The species in hand: the scene then speaks of it alone. */
+  trace?: Trace | null;
+  onLet?: () => void;
+  /** To the species before or after it in the book of records. */
+  onStep?: (by: number) => void;
+  /** The moon in the hand: the scene then speaks of the nights it stood like that. */
+  lunar?: MoonStory | null;
+  /** A step on round its phases, or back; null lets it go. */
+  onMoon?: (by: number | null) => void;
+}) {
+  const Title = leaving ? 'p' : 'h1';
+  const mine = trace && !enter && !lunar ? archive.species[trace.species] : null;
+  // Taken while the scene stands, its name comes at once, not in step with the scene's words.
+  const [came] = useState(() => mine !== null);
+  return (
+    <>
+      <Title className="caption__title">{act.title}</Title>
+      {mine && trace && (
+        <p className={`caption__held${came ? '' : ' is-taken'}`}>
+          <span>
+            {mine.ru} <em>{mine.sci}</em>
+          </span>
+          <span className="caption__turn">
+            <button
+              type="button"
+              onClick={() => onStep?.(-1)}
+              disabled={leaving}
+              aria-label="Предыдущий вид"
+              title="Предыдущий вид  [ "
+            >
+              ‹
+            </button>
+            <small>
+              {trace.species + 1} из {archive.species.length}
+            </small>
+            <button
+              type="button"
+              onClick={() => onStep?.(1)}
+              disabled={leaving}
+              aria-label="Следующий вид"
+              title="Следующий вид  ] "
+            >
+              ›
+            </button>
+          </span>
+          <button type="button" onClick={onLet} disabled={leaving}>
+            Отпустить
+          </button>
+        </p>
+      )}
+      {lunar && !enter && (
+        <p className="caption__held">
+          <span>{lunar.name}</span>
+          <span className="caption__turn">
+            <button
+              type="button"
+              onClick={() => onMoon?.(-1)}
+              disabled={leaving}
+              aria-label="Луна на шаг назад"
+              title="Луна на шаг назад"
+            >
+              ‹
+            </button>
+            <small>освещено {lunar.lit}</small>
+            <button
+              type="button"
+              onClick={() => onMoon?.(1)}
+              disabled={leaving}
+              aria-label="Луна на шаг вперёд"
+              title="Луна на шаг вперёд"
+            >
+              ›
+            </button>
+          </span>
+          <button type="button" onClick={() => onMoon?.(null)} disabled={leaving}>
+            Отпустить луну
+          </button>
+        </p>
+      )}
+      <p className="caption__line" aria-live={lunar ? 'polite' : undefined}>
+        {lunar && !enter
+          ? lunar.line
+          : mine && trace
+            ? heldLine(archive, trace, act.key)
+            : act.line(archive)}
+      </p>
+      {enter ? (
+        <div className="caption__enter">
+          <button type="button" className="primary" onClick={() => enter(true)} disabled={leaving}>
+            Войти со звуком
+          </button>
+          <button type="button" onClick={() => enter(false)} disabled={leaving}>
+            Войти без звука
+          </button>
+          <p className="caption__how">Проведите вверх, чтобы перейти к следующей сцене</p>
+        </div>
+      ) : (
+        <dl>
+          {(lunar
+            ? lunar.figures
+            : mine && trace
+              ? heldFigures(archive, trace)
+              : act.figures(archive)
+          ).map(([n, what], i) => (
+            <div key={lunar ? i : what}>
+              <dt>{n}</dt>
+              <dd>{what}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </>
+  );
+}
+
+/**
+ * Name of whoever is under the hand. In a flock that is somebody else every moment, which
+ * is nothing the rest of the page has to hear about.
+ */
+function Tip({
+  archive,
+  except,
+  show,
+}: {
+  archive: Archive;
+  except: number | undefined;
+  show: React.MutableRefObject<(hover: Hover | null) => void>;
+}) {
+  const [hover, setHover] = useState<Hover | null>(null);
+  show.current = setHover;
+  if (!hover || except === hover.index) return null;
+  return (
+    <div className="tip" style={{ transform: `translate(${hover.x + 16}px, ${hover.y + 14}px)` }}>
+      {archive.species[archive.sp[hover.index]].ru}
+      <small>
+        {archive.src[hover.index] === 1 ? 'увидено' : 'услышано'}{' '}
+        {formatDate(archive, archive.day[hover.index])}, {clock(archive.minute[hover.index])}
+      </small>
+    </div>
+  );
+}
+
+function supportsWebGL() {
+  try {
+    return Boolean(document.createElement('canvas').getContext('webgl2'));
+  } catch {
+    return false;
+  }
+}
+
+export function Installation({ onExit }: { onExit?: () => void }) {
+  const { archive, error } = useArchive();
+  const [webgl] = useState(() => {
+    const can = supportsWebGL();
+    if (can) sendForHouse(tier().detail);
+    return can;
+  });
+  if (!webgl) {
+    return (
+      <div className="piece piece--still">
+        <p>
+          Эта работа рисуется в WebGL 2, а браузер его не поддерживает или отключил. Попробуйте
+          свежий Chrome, Safari или Firefox.
+        </p>
+      </div>
+    );
+  }
+  if (error)
+    return (
+      <div className="piece piece--still">
+        <p>Архив не загрузился ({error}). Обновите страницу.</p>
+      </div>
+    );
+  // The same words the page came with, in the same places.
+  if (!archive)
+    return KIOSK ? (
+      <div className="piece is-closed" />
+    ) : (
+      <div style={{ display: 'contents' }} dangerouslySetInnerHTML={{ __html: threshold }} />
+    );
+  return <Piece archive={archive} onExit={onExit} />;
+}
+
+function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
+  const [quality] = useState(tier);
+  const [calm] = useState(() =>
+    Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  );
+  const [index, setIndex] = useState(0);
+  const [started, setStarted] = useState(KIOSK);
+  const [drawn, setDrawn] = useState(false);
+  const [auto, setAuto] = useState(true);
+  const [showing, setShowing] = useState(false);
+  const [sound, setSound] = useState(false);
+  const [ledger, setLedger] = useState(false);
+  const [notes, setNotes] = useState(false);
+  /** The point of the scene that is open, as `stories.ts` names it. */
+  const [open, setOpen] = useState<string | null>(null);
+  const [held, setHeld] = useState(-1);
+  /** The moon of «Лето» taken in the hand: its phase to a thirty-second of the round, or null. */
+  const [moon, setMoon] = useState<number | null>(null);
+  const [filters, setFilters] = useState<Filters>({ kind: -1, window: [0, 1440] });
+  const act = ACTS[index];
+  const lunar = useMemo(() => (moon === null ? null : moonStory(archive, moon)), [archive, moon]);
+  // The words of the scene before stay on the page while they fade.
+  const [told, setTold] = useState({ act, started });
+  const [left, setLeft] = useState<typeof told | null>(null);
+  if (told.act !== act) {
+    setLeft(calm ? null : told);
+    setTold({ act, started });
+  }
+
+  const context = useMemo(() => makeContext(archive), [archive]);
+  const built = useRef(new Map<number, Layout>()).current;
+  const layout = useMemo(() => {
+    const made = built.get(index) ?? ACTS[index].build(context);
+    built.set(index, made);
+    return made;
+  }, [index, context, built]);
+  // At the door there is nothing to press but the door.
+  const labels = useMemo(
+    () => (started ? labelsFor(archive, act.key, held) : []),
+    [archive, act.key, started, held]
+  );
+  const story = useMemo(() => (open ? storyOf(archive, open) : null), [archive, open]);
+  /** What the archive holds of the species in hand. */
+  const trace = useMemo(() => (held >= 0 ? traceOf(archive, held) : null), [archive, held]);
+  const pins = useRef(makePins());
+  /** A species opens on a stage of its own; any other point opens where it is. */
+  const studied = story?.species === undefined ? null : story;
+  /** The photographs of the camera traps, behind the eyes in the grass. */
+  const album = story?.photos ? story : null;
+  /** One or the other has the whole window. */
+  const paged = !!(studied ?? album);
+  pins.current.open = album ? null : (story?.key ?? null);
+  const show = useRef(makeShow());
+  const focus = useRef<Focus>({ at: new Vector3(), weight: 0 });
+  const toward = useRef<Focus>({ at: new Vector3(), weight: 0 });
+  const leaf = useRef(makeLeaf());
+  const bodies = useMemo(() => bodiesFor(archive, act.key), [archive, act.key]);
+
+  // Everything the render loop reads lives in refs; React only handles the page.
+  const world = useMemo(() => makeWorld(ACTS[0].hour, ACTS[0].stage), []);
+  const pointerWorld = useMemo(() => new Vector3(0, -999, 0), []);
+  const via = useMemo(() => new Vector3(0, 80, 0), []);
+  const pointer = useRef({ x: 0, y: 0 });
+  const tilt = useMemo(() => new Tilt(), []);
+  useEffect(() => () => tilt.dispose(), [tilt]);
+  const handle = useRef<Handle>({ yaw: 0, pitch: 0, held: false, touched: 0 });
+  const flight = useRef<Flight>({
+    t: 1,
+    seconds: 5,
+    route: 'orbit',
+    next: { route: 'orbit', seconds: 5 },
+  });
+  const bowl = useMemo(() => {
+    const [nearest] = cellar(archive);
+    return new Vector3(nearest.x, wineY(nearest, 1), nearest.z);
+  }, [archive]);
+  const progress = useRef(0);
+  const gain = useRef(1);
+  const hourOverride = useRef<number | null>(null);
+  const ripples = useRef(makeRipples());
+  const nodes = useRef<LabelNodes>(new Map());
+  const insets = useRef<Insets>({
+    top: 70,
+    right: 24,
+    bottom: 90,
+    captionWidth: 0,
+    captionHeight: 0,
+    edge: 18,
+  });
+  const caption = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLElement>(null);
+  const bar = useRef<HTMLSpanElement>(null);
+  const tip = useRef<(hover: Hover | null) => void>(() => undefined);
+  const reading = useRef<HTMLSpanElement>(null);
+  /** Whose voice the needle has just let out: written beside the needle itself. */
+  const said = useRef<HTMLDivElement>(null);
+  /** The moon's handle: it goes where the moon is in the sky. */
+  const moonNode = useRef<HTMLDivElement>(null);
+  /** The same moon as it is being turned, to the pixel; the words wait for whole steps. */
+  const moonLive = useRef<number | null>(null);
+  const moonDrag = useRef<{ x: number; from: number; moved: boolean } | null>(null);
+  const controls = useRef<FieldControls>({
+    pointer: pointerWorld,
+    pointerStrength: 0,
+    window: [0, 1440],
+    dayCursor: -1,
+    species: -1,
+    station: -1,
+    kind: -1,
+    picked: -1,
+    sweep: -1,
+    creature: ACTS[0].creature,
+    drift: ACTS[0].drift,
+    sung: Array.from({ length: 8 }, () => new Vector2(-1, -99)),
+    chant: Array.from({ length: CHANTS }, () => new Vector2(-1, -99)),
+    baton: new Vector4(),
+    gaze: new Vector2(),
+    spin: 0,
+    wine: archive.stations.map(() => new Vector4()),
+    poured: 0,
+    glass: -1,
+    knock: -1,
+    swing: 0,
+    dayPoint: -1,
+    moon: new Vector2(LAKE_PHASE, 0),
+    needle: -1,
+    onset: new Vector2(-99, 0),
+    lamp: -1,
+    petal: -1,
+    petalScale: new Float32Array(24).fill(1),
+    petals: [...archive.hourly.audio],
+    flock: -1,
+    startled: [],
+    clap: -Infinity,
+    live: null,
+    birds: null,
+  });
+
+  const c = controls.current;
+  c.window = filters.window;
+  c.kind = filters.kind;
+  c.picked = story?.record ?? -1;
+  c.creature = act.creature;
+  c.drift = calm ? act.drift * 0.3 : act.drift;
+  // An open singer, string or station stands out from the rest for as long as it is open.
+  const alone = story?.record === undefined ? story : null;
+  c.species = held >= 0 ? held : (alone?.species ?? -1);
+  c.station = act.key === 'index' ? -1 : (alone?.station ?? -1);
+
+  /** The page's state as the loops and listeners see it. */
+  const live = useRef({
+    ledger,
+    notes,
+    open,
+    held,
+    filters,
+    auto,
+    started,
+    index,
+    sound,
+    studied,
+    paged,
+  });
+  live.current = {
+    ledger,
+    notes,
+    open,
+    held,
+    filters,
+    auto,
+    started,
+    index,
+    sound,
+    studied,
+    paged,
+  };
+
+  // ------------------------------------------------------------------ sound
+  const scape = useRef<Soundscape | null>(null);
+  const toggleSound = useCallback((on: boolean) => {
+    if (on && !scape.current) scape.current = new Soundscape(new AudioContext());
+    const s = scape.current;
+    if (s) {
+      if (on) void (s.ctx as AudioContext).resume();
+      s.fade(on);
+    }
+    setSound(on);
+  }, []);
+  // The whole choir is called on at once, so by then its voices should be ready.
+  useEffect(() => {
+    if (sound) void scape.current?.rehearse(archive.species);
+  }, [sound, archive]);
+  useEffect(() => () => void (scape.current?.ctx as AudioContext | undefined)?.close(), []);
+
+  const seats = useMemo(() => choirSeats(archive).seats, [archive]);
+  const singer = useRef<HTMLDivElement>(null);
+  const plate = useMemo(
+    (): Plate => ({
+      node: singer,
+      over: id => {
+        const s = archive.species[id];
+        const seat = act.key === 'choir' ? seats.get(id) : undefined;
+        if (seat) return [seat.x, singerHeight(s) + 1, seat.z];
+        return act.key === 'tail' ? stringPeg(archive, id) : null;
+      },
+      write: id => {
+        const s = archive.species[id];
+        const [name, note, line] = singer.current?.children ?? [];
+        if (!name) return;
+        const many = act.key === 'choir' ? heardOf(s) : s.count;
+        name.textContent = s.ru;
+        note.textContent = plural(many, 'запись', 'записи', 'записей');
+        // The voice itself, loud and quiet, lit up as far as it has been heard.
+        const swell = swellOf(s.sci);
+        const long = swell.reduce((n, v, i) => (v > 0.08 ? i : n), 0) + 1;
+        const d = swell
+          .slice(0, long)
+          .map(
+            (v, i) => `M${i * 2.5 + 1} ${(11 - v * 10).toFixed(1)}V${(11.6 + v * 10).toFixed(1)}`
+          )
+          .join('');
+        const heard = ((long / SWELL_STEPS) * PHRASE).toFixed(2);
+        line.innerHTML = `<svg width="${long * 2.5}" height="23"><path d="${d}"/><path class="on" style="animation-duration:${heard}s" d="${d}"/></svg>`;
+      },
+    }),
+    [archive, act.key, seats]
+  );
+  const slot = useRef(0);
+  const choirSlot = useRef(0);
+  const sing = useCallback(
+    (i: number, near = 0.6, delay = 0) => {
+      const s = controls.current.sung;
+      s[slot.current].set(i, world.time + delay);
+      slot.current = (slot.current + 1) % s.length;
+      if (ACTS[live.current.index].key === 'stations') {
+        // Out over the vines from wherever it was heard.
+        const { lat, lng } = archive.stations[archive.st[i]];
+        call(...archive.projection.project(lat, lng), world.time + delay, 0.5 + 0.9 * near);
+      }
+      const scapeNow = scape.current;
+      if (!scapeNow) return;
+      const x = Math.sin(i * 2.4) * 0.8;
+      scapeNow.sing(archive.species[archive.sp[i]], x, near, scapeNow.ctx.currentTime + delay);
+    },
+    [archive, world]
+  );
+  const chant = useCallback(
+    (species: number, near = 0.9) => {
+      const voices = controls.current.chant;
+      const mine = voices.find(v => v.x === species) ?? voices[choirSlot.current++ % voices.length];
+      mine.set(species, world.time);
+      // On the lake a voice is also a ring on the water, where its singer stands.
+      const at = ACTS[live.current.index].key;
+      const seat = at === 'choir' ? seats.get(species) : undefined;
+      const rank = at === 'tail' ? (species / archive.species.length) * 1.6 - 0.8 : 0;
+      scape.current?.sing(archive.species[species], seat ? seat.x / 30 : rank, near);
+      if (seat) drop(ripples.current, seat.x, seat.z, world.time, 1.2);
+      else if (at === 'tail') {
+        // A hung string lets its note fall to the water under it.
+        const [x, z] = tailAt(archive, species);
+        drop(ripples.current, x, z, world.time, 0.4);
+      }
+    },
+    [archive, world, seats]
+  );
+
+  // -------------------------------------------------------------- navigation
+  const touched = useRef(performance.now());
+  const dwell = useRef(0);
+  /** Species the photographs were asked for from, or null. */
+  const cameFrom = useRef<string | null>(null);
+  /** The show has opened a point by itself, and will shut it. */
+  const guided = useRef(false);
+  const summer = useRef(-1);
+  /** Asked for from the ledger it goes day by day, to be read. */
+  const reread = useRef(false);
+  /** The needle is down already: the rest of the record is cut in a moment. */
+  const hurried = useRef(false);
+  /** Minute the dial's hand is on. */
+  const hand = useRef(DAWN);
+  /** Minute a visitor is holding it at, or null. */
+  const turned = useRef<number | null>(null);
+  const touch = useCallback(() => {
+    touched.current = performance.now();
+    dwell.current = 0;
+  }, []);
+
+  const go = useCallback(
+    (next: number) => {
+      const to = (next + ACTS.length) % ACTS.length;
+      setIndex(from => {
+        if (from === to) return from;
+        const f = flight.current;
+        const route = routeOf(world.stage, f.t >= 1 ? ACTS[from] : null, ACTS[to]);
+        f.next = { route, seconds: calm ? 1.6 : SECONDS[route] };
+        // Woven from the moment its place comes into view.
+        reread.current = false;
+        hurried.current = false;
+        summer.current = ACTS[to].key === 'season' ? (route === 'orbit' ? -0.15 : -0.38) : -1;
+        return to;
+      });
+      dwell.current = 0;
+      setOpen(null);
+      tip.current(null);
+    },
+    [calm, world]
+  );
+
+  const begin = useCallback(
+    (withSound: boolean) => {
+      if (withSound) toggleSound(true);
+      if (!calm) tilt.listen(withSound);
+      // Whoever goes in needs the valley now, whatever is still missing here.
+      door.open();
+      setStarted(true);
+      touch();
+      go(1);
+    },
+    [calm, go, tilt, toggleSound, touch]
+  );
+
+  // ------------------------------------------------- the record of the summer
+  const groove = useMemo(() => grooveOf(archive), [archive]);
+  const needle = useRef(lifted());
+  /** Carried in the hand it does not go on by itself. */
+  const carried = useRef(false);
+  /** The last thing the needle let out: when, whose, and which record. */
+  const onset = useRef({ when: -1, species: -1, record: -1 });
+  const hissing = useRef(false);
+  const [playing, setPlaying] = useState(false);
+  const passes = useCallback(
+    (i: number) => {
+      const { filters: f, held: only } = live.current;
+      return (
+        (f.kind < 0 || archive.kind[i] === f.kind) &&
+        (only < 0 || archive.sp[i] === only) &&
+        archive.minute[i] >= f.window[0] &&
+        archive.minute[i] <= f.window[1]
+      );
+    },
+    [archive]
+  );
+  /** What the needle lets out as it passes a record: a voice, or the shutter that saw it. */
+  const utter = useCallback(
+    (i: number) => {
+      onset.current = { when: world.time, species: archive.sp[i], record: i };
+      controls.current.onset.set(world.time, archive.src[i]);
+      if (archive.src[i] !== 1) {
+        sing(i, 0.72);
+        return;
+      }
+      const s = controls.current.sung;
+      s[slot.current].set(i, world.time);
+      slot.current = (slot.current + 1) % s.length;
+      scape.current?.shutter(Math.sin(i * 2.4) * 0.8, 0.5);
+    },
+    [archive, sing, world]
+  );
+  /** Sets the needle down on a moment of the summer, and the record plays from there. */
+  const setNeedle = useCallback(
+    (at: number) => {
+      // Whoever cannot wait for the record to be cut has the rest of it in a moment.
+      hurried.current = true;
+      setDown(groove, needle.current, at);
+      needle.current.playing = true;
+      setPlaying(true);
+    },
+    [groove]
+  );
+  /** In the hand it says what it is carried over, one voice at a time; let go, it plays. */
+  const carry = useCallback(
+    (at: number | null) => {
+      const n = needle.current;
+      carried.current = at !== null;
+      if (at === null) {
+        n.playing = true;
+        setPlaying(true);
+        return;
+      }
+      setDown(groove, n, at);
+      if (world.time - onset.current.when < ONSET_GAP * 1.4) return;
+      for (let k = n.next; k < Math.min(groove.order.length, n.next + 24); k += 1) {
+        if (groove.when[k] - n.at > 0.03) break;
+        const i = groove.order[k];
+        if (i !== onset.current.record && passes(i)) {
+          utter(i);
+          break;
+        }
+      }
+    },
+    [groove, passes, utter, world]
+  );
+  const pauseNeedle = useCallback(() => {
+    const n = needle.current;
+    n.playing = !n.playing && n.at >= 0;
+    setPlaying(n.playing);
+  }, []);
+  /** Plays on from where the needle is, or from the eve of the first day there is sound of. */
+  const playSummer = useCallback(() => {
+    const n = needle.current;
+    if (n.playing) {
+      pauseNeedle();
+      return;
+    }
+    if (!live.current.sound) toggleSound(true);
+    // Asked for before the record is cut to the end, the rest of it comes in a moment.
+    hurried.current = true;
+    if (n.at < 0 || n.at > groove.days - 0.02)
+      setDown(groove, n, archive.meta.acousticSpan[0] - 0.2);
+    n.playing = true;
+    setPlaying(true);
+    touch();
+  }, [archive, groove, pauseNeedle, toggleSound, touch]);
+  const liftNeedle = useCallback(() => {
+    Object.assign(needle.current, lifted());
+    setPlaying(false);
+  }, []);
+
+  /** A stroke up the screen leads on, down leads back; at the door it leads in. */
+  const turnPage = useCallback(
+    (way: -1 | 1) => {
+      const s = live.current;
+      if (s.started) go(s.index + way);
+      else if (way > 0) begin(false);
+    },
+    [begin, go]
+  );
+
+  const hold = useCallback(
+    (species: number) => {
+      const taken = live.current.held !== species;
+      setHeld(taken ? species : -1);
+      // Taken, it is the scene that answers: the words about it step aside.
+      if (taken) setOpen(null);
+      if (archive.species[species].voice !== 'none') chant(species);
+    },
+    [archive, chant]
+  );
+
+  /** The species in hand gives way to its neighbour in the book: fewer records, or more. */
+  const stepHeld = useCallback(
+    (by: number) => {
+      const from = live.current.held;
+      if (from < 0) return;
+      const many = archive.species.length;
+      const next = (from + by + many) % many;
+      setHeld(next);
+      if (archive.species[next].voice !== 'none') chant(next);
+    },
+    [archive, chant]
+  );
+
+  /** When a visitor last led the choir or the harp; for a while after, neither leads itself. */
+  const conducted = useRef(-Infinity);
+  const conduct = useCallback(
+    (species: number, high: number) => {
+      const s = live.current;
+      if (s.held >= 0 && s.held !== species) return;
+      conducted.current = performance.now();
+      const last = controls.current.chant.find(v => v.x === species);
+      if (last && world.time - last.y < 0.35) return;
+      // The higher the hand, the louder.
+      chant(species, 0.3 + 0.7 * high);
+    },
+    [chant, world]
+  );
+
+  const knock = useCallback(
+    (glass: number) => {
+      const { x, z, index: rich, layers } = cellar(archive)[glass];
+      controls.current.knock = glass;
+      drop(ripples.current, x, z, world.time, 1.4);
+      const fill = (levelOf(rich) - GLASS.bottom) / (GLASS.height - GLASS.bottom);
+      const pan = Math.max(-1, x / 60);
+      scape.current?.ring(fill, pan);
+      // And then whoever is commonest in it.
+      const [first] = layers.filter(l => !l.seen);
+      if (first) scape.current?.sing(first.species, pan, 0.8, scape.current.ctx.currentTime + 0.9);
+    },
+    [archive, world]
+  );
+
+  /** A day of one station: a few of its records, from its first hour to its last. */
+  const playLamp = useCallback(
+    (lamp: number) => {
+      const { records } = lanterns(archive)[lamp];
+      const n = Math.min(7, records.length);
+      for (let k = 0; k < n; k += 1)
+        sing(records[Math.floor(((k + 0.5) / n) * records.length)], 0.8, k * 0.2);
+    },
+    [archive, sing]
+  );
+
+  /** The hand goes to that hour, its petal opens, and a few of its voices are heard. */
+  const callHour = useCallback(
+    (hour: number) => {
+      turned.current = hour * 60 + 5;
+      globalThis.setTimeout(() => (turned.current = null), 260);
+      // Of a flower folded to one species the petal is that species' alone.
+      const only = live.current.held;
+      const heard: number[] = [];
+      for (let i = 0; i < archive.count; i += 1)
+        if (
+          archive.src[i] === 0 &&
+          Math.floor(archive.minute[i] / 60) === hour &&
+          (only < 0 || archive.sp[i] === only)
+        )
+          heard.push(i);
+      const n = Math.min(6, heard.length);
+      for (let k = 0; k < n; k += 1)
+        sing(heard[Math.floor(((k + 0.5) / n) * heard.length)], 0.8, 0.15 + k * 0.18);
+    },
+    [archive, sing]
+  );
+
+  /** Puts up a station's flock: a ring runs out over the vines and some of them call. */
+  const flushed = useRef(new Map<number, number>()).current;
+  const startle = useRef(0);
+  const flush = useCallback(
+    (station: number, loud = 1) => {
+      // Birds that have just been put up cannot be put up again.
+      if (world.time - (flushed.get(station) ?? -99) < 3.5) return;
+      flushed.set(station, world.time);
+      controls.current.startled.push(station);
+      const { lat, lng } = archive.stations[station];
+      const [x, z] = archive.projection.project(lat, lng);
+      call(x, z, world.time, loud);
+      scape.current?.wings(x / 40, loud);
+      const own: number[] = [];
+      for (let i = 0; i < archive.count; i += 1)
+        if (archive.st[i] === station && archive.src[i] === 0) own.push(i);
+      const n = Math.min(loud < 1 ? 2 : 6, own.length);
+      for (let k = 0; k < n; k += 1)
+        sing(own[Math.floor(Math.random() * own.length)], 0.8 * loud, 0.08 + k * 0.13);
+    },
+    [archive, flushed, sing, world]
+  );
+
+  /** Opens a point of the scene where it stands, and shuts it if it is open already. */
+  const openAt = useCallback(
+    (key: string | null) => {
+      guided.current = false;
+      cameFrom.current = null;
+      if (key === null || key === live.current.open) {
+        setOpen(null);
+        return;
+      }
+      pins.current.seen.add(key);
+      setOpen(key);
+      tip.current(null);
+      const [what, id] = key.split(':');
+      const at = ACTS[live.current.index].key;
+      if (what === 'record') sing(Number(id), 1);
+      // The hand on a glass singer or a string has sounded it already.
+      else if (what === 'species' && archive.species[Number(id)].voice !== 'none') {
+        const last = controls.current.chant.find(v => v.x === Number(id));
+        if (!last || world.time - last.y > 0.5) chant(Number(id));
+      } else if (what === 'station' && at === 'land') flush(Number(id));
+    },
+    [archive, chant, flush, sing, world]
+  );
+  const shut = useCallback(() => setOpen(null), []);
+  const isGuided = useCallback(() => guided.current, []);
+  const singStory = useCallback(
+    (s: Story) => {
+      if (s.record !== undefined) sing(s.record, 1);
+      else if (s.species !== undefined) chant(s.species);
+    },
+    [chant, sing]
+  );
+
+  /** Takes the moon at a phase, or lets it go back to where it hung. */
+  const takeMoon = useCallback(
+    (phase: number | null) => {
+      moonLive.current = phase === null ? null : phase - Math.floor(phase);
+      setMoon(phase === null ? null : (((Math.round(phase * 32) % 32) + 32) % 32) / 32);
+      if (phase !== null) setOpen(null);
+      touch();
+    },
+    [touch]
+  );
+
+  // The moon is taken in «Лето» alone, and is let go on the way out of it.
+  useEffect(() => {
+    if (act.key === 'season') return;
+    moonLive.current = null;
+    setMoon(null);
+  }, [act.key]);
+
+  // Order of retreat for Escape, and for a room that has gone quiet.
+  const reset = useCallback(() => {
+    setLedger(false);
+    setNotes(false);
+    setOpen(null);
+    setHeld(-1);
+    moonLive.current = null;
+    setMoon(null);
+    setFilters({ kind: -1, window: [0, 1440] });
+    liftNeedle();
+  }, [liftNeedle]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement && e.key !== 'Escape') return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const s = live.current;
+      const key = e.key.toLowerCase();
+      const onButton = e.target instanceof HTMLButtonElement;
+      if (!s.started) return;
+      // The notes are read and scrolled: only what shuts them is not theirs.
+      if (s.notes && !['escape', '?', '/', 's', 'ы'].includes(key)) return;
+      if (key === 'arrowright' || key === 'pagedown') go(s.index + 1);
+      else if (key === 'arrowleft' || key === 'pageup') go(s.index - 1);
+      else if (/^[1-8]$/.test(key)) go(Number(key) - 1);
+      else if (key === ' ' && !onButton) setAuto(a => !a);
+      else if (key === 'd' || key === 'в') {
+        setOpen(null);
+        setLedger(v => !v);
+      } else if (key === 's' || key === 'ы')
+        setSound(on => {
+          toggleSound(!on);
+          return !on;
+        });
+      else if ((key === 'p' || key === 'з') && ACTS[s.index].key === 'season') playSummer();
+      else if (key === '[' || key === 'х') stepHeld(-1);
+      else if (key === ']' || key === 'ъ') stepHeld(1);
+      else if (key === '?' || key === '/') setNotes(v => !v);
+      else if (key === 'escape') {
+        if (s.notes) setNotes(false);
+        else if (s.open !== null) setOpen(null);
+        else if (s.ledger) setLedger(false);
+        else reset();
+      } else return;
+      e.preventDefault();
+      touch();
+    };
+    let sum = 0;
+    let lock = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (!live.current.started || (e.target as HTMLElement).closest('.ledger, .notes')) return;
+      if (live.current.paged) return;
+      touch();
+      const now = performance.now();
+      if (now < lock) return;
+      sum += e.deltaY + e.deltaX;
+      if (Math.abs(sum) < 110) return;
+      go(live.current.index + Math.sign(sum));
+      sum = 0;
+      lock = now + 1500;
+    };
+    const onAny = () => touch();
+    globalThis.addEventListener('keydown', onKey);
+    globalThis.addEventListener('wheel', onWheel, { passive: true });
+    globalThis.addEventListener('pointerdown', onAny, { passive: true });
+    globalThis.addEventListener('pointermove', onAny, { passive: true });
+    return () => {
+      globalThis.removeEventListener('keydown', onKey);
+      globalThis.removeEventListener('wheel', onWheel);
+      globalThis.removeEventListener('pointerdown', onAny);
+      globalThis.removeEventListener('pointermove', onAny);
+    };
+  }, [go, playSummer, reset, stepHeld, toggleSound, touch]);
+
+  const spot = useRef(new Vector3()).current;
+  /** The hand of the day and the thread of the summer, once a frame. */
+  const step = useCallback(
+    (delta: number, key: ActKey) => {
+      const ctl = controls.current;
+      // The wine finds its level when the phone is tipped.
+      ctl.swing += tilt.follow(delta) * 0.9;
+      // On the way there the clock belongs to the flight: two hands on it at once would
+      // send the sun round for another day.
+      if (key === 'dial' && flight.current.t > 0.5 && progress.current > 0.8) {
+        // Held, it goes where it is taken; let go, it carries on from there.
+        hand.current = turned.current ?? (hand.current + (delta / SWEEP_SECONDS) * 1440) % 1440;
+        ctl.sweep = hand.current;
+        hourOverride.current = hand.current / 60;
+      } else {
+        ctl.sweep = -1;
+        hourOverride.current = null;
+        hand.current = DAWN;
+      }
+      // Summer winds out from the middle once on arrival, or when asked.
+      if (key === 'season' && summer.current > -1) {
+        const whole = reread.current ? SUMMER_SECONDS : ARRIVAL_SECONDS;
+        summer.current += delta / (hurried.current ? 0.8 : whole);
+        const gone = Math.max(0, summer.current);
+        const wound = reread.current || gone > 1 ? gone : 1 - (1 - gone) ** 2;
+        ctl.dayCursor = wound * archive.meta.days;
+        if (summer.current > 1.06) summer.current = -1;
+      } else ctl.dayCursor = -1;
+      // On the lake a species in hand has a place of its own: its singer, its string.
+      const mine = live.current.held;
+      const seat = mine >= 0 && key === 'choir' ? seats.get(mine) : undefined;
+      const stands: [number, number, number] | null =
+        seat && heardOf(seat.species) > 0
+          ? [seat.x, singerHeight(seat.species) * 0.5, seat.z]
+          : mine >= 0 && key === 'tail'
+            ? [
+                tailAt(archive, mine)[0],
+                tailAt(archive, mine)[2] + stringHeight(archive.species[mine]) * 0.5,
+                tailAt(archive, mine)[1],
+              ]
+            : null;
+      const to = toward.current;
+      if (stands) {
+        if (to.weight < 0.02) to.at.set(...stands);
+        else to.at.lerp(spot.set(...stands), 1 - Math.exp(-delta * 2));
+      }
+      to.weight += ((stands ? 1 : 0) - to.weight) * (1 - Math.exp(-delta * 1.5));
+      // The record turns under its needle, and what the needle passes is heard.
+      const n = needle.current;
+      const was = n.playing;
+      if (key !== 'season') n.playing = false;
+      else if (!carried.current) {
+        const due = play(groove, n, delta).filter(passes);
+        if (due.length && world.time - onset.current.when >= ONSET_GAP)
+          utter(heard(due, archive.sp, onset.current.species));
+      }
+      if (was !== n.playing) setPlaying(n.playing);
+      ctl.needle = key === 'season' ? n.at : -1;
+      // The moon over the lake: the one in the hand, the one of the night the needle is in,
+      // or as it hung before anybody touched it.
+      const taken = key === 'season' ? moonLive.current : null;
+      const hung = key === 'season' && n.at >= 0 ? phaseAt(archive, n.at) : LAKE_PHASE;
+      world.phase = towards(
+        world.phase,
+        taken ?? hung,
+        1 - Math.exp(-delta * (taken === null ? 2.2 : 10))
+      );
+      if (taken !== null) ctl.moon.x = taken;
+      ctl.moon.y += ((taken === null ? 0 : 1) - ctl.moon.y) * (1 - Math.exp(-delta * 4.5));
+      if (ctl.moon.y < 0.002) ctl.moon.y = 0;
+      const hiss = key === 'season' && (n.playing || carried.current);
+      if (hiss !== hissing.current) scape.current?.groove(hiss);
+      hissing.current = hiss;
+    },
+    [archive, groove, passes, seats, spot, tilt, utter, world]
+  );
+
+  // --------------------------------------------------- the show and the score
+  const byMinute = useMemo(() => {
+    const order = Array.from({ length: archive.count }, (_, i) => i);
+    return order.sort((a, b) => archive.minute[a] - archive.minute[b]);
+  }, [archive]);
+
+  useEffect(() => {
+    let last = performance.now();
+    let due = 0;
+    /** Minute and day whose voices have already been heard. */
+    let struck = -1;
+    let wound = 0;
+    const phrase = { at: 0, step: 1, left: 0 };
+    const sections = SECTIONS.map(s => archive.species.filter(x => s.voices.includes(x.voice)));
+    const between = (from: number, to: number) =>
+      byMinute.filter(i => archive.minute[i] > from && archive.minute[i] <= to && passes(i));
+    const some = <T,>(list: T[], n: number) =>
+      list.length <= n
+        ? list
+        : Array.from({ length: n }, () => list[Math.floor(Math.random() * list.length)]);
+
+    const tick = () => {
+      const now = performance.now();
+      const dt = Math.min(0.5, (now - last) / 1000);
+      last = now;
+      const s = live.current;
+      const key = ACTS[s.index].key;
+      const arrived = flight.current.t >= 1;
+
+      // Whoever has a record on is here, and listening.
+      if (needle.current.playing) {
+        touched.current = now;
+        dwell.current = 0;
+      }
+      // Show.
+      const busy = s.ledger || s.notes || (s.open !== null && !guided.current);
+      const quiet = (now - touched.current) / 1000;
+      const running =
+        s.started && s.auto && quiet > (busy ? IDLE_READING : IDLE) && !document.hidden;
+      setShowing(v => (v === running ? v : running));
+      if (running && busy) reset();
+      // Its own stage takes as long as it takes, and shuts by itself.
+      if (running && arrived && !s.studied) dwell.current += dt;
+      // Left alone, a scene opens one of its points itself, for whoever is passing by.
+      if (
+        running &&
+        arrived &&
+        s.open === null &&
+        dwell.current > SHOWS[0] &&
+        dwell.current < SHOWS[1]
+      ) {
+        const first = pins.current.all.find(p => p.on);
+        if (first && !guided.current) {
+          openAt(first.key);
+          guided.current = true;
+        }
+      }
+      if (guided.current && (dwell.current > SHOWS[1] || (!running && quiet > IDLE))) setOpen(null);
+      if (s.open === null && dwell.current > SHOWS[1]) guided.current = false;
+      if (dwell.current > ACT_SECONDS) {
+        reset();
+        go(s.index + 1);
+      }
+      bar.current?.style.setProperty(
+        'transform',
+        `scaleX(${running ? Math.min(1, dwell.current / ACT_SECONDS) : 0})`
+      );
+
+      // Dial: the hand goes round, the sky goes with it.
+      const ctl = controls.current;
+      let readout = '';
+      if (key === 'dial' && ctl.sweep >= 0) {
+        const { sweep } = ctl;
+        const before = struck < 0 ? sweep : struck;
+        struck = sweep;
+        readout =
+          ctl.petal < 0
+            ? clock(sweep)
+            : `${clock(ctl.petal * 60)} · ${plural(
+                live.current.held < 0
+                  ? archive.hourly.audio[ctl.petal]
+                  : traceOf(archive, live.current.held).sung[ctl.petal],
+                'голос',
+                'голоса',
+                'голосов'
+              )}`;
+        const step = ((sweep - before + 2160) % 1440) - 720;
+        const passed =
+          Math.abs(step) < 240 && Math.sign(step) * (sweep - before) > 0
+            ? between(Math.min(before, sweep), Math.max(before, sweep))
+            : [];
+        some(passed, 3).forEach((i, k) => sing(i, 0.75, k * 0.05));
+      } else struck = -1;
+
+      if (key === 'season' && ctl.dayCursor >= 0) {
+        const day = Math.floor(ctl.dayCursor);
+        if (summer.current >= 0)
+          readout = formatDate(archive, Math.min(archive.meta.days - 1, day));
+        if (day !== wound) {
+          const today = byMinute.filter(i => archive.day[i] === day && passes(i));
+          some(today, 3).forEach((i, k) => sing(i, 0.7, k * 0.06));
+        }
+        wound = day;
+      } else wound = 0;
+      if (key === 'season' && ctl.dayCursor < 0 && ctl.dayPoint >= 0) {
+        const { audio, camera } = archive.daily[ctl.dayPoint];
+        readout = `${formatDate(archive, ctl.dayPoint)} · ${plural(audio + camera, 'запись', 'записи', 'записей')}`;
+      }
+      // Where the needle is, to ten minutes: the minutes themselves go by too fast to read.
+      const { at: where, playing: turning } = needle.current;
+      let saying = '';
+      if (key === 'season' && ctl.dayCursor < 0 && where >= 0) {
+        if (turning || carried.current || ctl.dayPoint < 0) {
+          const minute = Math.floor(((where % 1) * 1440) / 10) * 10;
+          readout = `${formatDate(archive, Math.floor(where))}, ${clock(minute)}`;
+        }
+        const { when, species, record } = onset.current;
+        if (species >= 0 && world.time - when < 1.9)
+          saying =
+            archive.species[species].ru + (archive.src[record] === 1 ? ' — снимок камеры' : '');
+      }
+      // The name stays written while it fades: only the next voice writes over it.
+      const tag = said.current;
+      if (tag) {
+        if (saying && tag.firstElementChild && tag.firstElementChild.textContent !== saying)
+          tag.firstElementChild.textContent = saying;
+        tag.classList.toggle('is-said', saying !== '');
+      }
+      if (key === 'stations' && ctl.lamp >= 0) {
+        const { station, day, records } = lanterns(archive)[ctl.lamp];
+        readout = `${archive.stations[station].id} · ${formatDate(archive, day)} · ${plural(records.length, 'запись', 'записи', 'записей')}`;
+      }
+      if (key === 'land' && ctl.flock >= 0) {
+        const { id, total } = archive.stations[ctl.flock];
+        readout = `${id} · ${plural(total, 'запись', 'записи', 'записей')}`;
+      }
+      if (key === 'index' && ctl.glass >= 0) {
+        const { station, kinds, layers } = cellar(archive)[ctl.glass];
+        const { id, alt } = archive.stations[station];
+        const most = [...layers].sort((a, b) => b.count - a.count)[0];
+        readout = most
+          ? `${id}, ${alt} м над морем: ${plural(kinds, 'вид', 'вида', 'видов')}, чаще всего ${most.species.ru.toLowerCase()}`
+          : `${id}, ${alt} м над морем: ни одной записи`;
+      }
+      // Now and then something puts up a flock without anyone's help.
+      if (key === 'land' && arrived) {
+        startle.current -= dt;
+        if (startle.current <= 0) {
+          startle.current = 5.5 + Math.random() * 4;
+          const own = flocks(archive).filter(f => archive.stations[f.station].total > 60);
+          if (quiet > 4) flush(own[Math.floor(Math.random() * own.length)].station, 0.55);
+        }
+      } else startle.current = 1.6;
+      if (reading.current && reading.current.textContent !== readout)
+        reading.current.textContent = readout;
+
+      // At the place itself the birds of this very hour are heard.
+      due -= dt;
+      if (due <= 0 && arrived) {
+        if (key === 'estate' || key === 'land' || key === 'stations') {
+          const h = Math.floor(world.hour);
+          const rate = 0.35 + (archive.hourly.audio[h] / Math.max(...archive.hourly.audio)) * 2.8;
+          due = (0.5 + Math.random()) / rate;
+          const m = world.hour * 60;
+          const near = between(m - 40, m + 40);
+          some(near, 1).forEach(i => sing(i, 0.25 + Math.random() * 0.7));
+        } else if ((key === 'choir' || key === 'tail') && now - conducted.current < 5000) {
+          due = 0.4;
+        } else if (key === 'choir' && s.held < 0) {
+          const section = sections[Math.floor(world.time / 4.5) % sections.length];
+          due = 1.1 + Math.random() * 0.7;
+          if (section.length)
+            chant(section[Math.floor(Math.random() ** 1.7 * section.length)].id, 0.6);
+        } else if (key === 'tail' && s.held < 0) {
+          // Left alone, the wind plays it: a few neighbours one by one, each heard out and read.
+          if (phrase.left <= 0) {
+            phrase.left = 4 + Math.floor(Math.random() * 3);
+            phrase.step = Math.random() < 0.5 ? 1 : -1;
+            phrase.at = Math.floor(Math.random() ** 1.6 * 40) + (phrase.step < 0 ? phrase.left : 0);
+          }
+          if (archive.species[phrase.at].voice !== 'none') {
+            chant(phrase.at, 0.6);
+            due = 2.1 + Math.random() * 0.5;
+          } else due = 0;
+          phrase.at += phrase.step;
+          phrase.left -= 1;
+        } else due = 0.4;
+      }
+      scape.current?.weather(world.night, world.aloft);
+    };
+    const id = globalThis.setInterval(tick, 90);
+    return () => globalThis.clearInterval(id);
+  }, [archive, byMinute, chant, flush, go, openAt, passes, reset, sing, world]);
+
+  // On a narrow screen the scenes do not fit in one row: the present one is brought to the middle.
+  const score = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const row = score.current;
+    const here = row?.querySelector<HTMLElement>('[aria-current]');
+    if (!row || !here || row.scrollWidth <= row.clientWidth) return;
+    const left = here.offsetLeft - (row.clientWidth - here.offsetWidth) / 2;
+    row.scrollTo?.({ left, behavior: calm ? 'auto' : 'smooth' });
+  }, [index, started, calm]);
+
+  // To the edges of the glass on a phone, under its clock as well.
+  useEffect(() => {
+    const view = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+    const was = view?.content ?? '';
+    if (view && !was.includes('viewport-fit')) view.content = `${was}, viewport-fit=cover`;
+    const tint = document.createElement('meta');
+    tint.name = 'theme-color';
+    tint.content = '#0b0e1a';
+    document.head.append(tint);
+    return () => {
+      if (view) view.content = was;
+      tint.remove();
+    };
+  }, []);
+
+  // Labels keep clear of whatever the page has put on screen.
+  useEffect(() => {
+    const measure = () => {
+      const r = caption.current?.getBoundingClientRect();
+      const wide = globalThis.innerWidth > 820;
+      // Down to the row of buttons and up to the row of scenes, wherever a notch has put them.
+      const above = top.current?.getBoundingClientRect().bottom ?? 0;
+      const below = score.current?.getBoundingClientRect().top ?? globalThis.innerHeight;
+      insets.current = {
+        top: Math.max(wide ? 74 : 56, above + 12),
+        right: wide && ledger ? 424 : 18,
+        bottom: Math.max(wide ? 92 : 120, globalThis.innerHeight - below + 24),
+        captionWidth: r ? r.right + 20 : 0,
+        captionHeight: r ? globalThis.innerHeight - r.top + 18 : 0,
+        edge: score.current ? Math.max(18, score.current.getBoundingClientRect().left) : 18,
+      };
+    };
+    const id = globalThis.setTimeout(measure, 60);
+    measure();
+    globalThis.addEventListener('resize', measure);
+    return () => {
+      globalThis.clearTimeout(id);
+      globalThis.removeEventListener('resize', measure);
+    };
+  }, [index, ledger, started]);
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    // Lets screenshots land an act without waiting out its flight.
+    Object.assign(globalThis, {
+      __piece: {
+        ...(globalThis as { __piece?: object }).__piece,
+        archive,
+        handle,
+        go,
+        begin,
+        world,
+        controls,
+        hand,
+        still: () => {
+          summer.current = -1;
+        },
+        at: (t: number) => {
+          flight.current.t = t;
+          flight.current.seconds = 1e6;
+          progress.current = t;
+        },
+        land: () => {
+          flight.current.t = 1;
+          flight.current.snap = true;
+          progress.current = 1;
+          world.hour = hourOverride.current ?? ACTS[live.current.index].hour;
+        },
+        setFilters,
+        setLedger,
+        openAt,
+        pins,
+        focus,
+        show,
+        hold: setHeld,
+        needle,
+        setNeedle,
+        playSummer,
+        takeMoon,
+        phaseAt: (at: number) => phaseAt(archive, at),
+      },
+    });
+  }, [archive, go, begin, openAt, playSummer, setNeedle, takeMoon, world]);
+
+  const peek = useCallback((what: { species?: number; station?: number } | null) => {
+    controls.current.species = what?.species ?? live.current.held;
+    controls.current.station = what?.station ?? -1;
+  }, []);
+
+  return (
+    <div
+      className={`piece${showing ? ' is-showing' : ''}${ledger ? ' has-ledger' : ''}${started ? '' : ' is-closed'}${drawn ? ' is-drawn' : ''}${story ? ' is-telling' : ''}${paged ? ' is-studying' : ''}`}
+    >
+      <Canvas
+        dpr={[1, quality.dpr]}
+        gl={{ antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false }}
+        camera={{ fov: ACTS[0].shot.fov, position: ACTS[0].shot.eye, near: 0.3, far: 1000 }}
+        shadows={quality.shadows > 0 ? { type: PCFSoftShadowMap } : false}
+        onCreated={({ gl, clock: time }) => {
+          gl.toneMapping = ACESFilmicToneMapping;
+          const beat = new Metronome();
+          time.getDelta = () => beat.tick();
+        }}
+        aria-label="Трёхмерная сцена архива"
+      >
+        {/* The act as the scene has it, which is some frames later than the page. */}
+        <Beat step={delta => step(delta, act.key)} />
+        <Unveil onDrawn={() => setDrawn(true)} />
+        <Director
+          act={act}
+          world={world}
+          handle={handle}
+          pointer={pointer}
+          pointerWorld={pointerWorld}
+          tilt={tilt}
+          flight={flight}
+          gain={gain}
+          via={via}
+          bowl={bowl}
+          focus={focus}
+          toward={toward}
+          hourOverride={hourOverride}
+          calm={calm}
+        />
+        <Sky world={world} gain={gain} />
+        <Lights world={world} shadows={quality.shadows} />
+        <Estate
+          world={world}
+          mirror={quality.mirror}
+          detail={quality.detail}
+          ripples={ripples}
+          pointer={pointer}
+        />
+        <Valley
+          archive={archive}
+          world={world}
+          tufts={quality.tufts}
+          detail={quality.detail}
+          soft={quality.samples > 0}
+        />
+        <Lake
+          world={world}
+          act={act.key}
+          mirror={quality.mirror}
+          soft={quality.samples > 0}
+          ripples={ripples}
+        />
+        <Scenery
+          archive={archive}
+          world={world}
+          act={act.key}
+          controls={controls}
+          flight={flight}
+          fine={quality.samples > 2}
+        />
+        <ParticleField
+          archive={archive}
+          layout={layout}
+          controls={controls}
+          world={world}
+          seconds={flight.current.next.seconds * 0.94}
+          arc={calm ? 0 : 3.4}
+          route={calm && flight.current.next.route === 'sky' ? 'orbit' : flight.current.next.route}
+          via={via}
+          progress={progress}
+          calm={calm}
+        />
+        <Labels
+          labels={labels}
+          bodies={bodies}
+          nodes={nodes}
+          progress={progress}
+          insets={insets}
+          controls={controls}
+          plate={plate}
+          world={world}
+          pins={pins}
+          ringed={act.key === 'season'}
+        />
+        <Hotspots
+          archive={archive}
+          act={act}
+          layout={layout}
+          world={world}
+          controls={controls}
+          pins={pins}
+          story={story}
+          focus={focus}
+          leaf={leaf}
+          insets={insets}
+          pointer={pointer}
+          progress={progress}
+          calm={calm}
+        />
+        <Hands
+          archive={archive}
+          act={act}
+          layout={layout}
+          world={world}
+          controls={controls}
+          handle={handle}
+          pointer={pointer}
+          progress={progress}
+          ripples={ripples}
+          onTouch={touch}
+          onTurn={minute => {
+            turned.current = minute;
+          }}
+          onKnock={knock}
+          onFlick={turnPage}
+          onNeedle={at => {
+            touch();
+            setNeedle(at);
+          }}
+          onCarry={carry}
+          onPause={pauseNeedle}
+          needleGoes={playing}
+          tag={said}
+          moon={moonNode}
+          onLamp={playLamp}
+          onPetal={callHour}
+          onFlock={flush}
+          onConduct={conduct}
+          onHover={h => tip.current(h)}
+          pins={pins}
+          onOpen={openAt}
+        />
+        <Rehearsal flight={flight} show={show} samples={quality.samples} />
+        <Study
+          archive={archive}
+          story={studied}
+          show={show}
+          craft={quality.craft}
+          flight={flight}
+          calm={calm}
+        />
+        <PostFX
+          world={world}
+          samples={quality.samples}
+          flight={flight}
+          focus={focus}
+          show={show}
+          start={quality.start}
+        />
+      </Canvas>
+      <div className="shade" />
+
+      <div className="labels" aria-hidden="true">
+        {labels.map(l => (
+          <div
+            key={`${act.key}-${l.id}`}
+            className={`label${l.tone ? ` label--${l.tone}` : ''}${l.side === 'centre' || l.side === 'above' || l.lifts ? ' label--center' : ''}${l.lifts ? ' label--lifted' : ''}${(l.lifts?.[0] ?? 0) < 0 ? ' label--hung' : ''}`}
+            ref={el => {
+              if (el) nodes.current.set(l.id, el);
+            }}
+          >
+            {l.text}
+            {l.note && (
+              <small>
+                {l.note}
+                {l.more && <span className="label__more">, {l.more}</span>}
+              </small>
+            )}
+          </div>
+        ))}
+      </div>
+
+      <div className="needle-tag" ref={said} aria-hidden="true">
+        <span />
+      </div>
+      {act.key === 'season' && started && (
+        <div className={`moon${moon === null ? '' : ' is-held'}`} ref={moonNode}>
+          <button
+            type="button"
+            className="moon__disc"
+            aria-label={
+              lunar
+                ? `Луна: ${lunar.name.toLowerCase()}. Стрелки меняют фазу, Escape отпускает`
+                : 'Луна: потяните в сторону или нажмите стрелку, чтобы сменить фазу'
+            }
+            onPointerDown={e => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              moonDrag.current = {
+                x: e.clientX,
+                from: moonLive.current ?? world.phase,
+                moved: false,
+              };
+            }}
+            onPointerMove={e => {
+              const d = moonDrag.current;
+              if (!d) return;
+              const by = e.clientX - d.x;
+              if (Math.abs(by) > 3) d.moved = true;
+              // Once across a third of the page is the whole round of it.
+              if (d.moved) takeMoon(d.from + by / Math.min(340, globalThis.innerWidth * 0.8));
+            }}
+            onPointerUp={() => {
+              const d = moonDrag.current;
+              moonDrag.current = null;
+              // A touch without a stroke takes it as it is.
+              if (d && !d.moved && moonLive.current === null) takeMoon(world.phase);
+            }}
+            onPointerCancel={() => {
+              moonDrag.current = null;
+            }}
+            onKeyDown={e => {
+              const way =
+                e.key === 'ArrowRight' || e.key === 'ArrowUp'
+                  ? 1
+                  : e.key === 'ArrowLeft' || e.key === 'ArrowDown'
+                    ? -1
+                    : 0;
+              if (way) takeMoon((moon ?? Math.round(world.phase * 16) / 16) + way / 16);
+              else if (e.key === 'Escape' && moon !== null) takeMoon(null);
+              else return;
+              // The arrows turn the moon here, not the page.
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+          />
+          <p className="moon__said" aria-hidden="true">
+            {lunar ? <strong>{lunar.name}</strong> : 'Луну можно вести'}
+          </p>
+        </div>
+      )}
+      <div className="voice" ref={singer} aria-hidden="true">
+        <span />
+        <small />
+        <i />
+      </div>
+      <Tip archive={archive} except={story?.record} show={tip} />
+      <Leaf
+        story={paged ? null : story}
+        nodes={leaf}
+        onNotes={() => setNotes(true)}
+        onClose={() => openAt(null)}
+        onHand={at => {
+          pins.current.hand = at;
+        }}
+      />
+      {studied?.species !== undefined && (
+        <StudyWords
+          key={studied.key}
+          story={studied}
+          species={archive.species[studied.species]}
+          near={neighbours(archive, studied.species)}
+          show={show}
+          held={held === studied.species}
+          calm={calm}
+          guided={isGuided}
+          covered={notes}
+          onTouch={() => {
+            // From here on it is the visitor's, and is not shut on them.
+            guided.current = false;
+            touch();
+          }}
+          onHold={() => hold(studied.species ?? -1)}
+          onSing={() => {
+            if (!sound) toggleSound(true);
+            singStory(studied);
+          }}
+          onTap={() => {
+            if (sound) singStory(studied);
+          }}
+          onNotes={() => setNotes(true)}
+          onShots={() => {
+            openAt('eyes');
+            cameFrom.current = archive.species[studied.species ?? 0].sci;
+          }}
+          onStep={by =>
+            openAt(`species:${neighbours(archive, studied.species ?? 0)[by > 0 ? 1 : 0].id}`)
+          }
+          onClose={shut}
+        />
+      )}
+      {album && (
+        <Album
+          story={album}
+          species={archive.species}
+          from={cameFrom.current}
+          calm={calm}
+          covered={notes}
+          onTouch={() => {
+            guided.current = false;
+            touch();
+          }}
+          onSpecies={id => openAt(`species:${id}`)}
+          onNotes={() => setNotes(true)}
+        />
+      )}
+      {/* The same points for the keyboard and for a reader of the page. */}
+      <ul className="points" aria-label="Точки сцены">
+        {labels.map(l =>
+          l.opens ? (
+            <li key={`${act.key}-${l.id}`}>
+              <button
+                type="button"
+                aria-expanded={open === l.opens}
+                onFocus={() => {
+                  pins.current.over = l.opens ?? null;
+                }}
+                onBlur={() => {
+                  pins.current.over = null;
+                }}
+                onClick={() => openAt(l.opens ?? null)}
+              >
+                {l.text}
+              </button>
+            </li>
+          ) : null
+        )}
+      </ul>
+
+      <header className="top" ref={top}>
+        <p className="top__name">Château Purcari</p>
+        {started && (
+          <div className="top__do">
+            <button type="button" aria-pressed={sound} onClick={() => toggleSound(!sound)}>
+              {sound ? 'Звук включён' : 'Включить звук'}
+            </button>
+            {!paged && (
+              <button type="button" aria-pressed={ledger} onClick={() => setLedger(v => !v)}>
+                Книга записей
+              </button>
+            )}
+            <button type="button" onClick={() => setNotes(true)}>
+              О работе
+            </button>
+            {paged && (
+              <button type="button" className="top__shut" onClick={shut}>
+                Закрыть
+              </button>
+            )}
+            {onExit && !paged && (
+              <button type="button" className="top__exit" onClick={onExit}>
+                Дэшборд
+              </button>
+            )}
+          </div>
+        )}
+      </header>
+
+      {left && (
+        <div
+          className="caption caption--left"
+          key={`left ${left.act.key}`}
+          aria-hidden="true"
+          onAnimationEnd={() => setLeft(null)}
+        >
+          <Words
+            act={left.act}
+            archive={archive}
+            enter={left.started ? undefined : begin}
+            trace={trace}
+            leaving
+          />
+        </div>
+      )}
+      <main
+        // At the door the words are there already.
+        className={`caption${started ? ' caption--come' : ''}`}
+        ref={caption}
+        key={act.key}
+      >
+        <Words
+          act={act}
+          archive={archive}
+          enter={started ? undefined : begin}
+          trace={trace}
+          lunar={lunar}
+          onLet={() => setHeld(-1)}
+          onStep={stepHeld}
+          onMoon={by =>
+            takeMoon(by === null ? null : (moon ?? Math.round(world.phase * 16) / 16) + by / 16)
+          }
+        />
+        {started && act.key === 'season' && (
+          <p className="caption__play">
+            <button type="button" className="act-button" onClick={playSummer}>
+              {playing ? 'Пауза' : 'Играть лето'}
+            </button>
+            {!lunar && (
+              // On a narrow page the moon hangs among the record's own points, with no room
+              // for a word beside it: it is taken from here.
+              <button
+                type="button"
+                className="act-button caption__moon"
+                onClick={() => takeMoon(Math.round(world.phase * 16) / 16)}
+              >
+                Вести луну
+              </button>
+            )}
+          </p>
+        )}
+        <span className="reading" ref={reading} aria-hidden="true" />
+      </main>
+
+      {started && (
+        <nav className="score" aria-label="Сцены" ref={score}>
+          {ACTS.map((a, i) => (
+            <button
+              key={a.key}
+              type="button"
+              aria-current={i === index ? 'step' : undefined}
+              onClick={() => {
+                touch();
+                go(i);
+              }}
+            >
+              <span>{a.title}</span>
+              {i === index && <span className="score__bar" ref={bar} />}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="score__auto"
+            aria-pressed={auto}
+            onClick={() => setAuto(v => !v)}
+          >
+            {auto ? 'Автопоказ включён' : 'Автопоказ выключен'}
+          </button>
+        </nav>
+      )}
+
+      {ledger && (
+        <Ledger
+          archive={archive}
+          act={act}
+          filters={filters}
+          onFilters={setFilters}
+          onPeek={peek}
+          onHold={hold}
+          held={held}
+          onPlaySummer={() => {
+            liftNeedle();
+            reread.current = true;
+            hurried.current = false;
+            summer.current = 0;
+          }}
+          onClose={() => setLedger(false)}
+        />
+      )}
+      {notes && <Notes archive={archive} onClose={() => setNotes(false)} />}
+    </div>
+  );
+}

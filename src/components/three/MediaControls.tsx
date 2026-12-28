@@ -16,7 +16,7 @@ export function MediaControls({ onMicrophoneStream, onWebcamStream }: MediaContr
     isPermissionGranted: micGranted,
     error: micError,
     requestMicrophone,
-    stopMicrophone
+    stopMicrophone,
   } = useMicrophone();
 
   const {
@@ -24,7 +24,7 @@ export function MediaControls({ onMicrophoneStream, onWebcamStream }: MediaContr
     isPermissionGranted: webcamGranted,
     error: webcamError,
     requestWebcam,
-    stopWebcam
+    stopWebcam,
   } = useWebcam();
 
   const handleMicToggle = async () => {
@@ -84,9 +84,7 @@ export function MediaControls({ onMicrophoneStream, onWebcamStream }: MediaContr
               {/* Microphone Control */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-white text-sm font-medium">
-                    Microphone Reactivity
-                  </span>
+                  <span className="text-white text-sm font-medium">Microphone Reactivity</span>
                   <Button
                     variant={micGranted ? 'primary' : 'outline'}
                     size="sm"
@@ -100,12 +98,8 @@ export function MediaControls({ onMicrophoneStream, onWebcamStream }: MediaContr
                     {micGranted ? 'On' : 'Off'}
                   </Button>
                 </div>
-                <p className="text-gray-400 text-xs">
-                  Particles respond to your voice and sounds
-                </p>
-                {micError && (
-                  <p className="text-red-400 text-xs">⚠️ {micError}</p>
-                )}
+                <p className="text-gray-400 text-xs">Particles respond to your voice and sounds</p>
+                {micError && <p className="text-red-400 text-xs">⚠️ {micError}</p>}
                 {micGranted && (
                   <div className="flex items-center gap-2 text-green-400 text-xs">
                     <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
@@ -117,9 +111,7 @@ export function MediaControls({ onMicrophoneStream, onWebcamStream }: MediaContr
               {/* Webcam Control */}
               <div className="space-y-2 pt-3 border-t border-gray-700">
                 <div className="flex items-center justify-between">
-                  <span className="text-white text-sm font-medium">
-                    Webcam Integration
-                  </span>
+                  <span className="text-white text-sm font-medium">Webcam Integration</span>
                   <Button
                     variant={webcamGranted ? 'primary' : 'outline'}
                     size="sm"
@@ -133,12 +125,8 @@ export function MediaControls({ onMicrophoneStream, onWebcamStream }: MediaContr
                     {webcamGranted ? 'On' : 'Off'}
                   </Button>
                 </div>
-                <p className="text-gray-400 text-xs">
-                  Your video feed becomes part of the art
-                </p>
-                {webcamError && (
-                  <p className="text-red-400 text-xs">⚠️ {webcamError}</p>
-                )}
+                <p className="text-gray-400 text-xs">Your video feed becomes part of the art</p>
+                {webcamError && <p className="text-red-400 text-xs">⚠️ {webcamError}</p>}
                 {webcamGranted && (
                   <div className="flex items-center gap-2 text-green-400 text-xs">
                     <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
@@ -149,21 +137,25 @@ export function MediaControls({ onMicrophoneStream, onWebcamStream }: MediaContr
 
               {/* Mouse Controls Info */}
               <div className="pt-3 border-t border-gray-700">
-                <div className="text-white text-sm font-medium mb-2">
-                  🖱️ Mouse Controls
-                </div>
+                <div className="text-white text-sm font-medium mb-2">🖱️ Mouse Controls</div>
                 <ul className="text-gray-400 text-xs space-y-1">
-                  <li>• <span className="text-purple-300">Click + Drag</span> to rotate</li>
-                  <li>• <span className="text-purple-300">Scroll</span> to zoom</li>
-                  <li>• <span className="text-purple-300">Hover</span> for details</li>
+                  <li>
+                    • <span className="text-purple-300">Click + Drag</span> to rotate
+                  </li>
+                  <li>
+                    • <span className="text-purple-300">Scroll</span> to zoom
+                  </li>
+                  <li>
+                    • <span className="text-purple-300">Hover</span> for details
+                  </li>
                 </ul>
               </div>
 
               {/* Privacy Note */}
               <div className="pt-3 border-t border-gray-700">
                 <p className="text-gray-500 text-xs">
-                  🔒 All processing happens locally in your browser.
-                  No data is stored or transmitted.
+                  🔒 All processing happens locally in your browser. No data is stored or
+                  transmitted.
                 </p>
               </div>
             </div>

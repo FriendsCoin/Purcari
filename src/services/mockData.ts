@@ -106,8 +106,7 @@ export function generateMockData(): {
       confidence: nightCount / (nightCount + dayCount),
       description:
         'Mammal activity peaks during nighttime hours (20:00-06:00), indicating successful adaptation to human-dominated landscapes',
-      methodology:
-        'Analyzed temporal distribution of 224 mammal detections across 24-hour period',
+      methodology: 'Analyzed temporal distribution of 224 mammal detections across 24-hour period',
       findings: [
         `Night activity (20:00-06:00): ${nightCount} detections`,
         `Day activity (06:00-20:00): ${dayCount} detections`,
@@ -163,8 +162,7 @@ export function generateMockData(): {
       confidence: 0.71,
       description:
         'Species with fewer detections (< 50) disproportionately utilize forest edge habitats (Hotspots #2, #5)',
-      methodology:
-        'Analyzed habitat preferences of 4 rare species vs. common species distribution',
+      methodology: 'Analyzed habitat preferences of 4 rare species vs. common species distribution',
       findings: [
         'Rare species in forest habitats: 71% of detections',
         'Rare species in open habitats: 29% of detections',
@@ -192,8 +190,7 @@ export function generateMockData(): {
       confidence: 0.58,
       description:
         'Predator-prey pairs (Fox-Hare) show temporal separation, reducing direct encounters',
-      methodology:
-        'Compared peak activity hours of Red Fox (predator) vs. European Hare (prey)',
+      methodology: 'Compared peak activity hours of Red Fox (predator) vs. European Hare (prey)',
       findings: [
         'Red Fox peak: 22:00-02:00 (late night)',
         'European Hare peak: 05:00-07:00 (early morning)',

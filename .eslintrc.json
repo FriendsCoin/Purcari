@@ -1,4 +1,5 @@
 {
+  "ignorePatterns": ["*.legacy.tsx"],
   "env": {
     "browser": true,
     "es2021": true,
@@ -33,7 +34,7 @@
   },
   "overrides": [
     {
-      "files": ["src/components/three/**/*.tsx", "src/installation/gl/**/*.tsx"],
+      "files": ["src/installation/**/*.tsx", "src/components/three/**/*.tsx"],
       "rules": {
         "react/no-unknown-property": "off"
       }

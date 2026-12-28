@@ -114,12 +114,15 @@ export function filterByTimeRange(
  * Groups detections by species type
  */
 export function groupBySpeciesType(detections: Detection[]): Record<string, Detection[]> {
-  return detections.reduce((acc, detection) => {
-    const type = detection.type;
-    if (!acc[type]) acc[type] = [];
-    acc[type].push(detection);
-    return acc;
-  }, {} as Record<string, Detection[]>);
+  return detections.reduce(
+    (acc, detection) => {
+      const type = detection.type;
+      if (!acc[type]) acc[type] = [];
+      acc[type].push(detection);
+      return acc;
+    },
+    {} as Record<string, Detection[]>
+  );
 }
 
 /**
@@ -132,14 +135,16 @@ export function calculateDiversityMetrics(speciesCounts: Record<string, number>)
   // Shannon diversity index
   const shannon = -Object.values(speciesCounts).reduce((sum, count) => {
     const p = count / total;
-    return sum + (p * Math.log(p));
+    return sum + p * Math.log(p);
   }, 0);
 
   // Simpson's diversity index
-  const simpson = 1 - Object.values(speciesCounts).reduce((sum, count) => {
-    const p = count / total;
-    return sum + (p * p);
-  }, 0);
+  const simpson =
+    1 -
+    Object.values(speciesCounts).reduce((sum, count) => {
+      const p = count / total;
+      return sum + p * p;
+    }, 0);
 
   return {
     richness: species.length,
@@ -174,7 +179,7 @@ export function formatDateRange(start: Date, end: Date): string {
   const options: Intl.DateTimeFormatOptions = {
     year: 'numeric',
     month: 'long',
-    day: 'numeric'
+    day: 'numeric',
   };
 
   return `${start.toLocaleDateString('en-US', options)} - ${end.toLocaleDateString('en-US', options)}`;

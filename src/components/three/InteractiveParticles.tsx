@@ -14,7 +14,11 @@ interface InteractiveParticlesProps {
   webcamVideo?: HTMLVideoElement | null;
 }
 
-function AudioReactiveParticles({ count = 3000, audioData, webcamVideo }: InteractiveParticlesProps) {
+function AudioReactiveParticles({
+  count = 3000,
+  audioData,
+  webcamVideo,
+}: InteractiveParticlesProps) {
   const pointsRef = useRef<THREE.Points>(null);
   const timeRef = useRef(0);
   const videoTextureRef = useRef<THREE.VideoTexture | null>(null);
@@ -141,7 +145,7 @@ function WebcamParticleMesh({ videoElement }: { videoElement: HTMLVideoElement |
     return texture;
   }, [videoElement]);
 
-  useFrame((state) => {
+  useFrame(state => {
     if (!meshRef.current) return;
     meshRef.current.rotation.y = Math.sin(state.clock.elapsedTime * 0.2) * 0.3;
     meshRef.current.rotation.x = Math.cos(state.clock.elapsedTime * 0.3) * 0.2;
@@ -152,12 +156,7 @@ function WebcamParticleMesh({ videoElement }: { videoElement: HTMLVideoElement |
   return (
     <mesh ref={meshRef} position={[0, 0, -2]}>
       <planeGeometry args={[3, 2.25]} />
-      <meshBasicMaterial
-        map={videoTexture}
-        transparent
-        opacity={0.7}
-        side={THREE.DoubleSide}
-      />
+      <meshBasicMaterial map={videoTexture} transparent opacity={0.7} side={THREE.DoubleSide} />
     </mesh>
   );
 }
@@ -178,7 +177,7 @@ export function InteractiveParticleSystem({
   audioData,
   webcamVideo,
   enableOrbitControls = true,
-  className
+  className,
 }: InteractiveParticleSystemProps) {
   return (
     <div className={className}>
@@ -196,11 +195,7 @@ export function InteractiveParticleSystem({
         <pointLight position={[-10, -10, -10]} intensity={0.8} color="#EC4899" />
 
         {/* Audio-reactive particles */}
-        <AudioReactiveParticles
-          count={3000}
-          audioData={audioData}
-          webcamVideo={webcamVideo}
-        />
+        <AudioReactiveParticles count={3000} audioData={audioData} webcamVideo={webcamVideo} />
 
         {/* Webcam feed overlay */}
         {webcamVideo && <WebcamParticleMesh videoElement={webcamVideo} />}

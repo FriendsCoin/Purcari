@@ -29,7 +29,9 @@ export function Card({
     lg: 'p-8',
   };
 
-  const hoverEffect = hover ? 'hover:scale-105 hover:shadow-lg transition-transform duration-200 cursor-pointer' : '';
+  const hoverEffect = hover
+    ? 'hover:scale-105 hover:shadow-lg transition-transform duration-200 cursor-pointer'
+    : '';
 
   return (
     <div

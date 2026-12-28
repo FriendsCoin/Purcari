@@ -185,9 +185,20 @@
   padding: clamp(1.6rem, 3vw, 3.4rem);
 }
 
-.inst-corner--tl { top: 0; left: 0; }
-.inst-corner--tr { top: 0; right: 0; text-align: right; }
-.inst-corner--br { bottom: 0; right: 0; text-align: right; }
+.inst-corner--tl {
+  top: 0;
+  left: 0;
+}
+.inst-corner--tr {
+  top: 0;
+  right: 0;
+  text-align: right;
+}
+.inst-corner--br {
+  bottom: 0;
+  right: 0;
+  text-align: right;
+}
 
 /*
  * Held clear of the chapter nav, which is centred along the same edge. Left
@@ -282,11 +293,7 @@
 /* ------------------------------------------------------------------ panels */
 
 .inst-panel {
-  background: linear-gradient(
-    160deg,
-    rgba(21, 11, 24, 0.94),
-    rgba(11, 8, 18, 0.88)
-  );
+  background: linear-gradient(160deg, rgba(21, 11, 24, 0.94), rgba(11, 8, 18, 0.88));
   border: 1px solid rgba(201, 162, 39, 0.18);
   backdrop-filter: blur(18px) saturate(1.1);
   -webkit-backdrop-filter: blur(18px) saturate(1.1);
@@ -335,7 +342,9 @@
   gap: 1rem;
 }
 
-.inst-stat-row:last-child { border-bottom: none; }
+.inst-stat-row:last-child {
+  border-bottom: none;
+}
 
 .inst-stat-row dt {
   font-size: 0.68rem;
@@ -393,9 +402,16 @@
   transition: color 320ms ease;
 }
 
-.inst-ring-row[data-active='true'] { color: var(--candle); }
-.inst-ring-row[data-estate='true'] { color: var(--parchment); font-weight: 600; }
-.inst-ring-row[data-estate='true'][data-active='true'] { color: var(--candle); }
+.inst-ring-row[data-active='true'] {
+  color: var(--candle);
+}
+.inst-ring-row[data-estate='true'] {
+  color: var(--parchment);
+  font-weight: 600;
+}
+.inst-ring-row[data-estate='true'][data-active='true'] {
+  color: var(--candle);
+}
 
 .inst-ring-name {
   overflow: hidden;
@@ -429,33 +445,66 @@
 /* -------------------------------------------------------------- animations */
 
 @keyframes inst-rise {
-  from { opacity: 0; transform: translateY(18px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes inst-fade {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes inst-breathe {
-  0%, 100% { opacity: 0.35; }
-  50% { opacity: 0.85; }
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.85;
+  }
 }
 
 @keyframes inst-sweep {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
 }
 
-.inst-rise { animation: inst-rise 1200ms cubic-bezier(0.22, 1, 0.36, 1) both; }
-.inst-fade { animation: inst-fade 1600ms ease both; }
-.inst-breathe { animation: inst-breathe 4.5s ease-in-out infinite; }
+.inst-rise {
+  animation: inst-rise 1200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.inst-fade {
+  animation: inst-fade 1600ms ease both;
+}
+.inst-breathe {
+  animation: inst-breathe 4.5s ease-in-out infinite;
+}
 
-.inst-delay-1 { animation-delay: 160ms; }
-.inst-delay-2 { animation-delay: 340ms; }
-.inst-delay-3 { animation-delay: 540ms; }
-.inst-delay-4 { animation-delay: 760ms; }
+.inst-delay-1 {
+  animation-delay: 160ms;
+}
+.inst-delay-2 {
+  animation-delay: 340ms;
+}
+.inst-delay-3 {
+  animation-delay: 540ms;
+}
+.inst-delay-4 {
+  animation-delay: 760ms;
+}
 
 /* Anyone who has asked the OS to reduce motion gets the piece without the
    entrances — the WebGL scenes stay, since they are the artwork itself. */
@@ -501,8 +550,15 @@
 }
 
 @keyframes inst-ping {
-  0% { transform: scale(1); opacity: 0.9; }
-  80%, 100% { transform: scale(2.1); opacity: 0; }
+  0% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  80%,
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
 }
 
 /* ------------------------------------------------------------------ meters */
@@ -548,17 +604,32 @@
   color: var(--wine);
 }
 
-.inst-status[data-level='VU'] { color: #e2705a; }
-.inst-status[data-level='NT'] { color: var(--gold); }
+.inst-status[data-level='VU'] {
+  color: #e2705a;
+}
+.inst-status[data-level='NT'] {
+  color: var(--gold);
+}
 
 /* --------------------------------------------------------------- outdoor */
 
 /* The outdoor piece is read from several metres away, so everything scales up
    and the contrast floor is higher. */
-.inst-outdoor .inst-body { font-size: clamp(1rem, 1.5vw, 1.5rem); max-width: 40ch; }
-.inst-outdoor .inst-label { font-size: 0.86rem; letter-spacing: 0.3em; color: var(--parchment); }
-.inst-outdoor .inst-figure { font-size: clamp(3.4rem, 8vw, 9rem); }
-.inst-outdoor .inst-mono { font-size: 1rem; }
+.inst-outdoor .inst-body {
+  font-size: clamp(1rem, 1.5vw, 1.5rem);
+  max-width: 40ch;
+}
+.inst-outdoor .inst-label {
+  font-size: 0.86rem;
+  letter-spacing: 0.3em;
+  color: var(--parchment);
+}
+.inst-outdoor .inst-figure {
+  font-size: clamp(3.4rem, 8vw, 9rem);
+}
+.inst-outdoor .inst-mono {
+  font-size: 1rem;
+}
 
 .inst-hint {
   position: absolute;
@@ -756,8 +827,14 @@
   }
 
   @keyframes inst-sheet {
-    from { opacity: 0; transform: translateY(24px); }
-    to { opacity: 1; transform: translateY(0); }
+    from {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
   }
 
   /*
@@ -1008,7 +1085,9 @@
   padding: 1.3rem 3rem;
   min-height: var(--touch);
   cursor: pointer;
-  transition: background 500ms ease, letter-spacing 500ms ease;
+  transition:
+    background 500ms ease,
+    letter-spacing 500ms ease;
 }
 
 .inst-gate button:hover,

@@ -27,13 +27,7 @@ export function VoiceController({ onCommand }: VoiceControllerProps) {
     continuous: true,
     interimResults: true,
     language: 'en-US',
-    onCommand: (command) => {
-      console.log('Voice command detected:', command);
-      onCommand?.(command);
-    },
-    onTranscript: (text, isFinal) => {
-      console.log('Transcript:', text, isFinal ? '(final)' : '(interim)');
-    },
+    onCommand,
   });
 
   // Auto-scroll transcript
@@ -64,8 +58,8 @@ export function VoiceController({ onCommand }: VoiceControllerProps) {
               ⚠️ Speech recognition not supported
             </p>
             <p className="text-sm text-gray-700">
-              Voice commands require a modern browser with Web Speech API support.
-              Try using Chrome, Edge, or Safari on desktop or mobile.
+              Voice commands require a modern browser with Web Speech API support. Try using Chrome,
+              Edge, or Safari on desktop or mobile.
             </p>
           </div>
         </CardContent>
@@ -79,17 +73,11 @@ export function VoiceController({ onCommand }: VoiceControllerProps) {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="p-2 bg-white bg-opacity-20 rounded-lg">
-              {isListening ? (
-                <Mic size={24} className="animate-pulse" />
-              ) : (
-                <MicOff size={24} />
-              )}
+              {isListening ? <Mic size={24} className="animate-pulse" /> : <MicOff size={24} />}
             </div>
             <div>
               <CardTitle className="text-white text-xl">Voice Commands</CardTitle>
-              <p className="text-purple-100 text-sm mt-1">
-                Control with natural language
-              </p>
+              <p className="text-purple-100 text-sm mt-1">Control with natural language</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -110,13 +98,10 @@ export function VoiceController({ onCommand }: VoiceControllerProps) {
           <div className="mb-6 bg-gradient-to-r from-purple-50 to-indigo-50 rounded-lg p-4 border border-purple-200">
             <h4 className="font-bold text-gray-900 mb-3">Available Voice Commands</h4>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-              {commands.map((cmd) => (
-                <div
-                  key={cmd.command}
-                  className="bg-white rounded-lg p-3 border border-purple-100"
-                >
+              {commands.map(cmd => (
+                <div key={cmd.command} className="bg-white rounded-lg p-3 border border-purple-100">
                   <p className="text-sm font-semibold text-purple-900">
-                    "{cmd.keywords[0]}"
+                    &quot;{cmd.keywords[0]}&quot;
                   </p>
                   <p className="text-xs text-gray-600 mt-1">{cmd.description}</p>
                 </div>
@@ -148,9 +133,7 @@ export function VoiceController({ onCommand }: VoiceControllerProps) {
             <p className="text-xs text-gray-600 mb-1">Commands Executed</p>
             <div className="flex items-center gap-2">
               <Volume2 size={16} className="text-purple-600" />
-              <span className="text-sm font-medium text-gray-900">
-                {commandHistory.length}
-              </span>
+              <span className="text-sm font-medium text-gray-900">{commandHistory.length}</span>
             </div>
           </div>
         </div>
@@ -163,7 +146,7 @@ export function VoiceController({ onCommand }: VoiceControllerProps) {
               <div className="flex-1">
                 <p className="font-bold">{detectedCommand.action}</p>
                 <p className="text-sm text-purple-100">
-                  Command: "{detectedCommand.keywords[0]}"
+                  Command: &quot;{detectedCommand.keywords[0]}&quot;
                 </p>
               </div>
             </div>
@@ -225,9 +208,7 @@ export function VoiceController({ onCommand }: VoiceControllerProps) {
                   className="flex items-center gap-2 bg-purple-50 rounded-lg px-3 py-2 border border-purple-100"
                 >
                   <Zap size={14} className="text-purple-600" />
-                  <span className="text-xs font-medium text-purple-900 flex-1">
-                    {cmd.action}
-                  </span>
+                  <span className="text-xs font-medium text-purple-900 flex-1">{cmd.action}</span>
                   <span className="text-xs text-gray-500">
                     {index === 0 ? 'Just now' : `${index}m ago`}
                   </span>
@@ -272,9 +253,9 @@ export function VoiceController({ onCommand }: VoiceControllerProps) {
         {/* Instructions */}
         <div className="mt-4 p-3 bg-gradient-to-r from-purple-50 to-indigo-50 rounded-lg border border-purple-200">
           <p className="text-xs text-gray-700">
-            <strong>💡 Tip:</strong> Speak clearly and naturally. Try saying "show species",
-            "zoom in", "play music", or "help" to see available commands. Works best in a
-            quiet environment.
+            <strong>💡 Tip:</strong> Speak clearly and naturally. Try saying &quot;show
+            species&quot;, &quot;zoom in&quot;, &quot;play music&quot;, or &quot;help&quot; to see
+            available commands. Works best in a quiet environment.
           </p>
         </div>
       </CardContent>

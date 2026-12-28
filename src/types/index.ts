@@ -126,15 +126,21 @@ export interface AnalysisData {
   rare?: Array<[string, number]>;
   common?: Array<[string, number]>;
   hypotheses: Hypothesis[];
-  hotspots?: Record<number, {
-    name: string;
-    detections: number;
-    species: number;
-  }>;
-  seasonal?: Record<string, {
-    detections: number;
-    species: number;
-  }>;
+  hotspots?: Record<
+    number,
+    {
+      name: string;
+      detections: number;
+      species: number;
+    }
+  >;
+  seasonal?: Record<
+    string,
+    {
+      detections: number;
+      species: number;
+    }
+  >;
   insights?: string[];
 }
 

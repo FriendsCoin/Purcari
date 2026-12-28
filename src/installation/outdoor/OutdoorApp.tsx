@@ -86,14 +86,16 @@ export default function OutdoorApp() {
   const recentRef = useRef<Species[]>([]);
 
   useEffect(() => {
-    loadInstallationData().then(setData).catch((e: Error) => setError(e.message));
+    loadInstallationData()
+      .then(setData)
+      .catch((e: Error) => setError(e.message));
   }, []);
 
   // Diagnostics panel for the installer: hold D, or append ?diag=1.
   useEffect(() => {
     if (params.get('diag') === '1') setDiagnostics(true);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'd' || e.key === 'D') setDiagnostics((v) => !v);
+      if (e.key === 'd' || e.key === 'D') setDiagnostics(v => !v);
       if (e.key === 'f' || e.key === 'F') void document.documentElement.requestFullscreen?.();
     };
     window.addEventListener('keydown', onKey);
@@ -106,12 +108,12 @@ export default function OutdoorApp() {
       setTotal(totalSpecies);
       if (newest) {
         // Keep a short ticker of who just arrived — it is the piece's caption.
-        const next = [newest, ...recentRef.current.filter((s) => s.sci !== newest.sci)].slice(0, 5);
+        const next = [newest, ...recentRef.current.filter(s => s.sci !== newest.sci)].slice(0, 5);
         recentRef.current = next;
         setRecent(next);
       }
     },
-    [],
+    []
   );
 
   const begin = useCallback(async () => {
@@ -184,10 +186,7 @@ export default function OutdoorApp() {
 
         <div className="inst-corner inst-corner--tr inst-fade">
           <p className="inst-label">Estate time</p>
-          <p
-            className="inst-mono"
-            style={{ fontSize: '1.5rem', color: PALETTE.candle, margin: 0 }}
-          >
+          <p className="inst-mono" style={{ fontSize: '1.5rem', color: PALETTE.candle, margin: 0 }}>
             {formatClock(bus.readout.clockHour)}
           </p>
           <p className="inst-mono" style={{ margin: '0.35rem 0 0' }}>
@@ -215,9 +214,7 @@ export default function OutdoorApp() {
               <span style={{ transform: `scaleX(${Math.min(1, stillness / 60)})` }} />
             </div>
             <p className="inst-mono" style={{ marginTop: '0.7rem', letterSpacing: '0.24em' }}>
-              {stillness < 1
-                ? 'DISTURBED'
-                : `STILL FOR ${stillness.toFixed(0)}S`}
+              {stillness < 1 ? 'DISTURBED' : `STILL FOR ${stillness.toFixed(0)}S`}
             </p>
           </div>
         </div>
@@ -228,11 +225,7 @@ export default function OutdoorApp() {
             Returning
           </p>
           {recent.map((species, i) => (
-            <div
-              key={species.sci}
-              className="inst-species-line"
-              style={{ opacity: 1 - i * 0.17 }}
-            >
+            <div key={species.sci} className="inst-species-line" style={{ opacity: 1 - i * 0.17 }}>
               <i
                 className="inst-swatch"
                 style={{ color: GUILD_COLORS[species.guild] ?? PALETTE.foil }}
@@ -245,9 +238,7 @@ export default function OutdoorApp() {
               )}
             </div>
           ))}
-          {recent.length === 0 && (
-            <p className="inst-mono">waiting for quiet…</p>
-          )}
+          {recent.length === 0 && <p className="inst-mono">waiting for quiet…</p>}
         </div>
 
         <div className="inst-corner inst-corner--br">
@@ -269,10 +260,7 @@ export default function OutdoorApp() {
             <h1 className="inst-title inst-rise inst-delay-1" style={{ margin: '1.2rem 0 1.6rem' }}>
               Presence
             </h1>
-            <p
-              className="inst-lede inst-rise inst-delay-2"
-              style={{ margin: '0 auto 2.6rem' }}
-            >
+            <p className="inst-lede inst-rise inst-delay-2" style={{ margin: '0 auto 2.6rem' }}>
               A year of wildlife, listening back.
             </p>
             <button className="inst-rise inst-delay-3" onClick={() => void begin()}>
@@ -291,9 +279,9 @@ export default function OutdoorApp() {
       {diagnostics && (
         <div className="inst-diag">
           {`PURCARI · PRESENCE · installer view
-camera      ${bus.sources.camera ? 'LIVE' : bus.errors.camera ?? 'off'}
-microphone  ${bus.sources.microphone ? 'LIVE' : bus.errors.microphone ?? 'off'}
-serial      ${bus.serialSupported ? (bus.sources.serial ? 'LIVE' : bus.errors.serial ?? 'off') : 'unsupported'}
+camera      ${bus.sources.camera ? 'LIVE' : (bus.errors.camera ?? 'off')}
+microphone  ${bus.sources.microphone ? 'LIVE' : (bus.errors.microphone ?? 'off')}
+serial      ${bus.serialSupported ? (bus.sources.serial ? 'LIVE' : (bus.errors.serial ?? 'off')) : 'unsupported'}
 mode        ${bus.simulated ? 'SIMULATED' : 'sensor-driven'}
 
 presence    ${bus.readout.presence.toFixed(3)}
@@ -306,9 +294,7 @@ species     ${present}/${total}`}
           <div>
             <button onClick={() => void bus.enableCamera()}>camera</button>
             <button onClick={() => void bus.enableMicrophone()}>mic</button>
-            {bus.serialSupported && (
-              <button onClick={() => void bus.enableSerial()}>serial</button>
-            )}
+            {bus.serialSupported && <button onClick={() => void bus.enableSerial()}>serial</button>}
             <button onClick={() => setDiagnostics(false)}>close</button>
           </div>
         </div>

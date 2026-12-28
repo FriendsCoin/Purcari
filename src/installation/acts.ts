@@ -1,0 +1,294 @@
+/**
+ * The score. Eight states of one archive, played through one night and day.
+ *
+ * Every act names an hour; the world runs forward to it, so the valley at sunrise
+ * and the valley at dusk are the same shot with a day passed between them.
+ */
+
+import { SKY_DAY, clock, formatDate, nf, plural, skyOf, type Archive } from './data';
+import {
+  cellar,
+  layoutChoir,
+  layoutDial,
+  layoutEstate,
+  layoutIndex,
+  layoutLand,
+  layoutSeason,
+  layoutStations,
+  layoutTail,
+  type Layout,
+  type LayoutContext,
+} from './layouts';
+import type { Stage } from './world';
+
+export type ActKey =
+  | 'estate'
+  | 'land'
+  | 'stations'
+  | 'dial'
+  | 'season'
+  | 'choir'
+  | 'tail'
+  | 'index';
+
+export interface Shot {
+  eye: [number, number, number];
+  at: [number, number, number];
+  fov: number;
+  /** Its own idle sway, where the act's would carry something out of the frame. */
+  sway?: number;
+}
+
+export interface Act {
+  key: ActKey;
+  title: string;
+  /** One sentence. If it needs two, the picture is not doing its job. */
+  line: (a: Archive) => string;
+  figures: (a: Archive) => Array<[string, string]>;
+  hour: number;
+  stage: Stage;
+  shot: Shot;
+  /** Framing for a phone held upright, where the wide one would lose the subject. */
+  tall?: Shot;
+  /** Moves the subject clear of the caption: right, up, as shares of the frame. */
+  shift: [number, number];
+  /** Idle sway, radians; charts barely move. */
+  sway: number;
+  /** How far a visitor may swing the camera: yaw, pitch. */
+  reach: [number, number];
+  /** 0 grains of light, 1 birds and eyes. */
+  creature: number;
+  /** Amplitude of the flock's own motion, scene units. */
+  drift: number;
+  skyGain: number;
+  /** Stops the lens down or opens it: 1 unless the scene looks into the light. */
+  exposure?: number;
+  build: (ctx: LayoutContext) => Layout;
+}
+
+const top10 = (a: Archive) =>
+  Math.round((a.species.slice(0, 10).reduce((n, s) => n + s.count, 0) / a.meta.records) * 100);
+/** From the highest vines to the Dniester, metres, to the nearest ten: the river's own level
+ *  is a few metres of noise in the terrain model. */
+function drop(a: Archive) {
+  const { landscape: land, projection: p } = a;
+  if (!land?.terrain) return 0;
+  const water = land.rivers
+    .filter(r => r.kind === 'river')
+    .flatMap(r => r.pts)
+    .filter(
+      ([lat, lng]) =>
+        lat > p.bbox.lat0 && lat < p.bbox.lat1 && lng > p.bbox.lng0 && lng < p.bbox.lng1
+    )
+    .map(([lat, lng]) => p.metres(lat, lng))
+    .sort((x, y) => x - y);
+  return Math.round((land.terrain.max - (water[water.length >> 1] ?? 0)) / 10) * 10;
+}
+const peak = (series: number[]) =>
+  `${String(series.indexOf(Math.max(...series))).padStart(2, '0')}:00`;
+
+export const ACTS: Act[] = [
+  {
+    key: 'estate',
+    title: 'Живой архив',
+    line: () =>
+      'Каждая птица над прудом и каждая пара глаз в траве — одна настоящая запись лета 2025 года.',
+    figures: a => [
+      [nf.format(a.meta.records), 'записей'],
+      [nf.format(a.meta.acoustic), 'услышано'],
+      [nf.format(a.meta.camera), 'увидено'],
+    ],
+    hour: 21.05,
+    stage: 'estate',
+    shot: { eye: [2, 4.3, 71], at: [2, 11, 0], fov: 34 },
+    shift: [0.17, 0],
+    sway: 0.07,
+    reach: [0.24, 0.1],
+    creature: 1,
+    drift: 0,
+    skyGain: 1,
+    build: layoutEstate,
+  },
+  {
+    key: 'land',
+    title: 'Долина',
+    line: () =>
+      'Стая поднимается там, где стоял микрофон; глаза светятся там, где сработала камера.',
+    figures: a => [
+      [String(a.stations.length), 'станций'],
+      [`${drop(a)} м`, 'перепад до Днестра'],
+      [
+        plural(a.landscape?.vineyards.length ?? 0, 'участок', 'участка', 'участков').split(' ')[0],
+        'участка лоз',
+      ],
+    ],
+    hour: 6.2,
+    stage: 'valley',
+    shot: { eye: [-46, 25.5, 38], at: [6, 11.3, -2], fov: 41 },
+    // Upright, the château has to stand under the sun for both to be seen.
+    tall: { eye: [-28.4, 16.8, -2], at: [-5, 11, -20], fov: 54 },
+    shift: [0.05, -0.015],
+    sway: 0.16,
+    reach: [0.7, 0.3],
+    creature: 1,
+    drift: 0,
+    skyGain: 1,
+    build: layoutLand,
+  },
+  {
+    key: 'stations',
+    title: 'Станции',
+    line: () =>
+      'Фонарь — один день станции, его высота — записи. Четыре станции потеряны, одна перенесена.',
+    figures: a => {
+      const best = [...a.stations].sort((x, y) => y.total - x.total)[0];
+      return [
+        [nf.format(best.total), `записей на ${best.id}`],
+        [String(a.stations.filter(s => s.status === 'lost').length), 'потеряны'],
+        [String(a.stations.filter(s => s.total === 0).length), 'не прислали ничего'],
+      ];
+    },
+    hour: 21.2,
+    stage: 'valley',
+    // From across the Dniester: the points lie in a line along the slope, so from here they
+    // are all as far off, and a taller string does mean more records.
+    shot: { eye: [94, 19, -42], at: [-3, 11, 7], fov: 31 },
+    // Upright the line fits only end on: from a long way off, or the near ones would win, and
+    // high enough for the hill not to hide the feet of those behind it.
+    tall: { eye: [-27, 75, 170], at: [-5.5, 15, 1], fov: 13.2 },
+    shift: [0.1, -0.03],
+    sway: 0.055,
+    reach: [0.8, 0.3],
+    creature: 0,
+    drift: 0.12,
+    skyGain: 1,
+    build: layoutStations,
+  },
+  {
+    key: 'dial',
+    title: 'Сутки',
+    line: () =>
+      'Лепесток — час и голоса в нём, тычинка — снимки. Птицы вступают с восходом, звери уходят.',
+    figures: a => [
+      [peak(a.hourly.audio), 'пик голосов'],
+      [peak(a.hourly.camera), 'пик зверей'],
+      [clock(skyOf(a)[0]), `восход ${formatDate(a, SKY_DAY)}`],
+    ],
+    hour: 22.8,
+    stage: 'model',
+    shot: { eye: [0, 37, 60], at: [0, 1, 2.5], fov: 40 },
+    // Upright, the whole flower fits only from higher up.
+    tall: { eye: [0, 76, 46], at: [0, -2, -5], fov: 46 },
+    shift: [0.13, 0.05],
+    sway: 0.12,
+    reach: [1.2, 0.4],
+    creature: 0,
+    drift: 0.1,
+    skyGain: 0.8,
+    build: layoutDial,
+  },
+  {
+    key: 'season',
+    title: 'Лето',
+    line: a =>
+      `Пластинка лета: виток — день в цвете своего неба, полночь вверху. Камеры стояли всё лето, а звук в выгрузке — только ${
+        a.meta.acousticSpan[1] - a.meta.acousticSpan[0] + 1
+      } дней.`,
+    figures: a => [
+      [String(a.meta.days), 'дней наблюдений'],
+      [String(a.daily.filter(d => d.audio).length), 'дней со звуком'],
+      [String(a.daily.filter(d => d.camera).length), 'дней с кадрами'],
+    ],
+    hour: 23.6,
+    stage: 'lake',
+    // The moon is this scene's handle: the sway never carries it behind the record or out.
+    shot: { eye: [-36, 40, 165], at: [0, 31, 0], fov: 42, sway: 0.1 },
+    // Upright, the moon that can be taken has to stay in the frame, over the record's shoulder.
+    tall: { eye: [6, 42, 140], at: [0, 25, 0], fov: 50, sway: 0.05 },
+    shift: [0.145, 0],
+    sway: 0.16,
+    reach: [0.95, 0.3],
+    creature: 0,
+    drift: 0.1,
+    skyGain: 1,
+    build: layoutSeason,
+  },
+  {
+    key: 'choir',
+    title: 'Хор',
+    line: a =>
+      `${plural(a.meta.birds, 'вид', 'вида', 'видов')} птиц отлиты в стекле. Снизу вверх идут сутки: где фигура шире, в тот час вид пел чаще.`,
+    figures: a => [
+      [String(a.meta.birds), 'видов птиц'],
+      [String(a.species[0].count), 'записей зеленушки'],
+      [String(a.meta.mammals), 'видов зверей'],
+    ],
+    hour: 1.2,
+    stage: 'lake',
+    // Down on the water, so the singers stand against the sky and the moon looks on.
+    shot: { eye: [-6, 5, 30], at: [5.5, 7.4, -20], fov: 41 },
+    // Upright they are seen along the row, which leaves room for the loudest four.
+    tall: { eye: [23, 5, 12], at: [21.6, 8, -28], fov: 48 },
+    shift: [0.07, 0.02],
+    sway: 0.1,
+    reach: [0.7, 0.3],
+    creature: 0.8,
+    drift: 0.14,
+    skyGain: 1,
+    build: layoutChoir,
+  },
+  {
+    key: 'tail',
+    title: 'Арфа',
+    line: () =>
+      'Струна — вид, её длина — сколько раз его записали. Проведите по струнам, и птицы ответят.',
+    figures: a => [
+      [String(a.meta.species), 'видов и струн'],
+      [`${top10(a)} %`, 'дают 10 видов'],
+      [String(a.species.filter(s => s.count === 1).length), 'встречены раз'],
+    ],
+    hour: 2.4,
+    stage: 'lake',
+    shot: { eye: [31, 8, 50], at: [-2, 4.6, -12], fov: 42 },
+    tall: { eye: [27, 9, 50], at: [-5, 4, -8], fov: 48 },
+    shift: [0.17, 0],
+    sway: 0.05,
+    reach: [0.5, 0.25],
+    creature: 0,
+    drift: 0.04,
+    skyGain: 1,
+    build: layoutTail,
+  },
+  {
+    key: 'index',
+    title: 'Мера',
+    line: () =>
+      'Бокал — одна точка, от Днестра вверх по склону: чем разнообразнее там жизнь, тем он полнее. Красное увидели камеры, золотое услышали микрофоны.',
+    figures: a => {
+      const row = cellar(a);
+      const best = row.reduce((m, x) => (x.index > m.index ? x : m));
+      const { id } = a.stations[best.station];
+      return [
+        [best.index.toFixed(2).replace('.', ','), `индекс на ${id}`],
+        [String(best.kinds), `видов на ${id}`],
+        [String(row.filter(m => !m.kinds).length), 'точки без записей'],
+      ];
+    },
+    // The sun is just up, straight behind the row: it stands in the empty half of a glass,
+    // on the wine, and the sway never takes it out of that bowl.
+    hour: 6.08,
+    // Looked at against the sun, everything but the light itself goes deep.
+    exposure: 0.5,
+    stage: 'lake',
+    shot: { eye: [-2.6, 15, 92], at: [0, 11, 0], fov: 38, sway: 0.028 },
+    // Upright the row goes up the frame from corner to corner, seen from above.
+    tall: { eye: [46, 34, 92], at: [-7, 6, -34], fov: 42 },
+    shift: [0.03, 0.03],
+    sway: 0.05,
+    reach: [0.4, 0.25],
+    creature: 0.85,
+    drift: 0.9,
+    skyGain: 1,
+    build: layoutIndex,
+  },
+];

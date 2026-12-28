@@ -26,15 +26,18 @@ export function HourlyActivityHeatmap({ analysis }: HourlyActivityHeatmapProps) 
 
   // Get time period icon and label
   const getTimePeriod = (hour: number) => {
-    if (hour >= 5 && hour < 12) return { icon: Sunrise, label: 'Morning', color: 'text-yellow-600' };
-    if (hour >= 12 && hour < 17) return { icon: Clock, label: 'Afternoon', color: 'text-orange-600' };
+    if (hour >= 5 && hour < 12)
+      return { icon: Sunrise, label: 'Morning', color: 'text-yellow-600' };
+    if (hour >= 12 && hour < 17)
+      return { icon: Clock, label: 'Afternoon', color: 'text-orange-600' };
     if (hour >= 17 && hour < 21) return { icon: Sunset, label: 'Evening', color: 'text-red-600' };
     return { icon: Moon, label: 'Night', color: 'text-indigo-600' };
   };
 
   // Calculate peak activity time
-  const peakHour = Object.entries(analysis.hourly)
-    .sort(([, a], [, b]) => (b as number) - (a as number))[0];
+  const peakHour = Object.entries(analysis.hourly).sort(
+    ([, a], [, b]) => (b as number) - (a as number)
+  )[0];
 
   return (
     <Card className="hover:shadow-lg transition-shadow">
@@ -63,17 +66,14 @@ export function HourlyActivityHeatmap({ analysis }: HourlyActivityHeatmapProps) 
       <CardContent>
         {/* Heatmap Grid */}
         <div className="grid grid-cols-12 gap-2 mb-6">
-          {hours.map((hour) => {
+          {hours.map(hour => {
             const activity = getActivity(hour);
             const percentage = maxActivity > 0 ? (activity / maxActivity) * 100 : 0;
             const period = getTimePeriod(hour);
             const Icon = period.icon;
 
             return (
-              <div
-                key={hour}
-                className="group relative"
-              >
+              <div key={hour} className="group relative">
                 <div
                   className={`
                     ${getHeatColor(activity)}
@@ -88,15 +88,15 @@ export function HourlyActivityHeatmap({ analysis }: HourlyActivityHeatmapProps) 
                     {hour.toString().padStart(2, '0')}
                   </div>
                   <Icon size={16} className={period.color} />
-                  <div className="text-xs font-semibold text-gray-900 mt-1">
-                    {activity}
-                  </div>
+                  <div className="text-xs font-semibold text-gray-900 mt-1">{activity}</div>
                 </div>
 
                 {/* Tooltip */}
                 <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 opacity-0 group-hover:opacity-100 transition-opacity z-10 pointer-events-none">
                   <div className="bg-gray-900 text-white text-xs rounded-lg px-3 py-2 whitespace-nowrap shadow-lg">
-                    <div className="font-semibold">{hour}:00 - {hour}:59</div>
+                    <div className="font-semibold">
+                      {hour}:00 - {hour}:59
+                    </div>
                     <div className="text-gray-300">{activity} observations</div>
                     <div className="text-gray-400">{percentage.toFixed(0)}% of peak</div>
                   </div>
@@ -144,12 +144,21 @@ export function HourlyActivityHeatmap({ analysis }: HourlyActivityHeatmapProps) 
         <div className="border-t border-gray-200 pt-6">
           <div className="flex items-center justify-between mb-3">
             <h4 className="text-sm font-semibold text-gray-900">Activity Intensity</h4>
-            <span className="text-xs text-gray-500">Lighter = Less Active | Darker = More Active</span>
+            <span className="text-xs text-gray-500">
+              Lighter = Less Active | Darker = More Active
+            </span>
           </div>
           <div className="flex items-center gap-2">
             <span className="text-xs text-gray-600">Low</span>
             <div className="flex-1 flex gap-1">
-              {['bg-gray-100', 'bg-blue-200', 'bg-blue-300', 'bg-blue-400', 'bg-blue-500', 'bg-blue-600'].map((color, i) => (
+              {[
+                'bg-gray-100',
+                'bg-blue-200',
+                'bg-blue-300',
+                'bg-blue-400',
+                'bg-blue-500',
+                'bg-blue-600',
+              ].map((color, i) => (
                 <div key={i} className={`flex-1 h-6 ${color} rounded`}></div>
               ))}
             </div>
@@ -164,9 +173,11 @@ export function HourlyActivityHeatmap({ analysis }: HourlyActivityHeatmapProps) 
             Activity Insights
           </h4>
           <p className="text-xs text-gray-700 leading-relaxed">
-            Peak wildlife activity occurs at <span className="font-semibold text-indigo-700">{peakHour?.[0]}:00</span> with{' '}
-            <span className="font-semibold text-indigo-700">{peakHour?.[1]}</span> observations. This pattern helps identify optimal
-            times for wildlife monitoring and can inform conservation strategies.
+            Peak wildlife activity occurs at{' '}
+            <span className="font-semibold text-indigo-700">{peakHour?.[0]}:00</span> with{' '}
+            <span className="font-semibold text-indigo-700">{peakHour?.[1]}</span> observations.
+            This pattern helps identify optimal times for wildlife monitoring and can inform
+            conservation strategies.
           </p>
         </div>
       </CardContent>

@@ -24,7 +24,9 @@ export default function PocketApp() {
   const [data, setData] = useState<InstallationData | null>(null);
 
   useEffect(() => {
-    loadInstallationData().then(setData).catch(() => undefined);
+    loadInstallationData()
+      .then(setData)
+      .catch(() => undefined);
   }, []);
 
   // Browser back should leave the piece rather than the page.
@@ -36,8 +38,18 @@ export default function PocketApp() {
     return () => window.removeEventListener('popstate', onPop);
   }, [piece]);
 
-  if (piece === 'indoor') return <PieceFrame onBack={() => setPiece('menu')}><IndoorApp /></PieceFrame>;
-  if (piece === 'outdoor') return <PieceFrame onBack={() => setPiece('menu')}><OutdoorApp /></PieceFrame>;
+  if (piece === 'indoor')
+    return (
+      <PieceFrame onBack={() => setPiece('menu')}>
+        <IndoorApp />
+      </PieceFrame>
+    );
+  if (piece === 'outdoor')
+    return (
+      <PieceFrame onBack={() => setPiece('menu')}>
+        <OutdoorApp />
+      </PieceFrame>
+    );
 
   const meta = data?.meta;
 
@@ -51,8 +63,8 @@ export default function PocketApp() {
           vivant
         </h1>
         <p className="inst-lede inst-rise inst-delay-2">
-          The estate reads its soil to find the wine. These two pieces read the
-          same soil to find everything else living on it.
+          The estate reads its soil to find the wine. These two pieces read the same soil to find
+          everything else living on it.
         </p>
       </header>
 
@@ -82,8 +94,8 @@ export default function PocketApp() {
           <span className="pocket-card-eyebrow">Inside the château</span>
           <span className="pocket-card-title">Terroir vivant</span>
           <span className="pocket-card-body">
-            Three chapters on a touchscreen. The estate seen by its mammals, then
-            by its birds; a year wound into one disc; every species at once.
+            Three chapters on a touchscreen. The estate seen by its mammals, then by its birds; a
+            year wound into one disc; every species at once.
           </span>
           <span className="pocket-card-note">Built for a wall-sized panel — scaled down here.</span>
         </button>
@@ -92,9 +104,8 @@ export default function PocketApp() {
           <span className="pocket-card-eyebrow">Outdoors, with sensors</span>
           <span className="pocket-card-title">Presence</span>
           <span className="pocket-card-body">
-            Stand still and the wild comes back. Your camera and microphone sense
-            movement and noise; the animals scatter, then return in the order the
-            data says they should.
+            Stand still and the wild comes back. Your camera and microphone sense movement and
+            noise; the animals scatter, then return in the order the data says they should.
           </span>
           <span className="pocket-card-note">
             Works properly on a phone. Best in a quiet, dark place, with sound on.
@@ -104,12 +115,12 @@ export default function PocketApp() {
 
       <footer className="pocket-foot">
         <p className="inst-mono">
-          Survey: Every1Counts, {meta?.surveyStart} — {meta?.surveyEnd}. Birds
-          identified by BirdNET.
+          Survey: Every1Counts, {meta?.surveyStart} — {meta?.surveyEnd}. Birds identified by
+          BirdNET.
         </p>
         <p className="inst-mono">
-          No recordings were made. Every voice you hear is synthesised from that
-          species&rsquo; own measurements.
+          No recordings were made. Every voice you hear is synthesised from that species&rsquo; own
+          measurements.
         </p>
       </footer>
     </div>

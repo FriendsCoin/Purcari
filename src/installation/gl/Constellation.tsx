@@ -53,8 +53,8 @@ const STATION_LIFT = 0.55;
  * cleanly instead of fighting the terrain for the same depth: parcels lowest,
  * then tracks, then water, then the buildings standing on top of all of it.
  */
-const AREA_LIFT = 0.020;
-const TRACK_LIFT = 0.030;
+const AREA_LIFT = 0.02;
+const TRACK_LIFT = 0.03;
 const WATER_LIFT = 0.038;
 
 function siteColor(site: Site, lens: Lens): [number, number, number] {
@@ -503,7 +503,7 @@ export function Constellation({
   useEffect(() => {
     let alive = true;
     loadLandscape()
-      .then((loaded) => {
+      .then(loaded => {
         if (alive) setLandscape(loaded);
       })
       .catch(() => {
@@ -518,7 +518,7 @@ export function Constellation({
 
   const projection = useMemo<EstateProjection | null>(
     () => (landscape ? estateProjection(data.sites, ESTATE_RADIUS, landscape.dem) : null),
-    [landscape, data.sites],
+    [landscape, data.sites]
   );
 
   /* ---- uniforms, shared by every layer of the land ---- */
@@ -536,7 +536,7 @@ export function Constellation({
       uGlow: { value: new THREE.Color(PALETTE.brandBronze) },
       uPulse: { value: new THREE.Vector3(0, 0, 0) },
     }),
-    [],
+    []
   );
 
   const stationUniforms = useMemo(() => ({ uTime: { value: 0 }, uReveal: { value: 0 } }), []);
@@ -601,9 +601,9 @@ export function Constellation({
 
   useEffect(
     () => () => {
-      Object.values(materials).forEach((material) => material.dispose());
+      Object.values(materials).forEach(material => material.dispose());
     },
-    [materials],
+    [materials]
   );
 
   /* ---- the map, merged into one buffer per layer ---- */
@@ -621,18 +621,18 @@ export function Constellation({
           // richest stations.
           forest: { color: PALETTE.vine, intensity: 0.22, kind: AREA_PLAIN },
           orchard: { color: PALETTE.chlorophyll, intensity: 0.16, kind: AREA_PLAIN },
-          meadow: { color: PALETTE.moss, intensity: 0.20, kind: AREA_PLAIN },
+          meadow: { color: PALETTE.moss, intensity: 0.2, kind: AREA_PLAIN },
           farmland: { color: PALETTE.brandBronze, intensity: 0.11, kind: AREA_PLAIN },
           water: { color: PALETTE.water, intensity: 0.34, kind: AREA_WATER },
         },
         { color: PALETTE.brandBronze, intensity: 0.09, kind: AREA_PLAIN },
-        AREA_LIFT,
+        AREA_LIFT
       ),
       // Kept just under the contour lines, so the tracks read as a network
       // without competing with the landform they cross.
       tracks: buildLineLayer(landscape.tracks, projection, {
         color: PALETTE.brandBronze,
-        intensity: 0.30,
+        intensity: 0.3,
         lift: TRACK_LIFT,
       }),
       // Streams and the ponds' own edges read as one water network.
@@ -658,9 +658,9 @@ export function Constellation({
   useEffect(
     () => () => {
       if (!layers) return;
-      Object.values(layers).forEach((geometry) => geometry.dispose());
+      Object.values(layers).forEach(geometry => geometry.dispose());
     },
-    [layers],
+    [layers]
   );
 
   /**
@@ -671,14 +671,14 @@ export function Constellation({
    */
   const noiseGeometry = useMemo(
     () => (landscape ? null : new THREE.PlaneGeometry(24, 24, 200, 200)),
-    [landscape],
+    [landscape]
   );
 
   useEffect(
     () => () => {
       noiseGeometry?.dispose();
     },
-    [noiseGeometry],
+    [noiseGeometry]
   );
 
   /* ---- stations, as a single Points draw ---- */
@@ -693,8 +693,8 @@ export function Constellation({
     const selected = new Float32Array(n);
     const ground = new Float32Array(n);
 
-    const maxDetections = Math.max(...data.sites.map((s) => s.detections));
-    const maxRichness = Math.max(...data.sites.map((s) => s.richness));
+    const maxDetections = Math.max(...data.sites.map(s => s.detections));
+    const maxRichness = Math.max(...data.sites.map(s => s.richness));
 
     placed.forEach((entry, i) => {
       positions[i * 3] = entry.position[0];
@@ -727,14 +727,14 @@ export function Constellation({
     // Filled every frame from the smoothed clock; seeded here so the first
     // frame is not blank.
     geometry.setAttribute('aActivity', new THREE.BufferAttribute(new Float32Array(n).fill(1), 1));
-    return { stationGeometry: geometry, stationOrder: placed.map((p) => p.site.id) };
+    return { stationGeometry: geometry, stationOrder: placed.map(p => p.site.id) };
   }, [placed, data.sites, lens, selectedSite, projection]);
 
   useEffect(
     () => () => {
       stationGeometry.dispose();
     },
-    [stationGeometry],
+    [stationGeometry]
   );
 
   /* ---- filaments between stations ---- */
@@ -744,15 +744,15 @@ export function Constellation({
    * instead — the strongest ties simply burn brighter.
    */
   const linkGeometry = useMemo(() => {
-    const byId = new Map(placed.map((p) => [p.site.id, p.position]));
+    const byId = new Map(placed.map(p => [p.site.id, p.position]));
     const positions: number[] = [];
     const colors: number[] = [];
     const base = new THREE.Color(PALETTE.foil);
     const strong = new THREE.Color(PALETTE.candle);
 
     data.links
-      .filter((link) => link.jaccard > 0.5)
-      .forEach((link) => {
+      .filter(link => link.jaccard > 0.5)
+      .forEach(link => {
         const a = byId.get(link.a);
         const b = byId.get(link.b);
         if (!a || !b) return;
@@ -790,7 +790,7 @@ export function Constellation({
     () => () => {
       linkGeometry.dispose();
     },
-    [linkGeometry],
+    [linkGeometry]
   );
 
   /* ---- interaction ---- */
@@ -801,7 +801,7 @@ export function Constellation({
     // Nearest station within a generous touch radius — fingers are imprecise.
     let nearest: string | null = null;
     let best = 1.9;
-    placed.forEach((entry) => {
+    placed.forEach(entry => {
       const dx = entry.position[0] - event.point.x;
       const dz = entry.position[2] - event.point.z;
       const distance = Math.hypot(dx, dz);

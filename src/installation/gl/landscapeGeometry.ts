@@ -77,10 +77,10 @@ export interface EstateProjection {
 export function estateProjection(
   sites: Site[],
   radius: number,
-  dem: LandscapeDem,
+  dem: LandscapeDem
 ): EstateProjection {
-  const xs = sites.map((s) => s.x);
-  const ys = sites.map((s) => s.y);
+  const xs = sites.map(s => s.x);
+  const ys = sites.map(s => s.y);
   const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
   const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
   const extent = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 1);
@@ -166,7 +166,10 @@ export interface TerrainOptions {
  * the hillshade can use a real analytic slope rather than screen-space
  * derivatives of a faceted surface.
  */
-export function buildTerrain(p: EstateProjection, options: TerrainOptions = {}): THREE.BufferGeometry {
+export function buildTerrain(
+  p: EstateProjection,
+  options: TerrainOptions = {}
+): THREE.BufferGeometry {
   // ~22 m between vertices: twice the resolution of the 30 m grid, so the
   // bilinear surface is fully resolved and nothing is invented on top of it.
   const { segmentsX = 144, segmentsY = 192 } = options;
@@ -178,7 +181,7 @@ export function buildTerrain(p: EstateProjection, options: TerrainOptions = {}):
   geometry.translate(
     ((p.west + p.east) / 2 - p.cx) * p.scale,
     ((p.south + p.north) / 2 - p.cy) * p.scale,
-    0,
+    0
   );
 
   const position = geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -254,7 +257,7 @@ function toCCW(pts: Point[]): Point[] {
 function triangulate(pts: Point[]): number[][] {
   return THREE.ShapeUtils.triangulateShape(
     pts.map(([x, y]) => new THREE.Vector2(x, y)),
-    [],
+    []
   );
 }
 
@@ -299,7 +302,7 @@ function subdivideTriangle(
   c: Point,
   maxEdge: number,
   depth: number,
-  emit: (a: Point, b: Point, c: Point) => void,
+  emit: (a: Point, b: Point, c: Point) => void
 ): void {
   const ab = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const bc = Math.hypot(c[0] - b[0], c[1] - b[1]);
@@ -347,7 +350,7 @@ export function buildAreaLayer(
   p: EstateProjection,
   styles: Record<string, AreaStyle>,
   fallback: AreaStyle,
-  lift: number,
+  lift: number
 ): THREE.BufferGeometry {
   const positions: number[] = [];
   const colors: number[] = [];
@@ -359,7 +362,7 @@ export function buildAreaLayer(
   const addRing = (ring: Point[], style: AreaStyle) => {
     const pts = openRing(ring);
     if (pts.length < 3) return;
-    if (pts.every((q) => edgeFade(p, q[0], q[1]) < MIN_FADE)) return;
+    if (pts.every(q => edgeFade(p, q[0], q[1]) < MIN_FADE)) return;
 
     tint.set(style.color).multiplyScalar(style.intensity);
     const axis = hatchAxis(pts);
@@ -392,7 +395,7 @@ export function buildAreaLayer(
           push(v0);
           push(v1);
           push(v2);
-        },
+        }
       );
     }
   };
@@ -434,7 +437,7 @@ export interface LineStyle {
 export function buildLineLayer(
   paths: Point[][],
   p: EstateProjection,
-  style: LineStyle,
+  style: LineStyle
 ): THREE.BufferGeometry {
   const positions: number[] = [];
   const colors: number[] = [];
@@ -444,7 +447,7 @@ export function buildLineLayer(
     positions.push(
       worldXOf(p, q[0]),
       terrainHeightAt(p, q[0], q[1]) + style.lift,
-      worldZOf(p, q[1]),
+      worldZOf(p, q[1])
     );
     const fade = edgeFade(p, q[0], q[1]);
     colors.push(tint.r * fade, tint.g * fade, tint.b * fade);
@@ -503,7 +506,7 @@ export interface BuildingStyle {
 export function buildBuildingLayer(
   landscape: LandscapeData,
   p: EstateProjection,
-  style: BuildingStyle,
+  style: BuildingStyle
 ): THREE.BufferGeometry {
   const positions: number[] = [];
   const colors: number[] = [];
@@ -521,7 +524,10 @@ export function buildBuildingLayer(
     const emphasis = smoothstep(style.minArea, style.maxArea, building.a);
     // The ramp is chosen so the château roof lands around 0.44 luminance — nine
     // times any shed in the village, and still well under a station's core.
-    roof.copy(base).lerp(accent, emphasis).multiplyScalar((0.22 + emphasis * 0.52) * fade);
+    roof
+      .copy(base)
+      .lerp(accent, emphasis)
+      .multiplyScalar((0.22 + emphasis * 0.52) * fade);
     // Walls are the same colour held back, which gives the mass a lit top
     // without a light in the scene.
     wall.copy(roof).multiplyScalar(0.42);

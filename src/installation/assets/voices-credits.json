@@ -1,0 +1,890 @@
+{
+  "Chloris chloris": {
+    "from": "xeno-canto",
+    "by": "Jan Cibulka",
+    "licence": "CC BY-SA 4.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Chloris_chloris_-_European_Greenfinch_XC484483.mp3",
+    "seconds": 2.2,
+    "swell": "53653725363527182d30395c59506b8faec0cdd5d7e4f3f2ffeef7eef8f9e8f7dbd28a574e3d33234555210d0000000000000000000000000000000000000000"
+  },
+  "Streptopelia decaocto": {
+    "from": "xeno-canto",
+    "by": "Jonathon Jongsma",
+    "licence": "CC BY-SA 3.0",
+    "page": "https://commons.wikimedia.org/wiki/File:Streptopelia_decaocto_-_Eurasian_Collared_Dove_XC82758.mp3",
+    "seconds": 1.44,
+    "swell": "54c8f1fff9de7e2482d7d8cbb9a58f745a2e2623242944d6d69c501c0c0000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Hirundo rustica": {
+    "from": "iNaturalist",
+    "by": "Bartosz Czołczyński",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/357865138",
+    "seconds": 3.2,
+    "swell": "5459655c57655c4c4a423f57244e40114877584e7893ff8094e06a5bb076b87448698f42495b79b64357928899956f91be45549433275632272d362d0916150b"
+  },
+  "Delichon urbicum": {
+    "from": "iNaturalist",
+    "by": "Craig",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/363593498",
+    "seconds": 3.2,
+    "swell": "47614b4f4d66c1f8fbe8506b5a675a50495e4759554c765a5e5959c4ffcbd65896adb96d5f5f495eaaa185708f696372788ea1525d69896e68533a36281b170a"
+  },
+  "Carduelis carduelis": {
+    "from": "iNaturalist",
+    "by": "Diane Hornsby",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/341686341",
+    "seconds": 2.63,
+    "swell": "265a2c8b3e38875e2d2d6a50255a68283d7e825b64ffdd6136211a184aaa7a54a3bf606777624f7149614a975c5e2b6fe1592f13070000000000000000000000"
+  },
+  "Merops apiaster": {
+    "from": "iNaturalist",
+    "by": "Patrascu Lucian-Marius",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/368968304",
+    "seconds": 3.2,
+    "swell": "1d8cbda288663ac1e5ffdbaa5756cfd0c8a3a82421c3c7eed1d3a17c8d8e84671a85b794c7b4bf9baca78ca9c691837f70c3cdcea48b9759356c936f4f211e0a"
+  },
+  "Oriolus oriolus": {
+    "from": "iNaturalist",
+    "by": "anasacuta",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/359494357",
+    "seconds": 1.35,
+    "swell": "96ffe5fecd9e77594b3a4d3f3d4245392e39394234333f537d311900000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Phasianus colchicus": {
+    "from": "iNaturalist",
+    "by": "Nigel Bentley",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/343108619",
+    "seconds": 1.32,
+    "swell": "2dffee8fe8914f493b2e1b14111219121011130f131b0e0f120a0300000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Muscicapa striata": {
+    "from": "iNaturalist",
+    "by": "Benjámin Gábor Balog",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/363721934",
+    "seconds": 2.46,
+    "swell": "29e2f2804236263939314451373b4236b1ffd0734b423d4a253b3e344235484a52f9e38552363d412d6f3a2420313e3a1a040000000000000000000000000000"
+  },
+  "Columba palumbus": {
+    "from": "iNaturalist",
+    "by": "Eric Davies",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/345305173",
+    "seconds": 3.2,
+    "swell": "99917537302e379fe39f9b738b393d2f2b35be8d7b8a9598d7bc7b4e5b343a637e89a0c5e69d8c3c3c42323aa3ffded7bdbd4565bab4baa9785a3a2e2d24110f"
+  },
+  "Caprimulgus europaeus": {
+    "from": "iNaturalist",
+    "by": "Mathew Robinson",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/365174185",
+    "seconds": 2.1,
+    "swell": "5f96828ea49eaba4888aaca0aa9fb3a6a1b2ccb1c0acc4babec3e7d3ced3e6fae2dedefde0e0d6ffb85e00000000000000000000000000000000000000000000"
+  },
+  "Strix aluco": {
+    "from": "iNaturalist",
+    "by": "Jeremy Barker",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/342789290",
+    "seconds": 1.65,
+    "swell": "5b7f3025130e0e100d1287b3dcfadafffbd4baf3c9b9e9d7dfefcdc5ce937b2d1700000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Otus scops": {
+    "from": "iNaturalist",
+    "by": "Rune Bjerre",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/365862791",
+    "seconds": 1.32,
+    "swell": "2fc6ffdee9d09666613e595334291c16171d1a15181b221b150d0300000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Dendrocopos syriacus": {
+    "from": "iNaturalist",
+    "by": "Igor Balashov",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/349738027",
+    "seconds": 1.7,
+    "swell": "27ffa484654e3d362f35322b3d432e3c282925263a28292827a2cd936b61543d2a17000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Streptopelia turtur": {
+    "from": "iNaturalist",
+    "by": "S.R.",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/354707768",
+    "seconds": 1.94,
+    "swell": "7e643a4c38373a454c333030bff1f8e3a9b1a67f946a3b3237262c26d1ffe5aba99abea943231000000000000000000000000000000000000000000000000000"
+  },
+  "Linaria cannabina": {
+    "from": "iNaturalist",
+    "by": "carnifex",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/356624528",
+    "seconds": 3.2,
+    "swell": "51715e51552e6a2d5a69616d399fa9806a5945478d3b2c30f6ffc5c6a45582933c7d8b39c0af7cc1bba6e2b39edb994c6e98733f96bfaa7d623e2c1813181004"
+  },
+  "Dendrocopos major": {
+    "from": "iNaturalist",
+    "by": "Robert Barnsley",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/344165056",
+    "seconds": 1.2,
+    "swell": "60f4f4fffef6eeecdad2bdb28966584f45525e4f638b5a2400000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Ficedula hypoleuca": {
+    "from": "iNaturalist",
+    "by": "Mirela",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/358393155",
+    "seconds": 2.3,
+    "swell": "5b8f5c80cd90b4ffbf8cc0b179efd98385c7835c4d36644e35502863603e939c8dd086a2bb6849695f616143280d000000000000000000000000000000000000"
+  },
+  "Nycticorax nycticorax": {
+    "from": "iNaturalist",
+    "by": "Benjámin Gábor Balog",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/369627007",
+    "seconds": 1.5,
+    "swell": "5ce4ffd87e4a64584f505d34485454495d353e6b3f476551425252433c2c00000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Cuculus canorus": {
+    "from": "iNaturalist",
+    "by": "Sarah Crowder",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/352258602",
+    "seconds": 1.56,
+    "swell": "28a0c84d4e5d403433d1f2ffa93c37272c231b1c16171a1d171ba2c56f311e030000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Phylloscopus collybita": {
+    "from": "iNaturalist",
+    "by": "Jeremy Barker",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/342559487",
+    "seconds": 3.2,
+    "swell": "3ac7ac9844271b1bc68f6d7a3f23241ec993bd40211f23e787ff97604b2aa6a285a15433343fd381aea73e321ae17bf28766452fb1c286d95a493823402b2013"
+  },
+  "Phoenicurus phoenicurus": {
+    "from": "iNaturalist",
+    "by": "Paul Braun",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/349963736",
+    "seconds": 2.08,
+    "swell": "346fa3489fa1eebca9ffb4ada18c86a98799dd79a35e553f2a211c59856cccd3bead877555683131150900000000000000000000000000000000000000000000"
+  },
+  "Buteo buteo": {
+    "from": "iNaturalist",
+    "by": "Paul Braun",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/344379972",
+    "seconds": 1.37,
+    "swell": "27d9e9ecdfffcdb1c4b390879a98628282795d5f739fd08b583b2103000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Turdus merula": {
+    "from": "iNaturalist",
+    "by": "Marie-Louise Besenius",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/340907425",
+    "seconds": 2.12,
+    "swell": "41989dd3784f3f6fa7b5ffac96c2a29e5e3f3f7c9c9a7d60ac997d48563f364b3c2b2f302f3841492c1a04000000000000000000000000000000000000000000"
+  },
+  "Fringilla coelebs": {
+    "from": "iNaturalist",
+    "by": "Jeremy Barker",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/343460166",
+    "seconds": 2.79,
+    "swell": "7a5e170933496b194553b2375f87cabd78b7b29b4fd2c2e961f48be24cd8aae2537c93a5a368807834193e80598f63a95f72bfff946220050000000000000000"
+  },
+  "Motacilla flava": {
+    "from": "iNaturalist",
+    "by": "Vasileia Sef",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/347991658",
+    "seconds": 1.33,
+    "swell": "5388e9ff75373e3d262726272734282627272a2a2826262938190800000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Luscinia luscinia": {
+    "from": "iNaturalist",
+    "by": "Мария Пивоварова",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/358968403",
+    "seconds": 3.2,
+    "swell": "63c67b56462b2219ffee765e3e32281d17bcf36e513d352d1e96ea836543363f295da460bbc869c7df6cf2a06af89466ea835fff827cf870c6854f8948241308"
+  },
+  "Parus major": {
+    "from": "iNaturalist",
+    "by": "miked2000",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/341524703",
+    "seconds": 1.7,
+    "swell": "3dd8ba6960784a4b4aa6ffa34a74482d15b9c6a7467258353653d1db90596a3f360d000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Athene noctua": {
+    "from": "iNaturalist",
+    "by": "Patrascu Lucian-Marius",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/366619147",
+    "seconds": 1.32,
+    "swell": "0cd58d6559423887ffac7b5c4c40322998664f3930221c1611090200000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Coccothraustes coccothraustes": {
+    "from": "iNaturalist",
+    "by": "Наташа Мартынова",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/347210996",
+    "seconds": 1.32,
+    "swell": "2c702f23201bafff603f31271d1a171c1b272b211e26211a1f100300000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Cygnus cygnus": {
+    "from": "iNaturalist",
+    "by": "Aurelijus Narbutas",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/154088129",
+    "seconds": 2.05,
+    "swell": "46ffa2555557585689edae79415d26382e373e2811110f0e816e201b165bbb4d422c2d9a7b4d3f331c0000000000000000000000000000000000000000000000"
+  },
+  "Corvus corax": {
+    "from": "iNaturalist",
+    "by": "Fionn Ó Marcaigh",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/346654182",
+    "seconds": 1.32,
+    "swell": "39a8ebfffda36e523d38312d312d262a2cb9f2f4e796514a38230900000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Acanthis flammea": {
+    "from": "iNaturalist",
+    "by": "Andrejus Gaidamavičius",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/341566825",
+    "seconds": 2.79,
+    "swell": "49a84fa25a77398c56323936384c409a863e383b4574bda06c64a6cab086aa6297ff9df5c359553d6b47366e367cdc7ac498527b4b4229100000000000000000"
+  },
+  "Tringa ochropus": {
+    "from": "iNaturalist",
+    "by": "oskar0710",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/348497061",
+    "seconds": 2.13,
+    "swell": "29876a7a915fd5ff613f484a4040221f1e25292c341f31342e9663768e935aaf754c393532242820291407000000000000000000000000000000000000000000"
+  },
+  "Tyto alba": {
+    "from": "iNaturalist",
+    "by": "Francesco Santoro",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/345010200",
+    "seconds": 1.32,
+    "swell": "707d7f789bafb2c6d9c4d3ccd3ffc14b382c2921252121201d140400000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Lanius collurio": {
+    "from": "iNaturalist",
+    "by": "Daniel Linzbauer",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/357625302",
+    "seconds": 3.2,
+    "swell": "405d3034375b788158caffce825c4839867d373a757d7a63437e7a866c6c3a526f6db6dab86d63575968527278c4f5da79a5b5938e8c5ca3928e4642494d4011"
+  },
+  "Phylloscopus trochilus": {
+    "from": "iNaturalist",
+    "by": "Sara Scorey",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/349498234",
+    "seconds": 3.04,
+    "swell": "585f4b4ea46a4ab3ab774ee78b5e6ebdd04f9fffb542baafd240abb2e74a5acaca51348c92cb3d43969184254ebdbf397db2732a7da15f245a6b481609000000"
+  },
+  "Curruca curruca": {
+    "from": "iNaturalist",
+    "by": "Crispin Holloway",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/353471361",
+    "seconds": 2.03,
+    "swell": "93aec0bbcda6fb9ad169ff53f973f062e462be7b4441454d53675d4b2b32314069754c8a846248220b0000000000000000000000000000000000000000000000"
+  },
+  "Dendrocoptes medius": {
+    "from": "iNaturalist",
+    "by": "carnifex",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/348033564",
+    "seconds": 1.34,
+    "swell": "5eaa9ef68a6943cebe6e5545f17a5f43f0ae694c3cff775b3c1f0900000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Turdus philomelos": {
+    "from": "iNaturalist",
+    "by": "Paul Braun",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/341737858",
+    "seconds": 1.32,
+    "swell": "4c3b4433c9ffb5b1d686444a53cff8b5dbe2755f4741373122140300000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Botaurus stellaris": {
+    "from": "iNaturalist",
+    "by": "Paolo Zucca",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/344630863",
+    "seconds": 1.65,
+    "swell": "2d4f443a384c45378feffff49d8949433c3842383232473939393531332d49241300000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Upupa epops": {
+    "from": "iNaturalist",
+    "by": "Cristobal Jimenez",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/342468283",
+    "seconds": 2.64,
+    "swell": "797d4e73544d334352583e4340447386838e8773645a795a515c6eefa24cd8ef5d74ff854a57573e4a557c37413c2d2e2c2e2a1b090000000000000000000000"
+  },
+  "Aegithalos caudatus": {
+    "from": "iNaturalist",
+    "by": "Debora Barbato",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/351459921",
+    "seconds": 3.2,
+    "swell": "22836d653b4e6f624624c9b97c563a28293324335a807d4e4075ab754a82e8c594604f463d3b32599a873c96944e3e313871ffc48d5f50261a1e2a23163c2c0e"
+  },
+  "Coturnix coturnix": {
+    "from": "iNaturalist",
+    "by": "Yann Geshors",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/361213379",
+    "seconds": 3.2,
+    "swell": "49ffaa6358f3ecc8f692637b736d66525e838580b99e807693deb2c8a96d7378637461545152545556e6d65e5ff8f59bd6cf565d7251475b46393d2d22171007"
+  },
+  "Grus grus": {
+    "from": "iNaturalist",
+    "by": "Bettina Grieser Johns",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/357197767",
+    "seconds": 1.5,
+    "swell": "5783c5d6ffcdcebfa47640253530302e29312c363e3c4a5e57636d46250900000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Zapornia parva": {
+    "from": "iNaturalist",
+    "by": "Наташа Мартынова",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/359266565",
+    "seconds": 3.2,
+    "swell": "3c665685b7862521241e22241e2721211d68cbc039222623374f4f472556b9c4c5b48c8a72534d6d9ce6a158403b262888ffd0b8687e714554867f754a261607"
+  },
+  "Bubo bubo": {
+    "from": "iNaturalist",
+    "by": "Hannes Dahm",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/341718189",
+    "seconds": 1.32,
+    "swell": "50ddfaffecdbb27870543d363634372b24292727252320221f130500000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Corvus frugilegus": {
+    "from": "iNaturalist",
+    "by": "valentinkempf",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/345881111",
+    "seconds": 1.35,
+    "swell": "bfd0e9cdcad6ffd2c5beb781766d5c535091b2b3bb9871584b2f1200000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Luscinia megarhynchos": {
+    "from": "iNaturalist",
+    "by": "Francesco Cecere",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/349958409",
+    "seconds": 3.2,
+    "swell": "4b5e2885a622162c2252544d273a1f76ff655dddc0439fa52a5251b2375c3754b955312f8d5a375b36b245561f1ab9464f283ba7273e50168d27271708330704"
+  },
+  "Numenius phaeopus": {
+    "from": "iNaturalist",
+    "by": "Paolo Zucca",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/267856368",
+    "seconds": 1.5,
+    "swell": "52766d6e65875f91ff90df4aba6db95cbaa498c368c8453836453a4f3e1b00000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Porzana porzana": {
+    "from": "iNaturalist",
+    "by": "Марат Адиев",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/367109718",
+    "seconds": 2.09,
+    "swell": "48e1b4a49a918573523b302c3e3a3c32323030292a50b9ffb881724d343136283b3b3d45382f3a371f1000000000000000000000000000000000000000000000"
+  },
+  "Ardea cinerea": {
+    "from": "iNaturalist",
+    "by": "Paul Braun",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/344379526",
+    "seconds": 1.32,
+    "swell": "2c81ffea9190563f31251f1c25241815141a171311130f110e080200000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Cyanistes caeruleus": {
+    "from": "iNaturalist",
+    "by": "Sara Scorey",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/340936829",
+    "seconds": 1.75,
+    "swell": "4d90a5554a3b416d5131394c4733211f22a480596082c6b8e9c4d8aae39bff8953250d0000000000000000000000000000000000000000000000000000000000"
+  },
+  "Passer montanus": {
+    "from": "iNaturalist",
+    "by": "Juuso Kangas",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/351504829",
+    "seconds": 1.32,
+    "swell": "1ec582ff9e49f8c5592a1c16151415161516171516161414140e0300000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Turdus iliacus": {
+    "from": "iNaturalist",
+    "by": "Hayley Fulker",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/343522557",
+    "seconds": 1.32,
+    "swell": "47bffffaf8f88696abb0afa67f50322f2f2526232623252d29150600000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Turdus pilaris": {
+    "from": "iNaturalist",
+    "by": "Paweł Sadkowski",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/369919846",
+    "seconds": 1.65,
+    "swell": "56ffe9666e7a54435242413d3220253b362c4af9ff6fd7f8915b5d3f28234a1e0b00000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Anthus trivialis": {
+    "from": "iNaturalist",
+    "by": "Ron de Goede",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/362815233",
+    "seconds": 1.87,
+    "swell": "577693716f60ac68d49b916bd89942f5ff786f3edcfc7a7b3f84f1c9a871479bf07c673b1c050000000000000000000000000000000000000000000000000000"
+  },
+  "Coloeus monedula": {
+    "from": "iNaturalist",
+    "by": "Jeremy Barker",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/342080954",
+    "seconds": 2.83,
+    "swell": "ab8995b0706e6eb7c8ffbedd9c75e5ffd8c8bea685c0eac3c3bdddc7d4b4997e776e7394b7d6967655493ad2d48a6374553d398c602914090300000000000000"
+  },
+  "Dryobates minor": {
+    "from": "iNaturalist",
+    "by": "Yves Bas",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/343637895",
+    "seconds": 3.2,
+    "swell": "392841433034503d254e4d2c365232214254492251411f21402e1e243f2d221c1e212e24222020272c32332d22241f201a1c60ff221d201e1f1f1a18150e0904"
+  },
+  "Eremophila alpestris": {
+    "from": "iNaturalist",
+    "by": "Samantha Heller",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/268989605",
+    "seconds": 1.32,
+    "swell": "237d2a7bc62551ac519aff649bdddbc99dab775b68569073391f0400000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Erithacus rubecula": {
+    "from": "iNaturalist",
+    "by": "Alison JC Brown",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/341264928",
+    "seconds": 2.02,
+    "swell": "5d9356454abeffd9eeb9787c6c6856382a3e73a494ae7f865cbacbbec367f3cad08aad946c563c20070000000000000000000000000000000000000000000000"
+  },
+  "Ficedula albicollis": {
+    "from": "iNaturalist",
+    "by": "Lukas Zangl",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/352283512",
+    "seconds": 1.56,
+    "swell": "435e412928242520231f332a30271e23242ea6daffd2685479a7ac97533615020000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Locustella luscinioides": {
+    "from": "iNaturalist",
+    "by": "Igor Balashov",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/350207095",
+    "seconds": 3.2,
+    "swell": "c2d79fbc92d0abcda38d96ccb2c6c0a4a4b2d1cec0dab8d4b4bbcdeee1bbdecac1d1c7aff8ffccceceb6c4e1d3c1b8cfc2b4ecc6cebfb9afd4958f7e66392212"
+  },
+  "Riparia riparia": {
+    "from": "iNaturalist",
+    "by": "Benjamin Schedl",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/372688337",
+    "seconds": 3.2,
+    "swell": "5794833d78879498896b53567b927f41385e7a9c75454a4f4c5c5089a1897284763f399af9f8ffbf3a1f719d957d61385689883a2b1f5075785524120e131610"
+  },
+  "Asio otus": {
+    "from": "iNaturalist",
+    "by": "Michael Pongratz",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/362479509",
+    "seconds": 1.68,
+    "swell": "abf0ffb0747a7479834e68636880598f3938448dc797e7cfdff6cdb4718e73502b0c000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Bombycilla garrulus": {
+    "from": "iNaturalist",
+    "by": "Oleksii Vasyliuk",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/356143270",
+    "seconds": 3.2,
+    "swell": "5c99c3d0b6dbd0dbd6e5d6c1776cb1d7c8efffe9ebf3e9cac2b58d6b372c3d696a616382787a717e7f6a72816f4949738a717fa49e9d8faa969d9481664a2e12"
+  },
+  "Carpodacus erythrinus": {
+    "from": "iNaturalist",
+    "by": "Ирина Хохрякова",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/361912750",
+    "seconds": 1.4,
+    "swell": "7d71625a567bb1f29862e08e67df9aafffc9dbe5fcc86ad3e0a27d28000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Fulica atra": {
+    "from": "iNaturalist",
+    "by": "Alison JC Brown",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/371274484",
+    "seconds": 1.42,
+    "swell": "446f45353639373f3f58544b413e3d94ffb243a99ca5dcfaf6983b1c050000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Glaucidium passerinum": {
+    "from": "iNaturalist",
+    "by": "Aurelijus Narbutas",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/268415495",
+    "seconds": 1.32,
+    "swell": "437bbcdfffb97884726a4d3f3d363b3f2d20171a1815171d1f160500000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Numenius arquata": {
+    "from": "iNaturalist",
+    "by": "considerthelilies",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/343781620",
+    "seconds": 1.32,
+    "swell": "2750201a242b46442fe7c18fb09ea9a0a4add2d5ddfffc7b3b200700000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Passer domesticus": {
+    "from": "iNaturalist",
+    "by": "Diane Hornsby",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/340949150",
+    "seconds": 1.94,
+    "swell": "548f73e7d165645b538f7a6f4640405ed5ffab41433b37a375f65f3a332ae0da6e3e424b4f280f00000000000000000000000000000000000000000000000000"
+  },
+  "Aegolius funereus": {
+    "from": "iNaturalist",
+    "by": "Jonas Sielenkämper",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/341155018",
+    "seconds": 3.2,
+    "swell": "6a716f6c7b78767b787c7371737479719d7383c77dc89dd3e5a5ff78ffc1b1d679efa995e379b7b49479788278777271766f6a76786c7069695e4c403324180a"
+  },
+  "Anser anser": {
+    "from": "iNaturalist",
+    "by": "aga_l_",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/345898430",
+    "seconds": 2.78,
+    "swell": "0ad2b08cbd86b5d27f73ab737f8d72689fa897917e6343255548aca275bdbbb9b8baa17694672ba2fae8b77fc0917bbdffe7c8ab7e4720050000000000000000"
+  },
+  "Calidris alpina": {
+    "from": "iNaturalist",
+    "by": "Bastian Egeter",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/374431158",
+    "seconds": 3.2,
+    "swell": "8a9992af9fa0b78ba999a5a0a199a7a289a9a588b29093d8d9ffeae4dbbda097929e8e9b918f9089838ba797a195adb9a4c7bbb99ba99e907b7e665e443a200e"
+  },
+  "Ciconia ciconia": {
+    "from": "iNaturalist",
+    "by": "Juraj Ahel",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/151745199",
+    "seconds": 3.2,
+    "swell": "43ae935a2a34372d4cab9656442a386e7e4169cf6f39e4ffe081484034154f21474f194b47354d254666472f5da49a6925492452617385573825180f18201005"
+  },
+  "Emberiza cirlus": {
+    "from": "iNaturalist",
+    "by": "Leon Haag-Fank",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/342154157",
+    "seconds": 2.6,
+    "swell": "4c577d7e7497a985d1e4b4ebffe1f8fecec7d0a1c4cdb2b2be8fa976504e484a4e4f5155524c525555534f504d49474342453618000000000000000000000000"
+  },
+  "Garrulus glandarius": {
+    "from": "iNaturalist",
+    "by": "Sara Scorey",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/353720338",
+    "seconds": 1.32,
+    "swell": "5d9cdef8ffc4754b81d5f2fdbf6c4a3a332d23251e251b1e130d0300000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Motacilla alba": {
+    "from": "iNaturalist",
+    "by": "E. A.",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/345110848",
+    "seconds": 1.32,
+    "swell": "1d67ffaec6c8a837291d181919151a1e1a1b1615171a1527150e0300000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Phylloscopus sibilatrix": {
+    "from": "iNaturalist",
+    "by": "Carmel Hart",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/357176686",
+    "seconds": 3.2,
+    "swell": "46814aae839fba80e36dd1afadef69e467ef8cffcd84e674de93d3dbc7d2cddfc5ecd2e3d1d0b6d8dee1c7c0cdc9c4b1c7d4c4adc3bcb2919b80543922180c06"
+  },
+  "Pica pica": {
+    "from": "iNaturalist",
+    "by": "Paul Braun",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/356838255",
+    "seconds": 1.32,
+    "swell": "c7d8cdd4ffafeaa3d999b1b48d7f4641437e544d352f2a2524160600000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Recurvirostra avosetta": {
+    "from": "iNaturalist",
+    "by": "Jane Concannon",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/284205304",
+    "seconds": 3.2,
+    "swell": "c1c3c7c5c0f7f2fcffcd8462526c6271b097a7b19570757a8495854b2f5996b2cda38160423c40484a5461608dc1e1c39e79656d576a2c31303f2d51692f1c0a"
+  },
+  "Remiz pendulinus": {
+    "from": "iNaturalist",
+    "by": "Ирина Хохрякова",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/350606649",
+    "seconds": 3.2,
+    "swell": "8cb0859a9aa085c6fffac0d6ccc3c19cb78a9282a287949c82888b80837f748b6c8e8b9488917a89a8acead7d5ebe0d2d499a0968f9e8386756d574c43461e0b"
+  },
+  "Spilopelia senegalensis": {
+    "from": "iNaturalist",
+    "by": "Mehmet",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/347989469",
+    "seconds": 1.32,
+    "swell": "558c849dcb82b9e17463ffca859ff5af7c5f50392f221e1713160500000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Sylvia atricapilla": {
+    "from": "iNaturalist",
+    "by": "Sara Scorey",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/341248743",
+    "seconds": 2.69,
+    "swell": "3abe794261747a99756691be8e6593bd8e6e6280504c402e5a8c454d423081575c4c62566b2e261b22ffc441351e1faadb83e140260b00000000000000000000"
+  },
+  "Anas crecca": {
+    "from": "iNaturalist",
+    "by": "Lennart Hudel",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/337315984",
+    "seconds": 1.95,
+    "swell": "3fb8ff564433333989c554385a5b6595d86993e4723f3a3562a4a343443f3884e94e88d99e341900000000000000000000000000000000000000000000000000"
+  },
+  "Anthus pratensis": {
+    "from": "iNaturalist",
+    "by": "zappapy",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/376197140",
+    "seconds": 1.56,
+    "swell": "49e09e2b3e201a1f35171245210d0d11331cefdc52298dfaff4563e5c7340e010000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Bucephala clangula": {
+    "from": "iNaturalist",
+    "by": "Andrejus Gaidamavičius",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/342482279",
+    "seconds": 3.2,
+    "swell": "505c736a858388aa67a67be2a5a0c263ff52d4a47eb657bbb786907593679f8d706d7674856d9d696b715868734b715e49583b795355783e39331c28190b1104"
+  },
+  "Columba oenas": {
+    "from": "iNaturalist",
+    "by": "Andrew Skotnicki",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/341576459",
+    "seconds": 3.2,
+    "swell": "d6b3956fcfa3df935d5d65515c4f4a50678bb7eec3b95d50555b63796056556087f1ddff7f5f68686b64685e64806e93f3e7645f77554a4a3b2e30263335360e"
+  },
+  "Curruca communis": {
+    "from": "iNaturalist",
+    "by": "Kate Hart",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/353821830",
+    "seconds": 1.69,
+    "swell": "91cb50a6ff9cccbe838295924d94615ef9d69e872180939294693971517d80692610000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Curruca nisoria": {
+    "from": "iNaturalist",
+    "by": "Jono",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/369615142",
+    "seconds": 3.2,
+    "swell": "38f75843fa5c2eff7b4f4ec54e36ed834fd4662e29c76144f9683ee99238e6882afd946cefa652e2cd6c71f8577082d749f4c76647868f44365857362d24120a"
+  },
+  "Dryocopus martius": {
+    "from": "iNaturalist",
+    "by": "Paweł Sadkowski",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/343122799",
+    "seconds": 1.32,
+    "swell": "1ee5dcd0d7e9f9fffff1c3d2e29d8f8174585a40403b3d3125170500000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Emberiza hortulana": {
+    "from": "iNaturalist",
+    "by": "Марат Адиев",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/368029999",
+    "seconds": 1.46,
+    "swell": "404f3e18445394617f4892ffc29756b7c2db8a5a2e4e5b534f50432b100100000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Fringilla montifringilla": {
+    "from": "iNaturalist",
+    "by": "Сергей Пахмутов",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/348266450",
+    "seconds": 3.2,
+    "swell": "a5939a72748b5d5e664b775644628da5c1dbbfe0d4b4bf92826969786d8cbfefdcefffe485679679919492a4a387726471967561485b7f8d5f4a3d5f4b241c10"
+  },
+  "Gallinula chloropus": {
+    "from": "iNaturalist",
+    "by": "Paul Braun",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/351750215",
+    "seconds": 3.2,
+    "swell": "5f8b8e9367ff8fcff68867ef8b63ca8e746d697960646c545e6f9882778a7f52e08a5c7a5063785d3f6e555f855f66b28967ac9766546d5e404b3435251c1305"
+  },
+  "Hieraaetus pennatus": {
+    "from": "iNaturalist",
+    "by": "Darío Calvente Viera",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/394381396",
+    "seconds": 3.2,
+    "swell": "49a24a8f9933989461a9f06745bf9d4897ac49a3a945b5884795b34b3ce1d0474b457abb4d414ac6f56d5d9af4cd62655297ff625b41443e3c472747391f1008"
+  },
+  "Linaria flavirostris": {
+    "from": "iNaturalist",
+    "by": "Richard Littauer",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/109656172",
+    "seconds": 2.15,
+    "swell": "669098aa6ea2aac7b06d766e401c2724271b18385a8077748a619a424c1f774f6a7bc2aea4e0ffbe9f7836000000000000000000000000000000000000000000"
+  },
+  "Locustella naevia": {
+    "from": "iNaturalist",
+    "by": "Henggang Cui",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/362042186",
+    "seconds": 1.48,
+    "swell": "a8c6cfbbc5b8d1bcd1bdbbffcbe8dfc5aab1d2a5a1acbaaba3a79d4e230e00000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Loxia curvirostra": {
+    "from": "iNaturalist",
+    "by": "Рустам Сафаргалиев",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/343800241",
+    "seconds": 3.2,
+    "swell": "6f705351a3835d3a322a2a25252428272626252665e76e4e36c1b0786f87ff9952392f29497a3d2e403a6df689583a5dcd8b5b3f31363f308cb847241a1b2c0c"
+  },
+  "Lullula arborea": {
+    "from": "iNaturalist",
+    "by": "carnifex",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/342999179",
+    "seconds": 3.2,
+    "swell": "2c8357282528263831392822246697b03a3a71818f7d798584a35649a9b1cd6d76a9ff864a9cd9bc4b6eccd2587272b7835a7ac2a04288c8a4364443491b0b0b"
+  },
+  "Perdix perdix": {
+    "from": "iNaturalist",
+    "by": "Алексей",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/347214782",
+    "seconds": 1.81,
+    "swell": "6b80ae46423d3d39383839343845332e2d342d47514447493ff6ffa59e6d7b83a0ab372103000000000000000000000000000000000000000000000000000000"
+  },
+  "Pluvialis apricaria": {
+    "from": "iNaturalist",
+    "by": "Екатерина Гущина",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/373072702",
+    "seconds": 1.58,
+    "swell": "7afbfff8f8f5f5eede45444283ba9562fdbb6f63439d824457f64c485d762e0f0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Prunella modularis": {
+    "from": "iNaturalist",
+    "by": "Diane Hornsby",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/340735556",
+    "seconds": 1.4,
+    "swell": "60b5de688787ccbcda7d6d90826949b3e3b4ba56486bdfff9c553011000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Ptyonoprogne rupestris": {
+    "from": "iNaturalist",
+    "by": "Francesco R",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/311104786",
+    "seconds": 1.62,
+    "swell": "21c85a3f1d201512111210141513141111aec75a371e1b1916151bffa65132170400000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Pyrrhula pyrrhula": {
+    "from": "iNaturalist",
+    "by": "Diane Hornsby",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/342424582",
+    "seconds": 3.2,
+    "swell": "f5ddddc371b7eef38ca0665b62454d4e5a5c5a63557759538a5f675d555e5f5eb3ffc85f5c5c4f4d48554c47705e544a48645146625369554e956d342b22200d"
+  },
+  "Rallus aquaticus": {
+    "from": "iNaturalist",
+    "by": "Bianca",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/346436130",
+    "seconds": 3.2,
+    "swell": "97a5bdbbafdad09794b4accd867d8187ba7fded2a67bb0c4d2d9acffd1b992bfa29aafae9d7989889090959facac808c8c8286a06e9b98896a56625a43332209"
+  },
+  "Saxicola rubicola": {
+    "from": "iNaturalist",
+    "by": "Brian Robinson",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/359577032",
+    "seconds": 1.55,
+    "swell": "9bffaf5346563d59536252325764785c5f211e1e2220202020382899b62412000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Scolopax rusticola": {
+    "from": "iNaturalist",
+    "by": "s_schizik",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/345619979",
+    "seconds": 1.32,
+    "swell": "272e110f121d242a2b221c2530ffec804d3e2a1e1510100e0e0a0200000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "Somateria mollissima": {
+    "from": "iNaturalist",
+    "by": "Donald Davesne",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/222389109",
+    "seconds": 3.2,
+    "swell": "9995a98f9eb3c57e7b7660442c5a54475043625b432e343d4661dd6d4a33799355608fcfd1ffc5547bb6d160b47490a9c8537072c1a56a3a905934435b19120b"
+  },
+  "Sternula albifrons": {
+    "from": "iNaturalist",
+    "by": "Jonathan Hughes",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/224434373",
+    "seconds": 3.2,
+    "swell": "4c4c204b85b2b9a4a861627bc8d052441b936c6775a5ddc9b542337d6a468ceaff6a3c2a274fa8cd3d63b6ff9f8190804860494b6b313d942a2e2011172a2414"
+  },
+  "Tachybaptus ruficollis": {
+    "from": "iNaturalist",
+    "by": "Andy Slater",
+    "licence": "CC BY 4.0",
+    "page": "https://www.inaturalist.org/observations/353064196",
+    "seconds": 2.24,
+    "swell": "36866978b5add749ef46e8b5d9ff4cdd4fcc998fad4cb86eb7be4ab33abe63aab15890428433893f9d3050180a00000000000000000000000000000000000000"
+  },
+  "Tadorna ferruginea": {
+    "from": "iNaturalist",
+    "by": "Jeremy Barker",
+    "licence": "CC0 1.0",
+    "page": "https://www.inaturalist.org/observations/214935228",
+    "seconds": 1.32,
+    "swell": "3dc3d4d4b369251508080a0b0d0a6af1ffedc89932141c211d160600000000000000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

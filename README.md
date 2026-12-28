@@ -7,21 +7,251 @@
 
 An interactive data visualization dashboard for analyzing biodiversity monitoring data at the Purcari Winery in Moldova. This application processes wildlife observation data from camera traps and BirdNET audio recordings, providing insights into species diversity, temporal patterns, and ecological interactions.
 
-The repository also contains two **media-art installations** built on the same
+## Living Archive — the installation
+
+The front door of the app is **Живой архив**, a WebGL piece built on the
+monitoring data. Every bird on screen is one sound a microphone picked up; every
+pair of eyes is one photograph. There are 2,999 of them, and any one can be
+clicked and read back. They move through eight scenes over one night and one day
+at the place they were recorded, on their own when nobody is driving.
+
+It opens at `/`; the analytical dashboard lives at `/#dashboard`.
+
+```bash
+npm install
+npm run dev              # http://localhost:3000
+npm run build:standalone # one self-contained HTML file, no server needed
+npm run build:page       # the piece alone as a folder of files, for a web host
+```
+
+`build:standalone` writes `dist-standalone/purcari-living-archive.html`, about
+16 MB with code, fonts, data and images inlined. It opens from `file://`
+and makes no network requests, which is what you want on a gallery machine. For
+unattended use add `?kiosk` to skip the entrance; `?q=low` or `?q=min` lowers the
+rendering quality.
+
+`build:page` writes `dist-page/`, which is the one to put on the web: the first words are
+in the page itself, the doors open after about 0.8 MB, and the rest comes in the order it
+is needed. The estate's pictures come in three sizes (small at once, then the size the
+screen can show), the valley's when the visitor is on the way there, a voice when its bird
+is first called on. `arrive.ts` keeps that order and asks again for whatever got lost.
+
+What a pasted link shows (name, line, picture, icons) is written by `vite.card.ts` from
+`public/`. Messengers need the picture's whole address: a build on GitHub works it out for
+Pages, any other is told with `SITE_URL=https://example.org`. The picture is the first scene
+without its words, 1200×630, with the château inside the middle square that some crop to.
+
+### The scenes
+
+|     | Scene       | Hour        | What the records become                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| --- | ----------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Живой архив | 21:03       | A murmuration over the château and its pond, every bird flying for itself and shying from the hand; the photographed animals watch from the grass                                                                                                                                                                                                                                                                                                                                                         |
+| 2   | Долина      | 06:12       | Sunrise through the mist over the Dniester; a flock wheels over each station's true coordinate, as high as its records are many, and goes up when touched                                                                                                                                                                                                                                                                                                                                                 |
+| 3   | Станции     | 21:12       | A string of paper lanterns over each station, one per day, as tall as that day's records, a hoop for every 25; voices cross the vines as rings of light                                                                                                                                                                                                                                                                                                                                                   |
+| 4   | Сутки       | sweeps 24 h | A model of the valley inside a ring of the sky of 4 August; the sun rides the hand and lights it. Voices are 24 petals, as long as their hour was loud, opening as the hand comes (Linnaeus's flower clock); photographs are the stamens                                                                                                                                                                                                                                                                  |
+| 5   | Лето        | night       | A record standing in the lake, one groove wound out from its middle a turn a day for 80 days, each in the colours of its own sky (midnight at the top) and glowing where the records crowd (log scale), with the real phases of the moon down the midnight side. The moon in the sky can be dragged round its phases: the nights it stood like that stay lit on the record, eyes open on the far shore (a pair for every frame the cameras took in the dark of those nights), and the caption counts them |
+| 6   | Хор         | night       | 115 bird species in solid glass on a lake, a core in the colours of the hours cased in clear, seated by kind of voice: as tall as the species was heard often, as wide at each height as it sang at that hour (03:00 at the foot, the next night at the crown). The animals listen from the reeds                                                                                                                                                                                                         |
+| 7   | Арфа        | night       | Rank abundance as a harp: a fluted column, a gilt neck that runs down the abundance curve, and a string for each of the 126 species, as long as its records are many and as thick, the small hours at the water and the evening on top. The 62 species recorded five times or fewer hang in the scroll at the neck's end. Whoever sings shakes the string, and the name stands over it for as long                                                                                                        |
+| 8   | Мера        | 06:05       | Sunrise, seen against the light: the sun stands in the empty half of a glass, on the wine. A wine glass for each of the ten stations, from the river up the slope, filled to the Shannon index of its own records: what the cameras saw is red, what the microphones heard is gold, a layer of liquid to a species, and each lays a streak of its colour on the water. Two stations sent nothing and stand empty. The voices leave in wedges, one species to each                                         |
+
+Neighbouring scenes are joined by a passage of their own, each a single shot
+(`gl/routes.ts`): the valley turns out to be the model as the camera backs away
+from it, a lake rises round the model and swallows it, and the last scene ends in
+the nearest glass, through the wine and up out of the château's pond. Any other jump
+goes by way of the sky. Left alone, time only runs forward.
+
+### Reading the data honestly
+
+`npm run data` builds `public/installation.json` from the E1C exports and fails if
+the result contradicts itself.
+
+- **Clock.** The exports carry no time zone. Read as local time, nightjars call in
+  sunshine. Shifted hour by hour against the sun's position, the records agree with
+  bird behaviour only at **UTC+1**, so everything is converted from that to local
+  summer time. Voices peak at 07:00, animals at 04:00. This is inferred, not
+  documented: confirm it with Every1Counts.
+- **Duplicates.** Fourteen camera records appear in both exports and are counted
+  once. Species are keyed by scientific name, which merges those listed twice
+  under different common names: 126 species, 115 of them birds.
+- **Doubtful species.** The acoustic identifications come from BirdNET and nothing
+  in the export says they were reviewed. Seventeen species (70 records) are
+  implausible here in August, common eider among them, and are marked as such. The
+  list in `scripts/species-book.mjs` is an editorial judgement for an ornithologist
+  to correct. So is the grouping by voice.
+- **Martens.** The export names five records of CT49 pine martens. The expert review of
+  30 September 2026 has five stone martens at that camera and no pine marten, so `REVIEWED` in
+  `scripts/species-book.mjs` renames them; the export itself is untouched. The match is by camera,
+  number and hour, since the review's figures carry no record ids.
+- **Heights.** The receivers count height from the ellipsoid, which lies some 29.5 m
+  under the level of the sea here. The build takes that off, and a test holds the ten
+  stations to within 12 m of the terrain model they stand on.
+- **Effort.** The recorder listens for the first ten minutes of each hour, the
+  cameras wait continuously, and our acoustic export covers only 31 July to
+  13 August. The two networks are never put on a common scale.
+- **Glasses.** A full glass in _Мера_ also tells what watched that spot: a microphone names many
+  more species than a camera, and not every station had one. The other three sites of the network
+  are known only by their indices; the ledger lists them there.
+- **Flocks.** One bird is one record. How it flies is a simulation (Reynolds' rules,
+  seven neighbours each), not something anybody tracked. A flinch passes from bird to bird,
+  which is the band of light that runs through a flock.
+  Each of the 115 kinds of bird has its own silhouette, plumage and beat, written down in
+  `plumage.ts` from what is known of the species, not measured here. Differences in size are kept
+  in order but compressed.
+- **Moon.** The phases in _Лето_ are the almanac's for summer 2025, and the moon that can be
+  dragged there counts real nights (`moon.ts`). Eighty nights are fewer than three rounds of
+  it and the microphones ran for a fortnight of one, so what it shows is what was recorded,
+  not a law. The moon over the other lake scenes and the one in _Сутки_ are light, not data.
+- **Strata.** In _Мера_ each layer is drawn denser at its floor so that layers read as
+  liquid; that gradient measures nothing. The sun rises where it rose on 4 August.
+
+### The place
+
+`npm run landscape` bakes `public/landscape.json` and the satellite image. It is
+manual because it goes to the network; its results are committed. `npm run horizon`
+does the same, coarser, for the twenty kilometres around it.
+
+- The Moon: colour map of the Lunar Reconnaissance Orbiter,
+  [NASA's Scientific Visualization Studio](https://svs.gsfc.nasa.gov/4720), public
+  domain, turned into the face seen from Earth (`assets/moon.webp`)
+- Ground colour: [Sentinel-2 cloudless 2016](https://s2maps.eu) by EOX IT Services
+  GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0
+- Relief: Terrain Tiles (Mapzen, AWS Open Data), exaggerated 3×
+- Vineyards, buildings, roads, water: © OpenStreetMap contributors, ODbL
+
+- Photographs in `assets/shots`: camera traps of Every1Counts, August 2025 to July 2026. The
+  rights stay with their owners; the licence of the code does not cover them
+
+Keep these credits wherever the piece is shown; they are in its «О работе» panel.
+The château is modelled from photographs and is a likeness, not a survey. It stands
+larger than life in the valley scenes. The garden and the woods are grown, not
+surveyed: positions of woods, vines and houses come from the map, single trees do not.
+The lake of scenes 5 to 8 is invented, and so are the layers of soil under the model.
+
+### The baked light
+
+The château, its garden and the valley's trees are path-traced offline in Blender
+Cycles and shipped as textures, so a browser gets light it could never compute.
+Each surface is rendered twice, once under the sky and once under the lamps, and
+the page mixes the two by the hour. Scripts are in `scripts/bake/`; the results are
+committed, so none of this is needed to run or build the piece.
+
+```bash
+pip install bpy scipy pillow fonttools
+cd scripts/bake
+python stage.py all OUT --rich --gpu --ppd 52 --spp 256 --atlas 4096x3072 --bakespp 384
+python pack.py OUT ../../src/installation/assets/estate
+python impostors.py ../../src/installation/assets/trees.webp ../../src/installation/assets/trees-normal.webp
+```
+
+`pack.py` also writes the smaller sizes of each picture and squeezes the geometry
+(`squeeze.py`). The first command takes a few minutes on an RTX 4090; leave out `--gpu` and
+lower `--ppd` and `--spp` for a draft on a laptop. The garden is baked for one point
+of view, which is why the camera only leans in that scene.
+
+The wire sign on the wall is set in Monsieur La Doulaise (SIL Open Font License),
+drawn to an image by `sign.py`.
+
+### Sound
+
+The archive holds names and times, not recordings. The voices are other people's, a phrase of
+each species under a free licence (CC0, CC BY, CC BY-SA; nothing non-commercial): most of them from
+iNaturalist, the rest from xeno-canto by way of Wikimedia Commons. `assets/voices-credits.json` and «О работе» name
+the recordist, the source and the licence of each. The few species without one are synthesised:
+fifteen WebAudio patches in `audio.ts`.
+
+`scripts/voices` makes the pack (Python with numpy, scipy and `birdnet`, and ffmpeg):
+
+```bash
+python scripts/voices/find.py <work>    # look the recordings up and fetch them, slowly
+python scripts/voices/score.py <work>   # BirdNET finds where in each its bird is clearest
+python scripts/voices/cut.py <work>     # one phrase each, cleaned and levelled
+```
+
+`find.py` honours the pauses the servers ask for, so it can take hours; it picks up where it left
+off, and a recording from xeno-canto takes the place of any other. `choice.json` holds the phrases
+picked by eye from the sonograms; names in `<work>/skip.json` are passed over.
+
+### Controls
+
+| Input                   | Action                                                                                             |
+| ----------------------- | -------------------------------------------------------------------------------------------------- |
+| Drag                    | Swing the camera; it drifts back                                                                   |
+| Click a point           | It opens on the spot into a flower of beams, words beside it                                       |
+| Point at a beam         | Read the figure it stands for                                                                      |
+| Click a bird or eyes    | The record opens at the bird itself                                                                |
+| Click a singer, string  | That species opens, in «Хор» and «Арфа»                                                            |
+| Reach into a flock      | It parts round the hand, in «Живой архив» and «Долина»                                             |
+| Click a flock           | It goes up and its station is heard, in «Долина»                                                   |
+| `←` `→`, wheel, `1`–`8` | Change scene                                                                                       |
+| Drag the ring of sky    | Turn the day, in «Сутки»                                                                           |
+| Click a petal           | Call the day to that hour, in «Сутки»                                                              |
+| Point at a lantern      | Read that station's day in «Станции»; click to hear it                                             |
+| Click a turn            | The needle comes down there in «Лето» and the record plays                                         |
+| Drag the needle         | Carry it along the record; `P` plays and pauses                                                    |
+| Drag the moon           | Turn its phase in «Лето»: the nights it stood so stay lit; on a phone, «Вести луну» in the caption |
+| «Взять вид с собой»     | One species stays in hand through all eight scenes                                                 |
+| `‹` `›`, `[` `]`        | The species in hand gives way to the next one in the ledger                                        |
+| Sweep over the choir    | Conduct it in «Хор»: singers answer, louder higher up                                              |
+| Strum the harp          | Species answer one by one in «Арфа»                                                                |
+| Point at a glass        | Read that station in «Мера»; click to ring it and hear a bird                                      |
+| Swipe up or down        | Next scene, the one before; on a touch screen                                                      |
+| Tip the phone           | Look round, and the wine in «Мера» sways                                                           |
+| `D`                     | Ledger: tables, filters by kind and hour, species search                                           |
+| `S`                     | Sound                                                                                              |
+| Space                   | Autoplay on or off; it resumes after 14 s without input                                            |
+| `Esc`                   | Close what is open, then let the species go, clear filters                                         |
+
+The record of «Лето» plays like one: under the needle every record sounds in the order it was
+made, a day full of voices taking ten seconds and an empty one hardly more than one. Whose
+voice it is stands written beside the needle, and each one goes out from it as a ring. A species
+taken along is answered by every scene in its own way: its lanterns in «Станции», the flower of
+«Сутки» folded to its own day (petals as long as it sang in each hour, stamens where it was
+photographed), its days on the record, its layer in the glasses of «Мера», its singer and its
+string on the lake, with the camera coming up to both.
+
+### Code
+
+`src/installation/`: `acts.ts` is the score, `layouts.ts` places the records,
+`flock.ts` flies the birds, `plumage.ts` knows what each kind looks like and `gl/birds.ts` gives them wings,
+`stories.ts` writes what each point has to say, `gl/Hotspots.tsx` and `gl/bloom.ts` open it in the scene,
+`world.ts` turns the hour into light, `gl/shafts.ts` lets it through the mist, `gl/baked.ts` unpacks the baked estate,
+`gl/grove.ts` plants the valley, `gl/horizon.ts` is the country beyond it, `gl/Lake.tsx` is the night the last four scenes
+share, `gl/glass.ts` traces light through the wine glasses, `gl/routes.ts` flies the
+camera between scenes, `gl/touch.ts` finds what a finger lands on, `relief.ts` raises
+the hills of the summer, `gl/spiral.ts` winds it, `gl/harp.ts` strings the species, `gl/lanterns.ts` lights the stations and `gl/calls.ts` the vines around them, `gl/corolla.ts` is the flower of hours, `gl/singers.ts` turns the choir, `gl/crystal.ts` is the night that glass has to show, the rest of `gl/` renders and `ui/` is the page around it. Built on `three` through `@react-three/fiber`.
+
+### Even motion
+
+- `gl/Rehearsal.tsx` builds the shaders and sends the pictures of scenes nobody has opened
+  yet, a little per frame while the camera rests, so that no flight has to wait for them.
+- `gl/pace.ts` holds the clock, which takes the jitter out of frame times, and the governor:
+  when frames get slow it draws the scene at a smaller size and sharpens it on the way up,
+  and takes the size back when there is room. Text is always at full size.
+- `gl/streak.ts` smears the picture along the camera's way for half a frame, as a shutter
+  does; it is off whenever the camera is still.
+- `gl/choice.ts` lets a filter, a lit petal or the hour fade out where it stands, so nothing
+  switches in a single frame.
+- A phone starts at three quarters of its full size and climbs from there.
+- `?q=high`, `?q=low` and `?q=min` choose the quality by hand, `?pin` keeps the size fixed.
+
+## Terroir vivant and Presence
+
+The repository also contains two **media-art installations** built on the
 survey — a touchscreen piece for inside the château and a sensor-driven piece for
 outdoors. See **[docs/INSTALLATION.md](docs/INSTALLATION.md)**.
 
-| | Entry | Input |
-|---|---|---|
-| **Terroir vivant** — indoor touchscreen | `/indoor.html` | Touch |
-| **Presence** — outdoor sensor piece | `/outdoor.html` | Camera + microphone (+ optional serial) |
+|                                         | Entry           | Input                                   |
+| --------------------------------------- | --------------- | --------------------------------------- |
+| **Terroir vivant** — indoor touchscreen | `/indoor.html`  | Touch                                   |
+| **Presence** — outdoor sensor piece     | `/outdoor.html` | Camera + microphone (+ optional serial) |
 
 Both run unattended, share `public/data/installation.json`, and are built from a
-full survey year: 12 stations, 213 species, 37,948 detections, 363 days.
+full survey year: 12 stations, 213 species, 37,948 detections, 363 days. On the site
+they are also at `/live/`, as one file (`docs/live/index.html`).
 
 ```bash
-npm run data     # rebuild the installation bundle from the raw sensor exports
-npm run dev      # then open /indoor.html or /outdoor.html
+npm run data:survey  # rebuild the installation bundle from the raw sensor exports
+npm run dev          # then open /indoor.html or /outdoor.html
 ```
 
 ## Features
@@ -262,6 +492,7 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 ## Contact
 
 For questions or support, please contact:
+
 - Project Repository: https://github.com/FriendsCoin/Purcari
 - Email: biodiversity@purcari.wine
 

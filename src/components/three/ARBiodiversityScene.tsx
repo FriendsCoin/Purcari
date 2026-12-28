@@ -106,7 +106,7 @@ function ARScene({ species }: { species: SpeciesData[] }) {
       <directionalLight position={[10, 10, 5]} intensity={1.5} />
       <pointLight position={[-10, -10, -5]} intensity={0.5} />
 
-      {topSpecies.map((s) => (
+      {topSpecies.map(s => (
         <PlaceableSpeciesModel key={s.name} species={s} />
       ))}
     </XROrigin>
@@ -130,7 +130,7 @@ export function ARBiodiversityScene({ species }: ARBiodiversitySceneProps) {
   }, []);
 
   // Listen to XR session state changes
-  xrStore.subscribe((state) => {
+  xrStore.subscribe(state => {
     if (!state.session) {
       setIsARActive(false);
     }
@@ -156,9 +156,11 @@ export function ARBiodiversityScene({ species }: ARBiodiversitySceneProps) {
             <div>
               <CardTitle className="text-white">AR Not Available</CardTitle>
               <p className="text-orange-100 text-sm mt-1">
-                {platformInfo.isIOS ? '📱 iOS Platform' :
-                 platformInfo.isAndroid ? '🤖 Android Platform' :
-                 '💻 Desktop Platform'}
+                {platformInfo.isIOS
+                  ? '📱 iOS Platform'
+                  : platformInfo.isAndroid
+                    ? '🤖 Android Platform'
+                    : '💻 Desktop Platform'}
               </p>
             </div>
           </div>
@@ -166,9 +168,7 @@ export function ARBiodiversityScene({ species }: ARBiodiversitySceneProps) {
         <CardContent className="p-6">
           <div className="space-y-4">
             <div className="bg-white rounded-lg p-4 border border-orange-200">
-              <p className="font-semibold text-orange-900 mb-2">
-                ⚠️ {error}
-              </p>
+              <p className="font-semibold text-orange-900 mb-2">⚠️ {error}</p>
             </div>
 
             <div className="bg-white rounded-lg p-4 border border-orange-200">
@@ -177,28 +177,36 @@ export function ARBiodiversityScene({ species }: ARBiodiversitySceneProps) {
                 Requirements for AR
               </h4>
               <ul className="text-sm text-gray-700 space-y-2">
-                <li>✓ <strong>Android device</strong> with ARCore support</li>
-                <li>✓ <strong>Chrome browser</strong> (version 79+)</li>
-                <li>✓ <strong>Google Play Services for AR</strong> installed</li>
-                <li>✗ <strong>iOS</strong> - Not supported (WebXR AR unavailable)</li>
+                <li>
+                  ✓ <strong>Android device</strong> with ARCore support
+                </li>
+                <li>
+                  ✓ <strong>Chrome browser</strong> (version 79+)
+                </li>
+                <li>
+                  ✓ <strong>Google Play Services for AR</strong> installed
+                </li>
+                <li>
+                  ✗ <strong>iOS</strong> - Not supported (WebXR AR unavailable)
+                </li>
               </ul>
             </div>
 
             <div className="bg-gradient-to-r from-blue-50 to-purple-50 rounded-lg p-4 border border-blue-200">
-              <h4 className="font-bold text-gray-900 mb-2">
-                🌟 What You're Missing
-              </h4>
+              <h4 className="font-bold text-gray-900 mb-2">🌟 What You&apos;re Missing</h4>
               <p className="text-sm text-gray-700">
-                AR mode lets you place 3D biodiversity models in your real environment using your phone's camera.
-                Each species appears as a colored sphere sized by observation count. Walk around them, tap for details!
+                AR mode lets you place 3D biodiversity models in your real environment using your
+                phone&apos;s camera. Each species appears as a colored sphere sized by observation
+                count. Walk around them, tap for details!
               </p>
             </div>
 
             {platformInfo.isIOS && (
               <div className="bg-purple-50 rounded-lg p-4 border border-purple-200">
                 <p className="text-sm text-purple-900">
-                  <strong>💡 Alternative:</strong> Try the 3D visualizations above with mouse/touch controls,
-                  or access this page on an Android device with Chrome for the full AR experience.
+                  <strong>💡 Alternative:</strong> Try the 3D visualizations above with mouse/touch
+                  controls, or access this page on an Android device with Chrome for the full AR
+                  experience.
                 </p>
               </div>
             )}
@@ -218,9 +226,7 @@ export function ARBiodiversityScene({ species }: ARBiodiversitySceneProps) {
                 <Camera size={24} />
               </div>
               <div>
-                <CardTitle className="text-white text-xl">
-                  Augmented Reality Mode
-                </CardTitle>
+                <CardTitle className="text-white text-xl">Augmented Reality Mode</CardTitle>
                 <p className="text-blue-100 text-sm mt-1">
                   Place biodiversity models in your environment
                 </p>
@@ -244,7 +250,7 @@ export function ARBiodiversityScene({ species }: ARBiodiversitySceneProps) {
             <div className="mb-6 bg-gradient-to-r from-blue-50 to-purple-50 rounded-lg p-4 border border-blue-200">
               <h4 className="font-bold text-gray-900 mb-2">How to use AR mode</h4>
               <ol className="text-sm text-gray-700 space-y-1 list-decimal list-inside">
-                <li>Tap "Enter AR Mode" below</li>
+                <li>Tap &quot;Enter AR Mode&quot; below</li>
                 <li>Grant camera permissions when prompted</li>
                 <li>Point your camera at a flat surface (floor, table)</li>
                 <li>Tap on detected surfaces to place biodiversity models</li>
@@ -259,7 +265,13 @@ export function ARBiodiversityScene({ species }: ARBiodiversitySceneProps) {
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3 mb-4">
                 {species.slice(0, 5).map((s, i) => {
-                  const colors = ['bg-orange-500', 'bg-pink-500', 'bg-green-500', 'bg-purple-500', 'bg-blue-500'];
+                  const colors = [
+                    'bg-orange-500',
+                    'bg-pink-500',
+                    'bg-green-500',
+                    'bg-purple-500',
+                    'bg-blue-500',
+                  ];
                   return (
                     <div key={s.name} className="flex items-center gap-2 p-2 bg-gray-50 rounded-lg">
                       <div className={`w-3 h-3 rounded-full ${colors[i % colors.length]}`} />
@@ -284,7 +296,7 @@ export function ARBiodiversityScene({ species }: ARBiodiversitySceneProps) {
               </Button>
 
               <p className="text-xs text-center text-gray-500">
-                Make sure you're in a well-lit area with a flat surface
+                Make sure you&apos;re in a well-lit area with a flat surface
               </p>
             </div>
           ) : (

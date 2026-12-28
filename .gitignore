@@ -54,6 +54,16 @@ lerna-debug.log*
 *.temp
 .cache
 
+# Landscape fetch cache (DEM tiles + raw Overpass response)
+scripts/.cache/
+
+# Single-file build output
+dist-standalone/
+dist-page/
+
+# Python bytecode from scripts/bake
+__pycache__/
+
 # Single-file preview builds
 dist-single/
 .single-build/

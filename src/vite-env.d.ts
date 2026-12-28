@@ -12,6 +12,8 @@ interface ImportMetaEnv {
   readonly VITE_ENABLE_EXPORT?: string;
   readonly VITE_ENABLE_REAL_TIME?: string;
   readonly VITE_DEBUG_MODE?: string;
+  /** 'yes' where everything is folded into a single file. */
+  readonly VITE_ONE_FILE?: string;
 }
 
 interface ImportMeta {

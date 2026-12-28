@@ -48,19 +48,19 @@ export function useChapterTransition<T>(value: T, duration = 1.5): ChapterTransi
     // Starting a new dissolve mid-dissolve: the chapter we were already leaving
     // is dropped rather than queued, so rapid taps stay responsive instead of
     // stacking up a backlog of scenes to render.
-    setState((prev) => ({ current: value, previous: prev.current, t: 0 }));
+    setState(prev => ({ current: value, previous: prev.current, t: 0 }));
     startedAt.current = performance.now();
 
     const tick = () => {
       const elapsed = (performance.now() - startedAt.current) / 1000;
       const t = Math.min(1, elapsed / duration);
-      setState((prev) => (prev.t === t ? prev : { ...prev, t }));
+      setState(prev => (prev.t === t ? prev : { ...prev, t }));
       if (t < 1) {
         raf.current = requestAnimationFrame(tick);
       } else {
         // Unmount the outgoing scene once it is invisible, so its geometry and
         // its frame loop stop costing anything.
-        setState((prev) => ({ ...prev, previous: null }));
+        setState(prev => ({ ...prev, previous: null }));
       }
     };
     cancelAnimationFrame(raf.current);

@@ -172,10 +172,17 @@ export function ProjectModal({ project, isOpen, onClose }: ProjectModalProps) {
             </div>
           </Section>
 
-          <Section id="roi" title="Return on Investment" icon={<DollarSign className="text-green-600" />}>
+          <Section
+            id="roi"
+            title="Return on Investment"
+            icon={<DollarSign className="text-green-600" />}
+          >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {Object.entries(project.roi).map(([key, value]) => (
-                <div key={key} className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-lg p-4">
+                <div
+                  key={key}
+                  className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-lg p-4"
+                >
                   <p className="text-sm font-semibold text-gray-900 mb-1 capitalize">{key}</p>
                   <p className="text-sm text-gray-700">{value}</p>
                 </div>

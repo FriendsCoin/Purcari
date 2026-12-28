@@ -54,7 +54,7 @@ const MOTES_PER_RING = 90;
 /** Marks adrift in the gap — the count that was missed, never a list of it. */
 const GHOSTS_PER_RING = 26;
 
-const MOTE_SIZE = 0.30;
+const MOTE_SIZE = 0.3;
 const GHOST_SIZE = 0.42;
 
 /** Finger-sized pick tolerance on the ring radius, in world units. */
@@ -542,7 +542,8 @@ export function Unseen({ data, reveal = 1, selected = null, onSelect }: UnseenPr
       // ring's own on-screen radius.
       const onScreenRadius = Math.hypot(sx - size.width / 2, sy - size.height / 2);
       const pointerRadius = Math.hypot(clientX - size.width / 2, clientY - size.height / 2);
-      const miss = (Math.abs(pointerRadius - onScreenRadius) / Math.max(1, onScreenRadius)) * ring.radius;
+      const miss =
+        (Math.abs(pointerRadius - onScreenRadius) / Math.max(1, onScreenRadius)) * ring.radius;
       if (miss < bestDistance) {
         bestDistance = miss;
         best = ring.id;

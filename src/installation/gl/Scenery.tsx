@@ -1,0 +1,281 @@
+/**
+ * What each chart stands on or in. Every piece fades with its act; nothing is
+ * mounted or torn down mid-flight.
+ */
+
+import { useEffect, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import {
+  DoubleSide,
+  Group,
+  LineBasicMaterial,
+  MathUtils,
+  Mesh,
+  MeshBasicMaterial,
+  RingGeometry,
+  type PerspectiveCamera,
+} from 'three';
+import type { ActKey } from '../acts';
+import type { Archive } from '../data';
+import { MODEL } from '../layouts';
+import { SAME, litOf } from '../moon';
+import { INK } from '../theme';
+import type { Stage, World } from '../world';
+import type { FieldControls } from './ParticleField';
+import type { Flight } from './Director';
+import { buildDial } from './dial';
+import { buildGlasses } from './glass';
+import { STANDS } from './routes';
+import { buildEyes } from './eyes';
+import { buildHarp } from './harp';
+import { callUniforms, lightPools } from './calls';
+import { buildLanterns } from './lanterns';
+import { buildSingers } from './singers';
+import { swellTexture } from '../voices';
+import { buildSpiral } from './spiral';
+import { Choice } from './choice';
+import { traceOf } from '../held';
+
+function stationMarks(archive: Archive) {
+  const group = new Group();
+  for (const s of archive.stations) {
+    const [x, z] = archive.projection.project(s.lat, s.lng);
+    const y = archive.projection.ground(s.lat, s.lng);
+    const tone = s.status === 'active' ? INK.lime : s.status === 'moved' ? INK.amber : INK.doubt;
+    const ring = new Mesh(
+      new RingGeometry(1.42, 1.5, 72),
+      new MeshBasicMaterial({
+        color: tone,
+        transparent: true,
+        side: DoubleSide,
+        // Flat, so there is no back to draw before the front, nor a shader to look up twice.
+        forceSinglePass: true,
+        depthWrite: false,
+      })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, y + 0.35, z);
+    ring.renderOrder = 5;
+    ring.userData.level = s.status === 'active' ? 0.75 : 0.9;
+    group.add(ring);
+  }
+  return group;
+}
+
+interface Piece {
+  group: Group;
+  stage: Stage;
+  acts: ActKey[];
+  level: number;
+}
+
+export function Scenery({
+  archive,
+  act,
+  world,
+  controls,
+  flight,
+  fine,
+}: {
+  archive: Archive;
+  world: World;
+  act: ActKey;
+  controls: React.MutableRefObject<FieldControls>;
+  flight: React.MutableRefObject<Flight>;
+  /** Enough GPU for the longer ray walks through the glass. */
+  fine: boolean;
+}) {
+  const set = useMemo(() => {
+    const dial = buildDial(archive);
+    const spiral = buildSpiral(archive);
+    const harp = buildHarp(archive, world, controls.current.chant, swellTexture(archive));
+    const glasses = buildGlasses(archive, world, fine);
+    const singers = buildSingers(
+      archive,
+      world,
+      controls.current.chant,
+      swellTexture(archive),
+      fine
+    );
+    const piece = (group: Group, stage: Stage, ...acts: ActKey[]): Piece => {
+      group.userData.lit = stage !== 'lake';
+      return { group, stage, acts, level: 0 };
+    };
+    const marks = piece(stationMarks(archive), 'valley', 'land', 'stations');
+    const strung = buildLanterns(archive, world);
+    lightPools(archive);
+    const lamps = piece(strung.group, 'valley', 'stations');
+    const round = piece(dial.group, 'model', 'dial');
+    const thread = piece(spiral.group, 'lake', 'season');
+    const eyes = buildEyes(archive);
+    const shoreline = new Group();
+    shoreline.add(eyes.points);
+    const watch = piece(shoreline, 'lake', 'season');
+    const row = piece(harp.group, 'lake', 'tail');
+    const cups = piece(glasses.group, 'lake', 'index');
+    const choir = piece(singers.group, 'lake', 'choir');
+    // One species in hand is the same choice for everything that stands in the scenes.
+    const only = new Choice();
+    for (const u of [strung.uniforms, spiral.uniforms, glasses.uniforms]) u.uOnly.value = only;
+    return {
+      only,
+      /** The species whose days, hours and layers these pieces are marked with. */
+      marked: { species: -1, flower: -1 },
+      pieces: [marks, lamps, round, thread, watch, choir, row, cups],
+      eyes,
+      watch,
+      choir,
+      singers,
+      strung,
+      lamps,
+      row,
+      harp,
+      marks,
+      round,
+      thread,
+      cups,
+      dial,
+      spiral,
+      glasses,
+    };
+  }, [archive, world, fine, controls]);
+
+  useEffect(
+    () => () => {
+      set.pieces.forEach(({ group }) =>
+        group.traverse(o => {
+          const m = o as Mesh;
+          m.geometry?.dispose();
+          (m.material as MeshBasicMaterial | undefined)?.dispose?.();
+        })
+      );
+      set.strung.dispose();
+      set.dial.corolla.dispose();
+      set.spiral.dispose();
+      set.glasses.dispose();
+      set.singers.dispose();
+    },
+    [set]
+  );
+
+  const first = useRef(true);
+  useFrame(({ camera, gl, size }, delta) => {
+    for (const p of set.pieces) {
+      // Nothing appears until its own ground is underfoot, and cut to size.
+      const ready = p !== set.round || (world.disc < 37 && world.flood < 0.4);
+      const { route, t } = flight.current;
+      // The camera is on its way into the glass, or the lake is coming up to the ring.
+      const wanted =
+        (p === set.cups && route === 'wine') || (p === set.round && route === 'flood' && t < 0.4);
+      // Nobody lights a lantern by day.
+      const dusk = p !== set.lamps || world.sky.elevation < 0.5;
+      const goal =
+        world.stage === p.stage && (wanted || (p.acts.includes(act) && ready && dusk)) ? 1 : 0;
+      if (p === set.cups && route === 'pour' && t < 1 && goal) p.level = 1;
+      p.level += (goal - p.level) * (first.current ? 1 : 1 - Math.exp(-delta * (goal ? 1.3 : 3.2)));
+      // Marks on the valley go with it while it shrinks to the model.
+      const placed = p === set.marks || p === set.lamps;
+      const lent = placed && world.stage === 'model';
+      if (placed) {
+        p.group.scale.setScalar(lent ? MODEL.scale : 1);
+        p.group.position.set(0, 0, 0);
+        if (lent) p.group.position.copy(STANDS);
+      }
+      p.group.visible = p.level > 0.004 && (lent || world.stage === p.stage);
+      if (!p.group.visible) continue;
+      p.group.traverse(o => {
+        const m = (o as Mesh).material;
+        if (m instanceof MeshBasicMaterial || m instanceof LineBasicMaterial)
+          m.opacity = p.level * (o.userData.level ?? 1);
+      });
+    }
+    first.current = false;
+
+    const c = controls.current;
+    const { x: mine } = set.only.follow(c.species, delta);
+    if (mine >= 0 && mine !== set.marked.species) {
+      set.marked.species = mine;
+      const trace = traceOf(archive, mine);
+      set.strung.only(mine);
+      set.spiral.only(trace.grid);
+      set.glasses.only(mine);
+    }
+    // The flower folds straight from one species to the next, without opening between.
+    if (c.species !== set.marked.flower) {
+      set.marked.flower = c.species;
+      const day = c.species >= 0 ? traceOf(archive, c.species) : null;
+      set.dial.corolla.only(day?.sung ?? null, day?.shots);
+    }
+    set.dial.corolla.tick(delta);
+    set.dial.corolla.scale(c.petalScale);
+    set.dial.corolla.voices(c.petals);
+    set.dial.set(c.sweep, set.round.level, world.time, c.petal, delta);
+    // The rising lake floats the ring off its place.
+    set.dial.group.position.y = MathUtils.smoothstep(world.flood, 0.4, 1) * 1.15;
+
+    const strung = set.strung.uniforms;
+    strung.uLevel.value = set.lamps.level;
+    strung.uTime.value = world.time;
+    strung.uStation.value.follow(c.station, delta);
+    const lit = set.lamps.group.visible ? set.lamps.level : 0;
+    // By day a ring has the sun to compete with.
+    const day = world.stage === 'valley' && act === 'land' ? set.marks.level * 1.7 : 0;
+    callUniforms.uCalled.value = Math.max(lit, day);
+    callUniforms.uPooled.value = lit / Math.max(lit, day, 1e-3);
+    callUniforms.uCallTime.value = world.time;
+    if (set.lamps.group.visible) set.strung.glow(c.sung, world.time, c.lamp);
+
+    const thread = set.spiral.uniforms;
+    thread.uLevel.value = set.thread.level;
+    thread.uTime.value = world.time;
+    // Left half wound, it goes as it is.
+    if (c.dayCursor >= 0) thread.uHead.value = c.dayCursor;
+    else if (act === 'season') thread.uHead.value = 1e3;
+    set.spiral.needle(act === 'season' ? c.needle : -1, delta);
+    set.spiral.voice(world.time - c.onset.x, c.onset.y > 0.5);
+
+    const harp = set.harp.uniforms;
+    harp.uLevel.value = set.row.level;
+    harp.uTime.value = world.time;
+    harp.uOnly.value.follow(c.species, delta);
+
+    const choir = set.singers.uniforms;
+    choir.uLevel.value = set.choir.level;
+    choir.uTime.value = world.time;
+    choir.uOnly.value.follow(c.species, delta);
+    choir.uBaton.value.lerp(c.baton, 1 - Math.exp(-delta * 5));
+
+    const cups = set.glasses.uniforms;
+    cups.uAmount.value = set.cups.level;
+    cups.uTime.value = world.time;
+    if (set.cups.group.visible) {
+      if (c.knock >= 0) set.glasses.knock(c.knock);
+      set.glasses.step(delta, camera.position, c.swing);
+      set.glasses.slopes.forEach((slope, i) => c.wine[set.glasses.stations[i]].copy(slope));
+      set.glasses.dense.value = gl.getPixelRatio();
+      c.poured = set.cups.level;
+    } else c.poured = 0;
+    c.knock = -1;
+    c.swing = 0;
+    thread.uPoint.value.follow(c.dayPoint, delta);
+    thread.uMoon.value.x = c.moon.x;
+    thread.uMoon.value.y = c.moon.y;
+    const eyes = set.eyes.uniforms;
+    eyes.uMoon.value.set(c.moon.x, c.moon.y, SAME, litOf(c.moon.x));
+    eyes.uLevel.value = set.watch.level;
+    eyes.uTime.value = world.time;
+    eyes.uDense.value = gl.getPixelRatio();
+    const lens = (camera as PerspectiveCamera).projectionMatrix.elements[5];
+    cups.uPixel.value = 2 / (lens * size.height);
+    harp.uPixel.value = cups.uPixel.value;
+    eyes.uPixel.value = cups.uPixel.value;
+  });
+
+  return (
+    <>
+      {set.pieces.map(p => (
+        <primitive key={p.group.uuid} object={p.group} />
+      ))}
+    </>
+  );
+}

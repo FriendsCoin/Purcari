@@ -22,7 +22,11 @@ import { ProjectModal } from '../projects/ProjectModal';
 import { Button } from '../common/Button';
 import { ArrowLeft, Database, Sparkles, Dna } from 'lucide-react';
 import type { AnalysisData, Project, Hypothesis, Hotspot } from '@/types';
-import type { MonthlyTrend, SiteDiversity, DetailedMetrics as DetailedMetricsType } from '@/services/csvParser';
+import type {
+  MonthlyTrend,
+  SiteDiversity,
+  DetailedMetrics as DetailedMetricsType,
+} from '@/services/csvParser';
 
 interface DashboardProps {
   analysis: AnalysisData;
@@ -43,11 +47,13 @@ export function Dashboard({
   monthlyTrends = [],
   siteDiversity = [],
   detailedMetrics = [],
-  onBack
+  onBack,
 }: DashboardProps) {
   const [selectedHypothesis, setSelectedHypothesis] = useState<Hypothesis | null>(null);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | 'hypotheses' | 'projects' | 'real-data' | '3d-art'>('overview');
+  const [activeTab, setActiveTab] = useState<
+    'overview' | 'hypotheses' | 'projects' | 'real-data' | '3d-art'
+  >('overview');
 
   // Interactive media state
   const [microphoneStream, setMicrophoneStream] = useState<MediaStream | null>(null);
@@ -82,7 +88,11 @@ export function Dashboard({
                 {analysis.summary.end.toLocaleDateString()}
               </p>
             </div>
-            <Button variant="outline" onClick={onBack} className="bg-white text-purple-600 hover:bg-purple-50">
+            <Button
+              variant="outline"
+              onClick={onBack}
+              className="bg-white text-purple-600 hover:bg-purple-50"
+            >
               <ArrowLeft size={20} className="mr-2" />
               Back to Upload
             </Button>
@@ -214,7 +224,8 @@ export function Dashboard({
             <div className="mb-6">
               <h2 className="text-2xl font-bold text-gray-900 mb-2">Real Data Analytics</h2>
               <p className="text-gray-600">
-                Analysis of actual field observations and biodiversity metrics from Purcari monitoring sites
+                Analysis of actual field observations and biodiversity metrics from Purcari
+                monitoring sites
               </p>
             </div>
 
@@ -237,7 +248,9 @@ export function Dashboard({
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="bg-white rounded-lg p-4">
                     <p className="text-sm text-gray-600">Total Observations</p>
-                    <p className="text-3xl font-bold text-blue-600">{analysis.summary.total.toLocaleString()}</p>
+                    <p className="text-3xl font-bold text-blue-600">
+                      {analysis.summary.total.toLocaleString()}
+                    </p>
                     <p className="text-xs text-gray-500 mt-1">From camera traps</p>
                   </div>
                   <div className="bg-white rounded-lg p-4">
@@ -276,12 +289,14 @@ export function Dashboard({
                 <h3 className="text-2xl font-bold text-gray-900 mb-3 flex items-center gap-2">
                   <span>🎨</span>
                   Interactive Particle System
-                  <span className="text-xs bg-purple-600 text-white px-2 py-1 rounded-full ml-2">NEW</span>
+                  <span className="text-xs bg-purple-600 text-white px-2 py-1 rounded-full ml-2">
+                    NEW
+                  </span>
                 </h3>
                 <p className="text-gray-700 mb-4">
-                  <strong>Fully interactive!</strong> Enable your microphone to make particles dance to your voice.
-                  Enable your webcam to see yourself become part of the art. Use your mouse to rotate and zoom.
-                  Click the controls button below to activate.
+                  <strong>Fully interactive!</strong> Enable your microphone to make particles dance
+                  to your voice. Enable your webcam to see yourself become part of the art. Use your
+                  mouse to rotate and zoom. Click the controls button below to activate.
                 </p>
                 <div className="relative w-full h-[500px] bg-gradient-to-br from-slate-900 via-purple-900 to-pink-900 rounded-xl overflow-hidden shadow-2xl">
                   <InteractiveParticleSystem
@@ -315,17 +330,17 @@ export function Dashboard({
                   Species Ecosystem Network
                 </h3>
                 <p className="text-gray-700 mb-4">
-                  An interactive 3D network showing the interconnected relationships between species.
-                  Each node represents a species, sized by observation count. Hover to see details.
+                  An interactive 3D network showing the interconnected relationships between
+                  species. Each node represents a species, sized by observation count. Hover to see
+                  details.
                 </p>
                 <div className="w-full h-96 bg-gradient-to-br from-slate-900 to-pink-900 rounded-xl overflow-hidden shadow-2xl">
                   <SpeciesNetwork
                     species={Object.entries(analysis.species).map(([name, count]) => ({
                       name,
                       count: count as number,
-                      type: Object.keys(analysis.types).find(t =>
-                        analysis.types[t] > 0
-                      ) || 'mammal'
+                      type:
+                        Object.keys(analysis.types).find(t => analysis.types[t] > 0) || 'mammal',
                     }))}
                     className="w-full h-full"
                   />
@@ -339,8 +354,8 @@ export function Dashboard({
                   Global Biodiversity Hotspots
                 </h3>
                 <p className="text-gray-700 mb-4">
-                  A 3D globe visualization showing monitoring sites as glowing hotspots.
-                  Hover over markers to see detailed statistics for each location.
+                  A 3D globe visualization showing monitoring sites as glowing hotspots. Hover over
+                  markers to see detailed statistics for each location.
                 </p>
                 <div className="w-full h-96 bg-gradient-to-br from-slate-900 to-blue-900 rounded-xl overflow-hidden shadow-2xl">
                   <BiodiversityGlobe
@@ -350,7 +365,7 @@ export function Dashboard({
                       lat: h.lat,
                       lng: h.lng,
                       detections: h.detections,
-                      species: h.species || 0
+                      species: h.species || 0,
                     }))}
                     className="w-full h-full"
                     showParticles={true}
@@ -363,11 +378,14 @@ export function Dashboard({
                 <h3 className="text-2xl font-bold text-gray-900 mb-3 flex items-center gap-2">
                   <span>🎵</span>
                   Data Sonification
-                  <span className="text-xs bg-green-600 text-white px-2 py-1 rounded-full ml-2">NEW</span>
+                  <span className="text-xs bg-green-600 text-white px-2 py-1 rounded-full ml-2">
+                    NEW
+                  </span>
                 </h3>
                 <p className="text-gray-700 mb-4">
-                  Listen to biodiversity! Each species becomes a musical note, observation counts control volume,
-                  and the entire ecosystem plays as a unique composition. Science transformed into sound.
+                  Listen to biodiversity! Each species becomes a musical note, observation counts
+                  control volume, and the entire ecosystem plays as a unique composition. Science
+                  transformed into sound.
                 </p>
                 <BiodiversitySynthesizer speciesData={analysis.species} />
               </div>
@@ -377,20 +395,25 @@ export function Dashboard({
                 <h3 className="text-2xl font-bold text-gray-900 mb-3 flex items-center gap-2">
                   <span>📱</span>
                   Augmented Reality
-                  <span className="text-xs bg-blue-600 text-white px-2 py-1 rounded-full ml-2">NEW</span>
+                  <span className="text-xs bg-blue-600 text-white px-2 py-1 rounded-full ml-2">
+                    NEW
+                  </span>
                 </h3>
                 <p className="text-gray-700 mb-4">
-                  Step into a new dimension! Place 3D biodiversity models in your real environment using your phone's camera.
-                  Experience the data in physical space, walk around species, and interact with nature in AR.
+                  Step into a new dimension! Place 3D biodiversity models in your real environment
+                  using your phone&apos;s camera. Experience the data in physical space, walk around
+                  species, and interact with nature in AR.
                 </p>
-                <ARBiodiversityScene species={Object.entries(analysis.species)
-                  .sort(([, a], [, b]) => (b as number) - (a as number))
-                  .slice(0, 5)
-                  .map(([name, count]) => ({
-                    name,
-                    count: count as number,
-                    type: 'mammal'
-                  }))} />
+                <ARBiodiversityScene
+                  species={Object.entries(analysis.species)
+                    .sort(([, a], [, b]) => (b as number) - (a as number))
+                    .slice(0, 5)
+                    .map(([name, count]) => ({
+                      name,
+                      count: count as number,
+                      type: 'mammal',
+                    }))}
+                />
               </div>
 
               {/* Gesture Controls */}
@@ -398,18 +421,16 @@ export function Dashboard({
                 <h3 className="text-2xl font-bold text-gray-900 mb-3 flex items-center gap-2">
                   <span>✨</span>
                   Gesture Controls
-                  <span className="text-xs bg-pink-600 text-white px-2 py-1 rounded-full ml-2">NEW</span>
+                  <span className="text-xs bg-pink-600 text-white px-2 py-1 rounded-full ml-2">
+                    NEW
+                  </span>
                 </h3>
                 <p className="text-gray-700 mb-4">
-                  Control 3D visualizations with your hands! Use natural hand gestures to zoom, rotate, and interact
-                  with the biodiversity data. Wave, point, make thumbs up - your hands become the controller.
+                  Control 3D visualizations with your hands! Use natural hand gestures to zoom,
+                  rotate, and interact with the biodiversity data. Wave, point, make thumbs up -
+                  your hands become the controller.
                 </p>
-                <GestureController
-                  onGestureDetected={(gesture) => {
-                    console.log('Gesture detected:', gesture);
-                  }}
-                  showVideo={true}
-                />
+                <GestureController showVideo={true} />
               </div>
 
               {/* Voice Commands */}
@@ -417,17 +438,16 @@ export function Dashboard({
                 <h3 className="text-2xl font-bold text-gray-900 mb-3 flex items-center gap-2">
                   <span>🎤</span>
                   Voice Commands
-                  <span className="text-xs bg-indigo-600 text-white px-2 py-1 rounded-full ml-2">NEW</span>
+                  <span className="text-xs bg-indigo-600 text-white px-2 py-1 rounded-full ml-2">
+                    NEW
+                  </span>
                 </h3>
                 <p className="text-gray-700 mb-4">
-                  Talk to your data! Control visualizations with natural language voice commands. Say "zoom in",
-                  "show species", or "play music" - your voice becomes the interface.
+                  Talk to your data! Control visualizations with natural language voice commands.
+                  Say &quot;zoom in&quot;, &quot;show species&quot;, or &quot;play music&quot; -
+                  your voice becomes the interface.
                 </p>
-                <VoiceController
-                  onCommand={(command) => {
-                    console.log('Voice command executed:', command);
-                  }}
-                />
+                <VoiceController />
               </div>
 
               {/* Art-Science Philosophy */}
@@ -448,8 +468,8 @@ export function Dashboard({
                     <div className="text-4xl mb-2">🎨</div>
                     <h4 className="font-bold text-lg text-pink-900 mb-2">Artistic Expression</h4>
                     <p className="text-sm text-gray-700">
-                      Data transforms into living, breathing art that communicates the wonder
-                      of biodiversity through visual storytelling
+                      Data transforms into living, breathing art that communicates the wonder of
+                      biodiversity through visual storytelling
                     </p>
                   </div>
                   <div>
@@ -482,10 +502,7 @@ export function Dashboard({
 
       {/* Media Controls - floating button for mic/webcam */}
       {activeTab === '3d-art' && (
-        <MediaControls
-          onMicrophoneStream={setMicrophoneStream}
-          onWebcamStream={setWebcamVideo}
-        />
+        <MediaControls onMicrophoneStream={setMicrophoneStream} onWebcamStream={setWebcamVideo} />
       )}
     </div>
   );

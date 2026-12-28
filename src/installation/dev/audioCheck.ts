@@ -85,10 +85,9 @@ async function main() {
   // reaches a visitor's ear.
   const byGuild = new Map<string, Species>();
   for (const s of data.species) if (!byGuild.has(s.guild)) byGuild.set(s.guild, s);
-  const sample = [
-    ...byGuild.values(),
-    ...data.species.filter((s) => s.flagship).slice(0, 12),
-  ].filter((s, i, arr) => arr.findIndex((x) => x.sci === s.sci) === i);
+  const sample = [...byGuild.values(), ...data.species.filter(s => s.flagship).slice(0, 12)].filter(
+    (s, i, arr) => arr.findIndex(x => x.sci === s.sci) === i
+  );
 
   const rows: Row[] = [];
   for (const species of sample) {
@@ -96,9 +95,9 @@ async function main() {
     rows.push({ species, ...analyse(buffer) });
   }
 
-  const silent = rows.filter((r) => r.peak < 0.01);
-  const clipped = rows.filter((r) => r.peak > 0.98);
-  const centroids = rows.map((r) => r.centroid).filter((c) => c > 0);
+  const silent = rows.filter(r => r.peak < 0.01);
+  const clipped = rows.filter(r => r.peak > 0.98);
+  const centroids = rows.map(r => r.centroid).filter(c => c > 0);
   const spread = Math.max(...centroids) - Math.min(...centroids);
 
   summary.innerHTML = `
@@ -113,7 +112,7 @@ async function main() {
     '<tr><th>Species</th><th>Guild</th><th>Timbre</th><th>Peak</th><th>RMS</th>' +
     '<th>Length</th><th>Centroid</th></tr>' +
     rows
-      .map((r) => {
+      .map(r => {
         const v = voiceFor(r.species);
         const colour = GUILD_COLORS[r.species.guild] ?? '#e8c86a';
         return `<tr data-sci="${r.species.sci}" style="cursor:pointer">
@@ -129,11 +128,11 @@ async function main() {
       .join('');
 
   // Click any row to hear that voice on a live context.
-  table.addEventListener('click', (event) => {
+  table.addEventListener('click', event => {
     const row = (event.target as HTMLElement).closest('tr');
     const sci = row?.getAttribute('data-sci');
     if (!sci) return;
-    const species = data.species.find((s) => s.sci === sci);
+    const species = data.species.find(s => s.sci === sci);
     if (!species) return;
     void soundField.start().then(() => soundField.play(species, { gain: 1.2 }));
   });
@@ -141,10 +140,10 @@ async function main() {
   // Expose the measurements so a headless run can assert on them.
   (window as unknown as { __audioCheck: unknown }).__audioCheck = {
     count: rows.length,
-    silent: silent.map((r) => r.species.sci),
-    clipped: clipped.map((r) => r.species.sci),
+    silent: silent.map(r => r.species.sci),
+    clipped: clipped.map(r => r.species.sci),
     spread,
-    rows: rows.map((r) => ({
+    rows: rows.map(r => ({
       sci: r.species.sci,
       guild: r.species.guild,
       peak: +r.peak.toFixed(4),

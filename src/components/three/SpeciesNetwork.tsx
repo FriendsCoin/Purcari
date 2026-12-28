@@ -154,7 +154,7 @@ function SpeciesNodeComponent({ node, index }: { node: SpeciesNode; index: numbe
   const meshRef = useRef<THREE.Mesh>(null);
   const [hovered, setHovered] = useState(false);
 
-  useFrame((state) => {
+  useFrame(state => {
     if (!meshRef.current) return;
 
     // Gentle pulsing based on species count

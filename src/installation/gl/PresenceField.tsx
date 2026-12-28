@@ -274,7 +274,12 @@ export interface PresenceFieldProps {
   audio?: boolean;
 }
 
-export function PresenceField({ data, sensors, onPresenceChange, audio = true }: PresenceFieldProps) {
+export function PresenceField({
+  data,
+  sensors,
+  onPresenceChange,
+  audio = true,
+}: PresenceFieldProps) {
   const pointsRef = useRef<THREE.Points>(null);
   const hazeRef = useRef<THREE.Mesh>(null);
   const lastReport = useRef(0);
@@ -292,8 +297,8 @@ export function PresenceField({ data, sensors, onPresenceChange, audio = true }:
   }, [data]);
 
   const rosterColors = useMemo(
-    () => roster.map((entry) => toRGB(GUILD_COLORS[entry.species.guild] ?? PALETTE.foil)),
-    [roster],
+    () => roster.map(entry => toRGB(GUILD_COLORS[entry.species.guild] ?? PALETTE.foil)),
+    [roster]
   );
 
   /** Per-species presence, 0..1, eased toward its target every frame. */
@@ -314,16 +319,14 @@ export function PresenceField({ data, sensors, onPresenceChange, audio = true }:
         const angle = Math.random() * Math.PI * 2;
         const height =
           // Birds fly, mammals keep to the ground — guild decides the stratum.
-          entry.species.guild === 'carnivore' || entry.species.guild === 'herbivore' ||
-          entry.species.guild === 'rodent' || entry.species.guild === 'mammal'
+          entry.species.guild === 'carnivore' ||
+          entry.species.guild === 'herbivore' ||
+          entry.species.guild === 'rodent' ||
+          entry.species.guild === 'mammal'
             ? 0.1 + Math.random() * 0.5
             : 0.8 + Math.random() * 3.6;
 
-        const home = new THREE.Vector3(
-          Math.cos(angle) * ring,
-          height,
-          Math.sin(angle) * ring,
-        );
+        const home = new THREE.Vector3(Math.cos(angle) * ring, height, Math.sin(angle) * ring);
         list.push({
           speciesIndex,
           home,
@@ -437,7 +440,7 @@ export function PresenceField({ data, sensors, onPresenceChange, audio = true }:
       uShockReach: { value: 13 },
       uAlarmColor: { value: new THREE.Color(PALETTE.garnet) },
     }),
-    [],
+    []
   );
   const flareUniforms = useMemo(() => ({ uLife: { value: FLARE_LIFE } }), []);
   const hazeUniforms = useMemo(
@@ -450,7 +453,7 @@ export function PresenceField({ data, sensors, onPresenceChange, audio = true }:
       uShock: { value: new THREE.Vector3(0, 0, SHOCK_LIFE * 2) },
       uShockLife: { value: SHOCK_LIFE },
     }),
-    [],
+    []
   );
 
   /** Time of the last alarm ring, and the disturbance reading that fired it. */
@@ -516,7 +519,8 @@ export function PresenceField({ data, sensors, onPresenceChange, audio = true }:
     const calm = Math.min(1, s.stillnessSeconds / 60);
     hazeUniforms.uDisturbance.value +=
       (s.disturbance - hazeUniforms.uDisturbance.value) * Math.min(1, delta * 4);
-    hazeUniforms.uStillness.value += (calm - hazeUniforms.uStillness.value) * Math.min(1, delta * 1.5);
+    hazeUniforms.uStillness.value +=
+      (calm - hazeUniforms.uStillness.value) * Math.min(1, delta * 1.5);
 
     /* ---- the alarm ring ---- */
     // Fired on the rising edge only — the same smoothed disturbance the animals
