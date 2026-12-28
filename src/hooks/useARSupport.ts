@@ -55,7 +55,7 @@ export function useARSupport(): ARSupportInfo {
         }
 
         // Check for AR session support
-        const xr = (navigator as any).xr;
+        const xr = navigator.xr;
         if (!xr) {
           setSupportInfo({
             isSupported: false,

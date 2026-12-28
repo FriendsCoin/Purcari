@@ -5,3 +5,5 @@ coverage
 .git
 *.pdf
 *.geojson
+src/installation/assets/estate/*.json
+src/installation/gl/glyphClouds.json

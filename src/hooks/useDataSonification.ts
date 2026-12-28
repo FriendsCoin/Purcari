@@ -16,6 +16,14 @@ interface SonificationOptions {
   duration?: number; // Total duration in seconds
 }
 
+// Musical scales (intervals in semitones from root)
+const SCALES = {
+  major: [0, 2, 4, 5, 7, 9, 11],
+  minor: [0, 2, 3, 5, 7, 8, 10],
+  pentatonic: [0, 2, 4, 7, 9],
+  chromatic: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+};
+
 export function useDataSonification(
   speciesData: Record<string, number>,
   options: SonificationOptions = {}
@@ -32,26 +40,13 @@ export function useDataSonification(
   const [currentTime, setCurrentTime] = useState(0);
   const scheduledNodesRef = useRef<AudioScheduledSourceNode[]>([]);
 
-  // Musical scales (intervals in semitones from root)
-  const scales = {
-    major: [0, 2, 4, 5, 7, 9, 11],
-    minor: [0, 2, 3, 5, 7, 8, 10],
-    pentatonic: [0, 2, 4, 7, 9],
-    chromatic: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-  };
-
-  // Convert semitones to frequency
-  const getFrequency = (semitones: number): number => {
-    return baseFrequency * Math.pow(2, semitones / 12);
-  };
-
   // Map species to sounds
   const mapSpeciesToSounds = useCallback((): SpeciesSound[] => {
     const species = Object.entries(speciesData)
       .sort(([, a], [, b]) => (b as number) - (a as number))
       .slice(0, 20); // Top 20 species
 
-    const scaleIntervals = scales[scale];
+    const scaleIntervals = SCALES[scale];
     const instruments: SpeciesSound['instrument'][] = ['sine', 'triangle', 'sawtooth', 'square'];
 
     return species.map(([name, count], index) => {
@@ -74,7 +69,7 @@ export function useDataSonification(
 
       return {
         species: name,
-        frequency: getFrequency(semitones),
+        frequency: baseFrequency * Math.pow(2, semitones / 12),
         duration: noteDuration,
         volume,
         instrument,
@@ -86,7 +81,7 @@ export function useDataSonification(
   // Initialize audio context
   const initAudioContext = useCallback(() => {
     if (!audioContextRef.current) {
-      const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
       audioContextRef.current = new AudioContext();
     }
     return audioContextRef.current;

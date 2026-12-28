@@ -118,7 +118,7 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}) 
   // Check browser support
   useEffect(() => {
     const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      window.SpeechRecognition || window.webkitSpeechRecognition;
 
     if (SpeechRecognition) {
       setState((prev) => ({ ...prev, isSupported: true }));
@@ -161,7 +161,7 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}) 
 
     try {
       const SpeechRecognition =
-        (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+        window.SpeechRecognition || window.webkitSpeechRecognition;
 
       if (!recognitionRef.current) {
         const recognition = new SpeechRecognition();

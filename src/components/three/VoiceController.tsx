@@ -27,13 +27,7 @@ export function VoiceController({ onCommand }: VoiceControllerProps) {
     continuous: true,
     interimResults: true,
     language: 'en-US',
-    onCommand: (command) => {
-      console.log('Voice command detected:', command);
-      onCommand?.(command);
-    },
-    onTranscript: (text, isFinal) => {
-      console.log('Transcript:', text, isFinal ? '(final)' : '(interim)');
-    },
+    onCommand,
   });
 
   // Auto-scroll transcript
@@ -116,7 +110,7 @@ export function VoiceController({ onCommand }: VoiceControllerProps) {
                   className="bg-white rounded-lg p-3 border border-purple-100"
                 >
                   <p className="text-sm font-semibold text-purple-900">
-                    "{cmd.keywords[0]}"
+                    &quot;{cmd.keywords[0]}&quot;
                   </p>
                   <p className="text-xs text-gray-600 mt-1">{cmd.description}</p>
                 </div>
@@ -163,7 +157,7 @@ export function VoiceController({ onCommand }: VoiceControllerProps) {
               <div className="flex-1">
                 <p className="font-bold">{detectedCommand.action}</p>
                 <p className="text-sm text-purple-100">
-                  Command: "{detectedCommand.keywords[0]}"
+                  Command: &quot;{detectedCommand.keywords[0]}&quot;
                 </p>
               </div>
             </div>
@@ -272,8 +266,8 @@ export function VoiceController({ onCommand }: VoiceControllerProps) {
         {/* Instructions */}
         <div className="mt-4 p-3 bg-gradient-to-r from-purple-50 to-indigo-50 rounded-lg border border-purple-200">
           <p className="text-xs text-gray-700">
-            <strong>💡 Tip:</strong> Speak clearly and naturally. Try saying "show species",
-            "zoom in", "play music", or "help" to see available commands. Works best in a
+            <strong>💡 Tip:</strong> Speak clearly and naturally. Try saying &quot;show species&quot;,
+            &quot;zoom in&quot;, &quot;play music&quot;, or &quot;help&quot; to see available commands. Works best in a
             quiet environment.
           </p>
         </div>

@@ -36,4 +36,4 @@ class MockIntersectionObserver implements IntersectionObserver {
 }
 
 // Assign to window (jsdom environment)
-(window as any).IntersectionObserver = MockIntersectionObserver;
+window.IntersectionObserver = MockIntersectionObserver;

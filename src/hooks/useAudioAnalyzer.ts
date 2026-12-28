@@ -22,13 +22,13 @@ export function useAudioAnalyzer(audioSource?: MediaStream | HTMLAudioElement) {
 
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyzerRef = useRef<AnalyserNode | null>(null);
-  const dataArrayRef = useRef<Uint8Array | null>(null);
+  const dataArrayRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const animationFrameRef = useRef<number | null>(null);
 
   const initializeAudioContext = useCallback((source: MediaStream | HTMLAudioElement) => {
     try {
       // Create audio context
-      const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
       const audioContext = new AudioContext();
       audioContextRef.current = audioContext;
 
@@ -67,7 +67,7 @@ export function useAudioAnalyzer(audioSource?: MediaStream | HTMLAudioElement) {
     const analyzer = analyzerRef.current;
     const dataArray = dataArrayRef.current;
 
-    analyzer.getByteFrequencyData(dataArray as any);
+    analyzer.getByteFrequencyData(dataArray);
 
     // Calculate frequency ranges
     const bufferLength = dataArray.length;
