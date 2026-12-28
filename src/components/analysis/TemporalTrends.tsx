@@ -18,9 +18,10 @@ export function TemporalTrends({ trends }: TemporalTrendsProps) {
   }
 
   const maxCount = Math.max(...trends.map(t => t.count));
-  const totalGrowth = trends.length > 1
-    ? ((trends[trends.length - 1].count - trends[0].count) / trends[0].count * 100).toFixed(0)
-    : 0;
+  const totalGrowth =
+    trends.length > 1
+      ? (((trends[trends.length - 1].count - trends[0].count) / trends[0].count) * 100).toFixed(0)
+      : 0;
 
   return (
     <Card className="hover:shadow-lg transition-shadow">

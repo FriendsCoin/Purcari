@@ -38,12 +38,7 @@ interface HandGestureOptions {
 }
 
 export function useHandGesture(options: HandGestureOptions = {}) {
-  const {
-    videoElement,
-    onGestureDetected,
-    minConfidence = 0.7,
-    historySize = 10,
-  } = options;
+  const { videoElement, onGestureDetected, minConfidence = 0.7, historySize = 10 } = options;
 
   const [state, setState] = useState<HandGestureState>({
     isActive: false,
@@ -61,7 +56,7 @@ export function useHandGesture(options: HandGestureOptions = {}) {
   // Initialize MediaPipe Gesture Recognizer
   const initializeGestureRecognizer = useCallback(async () => {
     try {
-      setState((prev) => ({ ...prev, isLoading: true, error: null }));
+      setState(prev => ({ ...prev, isLoading: true, error: null }));
 
       const vision = await FilesetResolver.forVisionTasks(
         'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm'
@@ -81,12 +76,13 @@ export function useHandGesture(options: HandGestureOptions = {}) {
       });
 
       gestureRecognizerRef.current = recognizer;
-      setState((prev) => ({ ...prev, isLoading: false, isActive: true }));
+      setState(prev => ({ ...prev, isLoading: false, isActive: true }));
 
       return recognizer;
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Failed to initialize gesture recognizer';
-      setState((prev) => ({
+      const errorMessage =
+        error instanceof Error ? error.message : 'Failed to initialize gesture recognizer';
+      setState(prev => ({
         ...prev,
         isLoading: false,
         error: errorMessage,
@@ -112,16 +108,13 @@ export function useHandGesture(options: HandGestureOptions = {}) {
 
     try {
       const nowInMs = Date.now();
-      const results: GestureRecognizerResult = recognizer.recognizeForVideo(
-        videoElement,
-        nowInMs
-      );
+      const results: GestureRecognizerResult = recognizer.recognizeForVideo(videoElement, nowInMs);
 
       // Process detected gestures
       if (results.gestures && results.gestures.length > 0) {
         const topGesture = results.gestures[0][0];
         const handedness = results.handednesses[0]?.[0]?.categoryName || 'Unknown';
-        const landmarks = results.landmarks[0]?.map((lm) => ({
+        const landmarks = results.landmarks[0]?.map(lm => ({
           x: lm.x,
           y: lm.y,
           z: lm.z || 0,
@@ -141,7 +134,7 @@ export function useHandGesture(options: HandGestureOptions = {}) {
             ...gestureHistoryRef.current.slice(0, historySize - 1),
           ];
 
-          setState((prev) => ({
+          setState(prev => ({
             ...prev,
             gesture: gestureData,
             gestureHistory: gestureHistoryRef.current,
@@ -150,7 +143,7 @@ export function useHandGesture(options: HandGestureOptions = {}) {
           onGestureDetected?.(gestureData);
         } else {
           // No confident gesture detected
-          setState((prev) => ({
+          setState(prev => ({
             ...prev,
             gesture: {
               gesture: 'None',
@@ -161,7 +154,7 @@ export function useHandGesture(options: HandGestureOptions = {}) {
         }
       } else {
         // No hands detected
-        setState((prev) => ({
+        setState(prev => ({
           ...prev,
           gesture: null,
         }));
@@ -191,7 +184,7 @@ export function useHandGesture(options: HandGestureOptions = {}) {
       animationFrameRef.current = null;
     }
 
-    setState((prev) => ({
+    setState(prev => ({
       ...prev,
       isActive: false,
       gesture: null,

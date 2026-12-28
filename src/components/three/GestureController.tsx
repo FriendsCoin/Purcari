@@ -107,7 +107,7 @@ export function GestureController({ onGestureDetected, showVideo = true }: Gestu
     }
 
     // Wait for video to be ready
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await new Promise(resolve => setTimeout(resolve, 500));
     await startGestureDetection();
     setIsActive(true);
   }, [cameraGranted, requestCamera, startGestureDetection]);
@@ -118,7 +118,7 @@ export function GestureController({ onGestureDetected, showVideo = true }: Gestu
     setIsActive(false);
 
     if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current.getTracks().forEach(track => track.stop());
       streamRef.current = null;
     }
 
@@ -149,12 +149,29 @@ export function GestureController({ onGestureDetected, showVideo = true }: Gestu
 
     // Draw connections between landmarks
     const connections = [
-      [0, 1], [1, 2], [2, 3], [3, 4], // Thumb
-      [0, 5], [5, 6], [6, 7], [7, 8], // Index
-      [0, 9], [9, 10], [10, 11], [11, 12], // Middle
-      [0, 13], [13, 14], [14, 15], [15, 16], // Ring
-      [0, 17], [17, 18], [18, 19], [19, 20], // Pinky
-      [5, 9], [9, 13], [13, 17], // Palm
+      [0, 1],
+      [1, 2],
+      [2, 3],
+      [3, 4], // Thumb
+      [0, 5],
+      [5, 6],
+      [6, 7],
+      [7, 8], // Index
+      [0, 9],
+      [9, 10],
+      [10, 11],
+      [11, 12], // Middle
+      [0, 13],
+      [13, 14],
+      [14, 15],
+      [15, 16], // Ring
+      [0, 17],
+      [17, 18],
+      [18, 19],
+      [19, 20], // Pinky
+      [5, 9],
+      [9, 13],
+      [13, 17], // Palm
     ];
 
     connections.forEach(([start, end]) => {
@@ -169,15 +186,9 @@ export function GestureController({ onGestureDetected, showVideo = true }: Gestu
     });
 
     // Draw landmark points
-    landmarks.forEach((landmark) => {
+    landmarks.forEach(landmark => {
       ctx.beginPath();
-      ctx.arc(
-        landmark.x * canvas.width,
-        landmark.y * canvas.height,
-        5,
-        0,
-        2 * Math.PI
-      );
+      ctx.arc(landmark.x * canvas.width, landmark.y * canvas.height, 5, 0, 2 * Math.PI);
       ctx.fill();
     });
   }, [gesture]);
@@ -199,9 +210,7 @@ export function GestureController({ onGestureDetected, showVideo = true }: Gestu
             </div>
             <div>
               <CardTitle className="text-white text-xl">Gesture Controls</CardTitle>
-              <p className="text-pink-100 text-sm mt-1">
-                Control with hand gestures
-              </p>
+              <p className="text-pink-100 text-sm mt-1">Control with hand gestures</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -305,7 +314,9 @@ export function GestureController({ onGestureDetected, showVideo = true }: Gestu
                 />
                 {!isActive && (
                   <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50">
-                    <p className="text-white text-sm">Camera ready. Start gesture detection below.</p>
+                    <p className="text-white text-sm">
+                      Camera ready. Start gesture detection below.
+                    </p>
                   </div>
                 )}
               </>
@@ -356,8 +367,8 @@ export function GestureController({ onGestureDetected, showVideo = true }: Gestu
         {/* Instructions */}
         <div className="mt-4 p-3 bg-gradient-to-r from-pink-50 to-purple-50 rounded-lg border border-pink-200">
           <p className="text-xs text-gray-700">
-            <strong>💡 Tip:</strong> Hold your hand in front of the camera and make gestures.
-            Works best with good lighting and a clear background. Keep hand within camera frame.
+            <strong>💡 Tip:</strong> Hold your hand in front of the camera and make gestures. Works
+            best with good lighting and a clear background. Keep hand within camera frame.
           </p>
         </div>
       </CardContent>

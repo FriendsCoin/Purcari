@@ -13,9 +13,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(<IndoorApp />);
 
 // Kiosk hygiene: suppress the context menu and pinch-zoom, which visitors trigger
 // constantly on a touch panel and which have no meaning inside the piece.
-window.addEventListener('contextmenu', (event) => event.preventDefault());
-window.addEventListener(
-  'gesturestart',
-  (event: Event) => event.preventDefault(),
-  { passive: false },
-);
+window.addEventListener('contextmenu', event => event.preventDefault());
+window.addEventListener('gesturestart', (event: Event) => event.preventDefault(), {
+  passive: false,
+});

@@ -117,13 +117,12 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}) 
 
   // Check browser support
   useEffect(() => {
-    const SpeechRecognition =
-      window.SpeechRecognition || window.webkitSpeechRecognition;
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
     if (SpeechRecognition) {
-      setState((prev) => ({ ...prev, isSupported: true }));
+      setState(prev => ({ ...prev, isSupported: true }));
     } else {
-      setState((prev) => ({
+      setState(prev => ({
         ...prev,
         isSupported: false,
         error: 'Speech recognition not supported in this browser',
@@ -132,27 +131,24 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}) 
   }, []);
 
   // Match transcript to voice commands
-  const matchCommand = useCallback(
-    (transcript: string): VoiceCommand | null => {
-      const lowerTranscript = transcript.toLowerCase().trim();
+  const matchCommand = useCallback((transcript: string): VoiceCommand | null => {
+    const lowerTranscript = transcript.toLowerCase().trim();
 
-      for (const command of VOICE_COMMANDS) {
-        for (const keyword of command.keywords) {
-          if (lowerTranscript.includes(keyword.toLowerCase())) {
-            return command;
-          }
+    for (const command of VOICE_COMMANDS) {
+      for (const keyword of command.keywords) {
+        if (lowerTranscript.includes(keyword.toLowerCase())) {
+          return command;
         }
       }
+    }
 
-      return null;
-    },
-    []
-  );
+    return null;
+  }, []);
 
   // Start listening
   const startListening = useCallback(() => {
     if (!state.isSupported) {
-      setState((prev) => ({
+      setState(prev => ({
         ...prev,
         error: 'Speech recognition not supported',
       }));
@@ -160,8 +156,7 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}) 
     }
 
     try {
-      const SpeechRecognition =
-        window.SpeechRecognition || window.webkitSpeechRecognition;
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
       if (!recognitionRef.current) {
         const recognition = new SpeechRecognition();
@@ -171,7 +166,7 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}) 
         recognition.maxAlternatives = 1;
 
         recognition.onstart = () => {
-          setState((prev) => ({
+          setState(prev => ({
             ...prev,
             isListening: true,
             error: null,
@@ -193,7 +188,7 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}) 
 
           // Update state with transcripts
           if (finalTranscript) {
-            setState((prev) => ({
+            setState(prev => ({
               ...prev,
               transcript: finalTranscript.trim(),
               interimTranscript: '',
@@ -204,29 +199,26 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}) 
             // Check for command match
             const command = matchCommand(finalTranscript);
             if (command) {
-              setState((prev) => ({
+              setState(prev => ({
                 ...prev,
                 detectedCommand: command,
               }));
 
               // Add to command history
-              commandHistoryRef.current = [
-                command,
-                ...commandHistoryRef.current.slice(0, 9),
-              ];
+              commandHistoryRef.current = [command, ...commandHistoryRef.current.slice(0, 9)];
 
               onCommand?.(command);
 
               // Clear detected command after 3 seconds
               setTimeout(() => {
-                setState((prev) => ({
+                setState(prev => ({
                   ...prev,
                   detectedCommand: null,
                 }));
               }, 3000);
             }
           } else if (interimTranscript) {
-            setState((prev) => ({
+            setState(prev => ({
               ...prev,
               interimTranscript: interimTranscript.trim(),
             }));
@@ -256,7 +248,7 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}) 
               errorMessage = `Speech recognition error: ${event.error}`;
           }
 
-          setState((prev) => ({
+          setState(prev => ({
             ...prev,
             error: errorMessage,
             isListening: false,
@@ -264,7 +256,7 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}) 
         };
 
         recognition.onend = () => {
-          setState((prev) => ({
+          setState(prev => ({
             ...prev,
             isListening: false,
           }));
@@ -287,19 +279,28 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}) 
       }
     } catch (error) {
       console.error('Failed to start speech recognition:', error);
-      setState((prev) => ({
+      setState(prev => ({
         ...prev,
         error: 'Failed to start speech recognition',
         isListening: false,
       }));
     }
-  }, [state.isSupported, state.error, continuous, interimResults, language, matchCommand, onCommand, onTranscript]);
+  }, [
+    state.isSupported,
+    state.error,
+    continuous,
+    interimResults,
+    language,
+    matchCommand,
+    onCommand,
+    onTranscript,
+  ]);
 
   // Stop listening
   const stopListening = useCallback(() => {
     if (recognitionRef.current) {
       recognitionRef.current.stop();
-      setState((prev) => ({
+      setState(prev => ({
         ...prev,
         isListening: false,
         transcript: '',

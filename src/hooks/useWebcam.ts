@@ -12,8 +12,8 @@ export function useWebcam() {
         video: {
           width: { ideal: 1280 },
           height: { ideal: 720 },
-          facingMode: 'user'
-        }
+          facingMode: 'user',
+        },
       });
       setStream(mediaStream);
       setIsPermissionGranted(true);
@@ -63,6 +63,6 @@ export function useWebcam() {
     isPermissionGranted,
     error,
     requestWebcam,
-    stopWebcam
+    stopWebcam,
   };
 }

@@ -34,7 +34,7 @@ function HotspotMarker({ hotspot, globeRadius }: HotspotMarkerProps) {
     );
   }, [hotspot, globeRadius]);
 
-  useFrame((state) => {
+  useFrame(state => {
     if (!markerRef.current) return;
 
     // Gentle pulsing
@@ -129,16 +129,11 @@ function Globe({ hotspots, radius = 1.5 }: { hotspots: Hotspot[]; radius?: numbe
 
       {/* Atmosphere glow */}
       <Sphere ref={atmosphereRef} args={[radius * 1.1, 32, 32]}>
-        <meshBasicMaterial
-          color="#4F46E5"
-          transparent
-          opacity={0.1}
-          side={THREE.BackSide}
-        />
+        <meshBasicMaterial color="#4F46E5" transparent opacity={0.1} side={THREE.BackSide} />
       </Sphere>
 
       {/* Hotspot markers */}
-      {hotspots.map((hotspot) => (
+      {hotspots.map(hotspot => (
         <HotspotMarker key={hotspot.id} hotspot={hotspot} globeRadius={radius} />
       ))}
     </group>
@@ -171,7 +166,7 @@ function OrbitalParticles({ count = 100, radius = 2 }: { count?: number; radius?
     return [positions, colors];
   }, [count, radius]);
 
-  useFrame((state) => {
+  useFrame(state => {
     if (!particlesRef.current) return;
     particlesRef.current.rotation.y = state.clock.elapsedTime * 0.05;
   });
@@ -185,12 +180,7 @@ function OrbitalParticles({ count = 100, radius = 2 }: { count?: number; radius?
           array={positions}
           itemSize={3}
         />
-        <bufferAttribute
-          attach="attributes-color"
-          count={count}
-          array={colors}
-          itemSize={3}
-        />
+        <bufferAttribute attach="attributes-color" count={count} array={colors} itemSize={3} />
       </bufferGeometry>
       <pointsMaterial
         size={0.03}
@@ -231,13 +221,7 @@ export function BiodiversityGlobe({
         <ambientLight intensity={0.3} />
         <pointLight position={[5, 5, 5]} intensity={1.5} color="#4F46E5" />
         <pointLight position={[-5, 0, -5]} intensity={0.8} color="#EC4899" />
-        <spotLight
-          position={[0, 5, 0]}
-          angle={0.5}
-          penumbra={1}
-          intensity={1}
-          color="#8B5CF6"
-        />
+        <spotLight position={[0, 5, 0]} angle={0.5} penumbra={1} intensity={1} color="#8B5CF6" />
 
         {/* Globe with hotspots */}
         <Globe hotspots={hotspots} radius={1.5} />

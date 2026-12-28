@@ -38,9 +38,7 @@ export function BiodiversitySynthesizer({ speciesData }: BiodiversitySynthesizer
             </div>
             <div>
               <CardTitle className="text-white text-xl">Biodiversity Sonification</CardTitle>
-              <p className="text-purple-100 text-sm mt-1">
-                Listen to your data as music
-              </p>
+              <p className="text-purple-100 text-sm mt-1">Listen to your data as music</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -51,9 +49,13 @@ export function BiodiversitySynthesizer({ speciesData }: BiodiversitySynthesizer
               className="bg-white text-purple-600 hover:bg-purple-50"
             >
               {isPlaying ? (
-                <><Pause size={20} className="mr-2" /> Pause</>
+                <>
+                  <Pause size={20} className="mr-2" /> Pause
+                </>
               ) : (
-                <><Play size={20} className="mr-2" /> Play</>
+                <>
+                  <Play size={20} className="mr-2" /> Play
+                </>
               )}
             </Button>
           </div>
@@ -88,7 +90,7 @@ export function BiodiversitySynthesizer({ speciesData }: BiodiversitySynthesizer
               min="60"
               max="180"
               value={tempo}
-              onChange={(e) => setTempo(Number(e.target.value))}
+              onChange={e => setTempo(Number(e.target.value))}
               className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer slider"
               disabled={isPlaying}
             />
@@ -106,7 +108,7 @@ export function BiodiversitySynthesizer({ speciesData }: BiodiversitySynthesizer
             </label>
             <select
               value={scale}
-              onChange={(e) => setScale(e.target.value as typeof scale)}
+              onChange={e => setScale(e.target.value as typeof scale)}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
               disabled={isPlaying}
             >
@@ -122,12 +124,8 @@ export function BiodiversitySynthesizer({ speciesData }: BiodiversitySynthesizer
         {showWaveform && (
           <div className="mb-6">
             <div className="flex justify-between items-center mb-3">
-              <h4 className="text-sm font-semibold text-gray-900">
-                Species Sound Map
-              </h4>
-              <span className="text-xs text-gray-500">
-                {sounds.length} species
-              </span>
+              <h4 className="text-sm font-semibold text-gray-900">Species Sound Map</h4>
+              <span className="text-xs text-gray-500">{sounds.length} species</span>
             </div>
             <div className="relative h-32 bg-gradient-to-b from-purple-50 to-pink-50 rounded-lg p-3 overflow-hidden border border-purple-200">
               <svg className="w-full h-full">
@@ -149,12 +147,7 @@ export function BiodiversitySynthesizer({ speciesData }: BiodiversitySynthesizer
                         opacity="0.6"
                       />
                       {/* Dot at top */}
-                      <circle
-                        cx={`${x}%`}
-                        cy={`${100 - height}%`}
-                        r="4"
-                        fill={color}
-                      />
+                      <circle cx={`${x}%`} cy={`${100 - height}%`} r="4" fill={color} />
                     </g>
                   );
                 })}
@@ -195,9 +188,7 @@ export function BiodiversitySynthesizer({ speciesData }: BiodiversitySynthesizer
                   <span className="text-xs font-medium text-gray-700 truncate flex-1">
                     {sound.species}
                   </span>
-                  <span className="text-xs text-gray-500">
-                    {sound.frequency.toFixed(0)}Hz
-                  </span>
+                  <span className="text-xs text-gray-500">{sound.frequency.toFixed(0)}Hz</span>
                 </div>
               );
             })}
@@ -211,11 +202,21 @@ export function BiodiversitySynthesizer({ speciesData }: BiodiversitySynthesizer
             How it works
           </h4>
           <ul className="text-xs text-gray-700 space-y-1">
-            <li>• <strong>Each species</strong> is assigned a unique musical note</li>
-            <li>• <strong>Observation count</strong> determines volume (louder = more observations)</li>
-            <li>• <strong>Species order</strong> creates the melodic sequence</li>
-            <li>• <strong>Tempo</strong> controls the speed of playback</li>
-            <li>• <strong>Scale</strong> sets the musical mood and cultural feel</li>
+            <li>
+              • <strong>Each species</strong> is assigned a unique musical note
+            </li>
+            <li>
+              • <strong>Observation count</strong> determines volume (louder = more observations)
+            </li>
+            <li>
+              • <strong>Species order</strong> creates the melodic sequence
+            </li>
+            <li>
+              • <strong>Tempo</strong> controls the speed of playback
+            </li>
+            <li>
+              • <strong>Scale</strong> sets the musical mood and cultural feel
+            </li>
           </ul>
         </div>
       </CardContent>

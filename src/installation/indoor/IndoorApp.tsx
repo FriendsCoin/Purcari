@@ -213,8 +213,7 @@ export default function IndoorApp() {
     // two of the ten columns are in production, and dropping *those* two labels
     // to fit the rest leaves a row that looks entirely like habitat. The rare
     // case is the informative one.
-    const rank = (mark: RefugeMark) =>
-      refugeSelected === mark.landUse ? 0 : mark.self ? 2 : 1;
+    const rank = (mark: RefugeMark) => (refugeSelected === mark.landUse ? 0 : mark.self ? 2 : 1);
     const ordered = [...refugeMarks].sort((a, b) => rank(a) - rank(b) || a.x - b.x);
     const taken: { left: number; right: number }[] = [];
     const kept: RefugeMark[] = [];
@@ -224,7 +223,7 @@ export default function IndoorApp() {
       const half = (mark.landUse.length * CAPTION_CHAR_PX) / 2 + 6;
       const left = mark.x - half;
       const right = mark.x + half;
-      if (taken.some((box) => left < box.right && right > box.left)) continue;
+      if (taken.some(box => left < box.right && right > box.left)) continue;
       taken.push({ left, right });
       kept.push(mark);
     }
@@ -239,7 +238,9 @@ export default function IndoorApp() {
   const transition = useChapterTransition<ChapterId>(chapter.id);
 
   useEffect(() => {
-    loadInstallationData().then(setData).catch((e: Error) => setError(e.message));
+    loadInstallationData()
+      .then(setData)
+      .catch((e: Error) => setError(e.message));
   }, []);
 
   /* ------------------------------------------------------- attract loop */
@@ -253,11 +254,11 @@ export default function IndoorApp() {
       const elapsed = performance.now() - startedAt;
       setProgress(Math.min(1, elapsed / dwellMs));
       if (elapsed >= dwellMs) {
-        setChapterIndex((i) => (i + 1) % CHAPTERS.length);
+        setChapterIndex(i => (i + 1) % CHAPTERS.length);
         // Rotate the lens with each pass so the attract loop shows the estate's
         // three readings without anyone touching the screen.
-        setLens((current) => {
-          const at = LENSES.findIndex((l) => l.id === current);
+        setLens(current => {
+          const at = LENSES.findIndex(l => l.id === current);
           return LENSES[(at + 1) % LENSES.length].id;
         });
         setSelectedSite(null);
@@ -283,17 +284,23 @@ export default function IndoorApp() {
     }, IDLE_RESUME_MS);
   }, []);
 
-  useEffect(() => () => {
-    if (idleTimer.current) window.clearTimeout(idleTimer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (idleTimer.current) window.clearTimeout(idleTimer.current);
+    },
+    []
+  );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'f' || e.key === 'F') void document.documentElement.requestFullscreen?.();
-      if (e.key === 'ArrowRight') { touch(); setChapterIndex((i) => (i + 1) % CHAPTERS.length); }
+      if (e.key === 'ArrowRight') {
+        touch();
+        setChapterIndex(i => (i + 1) % CHAPTERS.length);
+      }
       if (e.key === 'ArrowLeft') {
         touch();
-        setChapterIndex((i) => (i - 1 + CHAPTERS.length) % CHAPTERS.length);
+        setChapterIndex(i => (i - 1 + CHAPTERS.length) % CHAPTERS.length);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -335,13 +342,13 @@ export default function IndoorApp() {
   }, [started, data, chapterIndex, clockTouched, hour]);
 
   const site = useMemo(
-    () => (data && selectedSite ? data.sites.find((s) => s.id === selectedSite) ?? null : null),
-    [data, selectedSite],
+    () => (data && selectedSite ? (data.sites.find(s => s.id === selectedSite) ?? null) : null),
+    [data, selectedSite]
   );
 
   const siteSpecies = useMemo(
     () => (data && site ? speciesAtSite(data, site.id).slice(0, 7) : []),
-    [data, site],
+    [data, site]
   );
 
   const handleSelectSite = useCallback(
@@ -354,7 +361,7 @@ export default function IndoorApp() {
         if (top && soundField.ready) soundField.play(top, 0.6);
       }
     },
-    [touch, data],
+    [touch, data]
   );
 
   const handleSelectSpecies = useCallback(
@@ -363,9 +370,8 @@ export default function IndoorApp() {
       setSelectedSpecies(species);
       if (species && soundField.ready) soundField.play(species, 0.75);
     },
-    [touch],
+    [touch]
   );
-
 
   /** One chapter's 3D content at a given reveal. */
   const renderScene = (id: ChapterId, reveal: number, interactive: boolean) => {
@@ -393,9 +399,9 @@ export default function IndoorApp() {
             focusMonth={focusMonth}
             onSelectMonth={
               interactive
-                ? (month) => {
+                ? month => {
                     touch();
-                    setFocusMonth((current) => (current === month ? null : month));
+                    setFocusMonth(current => (current === month ? null : month));
                   }
                 : undefined
             }
@@ -412,7 +418,7 @@ export default function IndoorApp() {
             selected={refugeSelected}
             onSelect={
               interactive
-                ? (landUse) => {
+                ? landUse => {
                     touch();
                     setRefugeSelected(landUse);
                   }
@@ -430,9 +436,9 @@ export default function IndoorApp() {
             selected={unseenSelected}
             onSelect={
               interactive
-                ? (id) => {
+                ? id => {
                     touch();
-                    setUnseenSelected((current) => (current === id ? null : id));
+                    setUnseenSelected(current => (current === id ? null : id));
                   }
                 : undefined
             }
@@ -466,14 +472,14 @@ export default function IndoorApp() {
    * control cannot steal a tap meant for the arriving one.
    */
   const chapterOverlay = (id: ChapterId, opacity: number, interactive: boolean) => {
-    const chapter = CHAPTERS.find((entry) => entry.id === id) ?? CHAPTERS[0];
+    const chapter = CHAPTERS.find(entry => entry.id === id) ?? CHAPTERS[0];
     return (
       <div
         className="inst-chapter-layer"
         key={id}
         style={{ opacity, pointerEvents: interactive ? undefined : 'none' }}
       >
-        <div className="inst-corner inst-corner--tl inst-pass" >
+        <div className="inst-corner inst-corner--tl inst-pass">
           <p className="inst-subtitle inst-rise">{chapter.label}</p>
           <h1
             className="inst-title inst-rise inst-delay-1"
@@ -507,7 +513,7 @@ export default function IndoorApp() {
                 step={0.25}
                 value={hour}
                 aria-label="Hour of day"
-                onChange={(event) => {
+                onChange={event => {
                   touch();
                   setClockTouched(true);
                   setHour(Number(event.target.value));
@@ -525,7 +531,7 @@ export default function IndoorApp() {
               Read the land as
             </p>
             <div style={{ display: 'flex', gap: '0.4rem' }}>
-              {LENSES.map((entry) => (
+              {LENSES.map(entry => (
                 <button
                   key={entry.id}
                   className="inst-nav-item"
@@ -565,7 +571,7 @@ export default function IndoorApp() {
                 step={0.25}
                 value={hour}
                 aria-label="Hour of day"
-                onChange={(event) => {
+                onChange={event => {
                   touch();
                   setClockTouched(true);
                   setHour(Number(event.target.value));
@@ -599,9 +605,7 @@ export default function IndoorApp() {
                         className="inst-swatch"
                         style={{ color: GUILD_COLORS[guild] ?? PALETTE.foil }}
                       />
-                      <span style={{ fontSize: '0.78rem' }}>
-                        {GUILD_LABELS[guild] ?? guild}
-                      </span>
+                      <span style={{ fontSize: '0.78rem' }}>{GUILD_LABELS[guild] ?? guild}</span>
                       <span className="inst-mono" style={{ marginLeft: 'auto' }}>
                         {totals.species}
                       </span>
@@ -615,7 +619,7 @@ export default function IndoorApp() {
                 data-active={clusterGuilds}
                 onClick={() => {
                   touch();
-                  setClusterGuilds((v) => !v);
+                  setClusterGuilds(v => !v);
                 }}
                 style={{ minHeight: 56, paddingLeft: 0 }}
               >
@@ -626,7 +630,7 @@ export default function IndoorApp() {
                 data-active={flagshipOnly}
                 onClick={() => {
                   touch();
-                  setFlagshipOnly((v) => !v);
+                  setFlagshipOnly(v => !v);
                 }}
                 style={{ minHeight: 56 }}
               >
@@ -634,16 +638,19 @@ export default function IndoorApp() {
               </button>
             </div>
             {flagshipOnly && (
-              <p className="inst-mono" style={{ marginTop: '0.6rem', maxWidth: '34ch', lineHeight: 1.7 }}>
-                {data.flagships.length} SPECIES THE SURVEY SINGLES OUT — BY
-                CONSERVATION STATUS OR BY WHAT THEIR PRESENCE PROVES.
+              <p
+                className="inst-mono"
+                style={{ marginTop: '0.6rem', maxWidth: '34ch', lineHeight: 1.7 }}
+              >
+                {data.flagships.length} SPECIES THE SURVEY SINGLES OUT — BY CONSERVATION STATUS OR
+                BY WHAT THEIR PRESENCE PROVES.
               </p>
             )}
           </div>
         )}
 
         {id === 'refuge' &&
-          refugeLabels.map((mark) => (
+          refugeLabels.map(mark => (
             <span
               key={mark.landUse}
               className="inst-column-label inst-pass"
@@ -665,7 +672,7 @@ export default function IndoorApp() {
               Compare by
             </p>
             <div style={{ display: 'flex', gap: '0.4rem' }}>
-              {REFUGE_READINGS.map((entry) => (
+              {REFUGE_READINGS.map(entry => (
                 <button
                   key={entry.label}
                   className="inst-nav-item"
@@ -715,13 +722,13 @@ export default function IndoorApp() {
                   className="inst-body"
                   style={{ maxWidth: '40ch', fontSize: '0.86rem', marginTop: '0.6rem' }}
                 >
-                  {formatNumber(data.narrative.estate.dripIrrigationHectares)} ha drip-irrigated
-                  at {Math.round(data.narrative.estate.waterSavingLow * 100)}–
+                  {formatNumber(data.narrative.estate.dripIrrigationHectares)} ha drip-irrigated at{' '}
+                  {Math.round(data.narrative.estate.waterSavingLow * 100)}–
                   {Math.round(data.narrative.estate.waterSavingHigh * 100)}% less water;{' '}
                   {formatNumber(data.narrative.estate.organicConversionHectares)} ha converting to
                   organic; treatments down{' '}
-                  {Math.round(data.narrative.estate.phytosanitaryReduction * 100)}%. The two
-                  hectare stages stand open-topped: their share of the estate is not published.
+                  {Math.round(data.narrative.estate.phytosanitaryReduction * 100)}%. The two hectare
+                  stages stand open-topped: their share of the estate is not published.
                 </p>
                 <p className="inst-mono" style={{ marginTop: '0.5rem' }}>
                   SAME COMMUNITY IN EVERY STAGE · ONE YEAR, NO BEFORE-AND-AFTER
@@ -745,9 +752,9 @@ export default function IndoorApp() {
                   className="inst-body"
                   style={{ maxWidth: '38ch', fontSize: '0.86rem', marginTop: '0.6rem' }}
                 >
-                  A strong ecosystem, and strong because it is joined up:
-                  connectivity {data.narrative.ecosystemScore.connectivity.toFixed(1)} against
-                  intrinsic quality {data.narrative.ecosystemScore.intrinsic.toFixed(1)}.
+                  A strong ecosystem, and strong because it is joined up: connectivity{' '}
+                  {data.narrative.ecosystemScore.connectivity.toFixed(1)} against intrinsic quality{' '}
+                  {data.narrative.ecosystemScore.intrinsic.toFixed(1)}.
                 </p>
               </>
             ) : (
@@ -766,8 +773,8 @@ export default function IndoorApp() {
                   className="inst-body"
                   style={{ maxWidth: '38ch', fontSize: '0.86rem', marginTop: '0.6rem' }}
                 >
-                  {formatNumber(data.narrative.estate.dripIrrigationHectares)} ha drip-irrigated
-                  at {Math.round(data.narrative.estate.waterSavingLow * 100)}–
+                  {formatNumber(data.narrative.estate.dripIrrigationHectares)} ha drip-irrigated at{' '}
+                  {Math.round(data.narrative.estate.waterSavingLow * 100)}–
                   {Math.round(data.narrative.estate.waterSavingHigh * 100)}% less water;{' '}
                   {formatNumber(data.narrative.estate.organicConversionHectares)} ha converting to
                   organic; treatments down{' '}
@@ -789,22 +796,21 @@ export default function IndoorApp() {
             <p className="inst-figure" style={{ fontSize: '2.4rem' }}>
               {chosenRing
                 ? `${Math.round(chosenRing.completeness * 100)}%`
-                : `${Math.round(
-                    (data.meta.totalSpecies / data.meta.chao1) * 100
-                  )}%`}
+                : `${Math.round((data.meta.totalSpecies / data.meta.chao1) * 100)}%`}
             </p>
             <p className="inst-mono">
               {chosenRing
                 ? `${chosenRing.observed} SEEN · ${Math.round(
                     chosenRing.estimated
-                  )} ESTIMATED · ${Math.round(
-                    chosenRing.estimated - chosenRing.observed
-                  )} MISSED`
+                  )} ESTIMATED · ${Math.round(chosenRing.estimated - chosenRing.observed)} MISSED`
                 : `${data.meta.totalSpecies} SEEN · ${Math.round(
                     data.meta.chao1
                   )} ESTIMATED ACROSS THE ESTATE`}
             </p>
-            <p className="inst-body" style={{ maxWidth: '34ch', fontSize: '0.86rem', marginTop: '0.7rem' }}>
+            <p
+              className="inst-body"
+              style={{ maxWidth: '34ch', fontSize: '0.86rem', marginTop: '0.7rem' }}
+            >
               {chosenRing
                 ? chosenRing.estate
                   ? 'Every station pooled. The estate closes furthest of all — what one station missed, another caught.'
@@ -825,7 +831,7 @@ export default function IndoorApp() {
             <p className="inst-label" style={{ marginBottom: '0.7rem' }}>
               Counted
             </p>
-            {rings.map((ring) => (
+            {rings.map(ring => (
               <button
                 key={ring.id}
                 className="inst-ring-row"
@@ -833,7 +839,7 @@ export default function IndoorApp() {
                 data-estate={ring.estate}
                 onClick={() => {
                   touch();
-                  setUnseenSelected((current) => (current === ring.id ? null : ring.id));
+                  setUnseenSelected(current => (current === ring.id ? null : ring.id));
                 }}
               >
                 <span className="inst-ring-name">{ring.label}</span>
@@ -877,8 +883,8 @@ export default function IndoorApp() {
     );
   }
 
-  const lensMeta = LENSES.find((l) => l.id === lens) ?? LENSES[0];
-  const chosenRing = rings.find((ring) => ring.id === unseenSelected) ?? null;
+  const lensMeta = LENSES.find(l => l.id === lens) ?? LENSES[0];
+  const chosenRing = rings.find(ring => ring.id === unseenSelected) ?? null;
 
   /**
    * The share of the estate that is not farmed and not built, straight from the
@@ -887,7 +893,7 @@ export default function IndoorApp() {
    */
   const notInProduction = data
     ? data.narrative.landCover
-        .filter((entry) => entry.label !== 'Agricultural' && entry.label !== 'Built')
+        .filter(entry => entry.label !== 'Agricultural' && entry.label !== 'Built')
         .reduce((sum, entry) => sum + entry.share, 0) * 100
     : 0;
 
@@ -950,7 +956,9 @@ export default function IndoorApp() {
               {TYPOLOGY_LABELS[site.typology]?.toUpperCase()}
             </p>
             <div className="inst-rule" />
-            <p className="inst-body" style={{ fontSize: '0.86rem' }}>{site.note}</p>
+            <p className="inst-body" style={{ fontSize: '0.86rem' }}>
+              {site.note}
+            </p>
             <div className="inst-rule" />
             <dl style={{ margin: 0 }}>
               <div className="inst-stat-row">
@@ -978,7 +986,7 @@ export default function IndoorApp() {
             <p className="inst-label" style={{ marginBottom: '0.5rem' }}>
               Most recorded here
             </p>
-            {siteSpecies.map((species) => (
+            {siteSpecies.map(species => (
               <div className="inst-species-line" key={species.sci}>
                 <i
                   className="inst-swatch"
@@ -1001,8 +1009,12 @@ export default function IndoorApp() {
             <h2 className="inst-display" style={{ fontSize: '2.1rem', margin: '0.5rem 0 0.1rem' }}>
               {selectedSpecies.name}
             </h2>
-            <p className="inst-sci" style={{ fontSize: '1.05rem' }}>{selectedSpecies.sci}</p>
-            {selectedSpecies.alt && <p className="inst-mono">{selectedSpecies.alt.toUpperCase()}</p>}
+            <p className="inst-sci" style={{ fontSize: '1.05rem' }}>
+              {selectedSpecies.sci}
+            </p>
+            {selectedSpecies.alt && (
+              <p className="inst-mono">{selectedSpecies.alt.toUpperCase()}</p>
+            )}
 
             {selectedSpecies.status && (
               <p style={{ marginTop: '0.9rem' }}>
@@ -1014,7 +1026,9 @@ export default function IndoorApp() {
             {selectedSpecies.note && (
               <>
                 <div className="inst-rule" />
-                <p className="inst-body" style={{ fontSize: '0.86rem' }}>{selectedSpecies.note}</p>
+                <p className="inst-body" style={{ fontSize: '0.86rem' }}>
+                  {selectedSpecies.note}
+                </p>
               </>
             )}
 
@@ -1049,7 +1063,9 @@ export default function IndoorApp() {
               </div>
               <div className="inst-stat-row">
                 <dt>Stations</dt>
-                <dd>{selectedSpecies.siteCount} of {data?.meta.stations ?? 12}</dd>
+                <dd>
+                  {selectedSpecies.siteCount} of {data?.meta.stations ?? 12}
+                </dd>
               </div>
               <div className="inst-stat-row">
                 <dt>Busiest hour</dt>
@@ -1083,7 +1099,7 @@ export default function IndoorApp() {
                       background:
                         hour === selectedSpecies.peakHour
                           ? PALETTE.candle
-                          : GUILD_COLORS[selectedSpecies.guild] ?? PALETTE.foil,
+                          : (GUILD_COLORS[selectedSpecies.guild] ?? PALETTE.foil),
                       opacity: hour === selectedSpecies.peakHour ? 1 : 0.45,
                     }}
                   />
@@ -1115,7 +1131,7 @@ export default function IndoorApp() {
                       height: `${Math.max(3, (value / peak) * 100)}%`,
                       background: isPeak
                         ? PALETTE.candle
-                        : GUILD_COLORS[selectedSpecies.guild] ?? PALETTE.foil,
+                        : (GUILD_COLORS[selectedSpecies.guild] ?? PALETTE.foil),
                       opacity: isPeak ? 1 : 0.42,
                     }}
                   />
@@ -1267,10 +1283,7 @@ export default function IndoorApp() {
         <div className="inst-gate">
           <div>
             <p className="inst-subtitle inst-rise">Château Purcari · 1827</p>
-            <h1
-              className="inst-title inst-rise inst-delay-1"
-              style={{ margin: '1.4rem 0 1.8rem' }}
-            >
+            <h1 className="inst-title inst-rise inst-delay-1" style={{ margin: '1.4rem 0 1.8rem' }}>
               Terroir vivant
             </h1>
             <p className="inst-lede inst-rise inst-delay-2" style={{ margin: '0 auto 2.8rem' }}>

@@ -86,19 +86,13 @@ function DNAStrand({ height = 4, radius = 0.5, turns = 3, dataPoints = 60 }: DNA
 
       {/* Connection rungs */}
       {helixData.connections.map((conn, i) => {
-        const midpoint = new THREE.Vector3()
-          .addVectors(conn.start, conn.end)
-          .multiplyScalar(0.5);
-        const direction = new THREE.Vector3()
-          .subVectors(conn.end, conn.start);
+        const midpoint = new THREE.Vector3().addVectors(conn.start, conn.end).multiplyScalar(0.5);
+        const direction = new THREE.Vector3().subVectors(conn.end, conn.start);
         const length = direction.length();
 
         // Calculate rotation to align cylinder
         const quaternion = new THREE.Quaternion();
-        quaternion.setFromUnitVectors(
-          new THREE.Vector3(0, 1, 0),
-          direction.normalize()
-        );
+        quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
         const euler = new THREE.Euler().setFromQuaternion(quaternion);
 
         return (
@@ -163,7 +157,7 @@ function DataFlowParticles({ count = 30 }: { count?: number }) {
       const radius = 0.5 + Math.sin(timeRef.current + i * 0.1) * 0.1;
 
       positions[i3] = Math.cos(t) * radius;
-      positions[i3 + 1] = ((i + timeRef.current * 5) % count / count) * 4 - 2;
+      positions[i3 + 1] = (((i + timeRef.current * 5) % count) / count) * 4 - 2;
       positions[i3 + 2] = Math.sin(t) * radius;
     }
 
@@ -179,12 +173,7 @@ function DataFlowParticles({ count = 30 }: { count?: number }) {
           array={positions}
           itemSize={3}
         />
-        <bufferAttribute
-          attach="attributes-color"
-          count={count}
-          array={colors}
-          itemSize={3}
-        />
+        <bufferAttribute attach="attributes-color" count={count} array={colors} itemSize={3} />
       </bufferGeometry>
       <pointsMaterial
         size={0.08}
@@ -224,13 +213,7 @@ export function DNAHelix({
         <ambientLight intensity={0.5} />
         <pointLight position={[5, 5, 5]} intensity={1} color="#4F46E5" />
         <pointLight position={[-5, -5, -5]} intensity={0.8} color="#EC4899" />
-        <spotLight
-          position={[0, 5, 0]}
-          angle={0.3}
-          penumbra={1}
-          intensity={0.5}
-          castShadow
-        />
+        <spotLight position={[0, 5, 0]} angle={0.3} penumbra={1} intensity={0.5} castShadow />
 
         {/* DNA Helix */}
         <DNAStrand height={height} radius={radius} turns={turns} dataPoints={60} />

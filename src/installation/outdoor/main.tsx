@@ -8,9 +8,7 @@ import OutdoorApp from './OutdoorApp';
  */
 ReactDOM.createRoot(document.getElementById('root')!).render(<OutdoorApp />);
 
-window.addEventListener('contextmenu', (event) => event.preventDefault());
-window.addEventListener(
-  'gesturestart',
-  (event: Event) => event.preventDefault(),
-  { passive: false },
-);
+window.addEventListener('contextmenu', event => event.preventDefault());
+window.addEventListener('gesturestart', (event: Event) => event.preventDefault(), {
+  passive: false,
+});

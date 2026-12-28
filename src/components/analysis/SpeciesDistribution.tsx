@@ -57,12 +57,14 @@ export function SpeciesDistribution({ analysis }: SpeciesDistributionProps) {
             const colorClass = colors[index];
 
             return (
-              <div key={species} className="space-y-2 animate-fade-in" style={{ animationDelay: `${index * 50}ms` }}>
+              <div
+                key={species}
+                className="space-y-2 animate-fade-in"
+                style={{ animationDelay: `${index * 50}ms` }}
+              >
                 <div className="flex justify-between items-center">
                   <div className="flex items-center gap-3">
-                    <span className="text-2xl font-bold text-gray-400 w-6">
-                      #{index + 1}
-                    </span>
+                    <span className="text-2xl font-bold text-gray-400 w-6">#{index + 1}</span>
                     <span className="font-medium text-gray-700">{species}</span>
                   </div>
                   <div className="flex items-center gap-3">
@@ -78,7 +80,7 @@ export function SpeciesDistribution({ analysis }: SpeciesDistributionProps) {
                       className={`h-full bg-gradient-to-r ${colorClass} transition-all duration-700 rounded-full`}
                       style={{
                         width: `${percentage}%`,
-                        transitionDelay: `${index * 50}ms`
+                        transitionDelay: `${index * 50}ms`,
                       }}
                     />
                   </div>
@@ -99,9 +101,7 @@ export function SpeciesDistribution({ analysis }: SpeciesDistributionProps) {
             </div>
             <div className="bg-gradient-to-br from-green-50 to-green-100 rounded-lg p-3">
               <p className="text-xs text-green-600 font-semibold">Observations</p>
-              <p className="text-2xl font-bold text-green-900">
-                {analysis.summary.total}
-              </p>
+              <p className="text-2xl font-bold text-green-900">{analysis.summary.total}</p>
             </div>
             <div className="bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg p-3">
               <p className="text-xs text-purple-600 font-semibold">Most Common</p>
@@ -121,8 +121,9 @@ export function SpeciesDistribution({ analysis }: SpeciesDistributionProps) {
         {/* Legend */}
         <div className="mt-4 p-4 bg-gradient-to-r from-gray-50 to-white rounded-lg border border-gray-200">
           <p className="text-xs text-gray-600 leading-relaxed">
-            <span className="font-semibold text-gray-900">Distribution Analysis:</span> The chart shows the top 10 most frequently observed species.
-            Species with only one observation are considered rare and may indicate recent arrivals or transient visitors to the ecosystem.
+            <span className="font-semibold text-gray-900">Distribution Analysis:</span> The chart
+            shows the top 10 most frequently observed species. Species with only one observation are
+            considered rare and may indicate recent arrivals or transient visitors to the ecosystem.
           </p>
         </div>
       </CardContent>

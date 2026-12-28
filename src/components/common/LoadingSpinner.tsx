@@ -24,9 +24,7 @@ export function LoadingSpinner({
   const spinner = (
     <div className={clsx('flex flex-col items-center justify-center gap-3', className)}>
       <Loader2 className={clsx('animate-spin text-purple-600', sizes[size])} />
-      {text && (
-        <p className="text-gray-600 font-medium animate-pulse">{text}</p>
-      )}
+      {text && <p className="text-gray-600 font-medium animate-pulse">{text}</p>}
     </div>
   );
 

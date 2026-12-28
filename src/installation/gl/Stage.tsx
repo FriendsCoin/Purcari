@@ -111,7 +111,7 @@ function Effects({
       new THREE.Vector2(size.width, size.height),
       bloomStrength,
       bloomRadius,
-      bloomThreshold,
+      bloomThreshold
     );
     instance.addPass(bloom);
 

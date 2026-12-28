@@ -9,7 +9,11 @@ interface ProjectCardProps {
 
 export function ProjectCard({ project, onClick }: ProjectCardProps) {
   return (
-    <Card className="cursor-pointer hover:shadow-xl transition-all duration-300" onClick={onClick} hover>
+    <Card
+      className="cursor-pointer hover:shadow-xl transition-all duration-300"
+      onClick={onClick}
+      hover
+    >
       <div className={`h-2 bg-gradient-to-r ${project.color}`} />
 
       <CardHeader>

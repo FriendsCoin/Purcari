@@ -52,10 +52,10 @@ export function SiteComparison({ sites }: SiteComparisonProps) {
             const borderColor = isTop
               ? 'border-l-yellow-500'
               : index === 1
-              ? 'border-l-gray-400'
-              : index === 2
-              ? 'border-l-orange-400'
-              : 'border-l-blue-400';
+                ? 'border-l-gray-400'
+                : index === 2
+                  ? 'border-l-orange-400'
+                  : 'border-l-blue-400';
 
             return (
               <div
@@ -111,10 +111,12 @@ export function SiteComparison({ sites }: SiteComparisonProps) {
               About Shannon Diversity Index
             </h4>
             <p className="text-xs text-gray-600 leading-relaxed">
-              The Shannon Diversity Index measures both species richness and evenness. Higher values (2.0-3.0) indicate greater biodiversity.
-              <span className="font-semibold text-emerald-700"> {topSite?.site}</span> shows the highest diversity at{' '}
-              <span className="font-semibold text-emerald-700">{topSite?.shannon.toFixed(2)}</span>, suggesting a
-              healthy and balanced ecosystem.
+              The Shannon Diversity Index measures both species richness and evenness. Higher values
+              (2.0-3.0) indicate greater biodiversity.
+              <span className="font-semibold text-emerald-700"> {topSite?.site}</span> shows the
+              highest diversity at{' '}
+              <span className="font-semibold text-emerald-700">{topSite?.shannon.toFixed(2)}</span>,
+              suggesting a healthy and balanced ecosystem.
             </p>
           </div>
         </div>

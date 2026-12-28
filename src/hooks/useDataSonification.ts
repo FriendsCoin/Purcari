@@ -21,19 +21,14 @@ const SCALES = {
   major: [0, 2, 4, 5, 7, 9, 11],
   minor: [0, 2, 3, 5, 7, 8, 10],
   pentatonic: [0, 2, 4, 7, 9],
-  chromatic: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+  chromatic: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
 };
 
 export function useDataSonification(
   speciesData: Record<string, number>,
   options: SonificationOptions = {}
 ) {
-  const {
-    tempo = 120,
-    scale = 'pentatonic',
-    baseFrequency = 440,
-    duration = 30
-  } = options;
+  const { tempo = 120, scale = 'pentatonic', baseFrequency = 440, duration = 30 } = options;
 
   const audioContextRef = useRef<AudioContext | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -53,11 +48,11 @@ export function useDataSonification(
       // Map species to scale degree
       const scaleDegree = index % scaleIntervals.length;
       const octave = Math.floor(index / scaleIntervals.length);
-      const semitones = scaleIntervals[scaleDegree] + (octave * 12);
+      const semitones = scaleIntervals[scaleDegree] + octave * 12;
 
       // Map count to volume (logarithmic scale)
-      const maxCount = Math.max(...Object.values(speciesData) as number[]);
-      const volume = 0.1 + (Math.log(count as number + 1) / Math.log(maxCount + 1)) * 0.4;
+      const maxCount = Math.max(...(Object.values(speciesData) as number[]));
+      const volume = 0.1 + (Math.log((count as number) + 1) / Math.log(maxCount + 1)) * 0.4;
 
       // Assign instrument based on species type (could be enhanced with actual type data)
       const instrument = instruments[index % instruments.length];
@@ -73,7 +68,7 @@ export function useDataSonification(
         duration: noteDuration,
         volume,
         instrument,
-        delay
+        delay,
       };
     });
   }, [speciesData, scale, tempo, baseFrequency, duration]);
@@ -144,7 +139,7 @@ export function useDataSonification(
       // Schedule repeating notes
       const repeatInterval = duration / 4;
       for (let i = 1; i < 4; i++) {
-        const repeatNode = playNote(sound, startTime + sound.delay + (i * repeatInterval));
+        const repeatNode = playNote(sound, startTime + sound.delay + i * repeatInterval);
         if (repeatNode) {
           scheduledNodesRef.current.push(repeatNode);
         }
@@ -169,7 +164,6 @@ export function useDataSonification(
         return prev + 0.1;
       });
     }, 100);
-
   }, [initAudioContext, mapSpeciesToSounds, playNote, duration]);
 
   // Stop playback
@@ -202,6 +196,6 @@ export function useDataSonification(
     isPlaying,
     currentTime,
     duration,
-    sounds: mapSpeciesToSounds()
+    sounds: mapSpeciesToSounds(),
   };
 }

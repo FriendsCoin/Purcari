@@ -108,7 +108,7 @@ const SHAFT_RINGS = 14;
 /** Samples along each chord of the skyline. */
 const SKYLINE_STEPS = 20;
 /** Half-width of the tick drawn across each column's head. */
-const SKYLINE_TICK = 0.30;
+const SKYLINE_TICK = 0.3;
 /** Radius of the pool of light a column casts on the floor, before its fill scales it. */
 const POOL_RADIUS = 0.95;
 const POOL_SEGMENTS = 40;
@@ -279,11 +279,7 @@ function buildHabitats(data: InstallationData): ColumnLayout[] {
       entry.camera.length,
       maxCameraRichness
     ),
-    bird: reading(
-      effective(entry.sound) / maxSoundEffective,
-      entry.sound.length,
-      maxSoundRichness
-    ),
+    bird: reading(effective(entry.sound) / maxSoundEffective, entry.sound.length, maxSoundRichness),
     color: BUILT_HABITATS.has(entry.habitat)
       ? built.clone()
       : WORKED_HABITATS.has(entry.habitat)
@@ -1403,7 +1399,9 @@ export interface RefugeProps {
    * labels of is decoration — and text drawn inside the canvas would need a
    * font file, which this piece cannot fetch.
    */
-  onLayout?: (marks: { landUse: string; x: number; y: number; self: boolean; value: number }[]) => void;
+  onLayout?: (
+    marks: { landUse: string; x: number; y: number; self: boolean; value: number }[]
+  ) => void;
 }
 
 export function Refuge({
@@ -1666,7 +1664,8 @@ export function Refuge({
             // dissolved. A slot with no reading behind it is gone outright, not
             // merely faint: an eased value never quite reaches zero, and a label
             // lingering at 1% opacity is a label for a column that is not there.
-            value: slot.presence <= 0 ? 0 : u.uPresence.value[i] * u.uHeight.value[i] * (1 - morph) ** 2,
+            value:
+              slot.presence <= 0 ? 0 : u.uPresence.value[i] * u.uHeight.value[i] * (1 - morph) ** 2,
           };
         })
       );

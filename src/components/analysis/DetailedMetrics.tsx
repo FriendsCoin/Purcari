@@ -8,7 +8,9 @@ interface DetailedMetricsProps {
 }
 
 export function DetailedMetrics({ metrics }: DetailedMetricsProps) {
-  const [selectedFilter, setSelectedFilter] = useState<'all species' | 'wild species'>('all species');
+  const [selectedFilter, setSelectedFilter] = useState<'all species' | 'wild species'>(
+    'all species'
+  );
 
   if (metrics.length === 0) {
     return (
@@ -66,7 +68,7 @@ export function DetailedMetrics({ metrics }: DetailedMetricsProps) {
 
       <CardContent>
         <div className="space-y-6">
-          {filteredMetrics.map((metric) => (
+          {filteredMetrics.map(metric => (
             <div
               key={`${metric.site}-${metric.filter}`}
               className="bg-gradient-to-r from-gray-50 to-white rounded-xl p-6 border border-gray-200 hover:border-purple-300 transition-colors"
@@ -99,7 +101,9 @@ export function DetailedMetrics({ metrics }: DetailedMetricsProps) {
                       style={{ width: `${(metric.shannon / 3.0) * 100}%` }}
                     />
                   </div>
-                  <p className="text-xs text-gray-500 mt-1">Diversity: {getQualitativeRating(metric.shannon, 'shannon')}</p>
+                  <p className="text-xs text-gray-500 mt-1">
+                    Diversity: {getQualitativeRating(metric.shannon, 'shannon')}
+                  </p>
                 </div>
 
                 {/* Simpson Index */}
@@ -112,7 +116,9 @@ export function DetailedMetrics({ metrics }: DetailedMetricsProps) {
                       style={{ width: `${metric.simpson * 100}%` }}
                     />
                   </div>
-                  <p className="text-xs text-gray-500 mt-1">Dominance: {getQualitativeRating(metric.simpson, 'simpson')}</p>
+                  <p className="text-xs text-gray-500 mt-1">
+                    Dominance: {getQualitativeRating(metric.simpson, 'simpson')}
+                  </p>
                 </div>
 
                 {/* Species Richness */}
@@ -139,13 +145,15 @@ export function DetailedMetrics({ metrics }: DetailedMetricsProps) {
             <div className="bg-blue-50 rounded-lg p-3">
               <p className="font-semibold text-blue-900 mb-1">Shannon Index (H&apos;)</p>
               <p className="text-blue-700">
-                Measures both richness and evenness. Range: 0-5. Higher values indicate more diverse ecosystems.
+                Measures both richness and evenness. Range: 0-5. Higher values indicate more diverse
+                ecosystems.
               </p>
             </div>
             <div className="bg-purple-50 rounded-lg p-3">
               <p className="font-semibold text-purple-900 mb-1">Simpson Index (D)</p>
               <p className="text-purple-700">
-                Probability that two randomly selected individuals are different species. Range: 0-1. Higher = more diverse.
+                Probability that two randomly selected individuals are different species. Range:
+                0-1. Higher = more diverse.
               </p>
             </div>
             <div className="bg-green-50 rounded-lg p-3">

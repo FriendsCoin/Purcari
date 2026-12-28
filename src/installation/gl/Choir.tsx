@@ -424,7 +424,7 @@ export function Choir({
    */
   const guilds = useMemo(() => {
     const bySize = Object.keys(data.guilds).sort(
-      (a, b) => data.guilds[b].species - data.guilds[a].species,
+      (a, b) => data.guilds[b].species - data.guilds[a].species
     );
     const n = bySize.length;
     const half = Math.floor(n / 2);
@@ -445,7 +445,7 @@ export function Choir({
   const { geometry, filamentGeometry, haloGeometry, species } = useMemo(() => {
     const list = data.species;
     const n = list.length;
-    const maxTotal = Math.max(...list.map((s) => s.total));
+    const maxTotal = Math.max(...list.map(s => s.total));
 
     const positions = new Float32Array(n * 3);
     const clusters = new Float32Array(n * 3);
@@ -737,7 +737,7 @@ export function Choir({
       uSize: { value: 0.58 },
       uColor: { value: new THREE.Color(PALETTE.foil) },
     }),
-    [],
+    []
   );
 
   const uniforms = useMemo(
@@ -753,7 +753,7 @@ export function Choir({
     }),
     // `hour` seeds the initial value only; it is driven imperatively below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    []
   );
 
   /* Selection highlighting is pushed straight into the attribute buffers so a
@@ -784,7 +784,7 @@ export function Choir({
       };
 
       let originIndex = -1;
-      if (target !== null) originIndex = species.findIndex((s) => s.sci === target.sci);
+      if (target !== null) originIndex = species.findIndex(s => s.sci === target.sci);
 
       let maxDistance = 1;
       const distances = new Float32Array(species.length);
@@ -821,7 +821,7 @@ export function Choir({
       fSel.needsUpdate = true;
       fDim.needsUpdate = true;
     },
-    [geometry, filamentGeometry, species],
+    [geometry, filamentGeometry, species]
   );
 
   const lastSelected = useRef<string | null>(null);
@@ -848,7 +848,7 @@ export function Choir({
       v.set(
         positions.getX(i) * (1 - blend) + clusters.getX(i) * blend,
         positions.getY(i) * (1 - blend) + clusters.getY(i) * blend,
-        positions.getZ(i) * (1 - blend) + clusters.getZ(i) * blend,
+        positions.getZ(i) * (1 - blend) + clusters.getZ(i) * blend
       );
       // Through the swarm's own transform first: the figure turns, and picking
       // against the untransformed buffer drifts further off the longer the piece
@@ -996,7 +996,7 @@ export function Choir({
         <points
           ref={pointsRef}
           geometry={geometry}
-          onPointerDown={(event) => {
+          onPointerDown={event => {
             event.stopPropagation();
             const hit = pick(event.nativeEvent.offsetX, event.nativeEvent.offsetY);
             onSelect?.(hit);
@@ -1016,7 +1016,7 @@ export function Choir({
       {/* A wide invisible plane so taps on empty space clear the selection. */}
       <mesh
         position={[0, 0, -6]}
-        onPointerDown={(event) => {
+        onPointerDown={event => {
           event.stopPropagation();
           onSelect?.(null);
         }}

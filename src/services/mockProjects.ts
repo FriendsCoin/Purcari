@@ -51,11 +51,7 @@ export const mockProjects: Project[] = [
       phases: [
         {
           phase: 'Phase 1 (2 weeks)',
-          tasks: [
-            'Data pipeline setup',
-            'TouchDesigner prototype',
-            'Visual design finalization',
-          ],
+          tasks: ['Data pipeline setup', 'TouchDesigner prototype', 'Visual design finalization'],
         },
         {
           phase: 'Phase 2 (3 weeks)',
@@ -288,11 +284,7 @@ export const mockProjects: Project[] = [
       phases: [
         {
           phase: 'Phase 1 (3 weeks)',
-          tasks: [
-            'App UI/UX design',
-            'Collection database setup',
-            'Spawn probability algorithm',
-          ],
+          tasks: ['App UI/UX design', 'Collection database setup', 'Spawn probability algorithm'],
         },
         {
           phase: 'Phase 2 (3 weeks)',
@@ -300,11 +292,7 @@ export const mockProjects: Project[] = [
         },
         {
           phase: 'Phase 3 (2 weeks)',
-          tasks: [
-            'Beta testing',
-            'QR code printing/installation',
-            'Leaderboard implementation',
-          ],
+          tasks: ['Beta testing', 'QR code printing/installation', 'Leaderboard implementation'],
         },
         {
           phase: 'Phase 4 (1 week)',

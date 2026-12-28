@@ -145,7 +145,7 @@ export function useMicrophone() {
           echoCancellation: true,
           noiseSuppression: true,
           autoGainControl: true,
-        }
+        },
       });
       setStream(mediaStream);
       setIsPermissionGranted(true);
@@ -178,6 +178,6 @@ export function useMicrophone() {
     isPermissionGranted,
     error,
     requestMicrophone,
-    stopMicrophone
+    stopMicrophone,
   };
 }

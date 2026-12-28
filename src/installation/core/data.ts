@@ -16,7 +16,7 @@ export function loadInstallationData(): Promise<InstallationData> {
     const inlined = typeof window !== 'undefined' ? window.__PURCARI_DATA__ : undefined;
     cache = inlined
       ? Promise.resolve(inlined)
-      : fetch(`${import.meta.env.BASE_URL}data/installation.json`).then((res) => {
+      : fetch(`${import.meta.env.BASE_URL}data/installation.json`).then(res => {
           if (!res.ok) throw new Error(`installation.json ${res.status}`);
           return res.json() as Promise<InstallationData>;
         });
@@ -32,17 +32,13 @@ export function loadInstallationData(): Promise<InstallationData> {
  * the constellation is a real map, not a diagram.
  */
 export function layoutSites(sites: Site[], radius = 6) {
-  const xs = sites.map((s) => s.x);
-  const ys = sites.map((s) => s.y);
+  const xs = sites.map(s => s.x);
+  const ys = sites.map(s => s.y);
   const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
   const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-  const extent = Math.max(
-    Math.max(...xs) - Math.min(...xs),
-    Math.max(...ys) - Math.min(...ys),
-    1,
-  );
+  const extent = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 1);
   const scale = (radius * 2) / extent;
-  return sites.map((site) => ({
+  return sites.map(site => ({
     site,
     position: [(site.x - cx) * scale, 0, -(site.y - cy) * scale] as [number, number, number],
   }));
@@ -53,7 +49,7 @@ export function layoutSites(sites: Site[], radius = 6) {
 /** Species detected at a given station, richest first. */
 export function speciesAtSite(data: InstallationData, siteId: string): Species[] {
   return data.species
-    .filter((s) => s.sites[siteId] > 0)
+    .filter(s => s.sites[siteId] > 0)
     .sort((a, b) => (b.sites[siteId] ?? 0) - (a.sites[siteId] ?? 0));
 }
 
@@ -73,10 +69,10 @@ export function activityAtHour(species: Species, hour: number): number {
 /** Species awake right now, most active first. */
 export function awakeAt(data: InstallationData, hour: number, minimum = 0.12): Species[] {
   return data.species
-    .map((s) => ({ s, a: activityAtHour(s, hour) }))
-    .filter((e) => e.a >= minimum)
+    .map(s => ({ s, a: activityAtHour(s, hour) }))
+    .filter(e => e.a >= minimum)
     .sort((a, b) => b.a - a.a)
-    .map((e) => e.s);
+    .map(e => e.s);
 }
 
 /**
@@ -104,10 +100,10 @@ export function wariness(species: Species, maxTotal: number, stations: number): 
  * quietly undo that. They remain in every count and in the indoor chapters.
  */
 export function withWariness(data: InstallationData) {
-  const wild = data.species.filter((s) => !s.domestic);
-  const maxTotal = Math.max(...wild.map((s) => s.total));
+  const wild = data.species.filter(s => !s.domestic);
+  const maxTotal = Math.max(...wild.map(s => s.total));
   const stations = data.sites.length;
-  return wild.map((species) => ({
+  return wild.map(species => ({
     species,
     wariness: wariness(species, maxTotal, stations),
   }));
@@ -117,7 +113,7 @@ export function withWariness(data: InstallationData) {
 
 export function normalise(values: number[]): number[] {
   const max = Math.max(...values, 1);
-  return values.map((v) => v / max);
+  return values.map(v => v / max);
 }
 
 /** Log-scaled 0..1, so a 6000-detection pheasant does not erase a 3-detection otter. */
@@ -137,9 +133,9 @@ export function sunAt(data: InstallationData, month: number) {
 export function smoothWeekly(
   data: InstallationData,
   key: 'camera' | 'sound' | 'richness',
-  samples = 128,
+  samples = 128
 ): number[] {
-  const raw = data.weekly.map((w) => w[key]);
+  const raw = data.weekly.map(w => w[key]);
   if (!raw.length) return new Array(samples).fill(0);
   const out: number[] = [];
   for (let i = 0; i < samples; i++) {
@@ -150,12 +146,22 @@ export function smoothWeekly(
     out.push(raw[i0] * (1 - f) + raw[i1] * f);
   }
   const max = Math.max(...out, 1);
-  return out.map((v) => v / max);
+  return out.map(v => v / max);
 }
 
 export const MONTHS = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ];
 
 /* --------------------------------------------------------------- landscape */
@@ -175,7 +181,7 @@ export function loadLandscape(): Promise<LandscapeData> {
         : undefined;
     landscapeCache = inlined
       ? Promise.resolve(inlined)
-      : fetch(`${import.meta.env.BASE_URL}data/landscape.json`).then((res) => {
+      : fetch(`${import.meta.env.BASE_URL}data/landscape.json`).then(res => {
           if (!res.ok) throw new Error(`landscape.json ${res.status}`);
           return res.json() as Promise<LandscapeData>;
         });

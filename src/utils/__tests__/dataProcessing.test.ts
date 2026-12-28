@@ -10,10 +10,30 @@ describe('dataProcessing utilities', () => {
   describe('calculateTemporalPatterns', () => {
     it('should calculate night and day counts correctly', () => {
       const hourlyData = {
-        0: 10, 1: 5, 2: 3, 3: 2, 4: 4, 5: 6,
-        6: 20, 7: 30, 8: 25, 9: 15, 10: 12, 11: 10,
-        12: 8, 13: 7, 14: 6, 15: 5, 16: 8, 17: 10,
-        18: 15, 19: 12, 20: 20, 21: 18, 22: 15, 23: 12,
+        0: 10,
+        1: 5,
+        2: 3,
+        3: 2,
+        4: 4,
+        5: 6,
+        6: 20,
+        7: 30,
+        8: 25,
+        9: 15,
+        10: 12,
+        11: 10,
+        12: 8,
+        13: 7,
+        14: 6,
+        15: 5,
+        16: 8,
+        17: 10,
+        18: 15,
+        19: 12,
+        20: 20,
+        21: 18,
+        22: 15,
+        23: 12,
       };
 
       const result = calculateTemporalPatterns(hourlyData);
@@ -85,10 +105,10 @@ describe('dataProcessing utilities', () => {
   describe('calculateDiversityMetrics', () => {
     it('should calculate diversity metrics correctly', () => {
       const speciesCounts = {
-        'Robin': 100,
-        'Fox': 50,
-        'Deer': 30,
-        'Owl': 20,
+        Robin: 100,
+        Fox: 50,
+        Deer: 30,
+        Owl: 20,
       };
 
       const result = calculateDiversityMetrics(speciesCounts);
@@ -101,7 +121,7 @@ describe('dataProcessing utilities', () => {
     });
 
     it('should handle single species', () => {
-      const speciesCounts = { 'Robin': 100 };
+      const speciesCounts = { Robin: 100 };
       const result = calculateDiversityMetrics(speciesCounts);
 
       expect(result.richness).toBe(1);
