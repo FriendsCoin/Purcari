@@ -159,7 +159,9 @@ export const SPRITE = /* glsl */ `
 float spriteAlpha(vec2 uv, float softness){
   float d = length(uv - 0.5) * 2.0;
   float core = 1.0 - smoothstep(0.0, softness, d);
-  float halo = exp(-d * 3.2) * 0.55;
+  // Brought to nothing inside the quad: left to itself the tail is still a
+  // hundredth at the edge, and on a dark ground that draws the square.
+  float halo = exp(-d * 3.2) * 0.55 * (1.0 - smoothstep(0.6, 1.0, d));
   return clamp(core + halo, 0.0, 1.0);
 }
 `;
@@ -228,65 +230,5 @@ float rippleField(vec3 worldPos, float speed, float life, float width){
     sum += ring * (1.0 - age / life);
   }
   return sum;
-}
-`;
-
-/**
- * Photographic ground, turned into engraved ground.
- *
- * The estate arrives as an aerial photograph, and a photograph sits badly in a
- * piece drawn entirely in light: next to a hand-built figure it reads as a
- * screenshot pasted behind the artwork. This inks it instead — the luminance
- * terraced into a few levels like a survey drawing, a hairline where the levels
- * meet, and a hatch that thickens into the shadows — so the land is drawn in the
- * same hand as everything standing on it.
- *
- * `world` is the ground position, so the hatch belongs to the estate and does
- * not swim when the camera moves. `strength` is how far to take it: 1 is a pure
- * engraving, and a little under keeps a memory of the vineyard's own colour.
- */
-export const ENGRAVE = /* glsl */ `
-vec3 engrave(vec3 rgb, vec2 world, float strength, float scale,
-             vec3 low, vec3 mid, vec3 high){
-  float l = clamp(dot(rgb, vec3(0.299, 0.587, 0.114)) * 1.35, 0.0, 1.0);
-
-  const float LEVELS = 6.0;
-  float terraced = floor(l * LEVELS) / LEVELS;
-  float rise = abs(fract(l * LEVELS) - 0.5);
-  float contour = smoothstep(0.34, 0.5, rise);
-
-  vec2 p = world * scale;
-  float a = sin(p.x * 0.72 + p.y * 0.72);
-  float b = sin(p.x * 0.66 - p.y * 0.66 + 1.7);
-  float dark = 1.0 - terraced;
-  float hatch = smoothstep(0.55, 1.0, a) * dark
-              + smoothstep(0.78, 1.0, b) * dark * dark * 0.7;
-
-  vec3 ink = mix(low, mid, smoothstep(0.0, 0.5, terraced));
-  ink = mix(ink, high, smoothstep(0.5, 0.95, terraced));
-  ink += contour * high * 0.42;
-  ink += hatch * mid * 0.55;
-
-  return mix(rgb, ink, strength);
-}
-`;
-
-/**
- * The painter's ramp: a luminance walked along three chosen colours, banded
- * softly, with the band edges wobbled by noise.
- *
- * Adapted from the approach in Paulius Kairevicius' Ghibli-style landscape pen,
- * which solved the problem three earlier attempts here did not. Posterising a
- * photograph's luminance either blows it out or crushes it to black, because
- * the output brightness is whatever the arithmetic lands on. A ramp cannot do
- * that: the darkest thing it can produce is `shade` and the brightest is `lit`,
- * both chosen from the palette. The wobble is what stops the bands reading as a
- * broken JPEG — a painted edge is uneven, a posterised one is not.
- */
-export const RAMP3 = /* glsl */ `
-vec3 ramp3(float t, vec3 shade, vec3 mid, vec3 lit, float soft, float jit){
-  float a = smoothstep(0.17 - soft + jit, 0.17 + soft + jit, t);
-  float b = smoothstep(0.58 - soft + jit, 0.58 + soft + jit, t);
-  return mix(mix(shade, mid, a), lit, b);
 }
 `;

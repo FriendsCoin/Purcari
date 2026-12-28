@@ -62,6 +62,11 @@ export interface Readout {
    * midnight is. Positions are recomputed every frame, so they track the camera.
    */
   axis?: { label: string; x: number }[];
+  /**
+   * Names written beside things in the picture, in 0..1 of the viewport with y
+   * down. Refilled every frame in place, so they follow the camera.
+   */
+  labels?: { text: string; x: number; y: number; strong: boolean }[];
 }
 
 export interface FrameContext {

@@ -4,34 +4,35 @@ import {
   DoubleSide,
   MathUtils,
   Mesh,
+  PerspectiveCamera,
   Points,
   ShaderMaterial,
   Vector2,
   Vector3,
 } from 'three';
 import { ADDITIVE } from '../engine/blending';
-import { CURL, EASING, HASH, RAMP3, POINT_SIZE, RIPPLE_UNIFORMS, SIMPLEX3, SPRITE, TOUCH_UNIFORMS } from '../engine/glsl';
+import {
+  CURL,
+  EASING,
+  HASH,
+  POINT_SIZE,
+  RIPPLE_UNIFORMS,
+  SIMPLEX3,
+  SPRITE,
+  TOUCH_UNIFORMS,
+} from '../engine/glsl';
 import { color, guildColorArray, guildCss, guildIndex, PALETTE } from '../engine/palette';
 import { speciesSelection } from '../engine/selection';
 import type { ChapterId, FrameContext, Readout } from '../engine/Scene';
-import { atlas, maxStationTotal, points, speciesAtStation } from '../data/atlas';
+import { atlas, points } from '../data/atlas';
+import { beastSize } from '../data/bestiary';
 import { passages, type PassageSpecies } from '../data/passages';
-import { figure, type FigureId } from './figures';
-import {
-  basemap,
-  CHATEAU,
-  lonLatToScene,
-  lonLatToUv,
-  loadLayerTexture,
-  mapExtent,
-  METRES_PER_UNIT,
-} from '../data/basemap';
+import { basemap, CHATEAU, lonLatToScene, mapExtent, METRES_PER_UNIT } from '../data/basemap';
 import { elevationAtLonLat } from '../data/terrain';
+import { CHAPTERS } from '../ui/chapters';
 import { ChapterBase, clamp, damp, type TouchUniforms } from './ChapterBase';
-
-/** Map mesh subdivision. Enough for the Mercator UVs to stay true across 5 km. */
-const MAP_COLS = 32;
-const MAP_ROWS = 40;
+import { Creature } from './creature';
+import { createGround } from './ground';
 
 /** Camera altitude floor, in scene units (one unit is 30 m). */
 const MIN_ALTITUDE = 7;
@@ -39,7 +40,8 @@ const MIN_ALTITUDE = 7;
 /** Where the map opens: the estate, ponds and the two busiest recorders. */
 const HOME_ALTITUDE = 34;
 
-const TAP_RADIUS = 0.08;
+/** A fingertip on a circle, in CSS pixels, before the panel scales it up. */
+const TAP_PIXELS = 38;
 
 /**
  * The listening post.
@@ -81,73 +83,61 @@ const TILT_DEGREES = 13;
 const REACH = { side: 1.25, far: 1.55, near: 0.9 };
 
 type Focus =
-  | { kind: 'station'; index: number }
+  | { kind: 'place'; index: number }
   | { kind: 'chateau' }
-  | { kind: 'zone'; index: number }
-  | { kind: 'camera'; index: number }
+  | { kind: 'gate'; index: number }
   | null;
 
 /**
  * The map as the way in.
  *
  * Every other chapter is reached from the list down the side, which is a menu
- * bolted to an artwork. These are the same chapters standing on the ground they
- * are about: touch the plot, read what it opens, open it. The places are chosen
- * for what each chapter is of — the ponds for the birds that live on them, the
- * plateau blocks for the ones that cross them — and they are laid on the
- * vineyard between the château and the southern posts, where there is room.
+ * bolted to an artwork. These are the same chapters set round the château like
+ * the hours on a dial. They are placed in the frame rather than on fixed plots:
+ * a ring laid out in coordinates sat half under the menu on the wall and off
+ * the screen altogether on a phone, which is not a way in to anything.
  */
-const ZONES: { id: ChapterId; label: string; note: string; lon: number; lat: number }[] = [
-  {
-    id: 'circadian',
-    label: 'Circadien',
-    note: 'Le jour du domaine, heure par heure : vingt-quatre lames debout sur le vrai lever et le vrai coucher du soleil d’ici.',
-    lon: 29.8663,
-    lat: 46.52806,
-  },
-  {
-    id: 'species',
-    label: 'Espèces',
-    note: 'Les 121 espèces entendues, tenues ensemble par leurs rythmes — et les mêmes espèces rangées autrement, pour voir ce que chaque classement coûte.',
-    lon: 29.869596,
-    lat: 46.526344,
-  },
-  {
-    id: 'flux',
-    label: 'Flux',
-    note: 'Les dix-sept jours du relevé acoustique, du 31 juillet au 16 août, comme une rivière qui s’amincit.',
-    lon: 29.874141,
-    lat: 46.526323,
-  },
-  {
-    id: 'overlap',
-    label: 'Chevauchement',
-    note: 'Les dix-huit espèces des pièges photo et les heures qu’elles partagent ou qu’elles s’évitent.',
-    lon: 29.877492,
-    lat: 46.528006,
-  },
-  {
-    id: 'passages',
-    label: 'Passages',
-    note: 'Quatre-vingts nuits en quatre-vingts lignes : les 367 animaux passés devant un piège, à la minute près.',
-    lon: 29.877848,
-    lat: 46.530491,
-  },
-  {
-    id: 'status',
-    label: 'Livre rouge',
-    note: 'Les douze espèces protégées trouvées ici, debout sur le domaine, et le reste de la Carte Rouge au loin.',
-    lon: 29.875019,
-    lat: 46.532441,
-  },
-  {
-    id: 'call',
-    label: 'L’appel',
-    note: 'Le chœur autour de vous : visez une espèce du téléphone et elle se rassemble, puis elle parle.',
-    lon: 29.870524,
-    lat: 46.53281,
-  },
+const GATES: ChapterId[] = [
+  'circadian',
+  'species',
+  'flux',
+  'overlap',
+  'passages',
+  'status',
+  'call',
 ];
+
+/**
+ * Where on the ring each gate hangs, in degrees clockwise from the right. Open
+ * at the top, where CT47 stands, and at the foot, where the places down the
+ * valley wait.
+ */
+const GATE_ANGLES = [128, 166, 204, 243, 300, 345, 390];
+
+/** Seconds between touching a gate and the chapter behind it opening. */
+const GATE_SECONDS = 0.95;
+
+/** Somewhere an instrument stood. Every recorder shares its post with a camera. */
+interface Place {
+  camera: number;
+  station: number | null;
+  /** Where it really is. */
+  site: Vector3;
+  /** Where its circle is on the screen, 0..1: at the site, or held at the edge. */
+  pin: Vector2;
+  /** Its circle is waiting at the edge because the site is out of frame. */
+  beyond: boolean;
+}
+
+/** One member of a trap's cast, on its mark. */
+interface CastMember {
+  species: PassageSpecies;
+  /** Individuals seen by this camera — not records, and not the species' total. */
+  here: number;
+  creature: Creature;
+  /** Seconds after the dive at which it begins to gather. */
+  cue: number;
+}
 
 /** One species as it was heard at one station. */
 interface PostSpecies {
@@ -165,6 +155,8 @@ interface Marker {
   focus: Focus;
   position: Vector3;
   label: string;
+  /** 0 microphone and camera, 1 camera alone, 2 the château, 3 a gate. */
+  kind: number;
 }
 
 /**
@@ -204,19 +196,35 @@ export class TerroirScene extends ChapterBase {
   private altitudeTarget = HOME_ALTITUDE;
 
   private focus: Focus = null;
-  private readonly zones: { id: ChapterId; label: string; note: string; position: Vector3 }[] = [];
+  private readonly places: Place[] = [];
+  private readonly gates: { id: ChapterId; position: Vector3 }[] = [];
+  private pinPositions!: BufferAttribute;
+  private readonly home = new Vector3();
+  private readonly frame = new Vector2(1280, 720);
+  private readonly labels: NonNullable<Readout['labels']> = [];
+
+  /** The gate being entered, and how long ago it was touched. */
+  private leaving: ChapterId | null = null;
+  private leavingFor = 0;
 
   /**
-   * The camera-trap dive. Tapping a diamond falls to the trap and raises a
-   * theatre of everything it photographed: each species as its guild silhouette
-   * drawing itself in around the instrument, each of its passings a spark on a
-   * 24-hour ring on the ground. Three numbers of text; the rest is figures.
+   * The camera-trap dive. The camera comes down and looks across the ground at
+   * the animals, because from overhead a deer is a brown lozenge.
+   * Touching a place falls to the trap and calls up
+   * everything it photographed: each species as itself, gathering out of the
+   * post, each of its passings a spark on a 24-hour ring on the ground.
    */
   private trap: number | null = null;
   private trapSpecies: number | null = null;
   private trapElapsed = 0;
-  private trapTheatre: Points[] = [];
-  private trapCast: { species: PassageSpecies; here: number; anchor: Vector3 }[] = [];
+  private trapSparks: Points | null = null;
+  private cast: CastMember[] = [];
+  /** Casts on their way out, dissolving until there is nothing left of them. */
+  private readonly departed: Creature[] = [];
+  private stageStrength = 0;
+  private stageAltitude = 4;
+  private stageLook = 0.62;
+  private stageTilt = 67;
   private navigate: ((id: ChapterId) => void) | null = null;
   private focusStrength = 0;
   private pinchPrevious = 0;
@@ -247,136 +255,89 @@ export class TerroirScene extends ChapterBase {
     this.interactionPlane.normal.set(0, 1, 0);
     this.interactionPlane.constant = 0;
 
-    const chateau = lonLatToScene(CHATEAU.lon, CHATEAU.lat);
-    this.centre.set(chateau.x, 0, chateau.z + 2.2);
-    this.centreTarget.copy(this.centre);
-
     this.uniforms = createUniforms(this.touch);
-    this.buildMap();
+    this.scene.add(
+      createGround({ uniforms: this.uniforms, pars: GROUND_PARS, light: GROUND_LIGHT })
+    );
     this.buildMarkers();
     this.buildMotes();
     this.buildPostList();
     this.buildPostDial();
     this.buildPostFilaments();
+    this.layGates();
+    this.centre.copy(this.home);
+    this.centreTarget.copy(this.home);
 
     this.cachedReadout = this.overviewReadout();
   }
 
   // ------------------------------------------------------------------ build --
 
-  /**
-   * The basemap as a subdivided plane. Each vertex is placed by projecting its
-   * coordinate the same way the rest of the scene does, and carries the Mercator
-   * texture coordinate for its own position, so imagery and data agree exactly.
-   */
-  private buildMap(): void {
-    const { bounds } = basemap.context;
-    const position: number[] = [];
-    const uv: number[] = [];
-    const detailUv: number[] = [];
-    const index: number[] = [];
-
-    for (let row = 0; row <= MAP_ROWS; row += 1) {
-      const lat = bounds.north + (row / MAP_ROWS) * (bounds.south - bounds.north);
-      for (let col = 0; col <= MAP_COLS; col += 1) {
-        const lon = bounds.west + (col / MAP_COLS) * (bounds.east - bounds.west);
-        const p = lonLatToScene(lon, lat);
-        const c = lonLatToUv(basemap.context, lon, lat);
-        const d = lonLatToUv(basemap.detail, lon, lat);
-        position.push(p.x, 0, p.z);
-        uv.push(c.u, c.v);
-        detailUv.push(d.u, d.v);
-      }
-    }
-
-    for (let row = 0; row < MAP_ROWS; row += 1) {
-      for (let col = 0; col < MAP_COLS; col += 1) {
-        const a = row * (MAP_COLS + 1) + col;
-        const b = a + MAP_COLS + 1;
-        index.push(a, b, a + 1, a + 1, b, b + 1);
-      }
-    }
-
-    const geometry = new BufferGeometry();
-    geometry.setAttribute('position', new BufferAttribute(Float32Array.from(position), 3));
-    geometry.setAttribute('uv', new BufferAttribute(Float32Array.from(uv), 2));
-    geometry.setAttribute('aDetailUv', new BufferAttribute(Float32Array.from(detailUv), 2));
-    geometry.setIndex(index);
-
-    const mesh = new Mesh(
-      geometry,
-      new ShaderMaterial({
-        uniforms: this.uniforms,
-        vertexShader: MAP_VERTEX,
-        fragmentShader: MAP_FRAGMENT,
-        transparent: false,
-        depthWrite: true,
-        side: DoubleSide,
-      })
-    );
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 0;
-    this.scene.add(mesh);
-  }
-
-  /** A ground ring and a rising light for each recorder, plus one for the estate. */
+  /** One circle for every place, one for the château, one for each chapter. */
   private buildMarkers(): void {
-    for (const station of atlas.stations) {
-      const p = lonLatToScene(station.lon, station.lat);
-      this.markers.push({
-        focus: { kind: 'station', index: station.id },
-        position: new Vector3(p.x, 0, p.z),
-        label: station.code.toUpperCase(),
-      });
-    }
-    const chateau = lonLatToScene(CHATEAU.lon, CHATEAU.lat);
-    this.markers.push({ focus: { kind: 'chateau' }, position: new Vector3(chateau.x, 0, chateau.z), label: CHATEAU.name });
-
-    // The camera traps. Most stand beside an acoustic recorder — the surveys
-    // paired their deployments — so each mark is stepped eighteen metres east
-    // of its true point, the way a cartographer offsets a label, or the two
-    // instruments would be a single unpickable dot.
     passages.cameras.forEach((camera, i) => {
       const c = lonLatToScene(camera.lon, camera.lat);
+      const position = new Vector3(c.x, 0, c.z);
+      // The two surveys hung their instruments on the same posts, so a place is
+      // one circle that opens both. Two rings on one spot was a target nobody
+      // could hit twice.
+      const station = atlas.stations.find(s => {
+        const p = lonLatToScene(s.lon, s.lat);
+        return Math.hypot(p.x - c.x, p.z - c.z) * METRES_PER_UNIT < 40;
+      });
+      this.places.push({
+        camera: i,
+        station: station?.id ?? null,
+        site: position.clone(),
+        pin: new Vector2(-1, -1),
+        beyond: false,
+      });
       this.markers.push({
-        focus: { kind: 'camera', index: i },
-        position: new Vector3(c.x + 0.6, 0, c.z),
+        focus: { kind: 'place', index: i },
+        position,
         label: camera.code,
+        kind: station ? 0 : 1,
       });
     });
 
-    // The chapters, standing on the estate. They join the markers so that
-    // picking, framing and the selection ring all treat them like any other
-    // place on the map.
-    ZONES.forEach((zone, i) => {
-      const p = lonLatToScene(zone.lon, zone.lat);
-      const position = new Vector3(p.x, 0, p.z);
-      this.zones.push({ id: zone.id, label: zone.label, note: zone.note, position });
-      this.markers.push({ focus: { kind: 'zone', index: i }, position, label: zone.label });
+    const chateau = lonLatToScene(CHATEAU.lon, CHATEAU.lat);
+    this.markers.push({
+      focus: { kind: 'chateau' },
+      position: new Vector3(chateau.x, 0, chateau.z),
+      label: CHATEAU.name,
+      kind: 2,
+    });
+
+    GATES.forEach((id, i) => {
+      const position = new Vector3();
+      this.gates.push({ id, position });
+      this.markers.push({
+        focus: { kind: 'gate', index: i },
+        position,
+        label: CHAPTERS.find(c => c.id === id)?.name ?? id,
+        kind: 3,
+      });
     });
 
     const count = this.markers.length;
-    const position = new Float32Array(count * 3);
     const weight = new Float32Array(count);
     const index = new Float32Array(count);
-    const isEstate = new Float32Array(count);
-
+    const kind = new Float32Array(count);
+    const most = Math.max(...passages.cameras.map(c => c.total));
     this.markers.forEach((m, i) => {
-      position[i * 3] = m.position.x;
-      position[i * 3 + 1] = m.position.y;
-      position[i * 3 + 2] = m.position.z;
-      const station = m.focus?.kind === 'station' ? atlas.stations[m.focus.index] : null;
-      weight[i] = station ? clamp(station.total / maxStationTotal, 0.16, 1) : 0.7;
+      const seen =
+        m.focus?.kind === 'place' ? passages.cameras[this.places[m.focus.index].camera].total : 0;
+      weight[i] = m.kind < 2 ? clamp(Math.sqrt(seen / most), 0.3, 1) : m.kind === 2 ? 0.75 : 0.62;
       index[i] = i;
-      isEstate[i] =
-        m.focus?.kind === 'chateau' ? 1 : m.focus?.kind === 'zone' ? 2 : m.focus?.kind === 'camera' ? 3 : 0;
+      kind[i] = m.kind;
     });
 
+    this.pinPositions = new BufferAttribute(new Float32Array(count * 3), 3);
     const geometry = new BufferGeometry();
-    geometry.setAttribute('position', new BufferAttribute(position, 3));
+    geometry.setAttribute('position', this.pinPositions);
     geometry.setAttribute('aWeight', new BufferAttribute(weight, 1));
     geometry.setAttribute('aIndex', new BufferAttribute(index, 1));
-    geometry.setAttribute('aEstate', new BufferAttribute(isEstate, 1));
+    geometry.setAttribute('aKind', new BufferAttribute(kind, 1));
 
     const pins = new Points(
       geometry,
@@ -393,6 +354,58 @@ export class TerroirScene extends ChapterBase {
     pins.frustumCulled = false;
     pins.renderOrder = 3;
     this.scene.add(pins);
+  }
+
+  /**
+   * Sets the opening view for this screen: the château at the middle of the
+   * free part of the frame, and the chapters round it, clear of the type.
+   */
+  private layGates(): void {
+    const { x: width, y: height } = this.frame;
+    const phone = width <= 620 || height <= 480;
+    // Centre and radii of the ring, as fractions of the screen.
+    const ring =
+      height <= 480
+        ? { x: 0.66, y: 0.4, rx: 0.27, ry: 0.27 }
+        : phone
+          ? { x: 0.5, y: 0.37, rx: 0.36, ry: 0.2 }
+          : width / height < 8 / 9
+            ? { x: 0.5, y: 0.34, rx: 0.34, ry: 0.2 }
+            : { x: 0.55, y: 0.46, rx: (0.345 * height) / width, ry: 0.3 };
+
+    const chateau = lonLatToScene(CHATEAU.lon, CHATEAU.lat);
+    const eye = new PerspectiveCamera(this.camera.fov, width / height, 0.1, 4000);
+    eye.position.set(0, HOME_ALTITUDE, HOME_ALTITUDE * Math.tan(MathUtils.degToRad(TILT_DEGREES)));
+    eye.lookAt(0, 0, 0);
+    eye.updateMatrixWorld();
+    const onGround = (fx: number, fy: number): Vector3 => {
+      const ray = new Vector3(fx * 2 - 1, 1 - fy * 2, 0.5).unproject(eye).sub(eye.position);
+      return ray
+        .multiplyScalar(-eye.position.y / ray.y)
+        .add(eye.position)
+        .setY(0);
+    };
+
+    const middle = onGround(ring.x, ring.y);
+    this.home.set(chateau.x - middle.x, 0, chateau.z - middle.z);
+    this.gates.forEach((gate, i) => {
+      const angle = MathUtils.degToRad(GATE_ANGLES[i]);
+      gate.position
+        .copy(onGround(ring.x + Math.cos(angle) * ring.rx, ring.y + Math.sin(angle) * ring.ry))
+        .add(this.home);
+    });
+    this.markers.forEach((m, i) => this.pinPositions.setXYZ(i, m.position.x, 0, m.position.z));
+    this.pinPositions.needsUpdate = true;
+  }
+
+  resize(width: number, height: number): void {
+    super.resize(width, height);
+    if (width === this.frame.x && height === this.frame.y) return;
+    const atHome = this.centreTarget.distanceTo(this.home) < 0.5;
+    this.frame.set(width, height);
+    this.uniforms.uNarrow.value = width / height < 0.9 ? 1 : 0;
+    this.layGates();
+    if (atHome) this.centreTarget.copy(this.home);
   }
 
   /** One mote per detection, rising from the recorder that logged it. */
@@ -457,7 +470,9 @@ export class TerroirScene extends ChapterBase {
    * midnight, not at noon.
    */
   private buildPostList(): void {
-    const tally = atlas.stations.map(() => new Map<number, { n: number; sx: number; sy: number }>());
+    const tally = atlas.stations.map(
+      () => new Map<number, { n: number; sx: number; sy: number }>()
+    );
 
     for (let i = 0; i < points.count; i += 1) {
       const station = points.station[i];
@@ -479,7 +494,7 @@ export class TerroirScene extends ChapterBase {
         .map(([species, e]) => ({
           species,
           count: e.n,
-          meanHour: (((Math.atan2(e.sy, e.sx) / (Math.PI * 2)) * 24 + 24) % 24),
+          meanHour: ((Math.atan2(e.sy, e.sx) / (Math.PI * 2)) * 24 + 24) % 24,
           position: new Vector3(),
         }))
         .sort((a, b) => b.count - a.count)
@@ -633,150 +648,162 @@ export class TerroirScene extends ChapterBase {
     this.navigate = go;
   }
 
-  /** The chip under a zone's name: the second touch, which opens it. */
+  /** Which of the place's two instruments is speaking. */
   setMode(id: string): void {
-    if (id !== 'open' || this.focus?.kind !== 'zone') return;
-    const zone = this.zones[this.focus.index];
-    this.focus = null;
-    this.navigate?.(zone.id);
+    const place = this.focus?.kind === 'place' ? this.places[this.focus.index] : null;
+    if (!place || place.station === null) return;
+    if (id === 'heard' && this.trap !== null) {
+      this.dismissCast();
+      this.enterPost(place.station);
+    } else if (id === 'seen' && this.post !== null) {
+      this.post = null;
+      this.postSpecies = null;
+      this.enterTrap(place.camera);
+    }
+  }
+
+  private instruments(active: 'seen' | 'heard'): Readout['modes'] {
+    const place = this.focus?.kind === 'place' ? this.places[this.focus.index] : null;
+    if (!place || place.station === null) return undefined;
+    return [
+      { id: 'seen', label: 'Vus', active: active === 'seen' },
+      { id: 'heard', label: 'Entendus', active: active === 'heard' },
+    ];
   }
 
   private enterTrap(index: number): void {
     const camera = passages.cameras[index];
     const site = lonLatToScene(camera.lon, camera.lat);
-    this.mapAltitude = this.altitudeTarget;
-    this.altitudeTarget = POST_ALTITUDE;
     this.trap = index;
     this.trapSpecies = null;
     this.trapElapsed = 0;
+    this.postOrbit = 0;
+    this.postOrbitTarget = 0;
     this.centreTarget.set(site.x, 0, site.z);
-    this.focus = { kind: 'camera', index };
-    this.buildTrapTheatre(index, site.x, site.z);
+    this.uniforms.uStageAt.value.set(site.x, 0, site.z);
+    this.raiseCast(index, site.x, site.z);
+    this.altitudeTarget = this.stageAltitude;
   }
 
   private leaveTrap(): void {
-    this.trap = null;
-    this.trapSpecies = null;
+    this.dismissCast();
+    this.focus = null;
+    this.centreTarget.copy(this.home);
     this.altitudeTarget = this.mapAltitude;
-    for (const mesh of this.trapTheatre) {
-      this.scene.remove(mesh);
-      mesh.geometry.dispose();
-      (mesh.material as ShaderMaterial).dispose();
-    }
-    this.trapTheatre = [];
-    this.trapCast = [];
   }
 
-  /** Everything this trap saw, staged around it. Built fresh on each dive. */
-  private buildTrapTheatre(index: number, cx: number, cz: number): void {
-    // Who, and how often *here* — counted from the per-event record, because a
-    // species' total is not this camera's total.
-    const byHere = passages.species
-      .map(species => ({ species, here: 0 }))
-      .filter(entry => entry.species.cameras.includes(index));
-    const speciesIndex = new Map(passages.species.map((sp, i) => [i, sp]));
-    const counts = new Map<number, number>();
-    for (let e = 0; e < passages.events.species.length; e += 1) {
-      if (passages.events.camera[e] !== index) continue;
-      counts.set(passages.events.species[e], (counts.get(passages.events.species[e]) ?? 0) + 1);
+  /** Lets the animals go back to the dust they gathered from. */
+  private dismissCast(): void {
+    for (const { creature } of this.cast) {
+      creature.form = 0;
+      creature.formSeconds = 1.6;
+      this.departed.push(creature);
     }
-    for (const entry of byHere) {
-      const i = passages.species.indexOf(entry.species);
-      entry.here = counts.get(i) ?? 0;
+    this.cast = [];
+    this.trap = null;
+    this.trapSpecies = null;
+    if (this.trapSparks) {
+      this.trapSparks.removeFromParent();
+      this.trapSparks.geometry.dispose();
+      (this.trapSparks.material as ShaderMaterial).dispose();
+      this.trapSparks = null;
     }
-    byHere.sort((a, b) => b.here - a.here);
+  }
 
-    // The cast stands in a ring, most-seen first, facing inward at the trap.
-    const R = 1.7;
-    this.trapCast = byHere.map((entry, rank) => {
-      const angle = Math.PI * 0.5 - (rank / byHere.length) * Math.PI * 2;
-      return {
-        species: entry.species,
-        here: entry.here,
-        anchor: new Vector3(cx + Math.cos(angle) * R, 1.05, cz - Math.sin(angle) * R),
-      };
-    });
+  /** Everything this trap saw, called up around it. Built fresh on each dive. */
+  private raiseCast(index: number, cx: number, cz: number): void {
+    // Who, and how many *here* — counted in animals from the per-event record,
+    // because a species' total is not this camera's total and one record can
+    // hold a whole sounder of boar.
+    const here = new Map<number, number>();
+    const { events } = passages;
+    for (let e = 0; e < events.species.length; e += 1) {
+      if (events.camera[e] !== index) continue;
+      here.set(events.species[e], (here.get(events.species[e]) ?? 0) + events.count[e]);
+    }
+    const seen = [...here].map(([i, count]) => ({ species: passages.species[i], count }));
 
-    // -- the figures ---------------------------------------------------------
-    const offset: number[] = [];
-    const centre: number[] = [];
-    const rankAttr: number[] = [];
-    const role: number[] = [];
-    const order: number[] = [];
-    const seed: number[] = [];
-    this.trapCast.forEach((member, rank) => {
-      const shape: FigureId = member.species.kind === 'bird' ? 'songbird' : 'mammal';
-      const built = figure(shape, 170);
-      const scale = 0.6 + Math.min(0.45, Math.log(member.here + 1) / 7);
-      const push = (x: number, y: number, kind: number, o: number, i: number): void => {
-        offset.push(x * scale, y * scale);
-        centre.push(member.anchor.x, member.anchor.y, member.anchor.z);
-        rankAttr.push(rank);
-        role.push(kind);
-        order.push(o);
-        seed.push(hash(rank * 9.31 + i * 0.71));
-      };
-      built.outline.forEach((pt, i) => push(pt.x, pt.y, 0, i / built.outline.length, i));
-      built.detail.forEach((pt, i) => push(pt.x, pt.y, 1, i / built.detail.length, i));
-      // The body: the fill pool stamped four times with a little jitter, so the
-      // creature is a solid painted volume rather than a dotted line — each
-      // point dim on its own, dense enough to sum to flesh under the ramp.
-      built.fill.forEach((pt, i) => {
-        for (let copy = 0; copy < 7; copy += 1) {
-          const jx = (hash(rank * 3.1 + i * 1.7 + copy * 9.3) - 0.5) * 0.2;
-          const jy = (hash(rank * 5.9 + i * 2.3 + copy * 4.1) - 0.5) * 0.2;
-          push(pt.x + jx, pt.y + jy, 2, (i * 7 + copy) / (built.fill.length * 7), i * 7 + copy);
-        }
+    // A group portrait: the tall ones behind, the small ones in front, the
+    // commonest nearest the middle of its row.
+    const narrow = this.frame.x / this.frame.y < 0.9;
+    const crowded = seen.length > 6;
+    const rows = Math.ceil(seen.length / (narrow && !crowded ? 2 : 3));
+    const bulk = (n: string): number => Math.max(beastSize(n).height, beastSize(n).length * 0.78);
+    seen.sort((a, b) => bulk(b.species.scientific) - bulk(a.species.scientific));
+
+    const crowd = seen.length <= 4 ? 1.22 : 1.06;
+    const halfWidth = narrow ? (crowded ? 2.75 : 1.85) : seen.length <= 4 ? 2.5 : 3.3;
+    const aisle = narrow ? 2.15 : 2.35;
+    // The more rows, the higher the seat: from the stalls the back one is hidden.
+    this.stageTilt = rows <= 2 && !narrow ? 67 : Math.max(50, 66 - rows * 3.2);
+    const post = new Vector3(cx, 0.4, cz);
+    let next = 0;
+    this.cast = [];
+    for (let row = 0; row < rows; row += 1) {
+      const size = Math.ceil((seen.length - next) / (rows - row));
+      const line = seen.slice(next, next + size).sort((a, b) => b.count - a.count);
+      next += size;
+      line.forEach((entry, i) => {
+        // Commonest at the centre, then alternately outward.
+        const slot = (i % 2 === 0 ? 1 : -1) * Math.ceil(i / 2) + (size % 2 === 0 ? 0.5 : 0);
+        const gap = Math.min(2.2, (halfWidth * 2) / size);
+        const depth = 0.2 + (row - (rows - 1) / 2) * aisle;
+        // Sizes keep their order and lose their distance: a horse is fifteen
+        // times a robin, and at true scale one of them is not on the screen.
+        const grand = 1.28 * Math.pow(bulk(entry.species.scientific) / 0.6, 0.34) * crowd;
+        const creature = new Creature(entry.species.scientific, {
+          size: grand,
+          touch: this.touch,
+          tint: entry.species.kind === 'bird' ? PALETTE.gold : PALETTE.ember,
+        });
+        creature.object.position.set(cx + slot * gap, 0, cz + depth + (i % 2) * 0.18);
+        creature.setSources([post]);
+        creature.cut(0, 1);
+        creature.form = 0;
+        creature.formSeconds = 1.9;
+        this.scene.add(creature.object);
+        this.cast.push({ species: entry.species, here: entry.count, creature, cue: 0 });
       });
-      // And the ground under it: one huge soft point as a pool of light, so the
-      // animal stands somewhere instead of floating.
-      push(0, -1.32, 3, 0, 0);
-    });
+    }
+    // Most-seen first onto the stage.
+    [...this.cast]
+      .sort((a, b) => b.here - a.here)
+      .forEach((member, i) => {
+        member.cue = 0.55 + i * 0.22;
+      });
 
-    const fig = new BufferGeometry();
-    fig.setAttribute('position', new BufferAttribute(Float32Array.from(centre), 3));
-    fig.setAttribute('aOffset', new BufferAttribute(Float32Array.from(offset), 2));
-    fig.setAttribute('aRank', new BufferAttribute(Float32Array.from(rankAttr), 1));
-    fig.setAttribute('aRole', new BufferAttribute(Float32Array.from(role), 1));
-    fig.setAttribute('aOrder', new BufferAttribute(Float32Array.from(order), 1));
-    fig.setAttribute('aSeed', new BufferAttribute(Float32Array.from(seed), 1));
-    const figures = new Points(
-      fig,
-      new ShaderMaterial({
-        uniforms: this.uniforms,
-        vertexShader: TRAP_FIGURE_VERTEX,
-        fragmentShader: TRAP_FIGURE_FRAGMENT,
-        transparent: true,
-        depthWrite: false,
-        ...ADDITIVE,
-      })
+    // Far enough back that the whole company fits between the type and the menu.
+    const across =
+      Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * (this.frame.x / this.frame.y);
+    const up = Math.tan(MathUtils.degToRad(this.camera.fov) / 2);
+    const lean = Math.cos(MathUtils.degToRad(this.stageTilt));
+    const range = Math.max(
+      (halfWidth + (narrow && crowded ? 0.95 : 0.75)) / (across * (narrow ? 0.92 : 0.58)),
+      ((rows - 1) * aisle * lean + 1.9) / (2 * up * (narrow ? 0.54 : 0.62))
     );
-    figures.frustumCulled = false;
-    figures.renderOrder = 4;
+    this.stageAltitude = clamp(range, 7, 27) * lean;
 
     // -- the passings, on the day's own dial ---------------------------------
-    const sp: number[] = [];
-    const sMinute: number[] = [];
-    const sSeed: number[] = [];
-    for (let e = 0; e < passages.events.species.length; e += 1) {
-      if (passages.events.camera[e] !== index) continue;
-      const count = passages.events.count[e];
-      const who = speciesIndex.get(passages.events.species[e]);
-      for (let c = 0; c < count; c += 1) {
-        const minute = passages.events.minute[e];
+    const where: number[] = [];
+    const night: number[] = [];
+    const seed: number[] = [];
+    for (let e = 0; e < events.species.length; e += 1) {
+      if (events.camera[e] !== index) continue;
+      for (let c = 0; c < events.count[e]; c += 1) {
+        const minute = events.minute[e];
         const angle = Math.PI * 0.5 - (minute / 1440) * Math.PI * 2;
-        const r = 1.35 + hash(e * 3.7 + c) * 0.22;
-        sp.push(cx + Math.cos(angle) * r, 0.06, cz - Math.sin(angle) * r);
+        const r = (narrow ? 2.0 : 3.3) + hash(e * 3.7 + c) * 0.4;
+        where.push(cx + Math.cos(angle) * r, 0.05, cz - Math.sin(angle) * r);
         // Night is 21:00–05:00, the atlas' own convention.
-        sMinute.push(minute >= 1260 || minute < 300 ? 1 : 0);
-        sSeed.push(hash(e * 1.91 + c * 7.3) + (who ? 0 : 0));
+        night.push(minute >= 1260 || minute < 300 ? 1 : 0);
+        seed.push(hash(e * 1.91 + c * 7.3));
       }
     }
     const dial = new BufferGeometry();
-    dial.setAttribute('position', new BufferAttribute(Float32Array.from(sp), 3));
-    dial.setAttribute('aNight', new BufferAttribute(Float32Array.from(sMinute), 1));
-    dial.setAttribute('aSeed', new BufferAttribute(Float32Array.from(sSeed), 1));
-    const sparks = new Points(
+    dial.setAttribute('position', new BufferAttribute(Float32Array.from(where), 3));
+    dial.setAttribute('aNight', new BufferAttribute(Float32Array.from(night), 1));
+    dial.setAttribute('aSeed', new BufferAttribute(Float32Array.from(seed), 1));
+    this.trapSparks = new Points(
       dial,
       new ShaderMaterial({
         uniforms: this.uniforms,
@@ -787,21 +814,16 @@ export class TerroirScene extends ChapterBase {
         ...ADDITIVE,
       })
     );
-    sparks.frustumCulled = false;
-    sparks.renderOrder = 3;
-
-    this.trapTheatre = [figures, sparks];
-    this.scene.add(figures, sparks);
+    this.trapSparks.frustumCulled = false;
+    this.trapSparks.renderOrder = 3;
+    this.scene.add(this.trapSparks);
   }
 
-  private pickTrapFigure(ndcX: number, ndcY: number): number | null {
+  private pickCast(ndcX: number, ndcY: number): number | null {
     let best: number | null = null;
-    // Generous: a silhouette is a hand-sized target, not a pin.
-    let bestDistance = 0.24;
-    this.trapCast.forEach((member, i) => {
-      this.probe.copy(member.anchor).project(this.camera);
-      if (this.probe.z > 1) return;
-      const distance = Math.hypot(this.probe.x - ndcX, this.probe.y - ndcY);
+    let bestDistance = 1;
+    this.cast.forEach(({ creature }, i) => {
+      const distance = creature.hit(ndcX, ndcY, this.camera);
       if (distance < bestDistance) {
         bestDistance = distance;
         best = i;
@@ -813,21 +835,21 @@ export class TerroirScene extends ChapterBase {
   private enterPost(index: number): void {
     const station = atlas.stations[index];
     const site = lonLatToScene(station.lon, station.lat);
-    this.mapAltitude = this.altitudeTarget;
     this.altitudeTarget = POST_ALTITUDE;
     this.post = index;
     this.postSpecies = null;
     this.postOrbit = 0;
     this.postOrbitTarget = 0;
     this.centreTarget.set(site.x, 0, site.z);
-    this.focus = { kind: 'station', index };
   }
 
   /** Back up to the map, to the altitude it was left at. */
   private leavePost(): void {
     this.post = null;
     this.postSpecies = null;
-    this.altitudeTarget = Math.max(this.mapAltitude, HOME_ALTITUDE * 0.8);
+    this.focus = null;
+    this.centreTarget.copy(this.home);
+    this.altitudeTarget = this.mapAltitude;
   }
 
   private pickFilament(ndcX: number, ndcY: number): number | null {
@@ -846,7 +868,10 @@ export class TerroirScene extends ChapterBase {
       const dx = topX - this.probe.x;
       const dy = topY - this.probe.y;
       const lengthSq = dx * dx + dy * dy;
-      const t = lengthSq < 1e-9 ? 0 : clamp(((ndcX - this.probe.x) * dx + (ndcY - this.probe.y) * dy) / lengthSq, 0, 1);
+      const t =
+        lengthSq < 1e-9
+          ? 0
+          : clamp(((ndcX - this.probe.x) * dx + (ndcY - this.probe.y) * dy) / lengthSq, 0, 1);
       const distance = Math.hypot(this.probe.x + dx * t - ndcX, this.probe.y + dy * t - ndcY);
       if (distance < bestDistance) {
         bestDistance = distance;
@@ -871,8 +896,11 @@ export class TerroirScene extends ChapterBase {
     this.postOrbit = 0;
     this.postOrbitTarget = 0;
     this.mapAltitude = HOME_ALTITUDE;
-    const chateau = lonLatToScene(CHATEAU.lon, CHATEAU.lat);
-    this.centreTarget.set(chateau.x, 0, chateau.z + 2.2);
+    this.dismissCast();
+    this.stageStrength = 0;
+    this.leaving = null;
+    this.centreTarget.copy(this.home);
+    this.centre.copy(this.home);
     this.altitude = HOME_ALTITUDE * 2.4;
     this.altitudeTarget = HOME_ALTITUDE;
   }
@@ -883,13 +911,17 @@ export class TerroirScene extends ChapterBase {
     this.uniforms.uReveal.value = damp(this.uniforms.uReveal.value, 1, 1.0, ctx.delta);
 
     for (const tap of ctx.pointer.consumeTaps()) {
+      if (this.leaving) continue;
       if (this.trap !== null) {
-        // Inside the trap theatre a silhouette is a species; anything else is
-        // the way back up to the map.
-        const hit = this.pickTrapFigure(tap.ndc.x, tap.ndc.y);
+        // Among the animals, an animal is itself and anything else is the way
+        // back up to the map.
+        const hit = this.pickCast(tap.ndc.x, tap.ndc.y);
         if (hit !== null) {
           this.trapSpecies = this.trapSpecies === hit ? null : hit;
-          speciesSelection.set(this.trapSpecies === null ? null : this.trapCast[hit].species.fr);
+          speciesSelection.set(this.trapSpecies === null ? null : this.cast[hit].species.fr);
+        } else if (this.trapSpecies !== null) {
+          this.trapSpecies = null;
+          speciesSelection.clear();
         } else {
           speciesSelection.clear();
           this.leaveTrap();
@@ -903,7 +935,9 @@ export class TerroirScene extends ChapterBase {
         if (filament !== null) {
           this.postSpecies = this.postSpecies === filament ? null : filament;
           const entry = this.postList[this.post][filament];
-          speciesSelection.set(this.postSpecies === null ? null : atlas.species[entry.species].name);
+          speciesSelection.set(
+            this.postSpecies === null ? null : atlas.species[entry.species].name
+          );
         } else {
           // Anything that is not a filament is the way out. Holding a species
           // and letting it go is the same filament twice, so this rule costs
@@ -918,42 +952,87 @@ export class TerroirScene extends ChapterBase {
 
       const hit = this.pick(tap.ndc.x, tap.ndc.y);
       this.focus = sameFocus(hit, this.focus) ? null : hit;
-      if (this.focus) {
-        const marker = this.markers.find(m => sameFocus(m.focus, this.focus));
-        if (marker) {
-          this.centreTarget.set(marker.position.x, 0, marker.position.z + this.altitudeTarget * 0.06);
-          this.altitudeTarget = this.focus.kind === 'chateau' ? 11 : 13;
-        }
-        // A recorder is not a pin on a map, it is a place that listened: touching
-        // one flies down to it and opens its own record on the ground it stands
-        // on.
-        if (this.focus.kind === 'station') this.enterPost(this.focus.index);
-        if (this.focus.kind === 'camera') this.enterTrap(this.focus.index);
+      if (this.focus?.kind === 'chateau') {
+        const chateau = lonLatToScene(CHATEAU.lon, CHATEAU.lat);
+        this.centreTarget.set(chateau.x, 0, chateau.z + 0.8);
+        this.altitudeTarget = 13;
+      } else if (this.focus?.kind === 'place') {
+        // A place is not a pin on a map: touching one flies down to it and
+        // calls up what was there.
+        this.mapAltitude = HOME_ALTITUDE;
+        this.enterTrap(this.places[this.focus.index].camera);
+      } else if (this.focus?.kind === 'gate') {
+        // Straight through. One touch opens a chapter, and the fall toward the
+        // circle is the door.
+        const gate = this.gates[this.focus.index];
+        this.leaving = gate.id;
+        this.leavingFor = 0;
+        this.centreTarget.copy(gate.position);
+        this.altitudeTarget = MIN_ALTITUDE;
       }
     }
 
-    this.handleNavigation(ctx);
-
-    if (this.trap !== null) {
-      this.trapElapsed += ctx.delta;
-      this.uniforms.uTrapTime.value = this.trapElapsed;
-      this.uniforms.uTrapSel.value = this.trapSpecies ?? -1;
-      this.camera.getWorldDirection(this.probe);
-      this.uniforms.uFigRight.value.set(-this.probe.z, 0, this.probe.x).normalize();
-      this.uniforms.uFigUp.value
-        .crossVectors(this.probe, this.uniforms.uFigRight.value)
-        .normalize()
-        .negate();
+    if (this.leaving) {
+      this.leavingFor += ctx.delta;
+      if (this.leavingFor > GATE_SECONDS) {
+        const id = this.leaving;
+        this.leaving = null;
+        this.focus = null;
+        this.navigate?.(id);
+      }
+    } else {
+      this.handleNavigation(ctx);
     }
+    this.updateCast(ctx);
 
     this.focusStrength = damp(this.focusStrength, this.focus ? 1 : 0, 2.4, ctx.delta);
-    this.uniforms.uFocus.value =
-      this.focus?.kind === 'station' ? this.focus.index : this.focus?.kind === 'chateau' ? 5 : -1;
+    this.uniforms.uFocus.value = this.post ?? -1;
+    this.uniforms.uPicked.value = this.focus
+      ? this.markers.findIndex(m => sameFocus(m.focus, this.focus))
+      : -1;
     this.uniforms.uFocusStrength.value = this.focusStrength;
 
     this.updateCamera(ctx);
     this.updateOverlayAnchors(ctx);
     this.refreshReadout();
+  }
+
+  /** Cues, light and the turn of every head on the stage. */
+  private updateCast(ctx: FrameContext): void {
+    if (this.trap !== null) {
+      this.trapElapsed += ctx.delta;
+      this.uniforms.uTrapTime.value = this.trapElapsed;
+      const site = this.uniforms.uStageAt.value;
+      if (this.trapSpecies === null) {
+        this.centreTarget.set(site.x, 0, site.z);
+      } else {
+        const held = this.cast[this.trapSpecies].creature.object.position;
+        this.centreTarget.set(held.x, 0, held.z + 0.2);
+      }
+    }
+    const front =
+      this.trapSpecies === null
+        ? null
+        : this.cast[this.trapSpecies].creature.object.position.z + 0.5;
+    this.cast.forEach((member, i) => {
+      const { creature } = member;
+      const held = this.trapSpecies === i;
+      // Holding one lets the others fall back to bronze behind it, and whoever
+      // was standing in front of it goes back to the post until it is let go.
+      const inTheWay = front !== null && !held && creature.object.position.z > front;
+      creature.form = this.trapElapsed > member.cue && !inTheWay ? 1 : 0;
+      creature.wake = this.trapSpecies === null || held ? 1 : 0;
+      creature.wakeSeconds = held ? 1.6 : 1.1;
+      creature.light = this.trapSpecies === null || held ? 1 : 0.55;
+      if (!held) creature.face(this.camera, ctx.time, ctx.delta);
+      creature.update(ctx.time, ctx.delta);
+    });
+    for (let i = this.departed.length - 1; i >= 0; i -= 1) {
+      this.departed[i].update(ctx.time, ctx.delta);
+      if (this.departed[i].formed > 0) continue;
+      this.departed[i].dispose();
+      this.departed.splice(i, 1);
+    }
   }
 
   /**
@@ -968,14 +1047,15 @@ export class TerroirScene extends ChapterBase {
     // Inside a post the map's gestures would make no sense: there is nowhere to
     // pan to. A drag walks around the instrument instead, and a pinch changes
     // how close the visitor stands to it.
-    if (this.post !== null) {
+    if (this.post !== null || this.trap !== null) {
+      const base = this.post !== null ? POST_ALTITUDE : this.stageAltitude;
       if (active.length >= 2) {
         const separation = active[0].ndc.distanceTo(active[1].ndc);
         if (this.pinchPrevious > 0.001 && separation > 0.001) {
           this.altitudeTarget = clamp(
             this.altitudeTarget * (this.pinchPrevious / separation),
-            POST_ALTITUDE * 0.55,
-            POST_ALTITUDE * 2.4
+            base * 0.55,
+            base * (this.post !== null ? 2.4 : 1.25)
           );
         }
         this.pinchPrevious = separation;
@@ -985,8 +1065,8 @@ export class TerroirScene extends ChapterBase {
         if (wheel !== 0) {
           this.altitudeTarget = clamp(
             this.altitudeTarget * Math.pow(0.86, wheel),
-            POST_ALTITUDE * 0.55,
-            POST_ALTITUDE * 2.4
+            base * 0.55,
+            base * (this.post !== null ? 2.4 : 1.25)
           );
         }
         const drag = ctx.pointer.dragWithInertia;
@@ -1066,32 +1146,74 @@ export class TerroirScene extends ChapterBase {
     // down and the tilt comes up with it, so the visitor watches the ground rise
     // instead of arriving somewhere new. One damping, not two — easing a target
     // that is itself being eased turns a two-second fall into a ten-second one.
-    this.altitude = damp(this.altitude, this.altitudeTarget, this.post === null ? 2.2 : 2.6, ctx.delta);
+    // Holding one animal steps the camera in on it without touching the
+    // altitude the visitor may have set by hand.
+    const closer = this.trapSpecies === null ? 1 : 0.56;
+    this.altitude = damp(
+      this.altitude,
+      this.altitudeTarget * closer,
+      this.post === null ? 2.2 : 2.6,
+      ctx.delta
+    );
     this.centre.lerp(this.centreTarget, 1 - Math.exp(-2.6 * ctx.delta));
     this.postStrength = damp(this.postStrength, this.post === null ? 0 : 1, 2.2, ctx.delta);
+    this.stageStrength = damp(
+      this.stageStrength,
+      this.trap === null ? 0 : 1,
+      this.trap === null ? 3.2 : 1.9,
+      ctx.delta
+    );
     this.postOrbit = damp(this.postOrbit, this.postOrbitTarget, 3.0, ctx.delta);
-    this.postSelectStrength = damp(this.postSelectStrength, this.postSpecies === null ? 0 : 1, 3, ctx.delta);
+    this.postSelectStrength = damp(
+      this.postSelectStrength,
+      this.postSpecies === null ? 0 : 1,
+      3,
+      ctx.delta
+    );
 
     // A very slow drift, so an untouched panel is never quite still.
     const driftX = Math.sin(ctx.time * 0.045) * this.altitude * 0.012;
     const driftZ = Math.cos(ctx.time * 0.037) * this.altitude * 0.012;
 
     const eased = this.postStrength * this.postStrength * (3 - 2 * this.postStrength);
-    const tilt = MathUtils.degToRad(MathUtils.lerp(TILT_DEGREES, POST_TILT_DEGREES, eased));
+    const staged = this.stageStrength * this.stageStrength * (3 - 2 * this.stageStrength);
+    const tilt = MathUtils.degToRad(
+      MathUtils.lerp(MathUtils.lerp(TILT_DEGREES, POST_TILT_DEGREES, eased), this.stageTilt, staged)
+    );
     const back = this.altitude * Math.tan(tilt);
     // The post turns; the map does not, so its offset stays due south of centre.
-    const swing = this.postOrbit * eased;
+    const swing = this.postOrbit * Math.max(eased, staged);
 
     this.camera.position.set(
-      this.centre.x + Math.sin(swing) * back + driftX + ctx.pointer.centroid.x * this.altitude * 0.02,
+      this.centre.x +
+        Math.sin(swing) * back +
+        driftX +
+        ctx.pointer.centroid.x * this.altitude * 0.02,
       this.altitude,
-      this.centre.z + Math.cos(swing) * back + driftZ - ctx.pointer.centroid.y * this.altitude * 0.02
+      this.centre.z +
+        Math.cos(swing) * back +
+        driftZ -
+        ctx.pointer.centroid.y * this.altitude * 0.02
     );
     // Looking a little above the ground inside a post, so the filaments stand in
     // the frame rather than pointing out of the top of it.
-    this.camera.lookAt(this.centre.x, 1.4 * eased, this.centre.z);
+    const held = this.trapSpecies === null ? null : this.cast[this.trapSpecies].creature;
+    // The wall has its type on the left, so the company stands a little right
+    // of centre; a phone has it below, so there it stands a little high.
+    const narrow = ctx.aspect < 0.9;
+    const across =
+      Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * (this.altitude / Math.cos(tilt));
+    const aside = (narrow ? 0 : -0.07 * ctx.aspect) * across * staged;
+    this.stageLook = damp(this.stageLook, held ? held.height * 0.5 : 0.62, 2.4, ctx.delta);
+    this.camera.lookAt(
+      this.centre.x + Math.cos(swing) * aside,
+      (narrow ? -0.7 : 0.7) * eased +
+        (this.stageLook - (narrow ? 0.24 * across : 0.03 * across)) * staged,
+      this.centre.z - Math.sin(swing) * aside
+    );
 
     this.uniforms.uAltitude.value = this.altitude;
+    this.uniforms.uStage.value = this.stageStrength;
     this.uniforms.uPost.value = this.post ?? -1;
     this.uniforms.uPostStrength.value = this.postStrength;
     this.uniforms.uPostSpecies.value = this.postSpecies ?? -1;
@@ -1100,11 +1222,17 @@ export class TerroirScene extends ChapterBase {
 
   private pick(ndcX: number, ndcY: number): Focus {
     let best: Focus = null;
-    let bestDistance = TAP_RADIUS;
+    // Measured in pixels. Normalised coordinates are not square, and on a phone
+    // the same number that is generous down the screen is a hair across it.
+    const { x: width, y: height } = this.frame;
+    let bestDistance = Math.max(TAP_PIXELS, height * 0.045);
     for (const marker of this.markers) {
       this.probe.copy(marker.position).project(this.camera);
       if (this.probe.z > 1) continue;
-      const distance = Math.hypot(this.probe.x - ndcX, this.probe.y - ndcY);
+      const distance = Math.hypot(
+        ((this.probe.x - ndcX) * width) / 2,
+        ((this.probe.y - ndcY) * height) / 2
+      );
       if (distance < bestDistance) {
         bestDistance = distance;
         best = marker.focus;
@@ -1115,6 +1243,14 @@ export class TerroirScene extends ChapterBase {
 
   /** Screen anchor for the selected marker, and the scale bar length. */
   private updateOverlayAnchors(ctx: FrameContext): void {
+    this.camera.updateMatrixWorld();
+    this.updatePins(ctx.delta);
+    this.updateLabels();
+    if (this.trap !== null) {
+      this.marker = undefined;
+      this.scale = undefined;
+      return;
+    }
     // Inside a post the marker belongs to the filament being held, not to the
     // recorder the camera is already standing on.
     if (this.post !== null) {
@@ -1139,13 +1275,103 @@ export class TerroirScene extends ChapterBase {
     this.updateScaleBar(ctx);
   }
 
+  /**
+   * Six of the eight places are down the valley, off the bottom of the opening
+   * view — among them the two that saw the most. Their circles wait along the
+   * lower edge, in order from west to east, and slide home when the map is
+   * dragged to them.
+   */
+  private updatePins(delta: number): void {
+    const narrow = this.frame.x / this.frame.y < 0.9;
+    const margin = narrow ? 0.1 : 0.05;
+    const left = narrow ? 0.09 : 0.37;
+    const right = narrow ? 0.91 : 0.76;
+    const top = narrow ? 0.13 : 0.08;
+    const bottom = narrow ? 0.63 : 0.845;
+    const row: Place[] = [];
+    const wanted = this.places.map(place => {
+      this.probe.copy(place.site).project(this.camera);
+      const x = (this.probe.x + 1) / 2;
+      const y = (1 - this.probe.y) / 2;
+      place.beyond = this.probe.z > 1 || y > bottom || y < top || x < 0.02 || x > 0.98;
+      if (place.beyond && y > bottom) row.push(place);
+      return new Vector2(clamp(x, margin, 1 - margin), clamp(y, top, bottom));
+    });
+    row.sort((a, b) => a.site.x - b.site.x);
+    row.forEach((place, i) => {
+      const t = row.length > 1 ? i / (row.length - 1) : 0.5;
+      const span = Math.min(1, ((row.length - 1) * (narrow ? 0.164 : 0.078)) / (right - left));
+      wanted[this.places.indexOf(place)].set(
+        MathUtils.lerp(left, right, 0.5 + (t - 0.5) * span),
+        bottom
+      );
+    });
+    this.places.forEach((place, i) => {
+      if (place.pin.x < 0) place.pin.copy(wanted[i]);
+      const rate = place.beyond ? 7 : 26;
+      place.pin.x = damp(place.pin.x, wanted[i].x, rate, delta);
+      place.pin.y = damp(place.pin.y, wanted[i].y, rate, delta);
+      const at = this.markers[i].position;
+      this.probe
+        .set(place.pin.x * 2 - 1, 1 - place.pin.y * 2, 0.5)
+        .unproject(this.camera)
+        .sub(this.camera.position);
+      if (this.probe.y < 0)
+        at.copy(this.camera.position).addScaledVector(
+          this.probe,
+          -this.camera.position.y / this.probe.y
+        );
+      else at.copy(place.site);
+      this.pinPositions.setXYZ(i, at.x, 0, at.z);
+    });
+    this.pinPositions.needsUpdate = true;
+  }
+
+  /**
+   * Names, written where the things are. On the map each circle says what it
+   * is; on a stage each animal says who it is and how many came.
+   */
+  private updateLabels(): void {
+    this.labels.length = 0;
+    const put = (text: string, at: Vector3, drop: number, strong: boolean): void => {
+      this.probe.copy(at).project(this.camera);
+      if (this.probe.z > 1 || Math.abs(this.probe.x) > 1.05 || Math.abs(this.probe.y) > 1.05)
+        return;
+      this.labels.push({
+        text,
+        x: (this.probe.x + 1) / 2,
+        y: (1 - this.probe.y) / 2 + drop,
+        strong,
+      });
+    };
+    if (this.trap !== null) {
+      this.cast.forEach(({ species, here, creature }, i) => {
+        if (creature.formed < 0.7 || (this.trapSpecies !== null && this.trapSpecies !== i)) return;
+        if (this.trapSpecies === null)
+          put(`${species.fr} · ${here}`, creature.object.position, 0.022, true);
+      });
+    } else if (this.post === null && !this.leaving && this.altitude < HOME_ALTITUDE * 1.35) {
+      for (const m of this.markers) {
+        const place = m.focus?.kind === 'place' ? this.places[m.focus.index] : null;
+        put(
+          place?.beyond && place.pin.y > 0.5 ? `${m.label} ↓` : m.label,
+          m.position,
+          0.036,
+          m.kind > 1
+        );
+      }
+    }
+  }
+
   /** A round number of metres, at its true length on screen. */
   private updateScaleBar(ctx: FrameContext): void {
     // Measured at the point the camera is looking at, along the distance to it
     // rather than straight down. Overhead the two are the same; leaning in at a
     // post they are not, and a scale bar that quietly assumes a plan view would
     // be reporting a third of the distance it draws.
-    const tilt = MathUtils.degToRad(MathUtils.lerp(TILT_DEGREES, POST_TILT_DEGREES, this.postStrength));
+    const tilt = MathUtils.degToRad(
+      MathUtils.lerp(TILT_DEGREES, POST_TILT_DEGREES, this.postStrength)
+    );
     const range = this.altitude / Math.cos(tilt);
     // The bar is drawn at its true length, so it has to stay short enough to sit
     // in the masthead: a round step near a twelfth of the screen width.
@@ -1160,18 +1386,17 @@ export class TerroirScene extends ChapterBase {
   // ---------------------------------------------------------------- readout --
 
   private refreshReadout(): void {
+    const gate = this.focus?.kind === 'gate' ? this.focus.index : null;
     const key =
       this.trap !== null
         ? `trap-${this.trap}-${this.trapSpecies ?? 'all'}`
         : this.post !== null
-        ? `post-${this.post}-${this.postSpecies ?? 'all'}`
-        : !this.focus
-          ? 'overview'
-          : this.focus.kind === 'chateau'
-            ? 'chateau'
-            : this.focus.kind === 'zone'
-              ? `zone-${this.focus.index}`
-              : `station-${this.focus.index}`;
+          ? `post-${this.post}-${this.postSpecies ?? 'all'}`
+          : gate !== null
+            ? `gate-${gate}`
+            : this.focus?.kind === 'chateau'
+              ? 'chateau'
+              : 'overview';
     if (key !== this.readoutKey) {
       this.readoutKey = key;
       this.cachedReadout =
@@ -1180,17 +1405,16 @@ export class TerroirScene extends ChapterBase {
             ? this.trapReadout(this.trap)
             : this.trapSpeciesReadout(this.trapSpecies)
           : this.post !== null
-          ? this.postSpecies === null
-            ? this.postReadout(this.post)
-            : this.postSpeciesReadout(this.post, this.postSpecies)
-          : !this.focus
-            ? this.overviewReadout()
-            : this.focus.kind === 'chateau'
-              ? this.chateauReadout()
-              : this.focus.kind === 'zone'
-                ? this.zoneReadout(this.focus.index)
-                : this.stationReadout(this.focus.index);
+            ? this.postSpecies === null
+              ? this.postReadout(this.post)
+              : this.postSpeciesReadout(this.post, this.postSpecies)
+            : gate !== null
+              ? this.gateReadout(gate)
+              : this.focus?.kind === 'chateau'
+                ? this.chateauReadout()
+                : this.overviewReadout();
     }
+    this.cachedReadout.labels = this.labels;
     this.cachedReadout.marker = this.marker;
     this.cachedReadout.scale = this.scale;
     return;
@@ -1202,7 +1426,8 @@ export class TerroirScene extends ChapterBase {
     return {
       eyebrow: 'Piège photo',
       title: camera.code,
-      body: 'Touchez une silhouette.',
+      body: 'Touchez un animal.',
+      modes: this.instruments('seen'),
       stats: [
         { label: 'Passages', value: String(camera.total) },
         { label: 'Espèces', value: String(camera.species) },
@@ -1215,11 +1440,10 @@ export class TerroirScene extends ChapterBase {
   }
 
   private trapSpeciesReadout(member: number): Readout {
-    const cast = this.trapCast[member];
+    const cast = this.cast[member];
     return {
-      eyebrow: cast.species.kind === 'bird' ? 'Oiseau' : 'Mammifère',
+      eyebrow: `${cast.species.kind === 'bird' ? 'Oiseau' : 'Mammifère'} · ${cast.species.scientific}`,
       title: cast.species.fr,
-      body: `${cast.species.scientific}.`,
       stats: [
         { label: 'Ici', value: String(cast.here) },
         { label: 'Partout', value: String(cast.species.count) },
@@ -1232,27 +1456,17 @@ export class TerroirScene extends ChapterBase {
     };
   }
 
-  /** A chapter standing on the estate: what it is, and the way in. */
-  private zoneReadout(index: number): Readout {
-    const zone = this.zones[index];
-    return {
-      eyebrow: 'Sur le domaine',
-      title: zone.label,
-      body: zone.note,
-      modes: [{ id: 'open', label: `Ouvrir · ${zone.label}`, active: false }],
-      accent: PALETTE.bone,
-      source: `Every1Counts & BirdNET · imagerie ${basemap.attribution}`,
-    };
+  /** Shown for the second it takes to fall through a gate. */
+  private gateReadout(index: number): Readout {
+    const chapter = CHAPTERS.find(c => c.id === this.gates[index].id);
+    return { eyebrow: 'Sur le domaine', title: chapter?.name, accent: PALETTE.bone };
   }
 
   private overviewReadout(): Readout {
     return {
       eyebrow: 'Chapitre I',
       title: 'Terroir',
-      body:
-        'Cinq points d’écoute sur le domaine. Les deux plus riches se tiennent aux ' +
-        'étangs du parc, à deux pas du château — c’est de là que viennent les hérons, ' +
-        'les butors et les marouettes.',
+      body: 'Chaque cercle est un lieu : touchez-le, et ceux qui y sont passés reviennent.',
       stats: [
         { label: 'Stations', value: String(atlas.meta.stationCount) },
         { label: 'Détections', value: atlas.meta.total.toLocaleString('fr-FR') },
@@ -1268,7 +1482,10 @@ export class TerroirScene extends ChapterBase {
     const nearest = [...atlas.stations]
       .map(s => {
         const p = lonLatToScene(s.lon, s.lat);
-        return { station: s, distance: Math.hypot(p.x - chateau.x, p.z - chateau.z) * METRES_PER_UNIT };
+        return {
+          station: s,
+          distance: Math.hypot(p.x - chateau.x, p.z - chateau.z) * METRES_PER_UNIT,
+        };
       })
       .sort((a, b) => a.distance - b.distance)[0];
 
@@ -1278,35 +1495,17 @@ export class TerroirScene extends ChapterBase {
       body:
         `Le domaine et ses deux étangs. La station ${nearest.station.code.toUpperCase()}, à ` +
         `${Math.round(nearest.distance / 10) * 10} m d’ici, a enregistré plus de détections que ` +
-        `toutes les autres réunies.`,
+        `n’importe quelle autre.`,
       stats: [
-        { label: 'Altitude', value: `${Math.round(elevationAtLonLat(CHATEAU.lon, CHATEAU.lat))} m` },
+        {
+          label: 'Altitude',
+          value: `${Math.round(elevationAtLonLat(CHATEAU.lon, CHATEAU.lat))} m`,
+        },
         { label: 'Station la plus proche', value: nearest.station.code.toUpperCase() },
         { label: 'Ses détections', value: nearest.station.total.toLocaleString('fr-FR') },
         { label: 'Ses espèces', value: String(nearest.station.species) },
       ],
       accent: PALETTE.bone,
-      source: `Every1Counts & BirdNET · imagerie ${basemap.attribution}`,
-    };
-  }
-
-  private stationReadout(index: number): Readout {
-    const station = atlas.stations[index];
-    const top = speciesAtStation(index, 4);
-    const elevation = Math.round(elevationAtLonLat(station.lon, station.lat));
-
-    return {
-      eyebrow: `Station ${station.code.toUpperCase()} · ${elevation} m`,
-      title: `${station.total.toLocaleString('fr-FR')} détections`,
-      body: top.length > 0 ? `Espèces dominantes : ${top.map(s => s.name).join(' · ')}.` : undefined,
-      stats: [
-        { label: 'Espèces', value: String(station.species) },
-        { label: 'Altitude', value: `${elevation} m` },
-        { label: 'Latitude', value: `${station.lat.toFixed(4)}°N` },
-        { label: 'Longitude', value: `${station.lon.toFixed(4)}°E` },
-      ],
-      spark: normalise(station.hourly),
-      accent: PALETTE.gold,
       source: `Every1Counts & BirdNET · imagerie ${basemap.attribution}`,
     };
   }
@@ -1324,10 +1523,8 @@ export class TerroirScene extends ChapterBase {
     return {
       eyebrow: `Poste d’écoute ${station.code.toUpperCase()} · ${elevation} m`,
       title: `${station.total.toLocaleString('fr-FR')} détections`,
-      body:
-        `Chaque filament est une espèce entendue ici, dressée à l’heure où elle chante ; ` +
-        `les rayons au sol sont les vingt-quatre heures de cette station. ` +
-        `Touchez un filament, ou le sol autour pour remonter à la carte.`,
+      modes: this.instruments('heard'),
+      body: 'Chaque filament est une voix entendue ici, dressée à l’heure où elle chante. Touchez-en un.',
       stats: [
         { label: 'Espèces', value: String(station.species) },
         { label: 'Heure de pointe', value: `${String(peak).padStart(2, '0')}:00` },
@@ -1390,7 +1587,7 @@ export class TerroirScene extends ChapterBase {
 function sameFocus(a: Focus, b: Focus): boolean {
   if (!a || !b) return false;
   if (a.kind !== b.kind) return false;
-  return a.kind === 'station' && b.kind === 'station' ? a.index === b.index : true;
+  return 'index' in a && 'index' in b ? a.index === b.index : true;
 }
 
 function createUniforms(touch: TouchUniforms) {
@@ -1404,10 +1601,6 @@ function createUniforms(touch: TouchUniforms) {
     uPostStrength: { value: 0 },
     uPostSpecies: { value: -1 },
     uPostSelect: { value: 0 },
-    uMap: { value: loadLayerTexture(basemap.context) },
-    uDetail: { value: loadLayerTexture(basemap.detail) },
-    uMapMin: { value: new Vector2(mapExtent.minX, mapExtent.minZ) },
-    uMapSize: { value: new Vector2(mapExtent.width, mapExtent.depth) },
     uStations: {
       value: atlas.stations.map(s => {
         const p = lonLatToScene(s.lon, s.lat);
@@ -1418,10 +1611,12 @@ function createUniforms(touch: TouchUniforms) {
     uGold: { value: color(PALETTE.gold) },
     uBone: { value: color(PALETTE.bone) },
     uWine: { value: color(PALETTE.wine) },
+    uEmber: { value: color(PALETTE.ember) },
     uTrapTime: { value: 0 },
-    uTrapSel: { value: -1 },
-    uFigRight: { value: new Vector3(1, 0, 0) },
-    uFigUp: { value: new Vector3(0, 1, 0) },
+    uPicked: { value: -1 },
+    uNarrow: { value: 0 },
+    uStage: { value: 0 },
+    uStageAt: { value: new Vector3() },
     uDusk: { value: color(PALETTE.dusk) },
     ...touch,
   };
@@ -1585,7 +1780,7 @@ void main(){
   vec2 uv = gl_PointCoord - 0.5;
   float d = length(uv) * 2.0;
   float core = 1.0 - smoothstep(0.0, 0.58, d);
-  float halo = exp(-d * 2.7) * 0.5;
+  float halo = exp(-d * 2.7) * 0.5 * (1.0 - smoothstep(0.6, 1.0, d));
   float ring = (1.0 - smoothstep(0.03, 0.09, abs(d - 0.8))) * vHeld * 0.6;
 
   float a = (core + halo + ring) * vAlpha;
@@ -1615,133 +1810,82 @@ float focusFade(float index){
 }
 `;
 
-const MAP_VERTEX = /* glsl */ `
-attribute vec2 aDetailUv;
-varying vec2 vUv;
-varying vec2 vDetailUv;
-varying vec3 vWorld;
-
-void main(){
-  vUv = uv;
-  vDetailUv = aDetailUv;
-  vWorld = position;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`;
-
-const MAP_FRAGMENT = /* glsl */ `
-uniform sampler2D uMap;
-uniform sampler2D uDetail;
+const GROUND_PARS = /* glsl */ `
 uniform float uTime;
-uniform float uReveal;
 uniform float uAltitude;
-uniform vec2 uMapMin;
-uniform vec2 uMapSize;
+uniform float uStage;
+uniform float uPostStrength;
+uniform vec3 uStageAt;
 uniform vec3 uGold;
 uniform vec3 uBone;
-uniform vec3 uWine;
-varying vec2 vUv;
-varying vec2 vDetailUv;
-varying vec3 vWorld;
 
 ${SIMPLEX3}
-${RAMP3}
 ${STATION_FIELD}
 ${TOUCH_UNIFORMS}
 ${RIPPLE_UNIFORMS}
+`;
 
-/** sRGB to linear; a raw ShaderMaterial gets no automatic conversion. */
-vec3 toLinear(vec3 c){
-  vec3 cutoff = step(c, vec3(0.04045));
-  return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, cutoff);
-}
-
-void main(){
-  // Two levels of the same imagery. The sharp one only covers the station
-  // corridor, so it is laid over the wide one and feathered out at its own
-  // edges — the seam is the one place the two disagree, and thirty metres of
-  // crossfade is enough to hide it at every altitude the camera can reach.
-  vec3 wide = toLinear(texture2D(uMap, vUv).rgb);
-  vec2 e = min(vDetailUv, 1.0 - vDetailUv);
-  float inDetail = smoothstep(0.0, 0.012, min(e.x, e.y));
-  vec3 photo = mix(wide, toLinear(texture2D(uDetail, clamp(vDetailUv, 0.0, 1.0)).rgb), inDetail);
-
-  // Graded into the piece rather than shown raw: desaturated, darkened, and
-  // pushed toward the cellar palette so the markers and motes are the only
-  // saturated things on screen. The land still reads; it just stops competing.
-  float luma = dot(photo, vec3(0.2126, 0.7152, 0.0722));
-  // Held to a warm, slightly desaturated version of itself: the ground has to
-  // stay legible — this is a map, and the map is the subject — while leaving the
-  // saturated end of the range to the markers and the detections.
-  vec3 graded = mix(vec3(luma), photo, 0.62);
-  graded = mix(graded, graded * mix(uWine * 1.4, uGold, luma) * 1.3, 0.34);
-
-  // Painted, not posterised. The luminance is walked along three colours of the
-  // cellar palette with softly banded, noise-wobbled edges — so the estate is
-  // rendered in the piece's own hand while keeping the vineyard rows and the
-  // treeline that make it recognisable as this place. The ramp is bounded by
-  // the two colours it is given, which is what makes it safe: it cannot blow
-  // the map out and it cannot crush it to black.
-  float band = clamp(luma * 2.3, 0.0, 1.0);
-  float wobble = snoise(vec3(vWorld.xz * 0.24, 4.7)) * 0.07;
-  // Deep shade, a restrained middle, hot gold at the top — and a contrast lift
-  // after the mix. The first pass of this wash was pale: mid and lit sat too
-  // close together and the whole estate read as fog.
-  vec3 painted = ramp3(band, vec3(0.014, 0.010, 0.028), mix(uBone, uWine, 0.55) * 0.33, uGold * 1.5, 0.17, wobble);
-  graded = mix(graded, painted, 0.56);
-  graded = clamp((graded - 0.045) * 1.34, 0.0, 4.0);
-  graded *= 1.25;
-  // Toe and shoulder in one: a gain of about four near black, so the woodland
-  // and the vine rows keep their shape instead of blocking up, and a roll-off at
-  // the top so the winery roofs — already clipped in the source — stop short of
-  // driving the bloom.
-  graded = graded / (graded + 0.32) * 1.32;
-  graded += vec3(0.012, 0.010, 0.017) * (1.0 - luma);
-
-  // Light from the recorders spilling onto the ground.
+const GROUND_LIGHT = /* glsl */ `
+  // Light from the recorders spilling onto the ground, and from fingers.
   float station = stationField(vWorld.xz, 1.7);
   float ripple = rippleField(vWorld, 6.0, 2.6, 1.2);
-  float touch = touchGlow(vWorld, 3.0);
-  graded += uGold * (station * 0.030 + ripple * 0.07) + uBone * touch * 0.035;
+  ground += (uGold * (station * 0.030 + ripple * 0.07) + uBone * touchGlow(vWorld, 3.0) * 0.035) * (1.0 - uStage);
 
-  // The camera is clamped so this edge should never come into frame; the fade is
-  // insurance against a wide panel or a resize catching it out.
-  vec2 outer = min(vUv, 1.0 - vUv);
-  float border = smoothstep(0.0, 0.02, min(outer.x, outer.y));
+  // Down among the grass the photograph runs out of detail — a pixel of it is
+  // most of a metre — so close to, the brush takes over: short strokes, all
+  // leaning one way, at the size of a tuft.
+  float near = smoothstep(12.0, 5.0, uAltitude);
+  if (near > 0.0) {
+    vec2 q = mat2(0.82, 0.57, -0.57, 0.82) * vWorld.xz;
+    float stroke = snoise(vec3(q.x * 4.2, q.y * 17.0, 1.7)) * 0.55 + snoise(vec3(q.x * 9.0, q.y * 31.0, 6.1)) * 0.45;
+    ground *= 1.0 + near * stroke * 0.42;
+    ground += vec3(0.035, 0.028, 0.012) * near * smoothstep(0.35, 0.95, stroke);
+  }
 
-  gl_FragColor = vec4(graded * border * uReveal, 1.0);
-}
+  // Inside a listening post the ground is only there to be stood on.
+  ground *= 1.0 - 0.8 * uPostStrength;
+
+  // On a stage the estate goes to night but for the clearing.
+  float away = distance(vWorld.xz, uStageAt.xz);
+  float pool = exp(-away * away / 15.0);
+  vec3 lit = ground * (0.09 + 1.25 * pool) + vec3(0.034, 0.026, 0.013) * pool;
+  lit *= 1.0 - smoothstep(7.0, 24.0, away) * 0.92;
+  ground = mix(ground, lit, uStage);
 `;
 
 const MARKER_VERTEX = /* glsl */ `
 uniform float uTime;
 uniform float uReveal;
 uniform float uAltitude;
+uniform float uStage;
+uniform float uPicked;
+uniform float uNarrow;
 attribute float aWeight;
 attribute float aIndex;
-attribute float aEstate;
+attribute float aKind;
 varying float vWeight;
-varying float vEstate;
-varying float vSelected;
+varying float vKind;
+varying float vPicked;
 varying float vAlpha;
 
 ${EASING}
-${STATION_FIELD}
+${POST_UNIFORMS}
 ${TOUCH_UNIFORMS}
 ${POINT_SIZE}
 
 void main(){
-  vec3 pos = position;
   vWeight = aWeight;
-  vEstate = aEstate;
-  vSelected = uFocus < -0.5 ? 0.0 : step(abs(uFocus - aIndex), 0.5) * uFocusStrength;
+  vKind = aKind;
+  vPicked = step(abs(uPicked - aIndex), 0.5);
+  float others = uPicked < -0.5 ? 1.0 : mix(0.3, 1.0, vPicked);
+  vAlpha = easeOutQuart(clamp(uReveal * 1.6 - aIndex * 0.05, 0.0, 1.0)) * others
+         * (1.0 - uStage) * (1.0 - uPostStrength);
 
-  vAlpha = easeOutQuart(clamp(uReveal * 1.6 - aIndex * 0.06, 0.0, 1.0)) * focusFade(aIndex);
-
-  vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
   // Sized in screen space, not in world units: a map pin keeps its size when you
   // zoom, otherwise it swamps the map at altitude and vanishes up close.
-  float screenSize = (0.042 + aWeight * 0.055 + vSelected * 0.022) * uAltitude;
+  float screenSize = (0.038 + aWeight * 0.032 + vPicked * 0.02) * uAltitude;
+  screenSize *= 1.0 - uNarrow * 0.28 * step(aKind, 1.5);
   gl_PointSize = pointSizeFor(screenSize, mv.z);
   gl_Position = projectionMatrix * mv;
 }
@@ -1751,50 +1895,57 @@ const MARKER_FRAGMENT = /* glsl */ `
 uniform float uTime;
 uniform vec3 uGold;
 uniform vec3 uBone;
-uniform vec3 uWine;
+uniform vec3 uEmber;
 varying float vWeight;
-varying float vEstate;
-varying float vSelected;
+varying float vKind;
+varying float vPicked;
 varying float vAlpha;
 
+float band(float d, float r, float w){ return 1.0 - smoothstep(w * 0.4, w, abs(d - r)); }
+
 void main(){
+  // One mark for everything that can be touched: a circle. What differs is
+  // only what is written round it.
   vec2 uv = gl_PointCoord - 0.5;
   float d = length(uv) * 2.0;
+  float a = atan(uv.y, uv.x);
 
-  // A dot inside a ring, with a second ring pulsing outward — the vocabulary of
-  // a map pin, not of a particle.
-  float dot0 = 1.0 - smoothstep(0.10, 0.17, d);
-  float ring = (1.0 - smoothstep(0.024, 0.05, abs(d - 0.34))) * 0.85;
-  float pulsePhase = fract(uTime * 0.45 + vWeight * 3.0);
-  float pulse = (1.0 - smoothstep(0.02, 0.06, abs(d - (0.34 + pulsePhase * 0.6)))) * (1.0 - pulsePhase) * 0.55;
-  float halo = exp(-d * 3.4) * 0.16;
+  float gate = step(2.5, vKind);
+  float house = step(1.5, vKind) * (1.0 - gate);
+  float both = 1.0 - step(0.5, vKind);
 
-  float isZone = step(1.5, vEstate) * step(vEstate, 2.5);
-  float isCam = step(2.5, vEstate);
-  // A zone is a doorway, not a reading: a bracketed square, so a visitor can
-  // tell at a glance which marks are places that listened and which are ways in.
-  vec2 q = abs(uv) * 2.0;
-  float box = max(q.x, q.y);
-  float frame = (1.0 - smoothstep(0.03, 0.07, abs(box - 0.44)))
-              * step(min(q.x, q.y), 0.34);
-  float centre = 1.0 - smoothstep(0.05, 0.12, box);
-  float mark = mix(dot0 + ring + pulse + halo, frame + centre * 0.7 + halo, isZone);
-  // One family of observation marks: circles. A camera is the same ring and
-  // dot as a recorder — only its colour says which instrument watched — so the
-  // map speaks a single vocabulary and every circle promises the same thing:
-  // touch it, and fall into what it recorded.
-  vec3 tint = mix(uGold, uBone, min(vEstate, 1.0) * 0.75 + vSelected * 0.25);
-  tint = mix(tint, uBone, isZone * 0.55);
-  tint = mix(tint, mix(uWine * 2.1, uBone, 0.3), isCam);
+  float ring = band(d, 0.46, 0.05);
+  float core = 1.0 - smoothstep(0.10, 0.19, d);
+  float halo = exp(-d * 3.0) * 0.14;
 
-  float a = mark * vAlpha * (0.72 + vSelected * 0.4);
-  if (a < 0.004) discard;
-  gl_FragColor = vec4(tint * a * 0.8, a);
+  // A place turns a dial of twenty-four strokes, one an hour: gold for the
+  // half a microphone kept, ember for the half a camera did.
+  float turn = a + uTime * 0.12;
+  float strokes = smoothstep(0.35, 0.8, cos(turn * 24.0)) * band(d, 0.68, 0.10);
+  float half0 = smoothstep(-0.25, 0.25, sin(turn));
+  vec3 instrument = mix(uEmber, uGold, half0 * both);
+
+  // A gate is a lens: an empty circle with a light running round its rim.
+  float runner = pow(0.5 + 0.5 * cos(a - uTime * 0.9 + vWeight * 9.0), 14.0) * band(d, 0.46, 0.09);
+  float lens = (1.0 - smoothstep(0.0, 0.46, d)) * 0.16;
+
+  float phase = fract(uTime * 0.32 + vWeight * 3.0);
+  float pulse = band(d, 0.46 + phase * 0.5, 0.05) * (1.0 - phase) * 0.5;
+
+  vec3 place = instrument * (ring + strokes * 0.75 + pulse) + mix(uGold, uBone, 0.4) * (core + halo);
+  vec3 estate = uBone * (ring + core * 0.8 + pulse * 0.5);
+  vec3 door = uBone * (ring * 0.85 + lens + halo * 0.6) + uGold * runner * 1.4;
+  vec3 c = place * (1.0 - gate) * (1.0 - house) + estate * house + door * gate;
+
+  c *= vAlpha * (0.72 + vPicked * 0.6);
+  if (max(c.r, c.g) < 0.004) discard;
+  gl_FragColor = vec4(c, 1.0);
 }
 `;
 
 const MOTE_VERTEX = /* glsl */ `
 uniform float uTime;
+uniform float uStage;
 uniform float uReveal;
 uniform float uAltitude;
 uniform vec3 uGuildColors[6];
@@ -1844,7 +1995,7 @@ void main(){
   vec3 guild = uGuildColors[int(aGuild)];
   vColor = guild + vec3(0.3, 0.2, 0.07) * ripple + vec3(0.3) * touchGlow(pos, 3.0);
   vAlpha = sin(life * 3.14159) * (0.10 + aWeight * 0.20) * uReveal * focusFade(aStation)
-         * mix(1.0, 0.45, uPostStrength);
+         * mix(1.0, 0.45, uPostStrength) * (1.0 - uStage);
 
   vec4 mv = modelViewMatrix * vec4(pos, 1.0);
   gl_PointSize = pointSizeFor((0.0018 + aWeight * 0.0034 + ripple * 0.006) * uAltitude, mv.z);
@@ -1870,97 +2021,6 @@ function hash(n: number): number {
 }
 
 // ---------------------------------------------------------- trap theatre --
-
-const TRAP_FIGURE_VERTEX = /* glsl */ `
-uniform float uTime;
-uniform float uTrapTime;
-uniform float uTrapSel;
-uniform vec3 uFigRight;
-uniform vec3 uFigUp;
-uniform vec3 uBone;
-uniform vec3 uGold;
-uniform vec3 uWine;
-attribute vec2 aOffset;
-attribute float aRank;
-attribute float aRole;
-attribute float aOrder;
-attribute float aSeed;
-varying vec3 vColor;
-varying float vAlpha;
-varying float vSoft;
-
-${RAMP3}
-${TOUCH_UNIFORMS}
-${POINT_SIZE}
-
-void main(){
-  // Roles: 0 rim outline, 1 interior strokes, 2 painted body, 3 ground pool.
-  float isRim = step(aRole, 0.5);
-  float isStroke = step(0.5, aRole) * step(aRole, 1.5);
-  float isBody = step(1.5, aRole) * step(aRole, 2.5);
-  float isPool = step(2.5, aRole);
-
-  // Each member of the cast arrives in turn: the body condenses first, the
-  // strokes are cut into it, the rim lights last — a creature of paint rather
-  // than a line drawing.
-  float start = aRank * 0.34;
-  float local = clamp(uTrapTime * 0.8 - start, 0.0, 1.0);
-  float draw =
-      isBody * smoothstep(aOrder, aOrder + 0.2, local * 1.5)
-    + isStroke * smoothstep(aOrder, aOrder + 0.12, clamp(local * 1.9 - 0.55, 0.0, 1.0))
-    + isRim * smoothstep(aOrder, aOrder + 0.09, clamp(local * 1.8 - 0.8, 0.0, 1.0))
-    + isPool * smoothstep(0.0, 1.0, local);
-
-  float held = uTrapSel < -0.5 ? 0.0 : step(abs(uTrapSel - aRank), 0.5);
-  float nib = smoothstep(0.06, 0.0, abs(local * 1.8 - 0.8 - aOrder)) * isRim * (1.0 - step(1.0, local));
-
-  // The creature breathes, and condenses from a slight scatter as it arrives.
-  float breathe = 1.0 + sin(uTime * 0.8 + aRank) * 0.02;
-  float settle = mix(1.25, 1.0, draw);
-  vec3 pos = position + (uFigRight * aOffset.x + uFigUp * aOffset.y) * breathe * settle;
-
-  // The painter's light: a fake round normal from the offset, a low warm sun,
-  // and the same three-band ramp the estate is washed with — so the animal is
-  // painted in the piece's own hand, banded shade to lit with a wobbled edge.
-  vec3 n = normalize(vec3(aOffset.x * 0.55, aOffset.y * 0.8, 0.9));
-  float lam = clamp(dot(n, normalize(vec3(-0.5, 0.8, 0.55))) * 0.62 + 0.46, 0.0, 1.0);
-  float jit = (aSeed - 0.5) * 0.1;
-  vec3 body = ramp3(lam, uWine * 0.5, mix(uWine, uBone, 0.42) * 0.9, mix(uBone, uGold, 0.4) * 1.25, 0.14, jit);
-  // Feather-shimmer: a slow twinkle wandering across the body.
-  body *= 1.0 + sin(uTime * 1.7 + aSeed * 47.0) * 0.13 * isBody;
-
-  vColor = body * isBody
-         + mix(uGold * 1.45, uBone, 0.2) * isRim
-         + mix(uWine * 1.7, uBone, 0.5) * isStroke
-         + uGold * 0.55 * isPool;
-  vColor = mix(vColor, uGold * 1.7, nib * 0.85);
-  vColor *= 1.0 + held * 0.55;
-
-  vAlpha = draw * (isBody * 0.2 + isRim * 0.85 + isStroke * 0.5 + isPool * 0.05)
-         * (uTrapSel < -0.5 ? 1.0 : mix(0.3, 1.0, held));
-  vSoft = isPool;
-
-  vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-  float size = isBody * 0.115 + isRim * 0.05 + isStroke * 0.042 + isPool * 1.9;
-  gl_PointSize = pointSizeFor(size * (1.0 + held * 0.35 + nib * 0.9), mv.z);
-  gl_Position = projectionMatrix * mv;
-}
-`;
-
-const TRAP_FIGURE_FRAGMENT = /* glsl */ `
-varying vec3 vColor;
-varying float vAlpha;
-varying float vSoft;
-void main(){
-  vec2 uv = gl_PointCoord - 0.5;
-  float d = length(uv) * 2.0;
-  // Bodies and lines are soft dots; the ground pool is a wide radial wash.
-  float core = 1.0 - smoothstep(0.0, mix(0.6, 1.0, vSoft), d);
-  float a = (core + exp(-d * 2.8) * 0.3 * (1.0 - vSoft)) * vAlpha;
-  if (a < 0.003) discard;
-  gl_FragColor = vec4(vColor * a, a);
-}
-`;
 
 const TRAP_SPARK_VERTEX = /* glsl */ `
 uniform float uTime;
@@ -1988,7 +2048,7 @@ void main(){
   vAlpha = reveal * (0.5 + 0.5 * sin(uTime * 1.3 + aSeed * 44.0));
 
   vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-  gl_PointSize = pointSizeFor(0.05 + aSeed * 0.02, mv.z);
+  gl_PointSize = pointSizeFor(0.085 + aSeed * 0.035, mv.z);
   gl_Position = projectionMatrix * mv;
 }
 `;

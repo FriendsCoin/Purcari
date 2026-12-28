@@ -1,66 +1,50 @@
 import {
   BufferAttribute,
   BufferGeometry,
-  DoubleSide,
   LineSegments,
-  Mesh,
   Points,
   ShaderMaterial,
   Vector3,
 } from 'three';
 import { ADDITIVE } from '../engine/blending';
-import { ENGRAVE, POINT_SIZE, TOUCH_UNIFORMS } from '../engine/glsl';
+import { POINT_SIZE, TOUCH_UNIFORMS } from '../engine/glsl';
 import { color, PALETTE } from '../engine/palette';
 import { speciesSelection } from '../engine/selection';
 import type { FrameContext, Readout } from '../engine/Scene';
 import { atlas } from '../data/atlas';
-import { basemap, CHATEAU, loadLayerTexture, lonLatToScene, lonLatToUv, METRES_PER_UNIT } from '../data/basemap';
+import { basemap, CHATEAU, lonLatToScene, METRES_PER_UNIT } from '../data/basemap';
+import { beast, beastSize } from '../data/bestiary';
 import { passages } from '../data/passages';
-import { status, type RedbookEntry, type StatusSpecies, TIER_COLORS, TIER_LABELS } from '../data/status';
-import { figure, type FigureId } from './figures';
+import {
+  status,
+  type RedbookEntry,
+  type StatusSpecies,
+  TIER_COLORS,
+  TIER_LABELS,
+} from '../data/status';
 import { ChapterBase, damp, type TouchUniforms } from './ChapterBase';
+import { Creature } from './creature';
+import { createGround } from './ground';
 
-/** Subdivision of the ground plane. */
-const MAP_ROWS = 28;
-const MAP_COLS = 28;
-
-/** How high above its ground the figure of an animal stands, in scene units. */
-const STAND = 26;
-
-/** Half-height of a figure, in scene units. One unit is thirty metres. */
-const FIGURE_SIZE = 8.2;
-
-/** Points walked round an outline. */
-const OUTLINE_STEPS = 220;
+/** Height of an animal on the estate, in scene units. One unit is thirty metres. */
+const STATURE = 8.4;
 
 /** The rest of the national list, ringed far beyond the estate. */
 const BOOK_RADIUS = 210;
 
 const TAP_RADIUS = 0.085;
 
-/**
- * Birth choreography. A resident is not standing there by default — its
- * territory is: a faint shivering hint of the outline over the posts that
- * recorded it. Touch it and the animal is *performed into being*, in the order
- * a draughtsman would work: the outline draws itself around the perimeter,
- * the interior strokes follow, the hatch breathes in last — and all the while
- * its detections stream up the threads from the posts that heard it and take
- * their places inside the figure. What assembles the animal is literally its
- * own evidence arriving.
- */
 const RESIDENT_SLOTS = 16;
-const BIRTH_SECONDS = 2.6;
-const FADE_SECONDS = 1.1;
-/** Idle seconds before the chapter starts performing its residents itself. */
-const SHOWCASE_IDLE = 9;
-/** Seconds each showcased animal is held before the next is drawn. */
-const SHOWCASE_HOLD = 8;
+
+/** Idle seconds before the chapter starts waking its residents itself. */
+const SHOWCASE_IDLE = 3.5;
+/** Seconds each is awake before the next one stirs. */
+const SHOWCASE_HOLD = 7;
 
 interface Resident {
   species: StatusSpecies;
-  entry: RedbookEntry | null;
-  shape: FigureId;
-  /** Where the figure stands: over the posts that recorded it. */
+  creature: Creature;
+  /** Where it stands: among the posts that recorded it. */
   anchor: Vector3;
   /** Those posts, on the ground. */
   posts: { code: string; position: Vector3 }[];
@@ -78,27 +62,21 @@ interface Distant {
  *
  * The protected animals of the estate, standing on the estate.
  *
- * This chapter used to be a tower of abstract rings, which answered the
- * question *how many* and not the question anyone actually asks, which is *who
- * is here, and what has it got to do with this place*. So the ground is the
- * ground: the real aerial imagery of Purcari, the vineyard blocks, the park
- * ponds and the château where they are. Above it stand the twelve species from
- * both surveys that carry a conservation status — each one a figure of its own
- * guild, drawn as an outline and filled with its own detections, so the animal
- * you recognise is made of the evidence that it was here. A thread runs from
- * every figure down to each post that recorded it: the wildcat hangs over the
- * camera trap that photographed it, the eagle owl over the three recorders that
- * heard it, the swan over four.
+ * The ground is the ground: the same painted Purcari as Chapter I, the vineyard
+ * blocks and the ponds and the château where they are. On it stand the twelve
+ * species from both surveys that carry a conservation status, giants in dark
+ * bronze, each among the posts that recorded it — the wildcat beside the camera
+ * that photographed it, the swan between the four recorders that heard it — and
+ * tied to them by a line of light.
  *
- * The colour of a figure is how threatened it is; the light inside it is how
- * often it was found. A species recorded once is an outline with a single spark
- * in it, and that is the honest picture of one clip in seventeen days.
+ * Bronze is what a protected species is to most people: a name on a monument.
+ * Touch one and it wakes. The metal lifts off it from the feet up, a quarter of
+ * its marks are flown in from the very posts that found it, and the living
+ * animal looks round. Left alone, they wake by themselves, one after another.
  *
  * Far out beyond the estate, on the dark, the rest of Moldova's Red Book waits
- * as a ring of unlit marks — the forty species the transcription carries that
- * neither instrument found here. That is the measure the chapter exists to
- * give: this is a working vineyard, and this much of the national list lives on
- * it.
+ * as a ring of unlit marks — the species the transcription carries that neither
+ * instrument found here.
  *
  * The national layer is **partial and the chapter says so on screen**: it is
  * transcribed from the published tables, 39 birds and 14 mammals against the
@@ -106,13 +84,12 @@ interface Distant {
  */
 export class StatusScene extends ChapterBase {
   readonly id = 'status' as const;
-  readonly look = { exposure: 1.0, bloom: 0.72, grain: 0.024, aberration: 0.98, vignette: 1.18, trail: 0.55 };
+  readonly look = { exposure: 1.0, bloom: 0.4, grain: 0.022, aberration: 0.7, vignette: 1.0 };
 
   private readonly uniforms: ReturnType<typeof createUniforms>;
   private readonly residents: Resident[] = [];
   private readonly distant: Distant[] = [];
 
-  private figures!: Points;
   private threads!: LineSegments;
   private postMarks!: Points;
   private bookMarks!: Points;
@@ -121,8 +98,7 @@ export class StatusScene extends ChapterBase {
   private selectStrength = 0;
   private flight = 0;
 
-  /** 0..1 per resident: how far through its birth it is drawn. */
-  private readonly births = new Float32Array(RESIDENT_SLOTS);
+  private readonly labels: NonNullable<Readout['labels']> = [];
   /** Which resident the idle showcase is currently performing. */
   private showcase = -1;
   private showcaseClock = SHOWCASE_HOLD;
@@ -130,9 +106,10 @@ export class StatusScene extends ChapterBase {
   private cachedReadout: Readout;
   private readoutKey = '';
   private readonly probe = new Vector3();
-  private marker: { x: number; y: number } | undefined;
 
   private readonly estate = new Vector3();
+  private narrow = false;
+  private clearing = 0;
 
   constructor() {
     super(44);
@@ -141,25 +118,21 @@ export class StatusScene extends ChapterBase {
     this.uniforms = createUniforms(this.touch);
 
     this.layout();
-    this.buildMap();
+    this.arrange();
+    this.scene.add(
+      createGround({ uniforms: this.uniforms, pars: GROUND_PARS, light: GROUND_LIGHT })
+    );
     this.threads = this.buildThreads();
     this.postMarks = this.buildPosts();
     this.bookMarks = this.buildBook();
-    this.figures = this.buildFigures();
-    this.scene.add(this.threads, this.postMarks, this.bookMarks, this.figures);
+    this.scene.add(this.threads, this.postMarks, this.bookMarks);
+    for (const { creature } of this.residents) this.scene.add(creature.object);
 
-    // Framed on the animals rather than on the imagery: the estate is the
-    // stage, but the residents are what the chapter is about.
-    const spread = Math.max(
-      28,
-      ...this.residents.map(r => Math.hypot(r.anchor.x - this.estate.x, r.anchor.z - this.estate.z))
-    );
-    this.restSpherical.set(spread * 1.8, Math.PI * 0.34, Math.PI * 0.12);
+    // Low enough to stand among them, high enough to see whose ground it is.
     this.spherical.copy(this.restSpherical);
     this.desired.copy(this.restSpherical);
     this.target.copy(this.estate);
     this.desiredTarget.copy(this.estate);
-    this.idleSpin = 0.028;
     this.minPolar = Math.PI * 0.16;
     this.maxPolar = Math.PI * 0.44;
     this.dragSensitivity = 1.9;
@@ -169,14 +142,73 @@ export class StatusScene extends ChapterBase {
 
   // ------------------------------------------------------------------ layout --
 
-  /** Which figure a species is drawn with — its guild, or its class. */
-  private static shapeFor(species: StatusSpecies): FigureId {
-    if (species.kind === 'mammal') return 'mammal';
-    const guild = atlas.species.find(s => s.name === species.fr)?.guild;
-    if (guild === 'nocturnal') return 'owl';
-    if (guild === 'raptor') return 'raptor';
-    if (guild === 'water') return 'water';
-    return 'songbird';
+  /**
+   * Finds each animal its place to stand, for the shape of this screen.
+   *
+   * Most of the birds were heard at the same two or three recorders, so their
+   * real middles coincide and drawing them there draws a heap. What is kept is
+   * the order: whoever was found further north stands further back, whoever was
+   * found further west stands further left, and the lines of light carry the
+   * exact places. The rows narrow toward the visitor because nearer things are
+   * larger, and the type and the menu stand on either side of them.
+   */
+  private arrange(): void {
+    const chateau = lonLatToScene(CHATEAU.lon, CHATEAU.lat);
+    // Five behind, three in front: the back row stands clear above the type.
+    const rows = this.narrow ? [3, 3, 3, 3] : [5, 4, 3];
+    const deep = this.narrow ? 15 : 17;
+    const middle = (posts: Resident['posts']): Vector3 =>
+      posts.reduce((sum, post) => sum.add(post.position), new Vector3()).divideScalar(posts.length);
+    const found = this.residents.map(resident => ({ resident, at: middle(resident.posts) }));
+    found.sort((a, b) => a.at.z - b.at.z || a.at.x - b.at.x);
+    let next = 0;
+    rows.forEach((size, row) => {
+      const line = found.slice(next, next + size).sort((a, b) => a.at.x - b.at.x);
+      next += size;
+      const gap = this.narrow ? 9.6 : 12.8 - row * 1.3;
+      line.forEach(({ resident }, i) => {
+        resident.anchor.set(
+          chateau.x + (i - (line.length - 1) / 2) * gap,
+          0,
+          chateau.z + (row - (rows.length - 1) / 2) * deep + (hash(i * 5.1 + row * 2.3) - 0.5) * 3
+        );
+      });
+    });
+
+    this.estate.set(0, 0, 0);
+    for (const { anchor, creature } of this.residents) {
+      creature.object.position.copy(anchor);
+      this.estate.add(anchor);
+    }
+    this.estate.divideScalar(Math.max(1, this.residents.length));
+    this.uniforms.uCentre.value.copy(this.estate);
+    this.uniforms.uNarrow.value = this.narrow ? 1 : 0;
+    this.residents.forEach(({ anchor, tier }, i) =>
+      this.uniforms.uStand.value[i].set(anchor.x, tier, anchor.z)
+    );
+    if (this.narrow) {
+      this.estate.y = -STATURE * 0.6;
+      this.restSpherical.set(98, Math.PI * 0.3, 0);
+    } else {
+      // The type stands at the left, so the company stands a little right.
+      this.estate.x -= 3.2;
+      this.estate.y = -STATURE * 0.12;
+      this.restSpherical.set(64, Math.PI * 0.35, 0);
+    }
+  }
+
+  resize(width: number, height: number): void {
+    super.resize(width, height);
+    const narrow = width / height < 0.9;
+    if (narrow === this.narrow) return;
+    this.narrow = narrow;
+    this.arrange();
+    this.threads.geometry.dispose();
+    (this.threads.material as ShaderMaterial).dispose();
+    this.threads.removeFromParent();
+    this.threads = this.buildThreads();
+    this.scene.add(this.threads);
+    this.desired.copy(this.restSpherical);
   }
 
   private layout(): void {
@@ -194,79 +226,25 @@ export class StatusScene extends ChapterBase {
       }
       if (posts.length === 0) continue;
 
-      // Over the middle of the posts that found it, so a bird heard everywhere
-      // stands over the estate and a wildcat stands over its one camera.
-      const anchor = new Vector3();
-      for (const post of posts) anchor.add(post.position);
-      anchor.divideScalar(posts.length);
-      anchor.y = STAND;
+      // Their order of size survives and the distance between them does not: a
+      // swan is seven dunlins long, and at true scale one of them is a speck.
+      const { height, length } = beastSize(species.scientific);
+      const bulk = Math.max(height, length * 0.78);
+      const creature = new Creature(species.scientific, {
+        size: STATURE * Math.pow(bulk / 0.6, 0.3) * (beast(species.scientific)?.flies ? 0.64 : 1),
+        touch: this.touch,
+        tint: TIER_COLORS[species.tier],
+      });
+      creature.setSources(posts.map(post => post.position));
 
       this.residents.push({
         species,
-        entry: status.redbook.find(e => e.scientific === species.scientific) ?? null,
-        shape: StatusScene.shapeFor(species),
-        anchor,
+        creature,
+        anchor: new Vector3(),
         posts,
         tier: status.meta.tiers.indexOf(species.tier),
       });
     }
-
-    // Spread the figures apart where two of them share the same posts: three
-    // birds heard at the same three recorders would otherwise stand inside one
-    // another.
-    const byKey = new Map<string, Resident[]>();
-    for (const resident of this.residents) {
-      const key = resident.posts.map(p => p.code).sort().join('+');
-      const list = byKey.get(key);
-      if (list) list.push(resident);
-      else byKey.set(key, [resident]);
-    }
-    for (const group of byKey.values()) {
-      if (group.length === 1) continue;
-      group.forEach((resident, i) => {
-        const angle = (i / group.length) * Math.PI * 2;
-        const reach = FIGURE_SIZE * 1.35 * Math.min(2.2, group.length * 0.55);
-        resident.anchor.x += Math.cos(angle) * reach;
-        resident.anchor.z += Math.sin(angle) * reach * 0.7;
-        resident.anchor.y += (i % 2) * FIGURE_SIZE * 0.75;
-      });
-    }
-
-    // Then relax the whole set apart: most of these birds were heard at the
-    // same two or three recorders, and grouping by an identical post list only
-    // separates the exact ties. A few passes of mutual repulsion in the plane
-    // keep every figure legible without moving any of them far from the posts
-    // they belong to.
-    const keep = FIGURE_SIZE * 2.3;
-    for (let pass = 0; pass < 24; pass += 1) {
-      for (let i = 0; i < this.residents.length; i += 1) {
-        for (let j = i + 1; j < this.residents.length; j += 1) {
-          const a = this.residents[i].anchor;
-          const c = this.residents[j].anchor;
-          let dx = c.x - a.x;
-          let dz = c.z - a.z;
-          const dy = Math.abs(c.y - a.y);
-          let distance = Math.hypot(dx, dz);
-          if (distance > keep || dy > FIGURE_SIZE * 1.6) continue;
-          if (distance < 1e-4) {
-            dx = Math.cos(i * 2.4) * 0.1;
-            dz = Math.sin(i * 2.4) * 0.1;
-            distance = 0.1;
-          }
-          const push = ((keep - distance) / distance) * 0.28;
-          a.x -= dx * push;
-          a.z -= dz * push;
-          c.x += dx * push;
-          c.z += dz * push;
-        }
-      }
-    }
-
-    for (const resident of this.residents) this.estate.add(resident.anchor);
-    this.estate.divideScalar(Math.max(1, this.residents.length));
-    // The camera looks at the animals, not at their shadows: framing on the
-    // ground puts every figure above the top of the panel.
-    this.estate.y = STAND * 0.8;
 
     // The rest of the book, ringed far out on the dark. Worst category nearest
     // the estate, so the ring reads outward as the trouble eases.
@@ -279,7 +257,7 @@ export class StatusScene extends ChapterBase {
         entry,
         anchor: new Vector3(
           this.estate.x + Math.cos(angle) * radius,
-          STAND * 0.55 + hash(i * 3.3) * STAND * 0.9,
+          14 + hash(i * 3.3) * 24,
           this.estate.z + Math.sin(angle) * radius
         ),
         tier,
@@ -289,153 +267,27 @@ export class StatusScene extends ChapterBase {
 
   // ------------------------------------------------------------------- build --
 
-  /** The estate itself, projected exactly the way Chapter I projects it. */
-  private buildMap(): void {
-    const { bounds } = basemap.context;
-    const position: number[] = [];
-    const uv: number[] = [];
-    const detailUv: number[] = [];
-    const index: number[] = [];
-
-    for (let row = 0; row <= MAP_ROWS; row += 1) {
-      const lat = bounds.north + (row / MAP_ROWS) * (bounds.south - bounds.north);
-      for (let col = 0; col <= MAP_COLS; col += 1) {
-        const lon = bounds.west + (col / MAP_COLS) * (bounds.east - bounds.west);
-        const p = lonLatToScene(lon, lat);
-        const c = lonLatToUv(basemap.context, lon, lat);
-        const d = lonLatToUv(basemap.detail, lon, lat);
-        position.push(p.x, 0, p.z);
-        uv.push(c.u, c.v);
-        detailUv.push(d.u, d.v);
-      }
-    }
-    for (let row = 0; row < MAP_ROWS; row += 1) {
-      for (let col = 0; col < MAP_COLS; col += 1) {
-        const a = row * (MAP_COLS + 1) + col;
-        const b = a + MAP_COLS + 1;
-        index.push(a, b, a + 1, a + 1, b, b + 1);
-      }
-    }
-
-    const geometry = new BufferGeometry();
-    geometry.setAttribute('position', new BufferAttribute(Float32Array.from(position), 3));
-    geometry.setAttribute('uv', new BufferAttribute(Float32Array.from(uv), 2));
-    geometry.setAttribute('aDetailUv', new BufferAttribute(Float32Array.from(detailUv), 2));
-    geometry.setIndex(index);
-
-    const mesh = new Mesh(
-      geometry,
-      new ShaderMaterial({
-        uniforms: this.uniforms,
-        vertexShader: MAP_VERTEX,
-        fragmentShader: MAP_FRAGMENT,
-        transparent: false,
-        depthWrite: true,
-        side: DoubleSide,
-      })
-    );
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 0;
-    this.scene.add(mesh);
-  }
-
-  /**
-   * Every figure, as an outline of its guild filled with its own detections.
-   *
-   * The outline is what makes it recognisable; the fill is what makes it true.
-   * A species with one record gets one mote inside the figure, and a chapter
-   * that drew fifty for it would be inventing evidence.
-   */
-  private buildFigures(): Points {
-    const offset: number[] = [];
-    const anchor: number[] = [];
-    const which: number[] = [];
-    const tier: number[] = [];
-    const role: number[] = [];
-    const seed: number[] = [];
-    const order: number[] = [];
-    const home: number[] = [];
-
-    this.residents.forEach((resident, index) => {
-      const built = figure(resident.shape, OUTLINE_STEPS);
-      const scale = FIGURE_SIZE * (0.78 + Math.min(0.5, Math.log(resident.species.count + 1) / 9));
-      const push = (x: number, y: number, kind: number, s: number, o: number, h: Vector3): void => {
-        offset.push(x * scale, y * scale);
-        anchor.push(resident.anchor.x, resident.anchor.y, resident.anchor.z);
-        which.push(index);
-        tier.push(resident.tier);
-        role.push(kind);
-        seed.push(s);
-        order.push(o);
-        home.push(h.x, h.y, h.z);
-      };
-
-      // The drawing: outline, the strokes inside it, and the engraver's hatch.
-      // aOrder is where each point stands in its own pass — the outline is in
-      // perimeter order, the strokes in the order a hand would cut them — and
-      // it is what lets the shader draw the figure rather than fade it in.
-      built.outline.forEach((p, i) =>
-        push(p.x, p.y, 0, hash(index * 7.1 + i * 0.37), i / built.outline.length, resident.anchor));
-      built.detail.forEach((p, i) =>
-        push(p.x, p.y, 2, hash(index * 2.3 + i * 0.41), i / built.detail.length, resident.anchor));
-      built.hatch.forEach((p, i) =>
-        push(p.x, p.y, 3, hash(index * 5.7 + i * 0.29), i / built.hatch.length, resident.anchor));
-      // Then the evidence: one mote per detection, each flying up from one of
-      // the posts that actually recorded this species.
-      const motes = Math.min(built.fill.length, resident.species.count);
-      for (let i = 0; i < motes; i += 1) {
-        const post = resident.posts[i % resident.posts.length];
-        push(built.fill[i].x, built.fill[i].y, 1, hash(index * 3.9 + i * 1.7), i / motes, post.position);
-      }
-    });
-
-    const geometry = new BufferGeometry();
-    // Position is filled by the shader from the anchor and the billboard basis;
-    // the attribute exists only because three wants one.
-    geometry.setAttribute('position', new BufferAttribute(new Float32Array(anchor), 3));
-    geometry.setAttribute('aOffset', new BufferAttribute(Float32Array.from(offset), 2));
-    geometry.setAttribute('aWhich', new BufferAttribute(Float32Array.from(which), 1));
-    geometry.setAttribute('aTier', new BufferAttribute(Float32Array.from(tier), 1));
-    geometry.setAttribute('aRole', new BufferAttribute(Float32Array.from(role), 1));
-    geometry.setAttribute('aSeed', new BufferAttribute(Float32Array.from(seed), 1));
-    geometry.setAttribute('aOrder', new BufferAttribute(Float32Array.from(order), 1));
-    geometry.setAttribute('aHome', new BufferAttribute(Float32Array.from(home), 3));
-
-    const cloud = new Points(
-      geometry,
-      new ShaderMaterial({
-        uniforms: this.uniforms,
-        vertexShader: FIGURE_VERTEX,
-        fragmentShader: FIGURE_FRAGMENT,
-        transparent: true,
-        depthWrite: false,
-        ...ADDITIVE,
-      })
-    );
-    cloud.frustumCulled = false;
-    cloud.renderOrder = 3;
-    return cloud;
-  }
-
-  /** A thread from each animal down to every post that recorded it. */
+  /** A line of light over the ground, from each animal to every post that found it. */
   private buildThreads(): LineSegments {
     const position: number[] = [];
     const along: number[] = [];
     const which: number[] = [];
     const tier: number[] = [];
-    const segments = 14;
+    const segments = 28;
 
     this.residents.forEach((resident, index) => {
       for (const post of resident.posts) {
         for (let s = 0; s < segments; s += 1) {
           for (const step of [s, s + 1]) {
             const t = step / segments;
-            // Bowed, so several threads from one post read as several threads.
-            const bow = Math.sin(t * Math.PI) * 1.6;
+            const dx = post.position.x - resident.anchor.x;
+            const dz = post.position.z - resident.anchor.z;
+            // An arc as high as it is long, up to a point, so several lines
+            // into one post read as several lines.
             position.push(
-              resident.anchor.x + (post.position.x - resident.anchor.x) * t + bow * 0.3,
-              resident.anchor.y * (1 - t * t),
-              resident.anchor.z + (post.position.z - resident.anchor.z) * t
+              resident.anchor.x + dx * t,
+              0.15 + Math.sin(t * Math.PI) * Math.min(9, Math.hypot(dx, dz) * 0.22),
+              resident.anchor.z + dz * t
             );
             along.push(t);
             which.push(index);
@@ -545,11 +397,11 @@ export class StatusScene extends ChapterBase {
     this.desired.copy(this.restSpherical);
     this.desired.radius *= 1.35;
 
-    this.births.fill(0);
     this.showcase = -1;
-    this.showcaseClock = SHOWCASE_HOLD * 0.8;
+    this.showcaseClock = SHOWCASE_HOLD * 0.9;
 
     const carried = speciesSelection.name;
+    for (const { creature } of this.residents) creature.cut(1, 0);
     const index = carried ? this.residents.findIndex(r => r.species.fr === carried) : -1;
     this.selected = index >= 0 ? index : null;
   }
@@ -562,41 +414,51 @@ export class StatusScene extends ChapterBase {
     for (const tap of ctx.pointer.consumeTaps()) {
       const hit = this.pick(tap.ndc.x, tap.ndc.y);
       this.selected = hit === this.selected ? null : hit;
-      const held = this.selected !== null && this.selected < this.residents.length
-        ? this.residents[this.selected].species.fr
-        : null;
+      const held =
+        this.selected !== null && this.selected < this.residents.length
+          ? this.residents[this.selected].species.fr
+          : null;
       speciesSelection.set(held);
     }
 
-    // Untouched, the chapter performs its own residents: one animal at a time
-    // draws itself over its territory, holds, and hands over to the next — a
-    // wall panel has to make the argument without a visitor's finger.
+    // Untouched, the chapter wakes its own residents: a wall panel has to make
+    // the argument without a visitor's finger.
     if (this.selected === null && ctx.pointer.idleTime > SHOWCASE_IDLE) {
       this.showcaseClock += ctx.delta;
       if (this.showcaseClock >= SHOWCASE_HOLD) {
         this.showcaseClock = 0;
-        this.showcase = (this.showcase + 1) % this.residents.length;
+        // Five along rather than one, so the next is across the field from the
+        // last. Five and twelve share no factor: everyone gets a turn.
+        this.showcase = (this.showcase + 5) % this.residents.length;
       }
     } else if (this.selected !== null) {
       this.showcase = -1;
       this.showcaseClock = SHOWCASE_HOLD * 0.6;
     }
 
-    // Births run on their own clock, not on a damp: a drawing has a beginning,
-    // a middle and an end, and an exponential approach has none of them.
-    const uBirth = this.uniforms.uBirth.value as number[];
-    for (let i = 0; i < this.residents.length; i += 1) {
-      const wanted = i === this.selected || (this.selected === null && i === this.showcase);
-      const step = ctx.delta / (wanted ? BIRTH_SECONDS : -FADE_SECONDS);
-      this.births[i] = Math.min(1, Math.max(0, this.births[i] + step));
-      uBirth[i] = this.births[i];
-    }
-
-    // The camera keeps the billboards square to it, so a figure is an animal
-    // from wherever the visitor happens to be standing.
-    this.camera.getWorldDirection(this.probe);
-    this.uniforms.uRight.value.set(-this.probe.z, 0, this.probe.x).normalize();
-    this.uniforms.uUp.value.crossVectors(this.probe, this.uniforms.uRight.value).normalize().negate();
+    const wakes = this.uniforms.uWake.value;
+    const near = this.narrow ? 40 : 31;
+    // Measured from where the camera is going to rest, plus the animal's own room.
+    this.clearing = near + 4.5;
+    this.residents.forEach(({ creature }, i) => {
+      const held = i === this.selected;
+      const awake = held || (this.selected === null && i === this.showcase);
+      creature.wake = awake ? 1 : 0;
+      // Whoever stands between the visitor and the one that was touched goes
+      // back to its own evidence until it is let go of.
+      const inTheWay =
+        this.selected !== null &&
+        !held &&
+        this.camera.position.distanceTo(creature.object.position) < this.clearing;
+      creature.form = inTheWay ? 0 : 1;
+      creature.formSeconds = 1.5;
+      creature.light = this.selected === null || held ? 1 : 0.35;
+      // Held, it stops turning to face the visitor and lets the visitor walk
+      // round it instead: a drag turns the camera, and there is a far side.
+      if (!held) creature.face(this.camera, ctx.time, ctx.delta, 0.3);
+      creature.update(ctx.time, ctx.delta);
+      wakes[i] = damp(wakes[i], awake ? 1 : 0, 2.2, ctx.delta);
+    });
 
     this.selectStrength = damp(this.selectStrength, this.selected === null ? 0 : 1, 2.6, ctx.delta);
     this.uniforms.uSelected.value = this.selected ?? -1;
@@ -604,8 +466,16 @@ export class StatusScene extends ChapterBase {
 
     if (this.selected !== null && this.selected < this.residents.length) {
       const resident = this.residents[this.selected];
-      this.desiredTarget.set(resident.anchor.x, resident.anchor.y * 0.7, resident.anchor.z);
-      this.desired.radius = damp(this.desired.radius, FIGURE_SIZE * 6.5, 1.6, ctx.delta);
+      this.desiredTarget.copy(resident.anchor).setY(resident.creature.height * 0.5);
+      // Beside the type on the wall, above it on a phone.
+      const across = near * Math.tan((this.camera.fov * Math.PI) / 360);
+      if (this.narrow) this.desiredTarget.y -= across * 0.22;
+      else {
+        this.desiredTarget.x -= Math.cos(this.spherical.theta) * across * 0.12;
+        this.desiredTarget.z += Math.sin(this.spherical.theta) * across * 0.12;
+      }
+      this.desired.radius = damp(this.desired.radius, near, 1.6, ctx.delta);
+      this.desired.phi = damp(this.desired.phi, Math.PI * 0.43, 1.6, ctx.delta);
       this.recentres = false;
     } else {
       this.desiredTarget.copy(this.estate);
@@ -614,21 +484,29 @@ export class StatusScene extends ChapterBase {
 
     this.flight = Math.min(1, this.flight + ctx.delta / 4);
     const landed = 1 - Math.pow(1 - this.flight, 3);
-    this.desired.phi = damp(this.desired.phi, this.restSpherical.phi + (1 - landed) * 0.22, 1.8, ctx.delta);
+    if (this.selected === null) {
+      this.desired.phi = damp(
+        this.desired.phi,
+        this.restSpherical.phi - (1 - landed) * 0.22,
+        1.8,
+        ctx.delta
+      );
+    }
 
+    // A slow drift from side to side. A full turn would carry the company
+    // behind the type and show everyone from the back.
+    this.idleSpin = this.selected === null ? Math.cos(ctx.time * 0.14) * 0.045 : 0;
     this.updateCameraRig(ctx);
-    this.updateMarker();
+    this.updateLabels(ctx.aspect);
     this.refreshReadout();
   }
 
-  /** Figures first, then the far ring — a near animal always wins a tap. */
+  /** The animals first, then the far ring — a near animal always wins a tap. */
   private pick(ndcX: number, ndcY: number): number | null {
     let best: number | null = null;
-    let bestDistance = TAP_RADIUS;
-    this.residents.forEach((resident, i) => {
-      this.probe.copy(resident.anchor).project(this.camera);
-      if (this.probe.z > 1) return;
-      const distance = Math.hypot(this.probe.x - ndcX, this.probe.y - ndcY);
+    let bestDistance = 1.15;
+    this.residents.forEach(({ creature }, i) => {
+      const distance = creature.hit(ndcX, ndcY, this.camera);
       if (distance < bestDistance) {
         bestDistance = distance;
         best = i;
@@ -636,6 +514,7 @@ export class StatusScene extends ChapterBase {
     });
     if (best !== null) return best;
 
+    bestDistance = TAP_RADIUS;
     this.distant.forEach((mark, i) => {
       this.probe.copy(mark.anchor).project(this.camera);
       if (this.probe.z > 1) return;
@@ -648,17 +527,22 @@ export class StatusScene extends ChapterBase {
     return best;
   }
 
-  private updateMarker(): void {
-    if (this.selected === null) {
-      this.marker = undefined;
-      return;
-    }
-    const anchor =
-      this.selected < this.residents.length
-        ? this.residents[this.selected].anchor
-        : this.distant[this.selected - this.residents.length].anchor;
-    this.probe.copy(anchor).project(this.camera);
-    this.marker = { x: (this.probe.x + 1) / 2, y: (1 - this.probe.y) / 2 };
+  /** Every animal's name at its feet; the held one's is already the title. */
+  private updateLabels(aspect: number): void {
+    this.labels.length = 0;
+    if (this.selected !== null || this.uniforms.uReveal.value < 0.6) return;
+    this.residents.forEach(({ species, anchor }, i) => {
+      // A phone has room for one name at a time: whoever is awake.
+      if (aspect < 0.9 && i !== this.showcase) return;
+      this.probe.copy(anchor).project(this.camera);
+      if (this.probe.z > 1 || Math.abs(this.probe.x) > 1 || Math.abs(this.probe.y) > 1) return;
+      this.labels.push({
+        text: species.fr,
+        x: (this.probe.x + 1) / 2,
+        y: (1 - this.probe.y) / 2 + 0.02,
+        strong: true,
+      });
+    });
   }
 
   // ----------------------------------------------------------------- readout --
@@ -674,12 +558,15 @@ export class StatusScene extends ChapterBase {
             ? this.residentReadout(this.selected)
             : this.bookReadout(this.selected - this.residents.length);
     }
-    this.cachedReadout.marker = this.marker;
+    this.cachedReadout.labels = this.labels;
   }
 
   private frame(): Readout {
     return {
-      legend: status.meta.tiers.map(tier => ({ label: TIER_LABELS[tier], color: TIER_COLORS[tier] })),
+      legend: status.meta.tiers.map(tier => ({
+        label: TIER_LABELS[tier],
+        color: TIER_COLORS[tier],
+      })),
       source: `Cartea Roșie a Republicii Moldova · Liste rouge UICN · Every1Counts & BirdNET · imagerie ${basemap.attribution}`,
     };
   }
@@ -690,49 +577,33 @@ export class StatusScene extends ChapterBase {
       ...this.frame(),
       eyebrow: 'Chapitre VIII',
       title: 'Livre rouge',
-      body:
-        `Le domaine, et les ${this.residents.length} espèces protégées que les deux relevés y ont ` +
-        'trouvées. Chacune se tient au-dessus des postes qui l’ont enregistrée — un fil par poste — ' +
-        'et son territoire n’est qu’un frisson de lumière — touchez-le, et l’animal se dessine : ' +
-        'le trait d’abord, puis ses propres détections montent des postes le remplir. Au loin, dans le noir, le reste de la Carte ' +
-        `Rouge : ${national.listed - national.found} espèces du livre qu’on n’a pas vues ici. ` +
-        'Touchez un animal.',
+      body: 'Douze animaux protégés, trouvés sur ce domaine. Touchez-en un : il se réveille, fait de ses propres traces.',
       stats: [
         { label: 'Espèces protégées ici', value: String(this.residents.length) },
         { label: 'Du livre national', value: `${national.found} / ${national.listed}` },
-        { label: 'Postes concernés', value: String(new Set(this.residents.flatMap(r => r.posts.map(p => p.code))).size) },
+        {
+          label: 'Postes concernés',
+          value: String(new Set(this.residents.flatMap(r => r.posts.map(p => p.code))).size),
+        },
         { label: 'Domaine', value: `${CHATEAU.founded}` },
       ],
       accent: PALETTE.gold,
     };
   }
 
-  /**
-   * Who it is, why it counts, and what it has to do with this ground. The three
-   * sentences are in that order every time.
-   */
+  /** Whose list it is on and how badly, then who it is, then four numbers. */
   private residentReadout(index: number): Readout {
-    const { species, entry, posts } = this.residents[index];
-    const where = posts.map(p => p.code).join(' · ');
-    const listing = species.national
-      ? `Carte Rouge de Moldavie : ${TIER_LABELS[species.national.category].toLowerCase()}` +
-        (species.globalLabel === 'least concern' ? ', préoccupation mineure au niveau mondial' : '')
-      : `Liste rouge mondiale UICN : ${TIER_LABELS[species.tier].toLowerCase()}`;
-    const range = entry?.whereFr ? ` En Moldavie, le livre la donne : ${entry.whereFr}.` : '';
-    const evidence =
-      species.survey === 'camera'
-        ? `Ici : ${species.count} passage${species.count > 1 ? 's' : ''} devant le piège ${where}, en quatre-vingts nuits.`
-        : `Ici : ${species.count} détection${species.count > 1 ? 's' : ''} à ${where}` +
-          (species.confidence ? `, confiance BirdNET ${species.confidence.median.toFixed(2)}` : '') +
-          ', en dix-sept jours.';
-
+    const { species, posts } = this.residents[index];
     return {
       ...this.frame(),
-      eyebrow: `${TIER_LABELS[species.tier]} · ${species.scientific}`,
+      eyebrow: `${species.national ? 'Livre rouge de Moldavie' : 'Liste rouge mondiale'} · ${TIER_LABELS[species.tier]}`,
       title: species.fr,
-      body: `${listing}.${range} ${evidence}`,
+      body: `${species.scientific}.`,
       stats: [
-        { label: species.survey === 'camera' ? 'Passages' : 'Détections', value: String(species.count) },
+        {
+          label: species.survey === 'camera' ? 'Passages' : 'Détections',
+          value: String(species.count),
+        },
         { label: species.survey === 'camera' ? 'Pièges' : 'Postes', value: String(posts.length) },
         { label: 'Distance au château', value: `${Math.round(this.distanceToChateau(index))} m` },
         { label: 'La nuit', value: `${Math.round(species.nocturnality * 100)} %` },
@@ -746,7 +617,8 @@ export class StatusScene extends ChapterBase {
     const chateau = lonLatToScene(CHATEAU.lon, CHATEAU.lat);
     return Math.min(
       ...this.residents[index].posts.map(
-        post => Math.hypot(post.position.x - chateau.x, post.position.z - chateau.z) * METRES_PER_UNIT
+        post =>
+          Math.hypot(post.position.x - chateau.x, post.position.z - chateau.z) * METRES_PER_UNIT
       )
     );
   }
@@ -759,7 +631,7 @@ export class StatusScene extends ChapterBase {
       eyebrow: `${TIER_LABELS[entry.category]} · ${entry.accepted ?? entry.scientific}`,
       title: name,
       body:
-        `${entry.ro}, dans la Carte Rouge de la République de Moldova. ` +
+        `${entry.ro}, dans le Livre rouge de la République de Moldova. ` +
         `Aire connue en Moldavie : ${entry.whereFr ?? entry.where}. ` +
         'Ni les micros ni les pièges photo ne l’ont trouvée sur le domaine. ' +
         'Le livre transcrit ici compte 39 oiseaux et 14 mammifères, contre 62 et 30 dans la ' +
@@ -784,15 +656,14 @@ function createUniforms(touch: TouchUniforms) {
     uReveal: { value: 0 },
     uSelected: { value: -1 },
     uSelectStrength: { value: 0 },
-    uBirth: { value: Array.from({ length: RESIDENT_SLOTS }, () => 0) },
-    uRight: { value: new Vector3(1, 0, 0) },
-    uUp: { value: new Vector3(0, 1, 0) },
-    uMap: { value: loadLayerTexture(basemap.context) },
-    uDetail: { value: loadLayerTexture(basemap.detail) },
+    uNarrow: { value: 0 },
+    uStand: { value: Array.from({ length: RESIDENT_SLOTS }, () => new Vector3(9999, 0, 9999)) },
+    uWake: { value: Array.from({ length: RESIDENT_SLOTS }, () => 0) },
     uTierColors: { value: status.meta.tiers.map(tier => color(TIER_COLORS[tier])) },
     uGold: { value: color(PALETTE.gold) },
     uBone: { value: color(PALETTE.bone) },
     uMist: { value: color(PALETTE.mist) },
+    uCentre: { value: new Vector3() },
     ...touch,
   };
 }
@@ -812,177 +683,46 @@ float isSelected(float index){
 }
 `;
 
-const MAP_VERTEX = /* glsl */ `
-attribute vec2 aDetailUv;
-varying vec2 vUv;
-varying vec2 vDetailUv;
-varying vec3 vWorld;
-
-void main(){
-  vUv = uv;
-  vDetailUv = aDetailUv;
-  vWorld = position;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`;
-
-const MAP_FRAGMENT = /* glsl */ `
-uniform sampler2D uMap;
-uniform sampler2D uDetail;
-uniform float uReveal;
-uniform vec3 uGold;
-uniform vec3 uBone;
-uniform vec3 uMist;
-varying vec2 vUv;
-varying vec2 vDetailUv;
-varying vec3 vWorld;
-
-${ENGRAVE}
-
-vec3 toLinear(vec3 c){
-  vec3 cutoff = step(c, vec3(0.04045));
-  return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, cutoff);
-}
-
-void main(){
-  vec3 wide = toLinear(texture2D(uMap, vUv).rgb);
-  vec2 e = min(vDetailUv, 1.0 - vDetailUv);
-  float inDetail = smoothstep(0.0, 0.012, min(e.x, e.y));
-  vec3 sharp = toLinear(texture2D(uDetail, clamp(vDetailUv, 0.0, 1.0)).rgb);
-  vec3 ground = mix(wide, sharp, inDetail);
-
-  // Inked rather than photographed, so the land is drawn in the same hand as
-  // the animals standing on it.
-  // Wider and quieter than the default: the selected-animal camera comes down
-  // to fifty units, and a tight bright hatch at that range reads as a net
-  // thrown over the vineyard rather than as engraving.
-  ground = engrave(ground, vWorld.xz, 0.78, 1.3,
-                   vec3(0.03, 0.02, 0.05), uMist * 0.32, uGold * 0.6);
-  ground *= 0.62 + inDetail * 0.3;
-
-  // Away into the dark, so the estate reads as an island of ground under a
-  // night sky rather than as a photograph with edges.
-  float fade = 1.0 - smoothstep(95.0, 230.0, length(vWorld.xz));
-  gl_FragColor = vec4(ground * fade * uReveal, 1.0);
-}
-`;
-
-const FIGURE_VERTEX = /* glsl */ `
+const GROUND_PARS = /* glsl */ `
+uniform vec3 uCentre;
+uniform vec3 uStand[16];
+uniform float uWake[16];
+uniform vec3 uTierColors[TIER_COUNT];
 uniform float uTime;
-uniform float uReveal;
-uniform float uBirth[16];
-uniform vec3 uRight;
-uniform vec3 uUp;
-uniform vec3 uTierColors[4];
-uniform vec3 uBone;
-uniform vec3 uGold;
-attribute vec2 aOffset;
-attribute float aWhich;
-attribute float aTier;
-attribute float aRole;
-attribute float aSeed;
-attribute float aOrder;
-attribute vec3 aHome;
-varying vec3 vColor;
-varying float vAlpha;
-varying float vSelected;
-varying float vRole;
-varying float vFlight;
+uniform float uSelectStrength;
+`.replace('TIER_COUNT', String(status.meta.tiers.length));
 
-${SELECTION}
-${TOUCH_UNIFORMS}
-${POINT_SIZE}
+const GROUND_LIGHT = /* glsl */ `
+  // Away into the dark well before the imagery ends, so the estate is an island
+  // of ground under a night sky and never a photograph with a cut edge.
+  float away = distance(vWorld.xz, uCentre.xz);
+  float edge = 1.0 - smoothstep(24.0, 78.0, away);
 
-void main(){
-  vSelected = isSelected(aWhich) * uSelectStrength;
-  vRole = aRole;
-
-  float birth = uBirth[int(aWhich + 0.5)];
-
-  // Always square to the camera: a silhouette seen edge-on is a line.
-  float breathe = 1.0 + sin(uTime * 0.7 + aWhich * 1.7) * 0.012;
-  float isEvidence = step(0.5, aRole) * step(aRole, 1.5);
-  float isStroke = step(1.5, aRole) * step(aRole, 2.5);
-  float isHatch = step(2.5, aRole);
-  float isOutline = 1.0 - isEvidence - isStroke - isHatch;
-
-  // The draughtsman's schedule. The outline is drawn around the perimeter over
-  // the first two thirds of the birth; the interior strokes are cut once it is
-  // half there; the hatch breathes in last. Each pass follows aOrder, so the
-  // figure appears the way a hand would make it, not the way a fade would.
-  float outlineP = smoothstep(aOrder, aOrder + 0.1, birth * 1.55);
-  float strokeP = smoothstep(aOrder, aOrder + 0.14, clamp(birth * 2.2 - 0.9, 0.0, 1.0));
-  float hatchP = clamp(birth * 3.4 - 2.4, 0.0, 1.0) * smoothstep(aOrder, aOrder + 0.3, birth * 3.0 - 1.9);
-
-  // The evidence flies: each mote leaves its own post as its turn comes and
-  // arcs up the height of the stand into its place inside the figure.
-  float flightP = clamp(birth * 1.9 - aOrder * 0.8, 0.0, 1.0);
-  flightP = flightP * flightP * (3.0 - 2.0 * flightP);
-  vFlight = flightP * (1.0 - flightP) * 4.0;
-
-  vec3 figurePos = position + (uRight * aOffset.x + uUp * aOffset.y) * breathe;
-  figurePos += (uRight * sin(uTime * 0.9 + aSeed * 30.0) + uUp * cos(uTime * 0.75 + aSeed * 21.0))
-       * isEvidence * 0.11;
-
-  // Mid-flight the mote swings sideways and overshoots upward a little, so the
-  // stream up the thread reads as a flock arriving rather than as an elevator.
-  vec3 flightPos = mix(aHome, figurePos, flightP)
-    + vec3(0.0, sin(flightP * 3.14159) * (3.0 + aSeed * 4.0), 0.0)
-    + uRight * sin(flightP * 6.28318 + aSeed * 21.0) * (1.0 - flightP) * 2.2;
-
-  vec3 pos = mix(figurePos, flightPos, isEvidence);
-
-  vec3 tint = uTierColors[int(aTier)];
-  vec3 line = mix(tint * 0.95, uBone, 0.18);
-  vColor = line;
-  vColor = mix(vColor, mix(uBone, tint, 0.3), isEvidence);
-  vColor = mix(vColor, tint * 0.7, isHatch);
-  // The pen's nib: the freshly drawn tip of the outline runs hot.
-  float nib = smoothstep(0.08, 0.0, abs(birth * 1.55 - aOrder)) * isOutline * step(birth, 0.99);
-  vColor = mix(vColor, uGold * 1.6, nib * 0.8 + vFlight * 0.35 * isEvidence);
-  vColor *= 1.0 + vSelected * 0.7;
-
-  // Ungrown, a territory is a hint: the outline shivers at the edge of
-  // visibility over the posts, so a visitor knows where to touch — and the
-  // whole drawing above that hint is earned by the birth.
-  float ghost = isOutline * 0.12 * (0.55 + 0.45 * sin(uTime * 1.4 + aSeed * 40.0));
-  float drawn = outlineP * isOutline + strokeP * isStroke + hatchP * isHatch + flightP * isEvidence;
-
-  float weight = isOutline * 0.62 + isStroke * 0.5 + isHatch * 0.17 + isEvidence * 1.0;
-  vAlpha = uReveal * (0.55 + vSelected * 0.65)
-         * mix(1.0, 0.34, uSelectStrength * (1.0 - vSelected))
-         * max(ghost, weight * drawn + nib * 0.5 + vFlight * 0.4 * isEvidence);
-
-  vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-  float size = isOutline * 0.3 + isStroke * 0.26 + isHatch * 0.2 + isEvidence * 0.66;
-  gl_PointSize = pointSizeFor(size * (1.0 + vSelected * 0.5 + nib * 0.8 + vFlight * 0.4), mv.z);
-  gl_Position = projectionMatrix * mv;
-}
-`;
-
-const FIGURE_FRAGMENT = /* glsl */ `
-varying vec3 vColor;
-varying float vAlpha;
-varying float vSelected;
-varying float vRole;
-varying float vFlight;
-
-void main(){
-  vec2 uv = gl_PointCoord - 0.5;
-  float d = length(uv) * 2.0;
-  float core = 1.0 - smoothstep(0.0, 0.55, d);
-  float evidence = step(0.5, vRole) * step(vRole, 1.5);
-  float halo = exp(-d * 2.6) * (0.22 + evidence * 0.55 + vSelected * 0.35 + vFlight * 0.4);
-  float a = (core + halo) * vAlpha;
-  if (a < 0.004) discard;
-  gl_FragColor = vec4(vColor * a, a);
-}
+  // Night on the estate, and a lamp set down beside each of them. The circle
+  // round the feet is the circle from the map: it is what can be touched, and
+  // its colour is how close the animal is to being gone.
+  vec3 night = mix(vec3(dot(ground, vec3(0.3, 0.6, 0.1))), ground, 0.7) * vec3(0.24, 0.25, 0.36);
+  float lamp = 0.0;
+  vec3 rings = vec3(0.0);
+  for (int i = 0; i < 16; i++) {
+    float r = distance(vWorld.xz, uStand[i].xz);
+    if (r > 14.0) continue;
+    float woke = uWake[i];
+    lamp += exp(-r * r / 15.0) * (0.55 + woke * 0.55) * (1.0 - uSelectStrength * (1.0 - woke) * 0.8);
+    float swell = 4.7 + 0.10 * sin(uTime * 0.9 + float(i) * 1.7);
+    float px = fwidth(r);
+    float line = 1.0 - smoothstep(0.05, 0.05 + px * 1.6, abs(r - swell));
+    vec3 tint = uTierColors[int(uStand[i].y + 0.5)];
+    rings += tint * (line * 0.42 + smoothstep(swell - 1.6, swell, r) * step(r, swell) * 0.07)
+           * (1.0 - uSelectStrength * (1.0 - woke) * 0.75);
+  }
+  ground = (night + ground * vec3(1.05, 0.95, 0.8) * min(lamp, 1.1) + rings) * edge;
 `;
 
 const THREAD_VERTEX = /* glsl */ `
 uniform float uTime;
 uniform float uReveal;
-uniform float uBirth[16];
+uniform float uWake[16];
 uniform vec3 uTierColors[4];
 uniform vec3 uMist;
 attribute float aAlong;
@@ -998,7 +738,7 @@ ${SELECTION}
 void main(){
   vSelected = isSelected(aWhich) * uSelectStrength;
   vAlong = aAlong;
-  float birth = uBirth[int(aWhich + 0.5)];
+  float birth = uWake[int(aWhich + 0.5)];
   vColor = mix(uMist, uTierColors[int(aTier)], 0.4 + vSelected * 0.5 + birth * 0.3);
   // At rest a slow pulse runs down toward the post — the link is a direction.
   // While the animal is being born the thread reverses and hurries: the
@@ -1042,6 +782,10 @@ void main(){
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_PointSize = pointSizeFor(mix(1.1, 1.7, aKind), mv.z);
   gl_Position = projectionMatrix * mv;
+  // A flat sprite standing in the ground would be buried to the waist, so its
+  // depth is taken a little nearer the visitor than its place is.
+  vec4 nearer = projectionMatrix * vec4(mv.xy, mv.z + 2.5, 1.0);
+  gl_Position.z = nearer.z / nearer.w * gl_Position.w;
 }
 `;
 

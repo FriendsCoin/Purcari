@@ -1,0 +1,475 @@
+import {
+  AddEquation,
+  type Camera,
+  Color,
+  CustomBlending,
+  Group,
+  MathUtils,
+  OneMinusSrcAlphaFactor,
+  type PerspectiveCamera,
+  Points,
+  ShaderMaterial,
+  Vector3,
+  ZeroFactor,
+} from 'three';
+import { beast, type Beast, beastGeometry } from '../data/bestiary';
+import { HASH, POINT_SIZE, TOUCH_UNIFORMS } from '../engine/glsl';
+import { color, PALETTE } from '../engine/palette';
+import { damp, type TouchUniforms } from './ChapterBase';
+
+/** Places a creature's own evidence can stream in from. */
+const MAX_SOURCES = 5;
+
+/** Dabs spent on the shadow. It is a blur; it does not need the whole coat. */
+const SHADOW_DABS = 1100;
+
+export interface CreatureOptions {
+  /** How tall it stands, in scene units — or how long, if it is longer. */
+  size: number;
+  touch: TouchUniforms;
+  /** Its colour at rest and along its lit edge. */
+  tint?: string;
+  /** Share of the dabs to draw. The rest are made larger to cover for them. */
+  density?: number;
+}
+
+/**
+ * One animal, standing in the scene.
+ *
+ * It is not a mesh and not a sprite: it is a few thousand brush marks laid on
+ * the skin of a sculpture, each turned the way the coat grows there and lit as
+ * the surface under it would be. They are opaque and they hide one another, so
+ * the animal has a near side and a far side and can be walked around.
+ *
+ * Two dials drive it. `form` gathers the marks out of the places that recorded
+ * the animal; `wake` turns the standing figure from dark bronze to its living
+ * coat, foot to head, each mark lifting off and settling back in colour.
+ */
+export class Creature {
+  readonly object = new Group();
+  readonly scientific: string;
+  /** Scene units from the ground to the top of it. */
+  readonly height: number;
+  /** Half its width, for spacing and for picking. */
+  readonly reach: number;
+
+  /** Where the dials are heading; `update` walks them there. */
+  form = 1;
+  wake = 1;
+  /** Seconds the two take. A performance has a length, not a half-life. */
+  formSeconds = 2.4;
+  wakeSeconds = 2.6;
+  /** Turn on the spot, in radians. */
+  turn = 0;
+
+  private readonly beast: Beast;
+  private readonly scale: number;
+  private readonly lift: number;
+  private readonly uniforms: ReturnType<typeof createUniforms>;
+  private readonly body: ShaderMaterial;
+  private readonly shade: ShaderMaterial;
+  private shown = 1;
+  private gone = false;
+
+  constructor(scientific: string, options: CreatureOptions) {
+    const found = beast(scientific);
+    if (!found) throw new Error(`no sculpture of ${scientific}`);
+    this.scientific = scientific;
+    this.beast = found;
+
+    const floor = found.water ? 0 : found.lo[1];
+    const tall = found.hi[1] - floor;
+    const long = found.hi[0] - found.lo[0];
+    this.scale = options.size / Math.max(tall, long * 0.78);
+    this.height = tall * this.scale;
+    this.reach = (long * this.scale) / 2;
+    this.lift = found.flies ? this.height * 0.55 : 0;
+
+    const density = options.density ?? 1;
+    this.uniforms = createUniforms(options.touch);
+    this.uniforms.uSpan.value = Math.max(tall, long);
+    this.uniforms.uFloor.value = floor;
+    this.uniforms.uTall.value = tall;
+    this.uniforms.uDab.value = found.dab / Math.sqrt(density);
+    this.uniforms.uScale.value = this.scale;
+    this.uniforms.uHeadAt.value.fromArray(found.head);
+    this.uniforms.uTailAt.value.fromArray(found.tail);
+    this.uniforms.uTint.value.copy(color(options.tint ?? PALETTE.gold));
+    this.uniforms.uSeed.value = (scientific.length * 1.37 + scientific.charCodeAt(1) * 0.61) % 6.28;
+
+    this.body = new ShaderMaterial({
+      uniforms: this.uniforms,
+      vertexShader: BODY_VERTEX,
+      fragmentShader: BODY_FRAGMENT,
+    });
+    // Multiplied into whatever is under it: a cast shadow is an absence, and
+    // the additive blend the rest of the piece uses cannot draw one.
+    this.shade = new ShaderMaterial({
+      uniforms: this.uniforms,
+      vertexShader: SHADE_VERTEX,
+      fragmentShader: SHADE_FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+      blending: CustomBlending,
+      blendEquation: AddEquation,
+      blendSrc: ZeroFactor,
+      blendDst: OneMinusSrcAlphaFactor,
+    });
+
+    // The marks sit in metres about the sculptor's own origin; the group puts
+    // the animal's middle over its spot and its feet on the ground.
+    const inner = new Group();
+    inner.scale.setScalar(this.scale);
+    inner.position.set(
+      (-(found.lo[0] + found.hi[0]) / 2) * this.scale,
+      -floor * this.scale + this.lift,
+      (-(found.lo[2] + found.hi[2]) / 2) * this.scale
+    );
+    this.object.add(inner);
+
+    beastGeometry(scientific).then(
+      shared => {
+        if (this.gone) return;
+        const drawn = shared.clone();
+        const count = Math.round(found.count * density);
+        drawn.setDrawRange(0, count);
+        const figure = new Points(drawn, this.body);
+        figure.frustumCulled = false;
+        figure.renderOrder = 1;
+
+        const thin = shared.clone();
+        thin.setDrawRange(0, SHADOW_DABS);
+        const shadow = new Points(thin, this.shade);
+        shadow.frustumCulled = false;
+        shadow.renderOrder = 1;
+        inner.add(figure, shadow);
+      },
+      error => console.error(error)
+    );
+  }
+
+  /** Where its evidence comes from, in scene coordinates. */
+  setSources(places: Vector3[]): void {
+    const list = this.uniforms.uSource.value;
+    list.forEach((slot, i) =>
+      slot.copy(places[i % Math.max(1, places.length)] ?? this.object.position)
+    );
+  }
+
+  /** Puts both dials where they are told, with nothing performed. */
+  cut(form: number, wake: number): void {
+    this.form = form;
+    this.wake = wake;
+    this.uniforms.uForm.value = form;
+    this.uniforms.uWake.value = wake;
+  }
+
+  /** 0 in the dark, 1 in full light. Eased, so a held animal steps forward. */
+  set light(value: number) {
+    this.shown = value;
+  }
+
+  get formed(): number {
+    return this.uniforms.uForm.value;
+  }
+
+  /** The middle of the animal, for picking and for the overlay's marker. */
+  centre(out: Vector3): Vector3 {
+    return out
+      .copy(this.object.position)
+      .setY(this.object.position.y + this.lift + this.height * 0.52);
+  }
+
+  /**
+   * How far a tap is from the animal, where 1 is its own edge. The target is
+   * the whole body — an ellipse in its real size on the screen — because that
+   * is what a hand reaches for.
+   */
+  hit(ndcX: number, ndcY: number, camera: PerspectiveCamera): number {
+    const middle = this.centre(new Vector3());
+    const unit =
+      1 / (Math.tan(MathUtils.degToRad(camera.fov) / 2) * middle.distanceTo(camera.position));
+    middle.project(camera);
+    if (middle.z > 1) return Infinity;
+    const least = this.height * 0.3;
+    return Math.hypot(
+      ((middle.x - ndcX) * camera.aspect) / (unit * Math.max(least, this.reach * 0.95)),
+      (middle.y - ndcY) / (unit * Math.max(least, this.height * 0.62))
+    );
+  }
+
+  /** Turns to be seen by `camera`, with a slow sway so it stays a solid thing. */
+  face(camera: Camera, time: number, delta: number, sway = 0.42): void {
+    const dx = camera.position.x - this.object.position.x;
+    const dz = camera.position.z - this.object.position.z;
+    const wanted =
+      Math.atan2(dx, dz) +
+      this.beast.yaw +
+      Math.sin(time * 0.17 + this.uniforms.uSeed.value) * sway;
+    let off = (wanted - this.turn) % (Math.PI * 2);
+    if (off > Math.PI) off -= Math.PI * 2;
+    if (off < -Math.PI) off += Math.PI * 2;
+    this.turn += off * (1 - Math.exp(-1.6 * delta));
+  }
+
+  update(time: number, delta: number, reveal = 1): void {
+    const u = this.uniforms;
+    u.uTime.value = time;
+    u.uReveal.value = damp(u.uReveal.value, this.shown * reveal, 3.2, delta);
+    u.uForm.value = walk(u.uForm.value, this.form, delta / this.formSeconds);
+    u.uWake.value = walk(u.uWake.value, this.wake, delta / this.wakeSeconds);
+    this.object.rotation.y = this.turn;
+    if (this.beast.flies)
+      this.object.position.y = Math.sin(time * 0.6 + u.uSeed.value) * this.height * 0.05;
+  }
+
+  dispose(): void {
+    this.gone = true;
+    this.object.traverse(child => {
+      if (child instanceof Points) child.geometry.dispose();
+    });
+    this.body.dispose();
+    this.shade.dispose();
+    this.object.removeFromParent();
+  }
+}
+
+function walk(from: number, to: number, step: number): number {
+  return from < to ? Math.min(to, from + step) : Math.max(to, from - step * 1.7);
+}
+
+function createUniforms(touch: TouchUniforms) {
+  return {
+    uTime: { value: 0 },
+    uReveal: { value: 0 },
+    uForm: { value: 0 },
+    uWake: { value: 0 },
+    uSeed: { value: 0 },
+    uSpan: { value: 1 },
+    uFloor: { value: 0 },
+    uTall: { value: 1 },
+    uDab: { value: 0.01 },
+    uScale: { value: 1 },
+    uHeadAt: { value: new Vector3() },
+    uTailAt: { value: new Vector3() },
+    uTint: { value: new Color() },
+    uGold: { value: color(PALETTE.gold) },
+    uSource: { value: Array.from({ length: MAX_SOURCES }, () => new Vector3()) },
+    ...touch,
+  };
+}
+
+/** The pose, shared by the animal and the shadow it throws. */
+const POSE = /* glsl */ `
+uniform float uTime;
+uniform float uReveal;
+uniform float uForm;
+uniform float uWake;
+uniform float uSeed;
+uniform float uSpan;
+uniform float uFloor;
+uniform float uTall;
+uniform float uDab;
+uniform float uScale;
+uniform vec3 uHeadAt;
+uniform vec3 uTailAt;
+uniform vec3 uSource[5];
+attribute vec3 aFlow;
+attribute vec4 aCoat;
+attribute vec4 aRig;
+
+vec3 yawed(vec3 v, float a){
+  float c = cos(a), s = sin(a);
+  return vec3(v.x * c + v.z * s, v.y, v.z * c - v.x * s);
+}
+vec3 pitched(vec3 v, float a){
+  float c = cos(a), s = sin(a);
+  return vec3(v.x * c - v.y * s, v.x * s + v.y * c, v.z);
+}
+
+/** Local animal space: it looks about, breathes, and swings its tail. */
+void pose(float h, inout vec3 p, inout vec3 n, inout vec3 f){
+  // Looks, not wobbles: two slow sines out of step hold a direction for a
+  // while and then change their mind, which is what a wary animal does.
+  float t = uTime + uSeed * 9.0;
+  float look = (sin(t * 0.43) * 0.6 + sin(t * 1.07 + 1.3) * 0.28) * 0.42 * aRig.y;
+  float nod = (sin(t * 0.61 + 2.0) * 0.5 - 0.25 * sin(t * 1.9)) * 0.11 * aRig.y;
+  p = uHeadAt + yawed(pitched(p - uHeadAt, nod), look);
+  n = yawed(pitched(n, nod), look);
+  f = yawed(pitched(f, nod), look);
+
+  float sway = sin(t * 1.5) * 0.24 * aRig.z;
+  p = uTailAt + yawed(p - uTailAt, sway);
+
+  float still = 1.0 - max(aRig.y, aRig.z) * 0.7;
+  p += n * sin(t * 1.7) * 0.0045 * uSpan * still;
+  // A breath of wind across the coat.
+  float gust = max(0.0, sin(dot(p, vec3(4.0, 1.5, 2.0)) / uSpan - uTime * 1.4));
+  p += n * gust * gust * 0.0035 * uSpan * (0.4 + h);
+}
+
+/** How far the coat has turned to colour under this mark, and mid-lift. */
+void waking(float h, vec3 p, out float woke, out float lifted){
+  float up = clamp((p.y - uFloor) / uTall, 0.0, 1.0);
+  float turn = (up * 0.62 + h * 0.38) * 0.72;
+  woke = smoothstep(turn, turn + 0.28, uWake);
+  lifted = woke * (1.0 - woke) * 4.0;
+}
+`;
+
+const BODY_VERTEX = /* glsl */ `
+uniform vec3 uTint;
+uniform vec3 uGold;
+varying vec3 vColor;
+varying vec4 vStroke;
+varying float vGlint;
+
+${HASH}
+${TOUCH_UNIFORMS}
+${POINT_SIZE}
+${POSE}
+
+void main(){
+  float h = hash11(dot(position, vec3(127.1, 311.7, 74.7)) * 3.1);
+  float h2 = hash11(h * 91.7 + 0.31);
+  vec3 p = position, n = normal, f = aFlow;
+  pose(h, p, n, f);
+
+  float woke, lifted;
+  waking(h, p, woke, lifted);
+  vec3 whirl = vec3(sin(h * 40.0 + uTime * 2.0), 0.6 + h2, cos(h * 53.0 + uTime * 1.7));
+  p += (n * 0.10 + whirl * 0.075) * uSpan * lifted * (0.25 + h2);
+
+  vec3 world = (modelMatrix * vec4(p, 1.0)).xyz;
+
+  // The evidence. Gathering, every mark flies in from a place that recorded
+  // the animal; waking, one in four leaves its place and is flown in again.
+  int from = int(mod(floor(h * 499.0), 5.0));
+  vec3 source = uSource[from] + vec3(h - 0.5, 0.02, h2 - 0.5) * 0.5 * uSpan * uScale;
+  float turn = (clamp((position.y - uFloor) / uTall, 0.0, 1.0) * 0.5 + h * 0.5) * 0.6;
+  float gathered = smoothstep(turn, turn + 0.4, uForm);
+  float flown = step(h2, 0.25) * step(0.002, woke) * (1.0 - woke);
+  float home = gathered * (1.0 - flown);
+  float air = home * (1.0 - home) * 4.0;
+  world = mix(source, world, home);
+  world.y += air * uSpan * uScale * (0.18 + h2 * 0.5);
+  world.xz += vec2(sin(home * 6.0 + h * 40.0), cos(home * 5.0 + h2 * 40.0)) * air * uSpan * uScale * 0.16;
+  world += touchDisplace(world, uSpan * uScale * 0.45, uSpan * uScale * 0.05);
+
+  vec4 mv = viewMatrix * vec4(world, 1.0);
+  vec3 nv = normalize((viewMatrix * modelMatrix * vec4(n, 0.0)).xyz);
+  vec3 fv = normalize((viewMatrix * modelMatrix * vec4(f, 0.0)).xyz);
+  vec3 toEye = normalize(-mv.xyz);
+  float facing = dot(nv, toEye);
+  float loose = max(air, lifted);
+
+  // -- paint ---------------------------------------------------------------
+  vec3 coat = pow(aCoat.rgb, vec3(2.2));
+  // White is held well under the lamp's full value: a swan has to have a
+  // shaded side, and paper white has nowhere left to go.
+  coat /= 1.0 + 1.9 * dot(coat, vec3(0.3, 0.59, 0.11));
+  // No two brush loads are the same.
+  coat *= 0.84 + 0.32 * h2;
+  float sky = aRig.x;
+  // One lamp, high on the visitor's left; a cellar's violet in the shade; and
+  // a little warmth thrown back up off the ground.
+  float lamp = max(0.0, dot(nv, normalize(vec3(-0.52, 0.72, 0.52))));
+  float bounce = max(0.0, -dot(nv, vec3(0.0, 1.0, 0.0))) * 0.5 + 0.5;
+  float rim = pow(1.0 - clamp(facing, 0.0, 1.0), 3.0);
+  vec3 light = vec3(0.24, 0.20, 0.30) * (0.5 + 0.5 * sky)
+             + vec3(1.22, 1.06, 0.82) * lamp * mix(0.35, 1.0, sky)
+             + vec3(0.17, 0.10, 0.05) * bounce * (1.0 - lamp);
+  vec3 alive = coat * light * 1.2 + mix(uGold, uTint, 0.35) * rim * 0.16 * sky;
+  // A shoulder, so a white coat in full lamplight is still a coat with hair in
+  // it and not a hole burnt in the picture.
+  alive = mix(vec3(dot(alive, vec3(0.3, 0.59, 0.11))), alive, 0.88);
+  alive = alive / (1.0 + dot(alive, vec3(0.3, 0.59, 0.11)) * 0.7);
+
+  // At rest: the same animal cast in dark bronze, its markings only just
+  // legible in the metal, and an edge of its own colour to find it by.
+  float mark = sqrt(dot(coat, vec3(0.3, 0.59, 0.11)));
+  float gleam = pow(max(0.0, dot(reflect(-toEye, nv), normalize(vec3(-0.52, 0.72, 0.52)))), 7.0);
+  vec3 metal = mix(vec3(0.155, 0.100, 0.062), uTint * 0.3, 0.16) * (0.35 + 1.0 * mark);
+  vec3 bronze = metal * (0.28 + lamp * 1.15) * (0.4 + 0.6 * sky)
+              + mix(uGold, uTint, 0.25) * gleam * 0.30 * sky
+              + uTint * rim * 0.55;
+
+  vColor = mix(bronze, alive, woke);
+  // In the air a mark is light, not pigment.
+  vColor = mix(vColor, mix(uGold, coat + 0.12, 0.45) * 1.15, clamp(loose * 0.75, 0.0, 1.0));
+  vGlint = step(0.5, aRig.w);
+  vColor = mix(vColor, vec3(1.0, 0.95, 0.85) * mix(0.2, 0.75, woke), vGlint);
+  vColor *= uReveal;
+
+  // -- stroke --------------------------------------------------------------
+  float along = length(fv.xy);
+  float stretch = mix(1.0, 1.0 + 0.95 * along, 1.0 - vGlint);
+  vec2 lay = along > 0.02 ? fv.xy / along : vec2(1.0, 0.0);
+  float tilt = (h - 0.5) * 0.5 * (1.0 - vGlint);
+  lay = mat2(cos(tilt), sin(tilt), -sin(tilt), cos(tilt)) * lay;
+  vStroke = vec4(lay.x, -lay.y, stretch * 1.12, h * 61.0);
+
+  float radius = aCoat.a * uDab * uScale * 1.12 * mix(1.0, 0.45, loose) * (1.0 - 0.25 * vGlint);
+  radius *= smoothstep(0.0, 0.12, gathered) * mix(1.0, smoothstep(0.02, 0.25, woke), flown);
+  radius *= smoothstep(0.0, 0.05, uReveal);
+  gl_PointSize = pointSizeFor(radius * 2.0 * stretch, mv.z);
+  gl_Position = projectionMatrix * mv;
+  // The far side of a solid thing is not drawn.
+  if ((facing < -0.12 && loose < 0.05) || radius < 1e-5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+}
+`;
+
+const BODY_FRAGMENT = /* glsl */ `
+varying vec3 vColor;
+varying vec4 vStroke;
+varying float vGlint;
+
+void main(){
+  vec2 q = (gl_PointCoord - 0.5) * 2.0;
+  float u = dot(q, vStroke.xy);
+  float v = dot(q, vec2(-vStroke.y, vStroke.x)) * vStroke.z;
+  // A brush, not a disc: the hairs leave grooves along the stroke and break up
+  // where it lifts off the surface.
+  float hair = sin(v * 9.0 + vStroke.w) * 0.5 + sin(v * 21.0 + vStroke.w * 1.7) * 0.3;
+  float edge = u * u + v * v + hair * 0.34 * smoothstep(0.25, 1.0, u);
+  if (mix(edge, dot(q, q), vGlint) > 1.0) discard;
+  gl_FragColor = vec4(vColor * (1.0 + hair * 0.16 * (1.0 - vGlint)), 1.0);
+}
+`;
+
+const SHADE_VERTEX = /* glsl */ `
+varying float vWeight;
+
+${HASH}
+${TOUCH_UNIFORMS}
+${POINT_SIZE}
+${POSE}
+
+void main(){
+  float h = hash11(dot(position, vec3(127.1, 311.7, 74.7)) * 3.1);
+  vec3 p = position, n = normal, f = aFlow;
+  pose(h, p, n, f);
+  vec3 world = (modelMatrix * vec4(p, 1.0)).xyz;
+  // Laid down along the lamp's own direction, softening as it leaves the feet.
+  float high = max(0.0, world.y);
+  vec3 right = vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]);
+  vec3 away = normalize(vec3(-viewMatrix[0][2], 0.0, -viewMatrix[2][2]));
+  world.xz += (normalize(right).xz * 0.6 + away.xz * 0.5) * high;
+  world.y = 0.02;
+  float far = high / (uTall * uScale);
+  vWeight = uReveal * smoothstep(0.35, 1.0, uForm) * mix(0.17, 0.075, far);
+  vec4 mv = viewMatrix * vec4(world, 1.0);
+  gl_PointSize = pointSizeFor(uSpan * uScale * mix(0.075, 0.15, far), mv.z);
+  gl_Position = projectionMatrix * mv;
+}
+`;
+
+const SHADE_FRAGMENT = /* glsl */ `
+varying float vWeight;
+void main(){
+  float d = length(gl_PointCoord - 0.5) * 2.0;
+  float a = vWeight * (1.0 - smoothstep(0.1, 1.0, d));
+  if (a < 0.002) discard;
+  gl_FragColor = vec4(0.0, 0.0, 0.0, a);
+}
+`;

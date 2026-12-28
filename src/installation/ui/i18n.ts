@@ -23,7 +23,10 @@ const EXACT: Record<string, Pair> = {
   'Touchez pour explorer': { en: 'Touch to explore', ru: 'Коснитесь, чтобы исследовать' },
   'En savoir plus': { en: 'Learn more', ru: 'Подробнее' },
   Fermer: { en: 'Close', ru: 'Закрыть' },
-  'Observatoire de la biodiversité': { en: 'Biodiversity observatory', ru: 'Обсерватория биоразнообразия' },
+  'Observatoire de la biodiversité': {
+    en: 'Biodiversity observatory',
+    ru: 'Обсерватория биоразнообразия',
+  },
   // -- stat labels ----------------------------------------------------------
   Détections: { en: 'Detections', ru: 'Детекции' },
   Espèces: { en: 'Species', ru: 'Виды' },
@@ -62,16 +65,71 @@ const EXACT: Record<string, Pair> = {
   Voix: { en: 'Voice', ru: 'Голос' },
   'Seuil BirdNET': { en: 'BirdNET threshold', ru: 'Порог BirdNET' },
   Altitude: { en: 'Altitude', ru: 'Высота' },
+  // -- chapters -------------------------------------------------------------
+  'Le chœur': { en: 'The chorus', ru: 'Хор' },
+  Terroir: { en: 'Terroir', ru: 'Терруар' },
+  Circadien: { en: 'Circadian', ru: 'Сутки' },
+  Flux: { en: 'Flow', ru: 'Поток' },
+  Chevauchement: { en: 'Overlap', ru: 'Пересечения' },
+  'La traîne': { en: 'The long tail', ru: 'Шлейф' },
+  'Livre rouge': { en: 'Red Book', ru: 'Красная книга' },
+  Méthodes: { en: 'Methods', ru: 'Методы' },
+  'L’appel': { en: 'The call', ru: 'Зов' },
+  // -- the sculpted animals -------------------------------------------------
+  'Renard roux': { en: 'Red fox', ru: 'Лисица' },
+  'Lièvre d’Europe': { en: 'European hare', ru: 'Заяц-русак' },
+  'Faisan de Colchide': { en: 'Common pheasant', ru: 'Фазан' },
+  'Chacal doré': { en: 'Golden jackal', ru: 'Шакал' },
+  Sanglier: { en: 'Wild boar', ru: 'Кабан' },
+  'Blaireau européen': { en: 'European badger', ru: 'Барсук' },
+  Chevreuil: { en: 'Roe deer', ru: 'Косуля' },
+  Chien: { en: 'Dog', ru: 'Собака' },
+  'Mésange charbonnière': { en: 'Great tit', ru: 'Большая синица' },
+  'Martre des pins': { en: 'Pine marten', ru: 'Лесная куница' },
+  'Pie-grièche écorcheur': { en: 'Red-backed shrike', ru: 'Сорокопут-жулан' },
+  Chat: { en: 'Cat', ru: 'Кошка' },
+  Cheval: { en: 'Horse', ru: 'Лошадь' },
+  'Chat forestier': { en: 'European wildcat', ru: 'Лесной кот' },
+  'Rougegorge familier': { en: 'European robin', ru: 'Зарянка' },
+  'Cygne chanteur': { en: 'Whooper swan', ru: 'Лебедь-кликун' },
+  "Grand-duc d'Europe": { en: 'Eurasian eagle-owl', ru: 'Филин' },
+  'Aigle botté': { en: 'Booted eagle', ru: 'Орёл-карлик' },
+  'Effraie des clochers': { en: 'Barn owl', ru: 'Сипуха' },
+  'Pic noir': { en: 'Black woodpecker', ru: 'Желна' },
+  'Pigeon colombin': { en: 'Stock dove', ru: 'Клинтух' },
+  'Tourterelle des bois': { en: 'Turtle dove', ru: 'Обыкновенная горлица' },
+  'Courlis cendré': { en: 'Eurasian curlew', ru: 'Большой кроншнеп' },
+  'Bécasseau variable': { en: 'Dunlin', ru: 'Чернозобик' },
+  'Eider à duvet': { en: 'Common eider', ru: 'Обыкновенная гага' },
+  // -- the listening posts --------------------------------------------------
+  'Station la plus proche': { en: 'Nearest station', ru: 'Ближайшая станция' },
+  'Ses détections': { en: 'Its detections', ru: 'Её записей' },
+  'Ses espèces': { en: 'Its species', ru: 'Её видов' },
+  'Heure de pointe': { en: 'Busiest hour', ru: 'Час пик' },
+  'Part du corpus': { en: 'Share of all', ru: 'Доля от всех' },
+  'Part du poste': { en: 'Share of the post', ru: 'Доля поста' },
+  'Dans le relevé': { en: 'In the survey', ru: 'Во всей записи' },
+  Espèce: { en: 'Species', ru: 'Вид' },
   // -- mode chips -----------------------------------------------------------
+  Vus: { en: 'Seen', ru: 'Видели' },
+  Entendus: { en: 'Heard', ru: 'Слышали' },
   Rythme: { en: 'Rhythm', ru: 'Ритм' },
   Guildes: { en: 'Guilds', ru: 'Гильдии' },
   Abondance: { en: 'Abundance', ru: 'Обилие' },
   Doigt: { en: 'Finger', ru: 'Палец' },
   Capteur: { en: 'Sensor', ru: 'Сенсор' },
   // -- eyebrow segments -----------------------------------------------------
+  'Piège photo': { en: 'Camera trap', ru: 'Фотоловушка' },
+  Ici: { en: 'Here', ru: 'Здесь' },
+  Partout: { en: 'In all', ru: 'Всего' },
+  'Livre rouge de Moldavie': { en: 'Red Book of Moldova', ru: 'Красная книга Молдовы' },
+  'Liste rouge mondiale': { en: 'Global Red List', ru: 'Мировой красный список' },
   'Sur le domaine': { en: 'On the estate', ru: 'На поместье' },
   'en visée': { en: 'in the sight', ru: 'в прицеле' },
-  'Château Purcari · Biodiversité': { en: 'Château Purcari · Biodiversity', ru: 'Château Purcari · Биоразнообразие' },
+  'Château Purcari · Biodiversité': {
+    en: 'Château Purcari · Biodiversity',
+    ru: 'Château Purcari · Биоразнообразие',
+  },
   // -- guilds & tiers (legend + eyebrows) ----------------------------------
   Passereaux: { en: 'Songbirds', ru: 'Воробьиные' },
   'Rapaces nocturnes': { en: 'Owls', ru: 'Совы' },
@@ -100,9 +158,19 @@ const BODIES: { starts: string; en: string; ru: string }[] = [
     ru: '2 665 детекций, 121 вид, пять станций прослушивания. С 31 июля по 16 августа 2025.',
   },
   {
-    starts: 'Cinq points d’écoute',
-    en: 'Five listening posts across the estate. The two richest stand by the park ponds, a step from the château — that is where the herons, the bitterns and the crakes come from.',
-    ru: 'Пять точек прослушивания на поместье. Две самые богатые стоят у прудов парка, в двух шагах от замка — оттуда цапли, выпи и погоныши.',
+    starts: 'Chaque cercle est un lieu',
+    en: 'Every circle is a place: touch it, and those who passed there come back.',
+    ru: 'Каждый круг — это место: коснитесь, и те, кто там прошёл, вернутся.',
+  },
+  {
+    starts: 'Touchez un animal.',
+    en: 'Touch an animal.',
+    ru: 'Коснитесь животного.',
+  },
+  {
+    starts: 'Chaque filament est une voix',
+    en: 'Every filament is a voice heard here, standing at the hour it sings.',
+    ru: 'Каждая нить — голос, услышанный здесь. Она стоит в тот час, когда поёт.',
   },
   {
     starts: 'L’étalon : chaque nœud',
@@ -135,9 +203,9 @@ const BODIES: { starts: string; en: string; ru: string }[] = [
     ru: 'Восемьдесят ночей, по одной на строку, полночь по краям и полдень в центре. Каждый огонёк — животное, прошедшее мимо фотоловушки. Фиолетовое поле — настоящая ночь этой широты, посчитанная по дням.',
   },
   {
-    starts: 'Le domaine, et les 12 espèces',
-    en: 'The estate, and the 12 protected species the two surveys found on it. Each stands over the posts that recorded it — one thread per post — and its territory is only a shiver of light: touch it, and the animal draws itself, the line first, then its own detections climb from the posts to fill it. Far off in the dark, the rest of the Red Book: 44 species never seen here. Touch an animal.',
-    ru: 'Поместье — и 12 охраняемых видов, найденных на нём двумя обследованиями. Каждый стоит над постами, которые его записали — по нити на пост, — а его территория лишь дрожь света: коснитесь, и животное нарисует себя — сперва линия, потом его собственные детекции поднимутся с постов и заполнят её. Вдали, в темноте, остальная Красная книга: 44 вида, которых здесь не видели. Коснитесь животного.',
+    starts: 'Douze animaux protégés',
+    en: 'Twelve protected animals, found on this estate. Touch one: it wakes, out of its own traces.',
+    ru: 'Двенадцать охраняемых животных, найденных на этой земле. Коснитесь одного — он проснётся из собственных следов.',
   },
   {
     starts: 'Les 2 665 détections vous entourent',
@@ -151,41 +219,45 @@ const BODIES: { starts: string; en: string; ru: string }[] = [
   },
 ];
 
-/** Zone gates on the map: “what this opens”, in the visitor's language. */
-const ZONES: Record<string, Pair> = {
-  Circadien: {
-    en: 'The estate’s day, hour by hour: twenty-four blades standing on this place’s real sunrise and sunset.',
-    ru: 'День поместья, час за часом: двадцать четыре лопасти на настоящем здешнем восходе и закате.',
+/** Sentences with a number or a name in them. `$1` is what the pattern caught. */
+const PATTERNS: { match: RegExp; en: string; ru: string }[] = [
+  { match: /^Chapitre ([IVX]+)$/, en: 'Chapter $1', ru: 'Глава $1' },
+  { match: /^Poste d’écoute (.+)$/, en: 'Listening post $1', ru: 'Пост прослушки $1' },
+  { match: /^(.+) détections$/, en: '$1 detections', ru: 'Записей: $1' },
+  { match: /^Fondé en (\d+)$/, en: 'Founded in $1', ru: 'Основано в $1' },
+  {
+    match: /^31 juillet — 16 août 2025$/,
+    en: '31 July — 16 August 2025',
+    ru: '31 июля — 16 августа 2025',
   },
-  Espèces: {
-    en: 'The 121 species heard, held together by their rhythms — and the same species sorted otherwise, to see what each ordering costs.',
-    ru: '121 услышанный вид, связанный своими ритмами — и те же виды в других раскладках, чтобы видеть цену каждой.',
+  {
+    match: /^29 mai — 16 août 2025$/,
+    en: '29 May — 16 August 2025',
+    ru: '29 мая — 16 августа 2025',
   },
-  Flux: {
-    en: 'The seventeen days of the acoustic survey, 31 July to 16 August, as a thinning river.',
-    ru: 'Семнадцать дней акустической съёмки, с 31 июля по 16 августа, — истончающаяся река.',
+  {
+    match:
+      /^(\d+) détections? à ce poste, sur (\d+) dans tout le relevé\. Ici, son heure moyenne est (.+)\.$/,
+    en: '$1 of its $2 recordings were made at this post. Its average hour here is $3.',
+    ru: 'Записей на этом посту: $1 из $2. Среднее время голоса здесь — $3.',
   },
-  Chevauchement: {
-    en: 'The eighteen camera-trap species and the hours they share or avoid.',
-    ru: 'Восемнадцать видов фотоловушек и часы, которые они делят или избегают.',
+  {
+    match: /^Le domaine et ses deux étangs\. La station (.+), à (\d+) m d’ici, .+$/,
+    en: 'The estate and its two ponds. Station $1, $2 m away, recorded more than any other.',
+    ru: 'Поместье и два его пруда. Станция $1 в $2 м отсюда записала больше любой другой.',
   },
-  Passages: {
-    en: 'Eighty nights in eighty rows: the 367 animals that passed a trap, to the minute.',
-    ru: 'Восемьдесят ночей в восьмидесяти строках: 367 животных перед ловушками, с точностью до минуты.',
+  {
+    match: /^(.+), dans le Livre rouge de la République de Moldova\. .+$/,
+    en: '$1 — in the Red Book of Moldova. Neither the microphones nor the camera traps found it on the estate. The list transcribed here holds 39 birds and 14 mammals of the third edition’s 62 and 30.',
+    ru: '$1 — в Красной книге Молдовы. Ни микрофоны, ни фотоловушки не нашли этот вид в поместье. Здесь переписаны 39 птиц и 14 млекопитающих из 62 и 30 в третьем издании.',
   },
-  'Livre rouge': {
-    en: 'The twelve protected species found here, standing on the estate, and the rest of the Red Book far off.',
-    ru: 'Двенадцать охраняемых видов, найденных здесь, — стоящие на поместье, и остальная Красная книга вдали.',
-  },
-  'L’appel': {
-    en: 'The chorus around you: aim your phone at a species and it gathers, then it speaks.',
-    ru: 'Хор вокруг вас: наведите телефон на вид — он соберётся и заговорит.',
-  },
-};
+];
 
 function exact(value: string, lang: Lang): string {
   const hit = EXACT[value];
-  return hit ? hit[lang as 'en' | 'ru'] : value;
+  if (hit) return hit[lang as 'en' | 'ru'];
+  const rule = PATTERNS.find(p => p.match.test(value));
+  return rule ? value.replace(rule.match, rule[lang as 'en' | 'ru']) : value;
 }
 
 /** Eyebrows are dot-joined segments; translate each segment that matches. */
@@ -196,20 +268,25 @@ function eyebrow(value: string, lang: Lang): string {
     .join(' · ');
 }
 
+/** A name written outside the readout: a chapter in the list, a label on the map. */
+export function word(value: string, lang: Lang): string {
+  return lang === 'fr' ? value : eyebrow(value, lang);
+}
+
 /** Returns the readout as the visitor's language sees it. French passes through. */
 export function translateReadout(readout: Readout, lang: Lang): Readout {
   if (lang === 'fr') return readout;
 
   const body = readout.body
     ? (BODIES.find(rule => readout.body!.startsWith(rule.starts))?.[lang] ??
-      (readout.title && ZONES[readout.title] && readout.eyebrow?.startsWith('Sur le domaine')
-        ? ZONES[readout.title][lang]
-        : readout.body))
+      exact(readout.body, lang))
     : readout.body;
 
   return {
     ...readout,
     eyebrow: readout.eyebrow ? eyebrow(readout.eyebrow, lang) : readout.eyebrow,
+    title: readout.title ? exact(readout.title, lang) : readout.title,
+    period: readout.period ? exact(readout.period, lang) : readout.period,
     body,
     stats: readout.stats?.map(stat => ({
       label: exact(stat.label, lang),
@@ -218,9 +295,7 @@ export function translateReadout(readout: Readout, lang: Lang): Readout {
     legend: readout.legend?.map(entry => ({ ...entry, label: exact(entry.label, lang) })),
     modes: readout.modes?.map(mode => ({
       ...mode,
-      label: mode.label.startsWith('Ouvrir · ')
-        ? (lang === 'en' ? 'Open · ' : 'Открыть · ') + mode.label.slice('Ouvrir · '.length)
-        : exact(mode.label, lang),
+      label: exact(mode.label, lang),
     })),
   };
 }
@@ -228,7 +303,11 @@ export function translateReadout(readout: Readout, lang: Lang): Readout {
 /** The few DOM strings that live outside the readout. */
 export function ui(key: 'hint' | 'more' | 'close' | 'sub', lang: Lang): string {
   const table: Record<string, Record<Lang, string>> = {
-    hint: { fr: 'Touchez pour explorer', en: 'Touch to explore', ru: 'Коснитесь, чтобы исследовать' },
+    hint: {
+      fr: 'Touchez pour explorer',
+      en: 'Touch to explore',
+      ru: 'Коснитесь, чтобы исследовать',
+    },
     more: { fr: 'En savoir plus', en: 'Learn more', ru: 'Подробнее' },
     close: { fr: 'Fermer', en: 'Close', ru: 'Закрыть' },
     sub: {

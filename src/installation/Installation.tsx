@@ -17,7 +17,7 @@ import { atlas } from './data/atlas';
 import { ChapterNav } from './ui/ChapterNav';
 import { Diagnostics } from './ui/Diagnostics';
 import { Readout } from './ui/Readout';
-import { translateReadout, ui, type Lang } from './ui/i18n';
+import { translateReadout, ui, word, type Lang } from './ui/i18n';
 
 /** Taps in the top-left corner needed to open the commissioning panel. */
 const SERVICE_TAPS = 4;
@@ -48,6 +48,8 @@ export function Installation(): JSX.Element {
   const markerRef = useRef<HTMLDivElement>(null);
   const scalebarRef = useRef<HTMLDivElement>(null);
   const axisRef = useRef<HTMLDivElement>(null);
+  const labelsRef = useRef<HTMLDivElement>(null);
+  const langRef = useRef<Lang>('fr');
   const hintRef = useRef<HTMLParagraphElement>(null);
   const engineRef = useRef<Engine | null>(null);
   const lastReadout = useRef<ReadoutData>(EMPTY_READOUT);
@@ -87,6 +89,7 @@ export function Installation(): JSX.Element {
         positionMarker(markerRef.current, frame, next.marker);
         updateScalebar(scalebarRef.current, frame, next.scale);
         updateAxis(axisRef.current, frame, next.axis);
+        updateLabels(labelsRef.current, frame, langRef.current, next.labels);
       },
       onChapterChange: setChapter,
     });
@@ -169,6 +172,8 @@ export function Installation(): JSX.Element {
   }, []);
 
   const shown = translateReadout(readout, lang);
+  // Read by the frame callback, which was made once and cannot see new state.
+  langRef.current = lang;
 
   const stageClass = [
     'stage',
@@ -181,6 +186,9 @@ export function Installation(): JSX.Element {
   return (
     <div className={stageClass}>
       <canvas ref={canvasRef} className="stage__canvas" />
+
+      {/* Names beside things in the picture: under the type, over the canvas. */}
+      <div ref={labelsRef} className="labels" aria-hidden="true" />
 
       <div className={booted ? 'splash splash--done' : 'splash'} aria-hidden={booted}>
         <p className="splash__mark">Purcari</p>
@@ -205,7 +213,7 @@ export function Installation(): JSX.Element {
             </div>
           </div>
           <div className="masthead__meta">
-            <div>{readout.period ?? '31 juillet — 16 août 2025'}</div>
+            <div>{shown.period ?? word('31 juillet — 16 août 2025', lang)}</div>
             <div className="masthead__coords">46.52° N · 29.87° E</div>
             {/* Drawn at its true length: a scale bar whose rule does not match
                 its label is decoration, not a scale bar. Filled in per frame. */}
@@ -235,7 +243,7 @@ export function Installation(): JSX.Element {
               </button>
             )}
           </div>
-          <ChapterNav active={chapter} onSelect={handleSelect} />
+          <ChapterNav active={chapter} lang={lang} onSelect={handleSelect} />
         </div>
 
         <footer className="footer">
@@ -303,6 +311,34 @@ function positionMarker(
   }
   element.style.transform = `translate(${marker.x * frame.width}px, ${marker.y * frame.height}px)`;
   element.classList.add('marker--visible');
+}
+
+/**
+ * Writes the names a chapter hangs on its own objects. The spans are pooled:
+ * this runs every frame, and a label that left the screen is the next one's.
+ */
+function updateLabels(
+  element: HTMLDivElement | null,
+  frame: Frame,
+  lang: Lang,
+  labels: NonNullable<ReadoutData['labels']> = []
+): void {
+  if (!element) return;
+  while (element.childElementCount < labels.length) {
+    const label = document.createElement('span');
+    label.className = 'label';
+    element.appendChild(label);
+  }
+  for (let i = 0; i < element.childElementCount; i += 1) {
+    const node = element.children[i] as HTMLElement;
+    const label = labels[i];
+    node.classList.toggle('label--shown', Boolean(label));
+    if (!label) continue;
+    const text = word(label.text, lang);
+    if (node.textContent !== text) node.textContent = text;
+    node.classList.toggle('label--strong', label.strong);
+    node.style.transform = `translate(${label.x * frame.width}px, ${label.y * frame.height}px) translateX(-50%)`;
+  }
 }
 
 function updateAxis(

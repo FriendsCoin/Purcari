@@ -493,6 +493,42 @@ body {
   color: var(--mist);
 }
 
+/* ------------------------------------------------------------------ labels -- */
+
+/* Names written in the picture, beside what they name. Positioned per frame. */
+.labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  white-space: nowrap;
+  font-size: clamp(0.5rem, 0.66vw, 0.72rem);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--bone) 86%, transparent);
+  text-shadow: 0 0 6px rgba(6, 6, 8, 0.95), 0 0 14px rgba(6, 6, 8, 0.8);
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+
+.label--strong {
+  font-family: var(--display);
+  font-size: clamp(0.82rem, 1.15vw, 1.15rem);
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--bone);
+}
+
+.label--shown {
+  opacity: 1;
+}
+
 /* ------------------------------------------------------------------ marker -- */
 
 .marker {

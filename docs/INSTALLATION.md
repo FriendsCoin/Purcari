@@ -27,7 +27,7 @@ so on screen.
 | | Chapter | What it shows | Touch |
 |---|---|---|---|
 | — | **Le chœur** | Attract state. All 2,665 detections held in a ring whose azimuth is time of day, with a wave of light sweeping it in clock order. Because the dawn chorus is almost a third of the record, the wave arrives as a visible swell every half minute and goes quiet overnight. | Drag to turn, tap to push the cloud |
-| I | **Terroir** | The estate from above, on aerial imagery, with the five recorders marked where they actually stand and a plume of light over each one carrying its detections. It behaves like a map: drag to pan, pinch to zoom, and a scale bar in the masthead tracks the zoom. Touching a recorder **falls into it** — see *Inside a station* below. | Drag to pan, pinch to zoom, tap a recorder to enter it |
+| I | **Terroir** | The estate from above, and the way into everything else. Every mark is a circle. Eight stand where an instrument stood: touching one falls to the ground there and calls up every animal its camera saw, sculpted, at the size of the company; where a microphone shared the post, *Entendus* turns the clearing into its listening post. Seven more are the other chapters, hung round the château; one touch goes through. Six of the eight posts are down the valley, off the opening view, and wait along the lower edge with an arrow. | Tap a circle; tap an animal to walk up to it, tap the ground to climb back; drag to pan, pinch to zoom |
 | II | **Circadien** | A crown of twenty-four blades standing on the day itself. Each blade is an hour, its height the detections in it, and inside it every one of those detections is a mote placed by its own minute and coloured by guild. The ground is the real day for 46.52° N — gold from sunrise at 05:49 to sunset at 20:24, violet either side. The two tallest blades in the ring stand entirely on the violet. | Drag sideways to walk round it, up/down to fall from clock to skyline, pinch to close in, tap an hour to hold it |
 | III | **Espèces** | 121 species as a living spring web, Verlet-integrated every frame, anchored where the clock puts them and sprung to the species that share their rhythm. That figure is the reference — and the same web can be re-sorted live into guilds, into one island per recorder, or into the bare abundance ranking, with the links untouched, so what each arrangement costs shows up as tension. See *The web and its configurations*. | Pick a configuration; drag through it and the wake travels the links; tap to pluck it and select a species; on phones, tilting the device pours gravity through the web |
 | IV | **Flux** | The seventeen days of the survey as a river of light, thinning from 347 detections on 4 August to one on the last three days. | Drag left/right to scrub the day |
@@ -35,7 +35,7 @@ so on screen.
 | VI | **Passages** | Eighty nights as eighty rows — an actogram. Midnight at both edges, noon in the middle, and every light is one of the 367 animals that crossed a camera trap between 29 May and 16 August, at the minute it crossed. The violet field is the real night for 46.52° N, computed per day, so it narrows into the solstice and reopens through August. Half the passages fall inside it. | Drag to travel the nights, pinch to zoom, tap a passage |
 | VII | **La traîne** | The 121 species ranked from most heard to rarest, as a receding colonnade, with the running total climbing away behind it. Eight species make half the record; thirty-two were heard exactly once. Height is logarithmic and the chapter says so — on a linear scale the tail would be invisible. | Drag to travel the ranking, tap a filament |
 | IX | **Méthodes** | The two instruments on one axis of eighty days: the camera traps below, watching all of it for 367 passages; the microphones above, listening to the last seventeen days for 2,665 detections. Between the lists of 121 and 15 species there are exactly four in common, and they are the only threads that cross. | Tap an instrument, or a crossing thread |
-| VIII | **Livre rouge** | The protected animals of the estate, standing on the estate. The ground is Purcari's real aerial imagery — vineyard blocks, park ponds, the château — and above it stand the twelve species from both surveys that carry a status, each a figure of its guild drawn as an outline and filled with its own detections, with a thread down to every post that recorded it. Colour is how threatened; the light inside is how often it was found. Far out on the dark, the 44 species of the transcribed national list that neither instrument found here. | Drag to orbit the estate, tap an animal to go to it, tap a distant mark to read its entry |
+| VIII | **Livre rouge** | The protected animals of the estate, standing on the estate at night: the twelve species from both surveys that carry a status, cast in dark bronze, each in a circle whose colour is how threatened it is. Touch one and it wakes — the metal lifts off from the feet up, a quarter of its marks are flown in from the posts that recorded it, and the living animal looks round. Untouched, they wake one after another. Far out on the dark, the 44 species of the transcribed national list that neither instrument found here. | Tap an animal to wake it, drag to walk round it, tap a distant mark to read its entry |
 | X | **L’appel** | The chorus turned inside out: the visitor stands inside the record, all 2,665 detections on a shell around them, every species in its own patch of sky — azimuth is the hour it sings, elevation is how nocturnal it is. Aim at one and it gathers out of the cloud into a figure of its own hours, the rest of the record steps back to a ghost, and it speaks in a **synthesised** voice built from its numbers. | Aim by turning the phone (tap *Capteur* to allow the sensor), or sweep with a finger; hold a patch for a second and it gathers |
 
 ### The call, and why the voice is synthetic
@@ -182,13 +182,31 @@ alongside as `where`). This is the point of the chapter as a section rather than
 a tally: eight species read very differently standing on the ground that holds
 them, with the rest of the national list out in the dark where they are not.
 
-The figures are **guild outlines, not portraits** (`scenes/figures.ts`): one owl
-for every owl, one quadruped for the marten and the wildcat. What makes a figure
-a particular species is the name beside it and the detections inside it — an
-outline filled with exactly as many motes as there is evidence, so a species
-recorded once is a shape with a single spark in it. Drawing a species-accurate
-silhouette from memory would be inventing a claim about an animal; an obviously
-schematic figure claims nothing.
+The animals are **sculptures, one per species** — see *The bestiary* below. Where
+each stands is a composition, not a position: most of the birds were heard at the
+same two or three recorders, so their true middles coincide. The order is kept —
+found further north, standing further back; found further west, standing further
+left — and the lines of light run to the exact posts.
+
+### The bestiary
+
+Twenty-five animals: everything the camera traps photographed and everything
+either survey found with a conservation status. They are modelled in code, in
+`scripts/bestiary/species.mjs`, as clay — tapering limbs and masses blended with a
+smooth minimum — with a coat painted on by a function of where on the body a point
+is. `npm run bestiary` covers each surface with brush dabs (position, normal, the
+way the coat lies, colour, how far it turns with the head or the tail), shuffles
+them so any prefix is a coarser version of the whole, and writes
+`public/installation/bestiary.bin` (101,262 dabs, 16 bytes each) with its index in
+`src/installation/data/bestiary.json`. The run is seeded; it takes half a minute.
+
+`scenes/creature.ts` draws them: opaque strokes, lit in the vertex shader, hiding
+one another, so an animal has a far side. They breathe, look about and move their
+tails. Sizes keep their order but not their proportion — a horse is fifteen times a
+robin, and at true scale one of the two is not on the screen.
+
+The camera survey files the estate's dogs as *Canis lupus*. They are sculpted, and
+named, as dogs.
 
 Two transcription details are handled explicitly rather than silently. Two
 entries carry a spelling variant — *Aquila chrysaetus* and *Mustela eversmanni* —
@@ -258,6 +276,13 @@ The sharp layer is laid over the wide one and feathered out at its own edges, fo
 the same reason a slippy map has a tile pyramid: one image cannot be both wide
 enough to pinch out to the whole survey and sharp enough to read vine rows at the
 estate without becoming a texture no GPU wants.
+
+Both chapters that stand on the ground share one mesh and one repaint,
+`scenes/ground.ts`. The photograph is read in stops rather than in light: the broad
+tone of a place picks its colour, the difference from its surroundings is drawn
+back on top, stronger. The textures are tagged sRGB, so samples are already linear;
+decoding them a second time in the shader is what used to sink the vines and the
+wood into black.
 
 The tiles are Web Mercator and the scene is equirectangular, so the two disagree
 slightly across five kilometres of latitude. Rather than ignore it, the map mesh
@@ -381,6 +406,8 @@ It is the one part of the chapter that is not measurement, and it is what makes
 the measurement legible — 8 h 10 of dark at the solstice, 9 h 50 by mid-August.
 
 ```
+npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (1.55 MB)
+npm run single-file # the whole piece as one page -> dist/le-choeur.html (after build, which empties dist)
 npm run passages   # camera traps  20251110_100018.csv -> passages.json (14 KB)
 ```
 
@@ -557,6 +584,8 @@ npm run atlas      # detections   data.geojson (3.4 MB) -> atlas.json   (51 KB)
 npm run basemap    # aerial       380 map tiles         -> basemap*.jpg (3.1 MB)
 npm run terrain    # elevation    SRTM via opentopodata -> terrain.json (17 KB)
 npm run overlap -- <heatmap.png>   # chapter V matrix   -> overlap.json  (7 KB)
+npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (1.55 MB)
+npm run single-file # the whole piece as one page -> dist/le-choeur.html (after build, which empties dist)
 npm run passages   # camera traps 20251110_100018.csv    -> passages.json (14 KB)
 npm run status     # conservation  scripts/sources/*.json  -> status.json   (20 KB)
 ```

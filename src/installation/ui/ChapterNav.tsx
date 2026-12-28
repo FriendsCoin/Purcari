@@ -1,13 +1,15 @@
 import { useEffect, useRef } from 'react';
 import type { ChapterId } from '../engine/Scene';
 import { CHAPTERS } from './chapters';
+import { word, type Lang } from './i18n';
 
 interface ChapterNavProps {
   active: ChapterId;
+  lang: Lang;
   onSelect: (id: ChapterId) => void;
 }
 
-export function ChapterNav({ active, onSelect }: ChapterNavProps): JSX.Element {
+export function ChapterNav({ active, lang, onSelect }: ChapterNavProps): JSX.Element {
   const activeRef = useRef<HTMLButtonElement>(null);
 
   // On a phone the list is one scrolling row, so the chapter that is playing can
@@ -34,7 +36,7 @@ export function ChapterNav({ active, onSelect }: ChapterNavProps): JSX.Element {
             onPointerDown={() => onSelect(chapter.id)}
           >
             <span className="chapter__numeral">{chapter.numeral}</span>
-            <span className="chapter__name">{chapter.name}</span>
+            <span className="chapter__name">{word(chapter.name, lang)}</span>
             <span className="chapter__rule" aria-hidden="true" />
           </button>
         );
