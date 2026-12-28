@@ -26,12 +26,14 @@ import { Grove, KIND, lightGrove } from './grove';
 import { HAZE, hazeUniforms } from './haze';
 import { buildLake } from './pond';
 import { drop } from './ripples';
-import { rise, shoreAt } from './shore';
+import { crest, rise, shoreAt } from './shore';
 
 const TAU = Math.PI * 2;
+/** Where the air before the woods begins and is thickest, and how thick that is. */
+const WOODS_AIR = [40, 300, 0.75] as const;
 function shore(world: World) {
-  const AROUND = 220;
-  const STEPS = [0, 2, 5, 12, 26, 48, 80, 120];
+  const AROUND = 1300;
+  const STEPS = [0, 2, 5, 12, 26, 48, 80, 119, 120];
   const pos = new Float32Array((AROUND + 1) * STEPS.length * 3);
   const index: number[] = [];
   for (let i = 0; i <= AROUND; i += 1) {
@@ -39,7 +41,8 @@ function shore(world: World) {
     STEPS.forEach((out, j) => {
       const r = shoreAt(a) + out;
       const k = i * STEPS.length + j;
-      pos.set([Math.cos(a) * r, rise(a, out), Math.sin(a) * r], k * 3);
+      const top = j === STEPS.length - 1 ? crest(a) : 0;
+      pos.set([Math.cos(a) * r, rise(a, out) + top, Math.sin(a) * r], k * 3);
       if (i < AROUND && j < STEPS.length - 1)
         index.push(k, k + 1, k + STEPS.length, k + 1, k + STEPS.length + 1, k + STEPS.length);
     });
@@ -63,8 +66,11 @@ function shore(world: World) {
         uniform float uVeil;
         varying vec3 vW;
         void main(){
-          vec3 air = haze(vW - cameraPosition);
-          gl_FragColor = vec4(mix(air * vec3(0.16, 0.2, 0.17), air, smoothstep(2.0, 26.0, vW.y) * 0.6 + 0.12), uVeil);
+          vec3 look = vW - cameraPosition;
+          vec3 air = haze(look);
+          // Behind the trees, so with more air before it than they have, never less.
+          float clear = (1.0 - smoothstep(2.0, 26.0, vW.y) * 0.45) * (1.0 - smoothstep(${WOODS_AIR[0].toFixed(1)}, ${WOODS_AIR[1].toFixed(1)}, length(look)) * ${WOODS_AIR[2].toFixed(2)}) * 0.94;
+          gl_FragColor = vec4(mix(air, air * vec3(0.16, 0.2, 0.17), clear), uVeil);
         }`,
     })
   );
@@ -290,7 +296,7 @@ export function Lake({
     set.trees.material.uniforms.uStature.value = veil * veil * (3 - 2 * veil);
     lightGrove(set.trees, world, 0.9, 0.5);
     lightGrove(set.beds, world, 0.8, 0.55);
-    set.trees.material.uniforms.uFogRange.value.set(40, 300, 0.75);
+    set.trees.material.uniforms.uFogRange.value.set(...WOODS_AIR);
     // The beds rise when the choir assembles: at dusk, and out of water that hides them.
     const dusk = world.stage === 'lake' && world.sky.elevation < 2;
     const rising = act === 'choir' && dusk ? 1 : 0;

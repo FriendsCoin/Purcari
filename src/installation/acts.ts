@@ -52,6 +52,8 @@ export interface Act {
   tall?: Shot;
   /** Moves the subject clear of the caption: right, up, as shares of the frame. */
   shift: [number, number];
+  /** Added to it on a phone lying on its side, where the names need the room overhead. */
+  low?: [number, number];
   /** Idle sway, radians; charts barely move. */
   sway: number;
   /** How far a visitor may swing the camera: yaw, pitch. */
@@ -284,6 +286,7 @@ export const ACTS: Act[] = [
     // Upright the row goes up the frame from corner to corner, seen from above.
     tall: { eye: [46, 34, 92], at: [-7, 6, -34], fov: 42 },
     shift: [0.03, 0.03],
+    low: [0.045, -0.12],
     sway: 0.05,
     reach: [0.4, 0.25],
     creature: 0.85,

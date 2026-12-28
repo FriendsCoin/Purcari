@@ -143,10 +143,11 @@ export class Grove {
       vertexShader: /* glsl */ `
         ${PLACE}
         ${CALLED}
-        varying vec3 vTint, vW, vRight, vUp, vOut, vCalled;
+        varying vec3 vTint, vW, vRight, vUp, vOut, vCalled, vCalledFrom;
         varying float vRise;
         void main(){
           vCalled = called(aAt.xz);
+          vCalledFrom = calledFrom(aAt.xz);
           vRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
           vUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
           vOut = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
@@ -166,7 +167,7 @@ export class Grove {
         ${AERIAL}
         ${COVER}
         varying vec2 vUv, vPlot;
-        varying vec3 vTint, vW, vRight, vUp, vOut, vCalled;
+        varying vec3 vTint, vW, vRight, vUp, vOut, vCalled, vCalledFrom;
         varying float vRise;
         void main(){
           vec4 t = texture2D(uSheet, vUv);
@@ -189,7 +190,13 @@ export class Grove {
           float rim = pow(max(dot(look / d, uKey), 0.0), 4.0) * (0.55 - 0.35 * max(m.z, 0.0)) * smoothstep(0.35, 0.9, vRise) * 0.5;
           float sunny = mix(1.0, shade(vPlot), uShaded);
           vec3 light = uLight * uPower * sunny * (lam * lam * 1.9 + rim) + (uMid * 0.7 + uHorizon * 0.3) * uAmbient * (0.68 + 0.32 * n.y) * 3.3;
-          vec3 c = t.rgb * vTint * (light * mix(0.7, 1.0, smoothstep(0.0, 0.4, vRise)) + vCalled * 2.2);
+          vec3 leaf = t.rgb * vTint;
+          float low = mix(0.7, 1.0, smoothstep(0.0, 0.4, vRise));
+          // Lanterns light a crown from their own side, and leave the other to the dusk.
+          float toward = max(dot(n, vCalledFrom) * 0.5 + 0.5, 0.0);
+          // By a flame green goes to gold.
+          vec3 gold = mix(leaf, vec3(dot(leaf, vec3(0.3, 0.6, 0.1))), 0.4);
+          vec3 c = leaf * light * low + gold * vCalled * low * (toward * toward * toward * 4.2 + 0.12);
           if (uShaded > 0.5) {
             vec3 at = (vW - uStand.xyz) / uStand.w;
             c = mix(dusky(c), litAir(look), aerial(at, (cameraPosition - uStand.xyz) / uStand.w, d * uAir));

@@ -88,10 +88,21 @@ function skyRing() {
         varying vec2 vAt;
         varying vec3 vP;
         float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-        float noise(vec2 p){
-          vec2 i = floor(p), f = fract(p);
+        float hash3(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+        float noise(vec3 p){
+          vec3 i = floor(p), f = fract(p);
           f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+          return mix(
+            mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
+            mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+        }
+        /** Cloud over a stretch of the ring. It runs the way the day does, so it has no seam,
+            and is drawn out along it: high up into combed wisps, by the horizon into heaps. */
+        float cloud(vec2 way, float t){
+          vec3 p = vec3(way * mix(3.2, 7.5, t), t * mix(9.0, 5.0, t));
+          p += (noise(p * 1.3 + 7.0) - 0.5) * vec3(0.5, 0.5, 1.5);
+          float f = noise(p) * 0.5 + noise(p * 2.13 + 3.1) * 0.26 + noise(p * 4.37 + 8.7) * 0.14 + noise(p * 8.9 + 1.3) * 0.07;
+          return f / 0.97;
         }
         void main(){
           float gap = abs(vAt.x - uMinute.x);
@@ -101,10 +112,22 @@ function skyRing() {
           float bright = dot(vSky, vec3(0.3, 0.5, 0.2));
           float night = smoothstep(0.09, 0.02, bright);
           vec2 cell = floor(vP.xz * 5.0);
-          float star = step(0.93, hash(cell)) * smoothstep(0.42, 0.0, length(fract(vP.xz * 5.0) - 0.5)) * (0.6 + 0.4 * sin(uTime * 2.0 + cell.x));
-          float cloud = noise(vP.xz * vec2(0.5, 0.5) + uTime * 0.05) * 0.6 + noise(vP.xz * 1.7 - uTime * 0.03) * 0.4;
-          vec3 c = vSky * (0.5 + 0.9 * now) * (0.86 + 0.34 * smoothstep(0.4, 0.75, cloud) * (1.0 - night));
-          c += vec3(0.7, 0.8, 1.0) * star * night * 0.55 + vec3(0.02, 0.03, 0.075) * night;
+          float size = hash(cell + 40.0);
+          float star = step(0.9, hash(cell)) * smoothstep(0.12 + 0.34 * size * size, 0.0, length(fract(vP.xz * 5.0) - 0.5)) * (0.6 + 0.4 * sin(uTime * 2.0 + cell.x));
+          float a = atan(vP.z, vP.x) + uTime * 0.0016;
+          vec2 way = vec2(cos(a), sin(a));
+          float t = vAt.y;
+          float body = cloud(way, t);
+          // Some hours are clearer than others.
+          float rare = noise(vec3(way * 1.7, 4.0)) * 0.6 + noise(vec3(way * 3.9, 9.0)) * 0.4;
+          float bar = mix(0.44, 0.66, rare) - 0.1 * smoothstep(0.45, 0.9, t) + 0.12 * night;
+          float cover = smoothstep(bar, bar + mix(0.26, 0.1, t), body);
+          // Light comes from the horizon's side, and cloud nearer to it takes it first.
+          float lee = clamp((cloud(way, min(t + 0.07, 1.0)) - body) * 3.2 + 0.42, 0.0, 1.0);
+          float sky = max(max(vSky.r, vSky.g), vSky.b);
+          vec3 lit = mix(vec3(sky), vSky, 0.45) * 1.5 + 0.03, dim = vSky * mix(0.62, 0.9, night);
+          vec3 c = mix(vSky * 0.94, mix(lit, dim, lee), cover * mix(0.8, 0.95, t)) * (0.52 + 0.9 * now);
+          c += vec3(0.7, 0.8, 1.0) * star * night * (1.0 - cover) * 0.7 + vec3(0.02, 0.03, 0.075) * night;
           float edge = smoothstep(0.0, 0.05, vAt.y) * smoothstep(1.0, 0.95, vAt.y);
           gl_FragColor = vec4(c, uLevel * (0.55 + 0.45 * edge));
         }`,
