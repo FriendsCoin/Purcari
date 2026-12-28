@@ -72,7 +72,7 @@ export function Hotspots(props: Props) {
     /** How much of them is to be seen: they change sides out of sight. */
     clear: 1,
     hand: -1,
-    pop: new Map<string, [level: number, hand: number]>(),
+    pop: new Map<string, [level: number, hand: number, named: number]>(),
     at: new Vector3(),
     to: new Vector3(),
     east: new Vector3(),
@@ -119,7 +119,7 @@ export function Hotspots(props: Props) {
       if (n >= pips.most) break;
       let pop = s.pop.get(p.key);
       if (!pop) {
-        pop = [0, 0];
+        pop = [0, 0, p.box ? 1 : 0];
         s.pop.set(p.key, pop);
       }
       const mine = pins.current.open === p.key;
@@ -136,16 +136,19 @@ export function Hotspots(props: Props) {
       const goal = !p.on || mine ? 0 : pins.current.open ? 0.55 : 1;
       pop[0] += (goal - pop[0]) * (1 - Math.exp(-delta * (goal > pop[0] ? 4 : 11)));
       pop[1] += ((pins.current.over === p.key ? 1 : 0) - pop[1]) * (1 - Math.exp(-delta * 12));
+      pop[2] += ((p.box ? 1 : 0) - pop[2]) * (1 - Math.exp(-delta * 7));
       if (pop[0] < 0.01) continue;
       pips.at.setXYZ(n, p.at.x, p.at.y, p.at.z);
       const seen = pins.current.seen.has(p.key) ? 1 : 0;
       pips.state.setXYZW(n, pop[0], pop[1], calm ? 1 : seen, (p.at.x * 0.37 + p.at.z * 0.61) % 1);
+      pips.named.setX(n, pop[2]);
       n += 1;
     }
     pips.mesh.geometry.instanceCount = n;
     pips.mesh.visible = n > 0;
     pips.at.needsUpdate = true;
     pips.state.needsUpdate = true;
+    pips.named.needsUpdate = true;
 
     // The open one. Another waits until this one has shut.
     const wanted = progress.current >= 0.9 ? story : null;

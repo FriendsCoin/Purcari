@@ -171,6 +171,11 @@ export function Director({
     // Beside the caption on a wide screen, above it on a tall one.
     const wide = MathUtils.clamp((size.width / size.height - 1) / 0.5, 0, 1);
     out.shift.set(target.shift[0] * wide, MathUtils.lerp(0.17, target.shift[1], wide));
+    if (target.low) {
+      const lying = wide * MathUtils.clamp((520 - size.height) / 100, 0, 1);
+      out.shift.x += target.low[0] * lying;
+      out.shift.y += target.low[1] * lying;
+    }
     const { at: spot, weight } = focus.current;
     if (weight > 0.001) {
       // Upright the words are underneath, so it has to come up to the middle.

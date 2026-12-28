@@ -2,6 +2,8 @@
 plants from the visitor's height, on one sheet. The page lights them by the hour.
 
     python impostors.py ../../src/installation/assets/trees.webp ../../src/installation/assets/trees-normal.webp
+
+Then `crowns.py` evens the light across the crowns, once.
 """
 
 import math

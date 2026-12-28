@@ -617,6 +617,10 @@
   color: var(--soft);
 }
 
+.is-brief .label__more {
+  display: none;
+}
+
 .label--lost {
   color: #cbb3ee;
 }
@@ -666,7 +670,7 @@
   left: var(--pole, 0);
   width: 1px;
   content: '';
-  background: rgba(255, 226, 178, 0.6);
+  background: linear-gradient(rgba(255, 226, 178, 0.75) 40px, rgba(255, 226, 178, 0.28));
 }
 
 .voice i {
@@ -698,6 +702,11 @@
 
 .voice--back {
   text-align: right;
+}
+
+.voice--back svg {
+  display: block;
+  margin-left: auto;
 }
 
 .voice span {

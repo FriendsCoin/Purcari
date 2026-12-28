@@ -37,6 +37,8 @@ export interface Insets {
 interface Shown {
   w: number;
   h: number;
+  /** Without the rest of its note, for where there is less room. */
+  brief: [w: number, h: number] | null;
   level: number;
   ways: Spot[];
   /** Which of them is in use. */
@@ -53,6 +55,10 @@ interface Shown {
   off: number;
   /** The point it is the name of, if that opens. */
   pin: Pin | null;
+  /** Where the words stood last. */
+  at: Box;
+  /** The hand has asked for a name that had no room: the others make some. */
+  asked: boolean;
 }
 
 /** A way to stand by a point; `lift` floats the words above it on a hairline, or
@@ -60,6 +66,8 @@ interface Shown {
 interface Spot {
   side: Side;
   lift: number;
+  /** In few words. */
+  brief?: boolean;
 }
 
 /** Radius of the lake's moon on a picture one unit away. */
@@ -96,10 +104,13 @@ const TRY: Record<Side, Side[]> = {
   centre: ['centre'],
 };
 
-const options = (label: Label): Spot[] =>
-  label.lifts
+const options = (label: Label): Spot[] => {
+  const ways: Spot[] = label.lifts
     ? label.lifts.map(lift => ({ side: 'above', lift }))
     : TRY[label.side ?? 'right'].slice(0, label.stay ? 1 : 3).map(side => ({ side, lift: 0 }));
+  // Rather a short name than none.
+  return label.more ? [...ways, ...ways.map(way => ({ ...way, brief: true }))] : ways;
+};
 
 /** Room left round a point, and round one that opens. */
 const CLEAR = { side: 12, above: 4 };
@@ -153,7 +164,7 @@ export function Labels({
   ringed: boolean;
 }) {
   const { camera, size } = useThree();
-  const sung = useRef({ since: -1, w: 0, h: 0, level: 0, x: 0, y: 0 }).current;
+  const sung = useRef({ since: -1, w: 0, h: 0, level: 0, x: 0, y: 0, up: 0, back: false }).current;
   const v = useRef(new Vector3()).current;
   const seen = useRef(new WeakMap<Label, Shown>()).current;
   const crown = useRef(new Float32Array(3)).current;
@@ -199,7 +210,8 @@ export function Labels({
       const [px, py] = at ? screen() : [-1, 0];
       const named = at !== null && ready && v.z < 1 && px > 4 && px < size.width - 4;
       if (named) {
-        if (last.y !== sung.since) {
+        const fresh = last.y !== sung.since;
+        if (fresh) {
           plate.write(last.x);
           sung.since = last.y;
           el0.style.height = '';
@@ -208,16 +220,40 @@ export function Labels({
           sung.level = Math.min(sung.level, 0.35);
         }
         // A flag on the string: its pole is the left edge, unless there is no room to fly it.
-        const back = px + sung.w > size.width - m.right;
+        // It goes up the pole until it is clear of the columns, and of their names if it can be.
+        if (fresh) {
+          const names = labels
+            .map(l => seen.get(l))
+            .filter(b => b?.pin?.box || (b && b.level > 0.5))
+            .map(b => b!.at);
+          const tight = px + sung.w > size.width - m.right;
+          const sides = tight ? [true] : px - sung.w > m.captionWidth ? [false, true] : [false];
+          sung.up = 0;
+          [sung.back] = sides;
+          const from = py - sung.h;
+          search: for (const loose of [false, true])
+            for (let up = 0; from - up >= m.top; up += 10)
+              for (const back of sides) {
+                const x = back ? px - sung.w : px;
+                const b: Box = [x, from - up, x + sung.w, from - up + sung.h - 20];
+                if (bars.some(o => crosses(b, o, 4))) continue;
+                if (!loose && names.some(o => hits(b, o, 8, 4))) continue;
+                sung.up = up;
+                sung.back = back;
+                break search;
+              }
+        }
+        const back = sung.back || px + sung.w > size.width - m.right;
         sung.x = Math.max(14, back ? px - sung.w : px);
         // With no room to either side it goes across, and its pole begins under it.
         const across = back && px - sung.w < 14;
         // On a phone the name would lie on the strings: it goes above them all, on a long line.
         const high = size.width < 600;
-        sung.y = high ? m.top : Math.max(m.top, py - sung.h);
+        sung.y = high ? m.top : Math.max(m.top, py - sung.h - sung.up);
         if (!high && sung.x < m.captionWidth)
           sung.y = Math.max(m.top, Math.min(sung.y, size.height - m.captionHeight - sung.h));
-        el0.style.height = high ? `${Math.max(sung.h, py - m.top).toFixed(1)}px` : '';
+        el0.style.height =
+          high || sung.up > 0 ? `${Math.max(sung.h, py - sung.y).toFixed(1)}px` : '';
         el0.classList.toggle('voice--back', back);
         el0.style.setProperty('--pole', `${(px - sung.x).toFixed(1)}px`);
         el0.style.setProperty('--under', across ? `${sung.h - 22}px` : '0');
@@ -250,6 +286,7 @@ export function Labels({
         box = {
           w: 0,
           h: 0,
+          brief: null,
           level: 0,
           ways,
           way: 0,
@@ -260,12 +297,20 @@ export function Labels({
           bird: 0,
           off: 0,
           pin,
+          at: [0, 0, 0, 0],
+          asked: false,
         };
         seen.set(label, box);
       }
       if (box.w === 0) {
+        el.classList.remove('is-brief');
         box.w = el.offsetWidth;
         box.h = el.offsetHeight;
+        if (label.more) {
+          el.classList.add('is-brief');
+          box.brief = [el.offsetWidth, el.offsetHeight];
+          el.classList.toggle('is-brief', box.ways[box.way].brief === true);
+        }
       }
       v.set(...label.at);
       if (label.flock !== undefined && controls.current.birds?.crown(label.flock, crown)) {
@@ -321,13 +366,19 @@ export function Labels({
           !(flag && hits([px - 9, py + 9, px + 9, py + 18], flag, 0, 0)) &&
           !pins.current.all.some(o => o.on && Math.hypot(o.x - px, o.y - py) < apart);
         pins.current.all.push(pin);
+        const under = pins.current.over === pin.key;
+        box.asked = under && (box.asked || pin.box === null);
       }
     }
-    for (const label of labels) {
+    const first = labels.filter(l => seen.get(l)?.asked);
+    for (const label of first.length
+      ? [...first, ...labels.filter(l => !first.includes(l))]
+      : labels) {
       const el = nodes.current.get(label.id);
       const box = seen.get(label);
       if (!el || !box) continue;
-      const { w, h, ways, pin, x: px, y: py, due } = box;
+      const { ways, pin, x: px, y: py, due } = box;
+      const sizeOf = (spot: Spot) => (spot.brief && box.brief) || ([box.w, box.h] as const);
       const across = (b: Box) =>
         pins.current.all.some(
           o => o !== pin && o.on && hits(b, [o.x - 10, o.y - 10, o.x + 10, o.y + 10], 7, 3)
@@ -338,21 +389,27 @@ export function Labels({
           : [px - 1, b[3], px + 1, Math.max(b[3], py - 4)];
       const held = box.way;
       // Moving back to a better spot needs room to spare, or words hop as the camera sways.
-      const way =
+      let way =
         ready && due && (!pin || pin.on)
           ? ways.findIndex((option, i) => {
+              const [w, h] = sizeOf(option);
               const b = place(option, px, py, w, h, pin !== null, ends);
               return (
                 free(b, i < held ? 10 : 0) &&
-                !across(b) &&
+                // Asked for by hand, it may lie over another point.
+                (box.asked || !across(b)) &&
                 (option.lift === 0 || !taken.some(o => hits(stem(b), o, 2, 0)))
               );
             })
           : -1;
+      // Asked for, it is shown even among columns and rings.
+      if (way < 0 && box.asked && ready && due) way = held;
       if (way >= 0 && way !== held) {
         box.way = way;
         box.level = 0;
+        el.classList.toggle('is-brief', ways[way].brief === true);
       }
+      const [w, h] = sizeOf(ways[box.way]);
       const spot = place(ways[box.way], px, py, w, h, pin !== null, ends);
       if (pin) pin.box = way >= 0 ? spot : null;
       if (way >= 0) {
@@ -364,6 +421,7 @@ export function Labels({
           '--stem',
           `${Math.max(0, Math.abs(ways[box.way].lift) - (pin ? 0 : 4))}px`
         );
+      box.at = spot;
       const [x0, y0] = spot;
       // The hairline stays on the point when the words have drawn aside.
       const off = ways[box.way].lift === 0 ? 0 : Math.round(px - x0 - w / 2);

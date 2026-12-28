@@ -55,8 +55,11 @@ export function buildPips() {
   const at = new InstancedBufferAttribute(new Float32Array(MANY * 3), 3);
   // How much of it is there, the hand on it, opened before, its own beat.
   const state = new InstancedBufferAttribute(new Float32Array(MANY * 4), 4);
+  // Whether its name is written by it. One without is a dot, or the page would be all rings.
+  const named = new InstancedBufferAttribute(new Float32Array(MANY), 1);
   geometry.setAttribute('aAt', at);
   geometry.setAttribute('aState', state);
+  geometry.setAttribute('aNamed', named);
   geometry.instanceCount = 0;
   const uniforms = { uPixel: { value: 1 }, uTime: { value: 0 } };
   const mesh = new Mesh(
@@ -67,12 +70,15 @@ export function buildPips() {
       vertexShader: /* glsl */ `
         attribute vec3 aAt;
         attribute vec4 aState;
+        attribute float aNamed;
         uniform float uPixel;
         varying vec2 vP;
         varying vec4 vState;
+        varying float vNamed;
         void main(){
           vP = position.xy * 34.0;
           vState = aState;
+          vNamed = max(aNamed, aState.y);
           ${NOT_MIRRORED}
           vec4 c = viewMatrix * vec4(aAt, 1.0);
           c.xy += vP * uPixel * max(-c.z, 0.0);
@@ -82,18 +88,19 @@ export function buildPips() {
         uniform float uTime;
         varying vec2 vP;
         varying vec4 vState;
+        varying float vNamed;
         void main(){
           float r = length(vP), hand = vState.y;
           float shown = vState.x;
           float core = 1.0 - smoothstep(2.0 + hand, 3.3 + hand, r);
-          float ring = 1.0 - smoothstep(0.2, 1.2, abs(r - 9.0 - 4.5 * hand));
+          float ring = 1.0 - smoothstep(0.2, 1.2, abs(r - mix(4.0, 9.0, vNamed) - 4.5 * hand));
           float beat = fract(uTime * 0.22 + vState.w);
           float call = (1.0 - smoothstep(0.4, 1.7, abs(r - 9.0 - 13.0 * beat))) * (1.0 - beat) * (1.0 - beat);
-          call *= (1.0 - vState.z) * (1.0 - hand);
-          float light = core + ring * mix(0.72, 1.0, hand) * mix(1.0, 0.6, vState.z) + call * 0.7;
+          call *= (1.0 - vState.z) * (1.0 - hand) * vNamed;
+          float light = core + ring * mix(0.72, 1.0, hand) * mix(1.0, 0.6, vState.z) * vNamed + call * 0.7;
           vec3 tone = mix(vec3(1.0, 0.9, 0.72), vec3(1.0, 0.68, 0.3), hand);
           // A breath of dusk behind it, or it would be lost on a morning sky.
-          float dusk = 0.5 * exp(-r * r / 190.0) * (1.0 - smoothstep(24.0, 33.0, r));
+          float dusk = 0.5 * exp(-r * r / mix(60.0, 190.0, vNamed)) * (1.0 - smoothstep(24.0, 33.0, r));
           float solid = clamp(max(light, dusk), 0.0, 1.0);
           gl_FragColor = vec4(tone * light * 1.4, solid) * shown;
         }`,
@@ -101,7 +108,7 @@ export function buildPips() {
   );
   mesh.frustumCulled = false;
   mesh.renderOrder = 60;
-  return { mesh, uniforms, at, state, most: MANY };
+  return { mesh, uniforms, at, state, named, most: MANY };
 }
 
 export function buildFlower() {

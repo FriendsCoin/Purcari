@@ -38,7 +38,7 @@ import type { Projection } from '../projection';
 import { underSky, type World } from '../world';
 import { country, door, insist } from '../arrive';
 import { UNIT, shapes, wearPictures } from './baked';
-import { CALLED, callUniforms } from './calls';
+import { CALLED, LANTERN_LIT, callUniforms } from './calls';
 import { COVER, buildClouds, coverUniforms } from './clouds';
 import { AERIAL, HAZE, MIST, beyond, dusk, hazeUniforms, hazed, lanes, pool } from './haze';
 import { Grove, KIND, lightGrove } from './grove';
@@ -344,7 +344,7 @@ function terrainMaterial(
         /* glsl */ `
         // Cloud takes the sun away and leaves the sky.
         outgoingLight = mix(reflectedLight.indirectDiffuse, outgoingLight, shade(vW.xz));
-        outgoingLight += (diffuseColor.rgb * 0.5 + wetness * 0.12) * called(vW.xz);
+        outgoingLight += (diffuseColor.rgb * 0.85 + wetness * 0.12) * called(vW.xz);
         vec3 toEye = normalize(EYE - vW);
         // Far off the ripples are finer than a pixel and only widen the glint.
         float calm = 1.0 - smoothstep(35.0, 120.0, eye);
@@ -448,8 +448,13 @@ function cutaway(world: World, p: Projection) {
         ${HAZE}
         ${MIST}
         uniform float uFar;
-        float relief = 0.0;
-        float bedNoise(vec2 q){ return mistNoise(q) * 0.55 + mistNoise(q * 2.3 + 4.0) * 0.28 + mistNoise(q * 5.1 + 9.0) * 0.17; }`
+        vec3 slope = vec3(0.0);
+        float bedNoise(vec2 q){ return mistNoise(q) * 0.55 + mistNoise(q * 2.3 + 4.0) * 0.28 + mistNoise(q * 5.1 + 9.0) * 0.17; }
+        float gritAt(vec2 q){ return mistNoise(q * vec2(9.0, 12.0)); }
+        float seamAt(vec2 q, float d, float bed){ return mistNoise(vec2(q.x * 0.8, d * 9.0 + bed * 7.0)); }
+        // Pebbles in the gravel beds.
+        float stoneAt(vec2 q, float bed){ return smoothstep(0.74, 0.8, mistNoise(q * vec2(3.1, 5.0) + bed)) * step(1.5, bed) * (0.4 + 0.6 * step(4.5, bed)); }
+        float reliefAt(vec2 q, float d, float bed){ return gritAt(q) * 0.5 + seamAt(q, d, bed) * 0.7 + stoneAt(q, bed) * 0.9; }`
       )
       .replace(
         '#include <map_fragment>',
@@ -471,12 +476,21 @@ function cutaway(world: World, p: Projection) {
         }
         // Detail finer than a pixel is left out, or it crawls.
         float fine = 1.0 - smoothstep(0.2, 0.7, max(fwidth(along) * 9.0, fwidth(vRaw.y) * 12.0));
-        float grit = mix(0.5, mistNoise(vec2(along * 9.0, vRaw.y * 12.0)), fine);
-        float seam = mistNoise(vec2(along * 0.8, d * 9.0 + inBed * 7.0));
-        // Pebbles in the gravel beds, roots in the topsoil.
-        float stone = smoothstep(0.74, 0.8, mistNoise(vec2(along * 3.1, vRaw.y * 5.0) + inBed)) * step(1.5, inBed) * (0.4 + 0.6 * step(4.5, inBed));
+        vec2 q = vec2(along, vRaw.y);
+        float grit = mix(0.5, gritAt(q), fine);
+        float seam = seamAt(q, d, inBed);
+        float stone = stoneAt(q, inBed);
+        // Roots in the topsoil.
         float roots = smoothstep(0.62, 0.7, mistNoise(vec2(along * 6.0 + d * 2.0, d * 1.6))) * (1.0 - smoothstep(0.2, 1.3, d));
-        relief = (grit * 0.5 + seam * 0.7 + stone * 0.9) * (0.15 + 0.85 * fine);
+        {
+          // Taken a step to the side and a step up: the difference between two neighbouring
+          // pixels is one number for four of them, and the wall would be built of squares.
+          float e = max(0.03, fwidth(vRaw.y));
+          float here = reliefAt(q, d, inBed);
+          vec3 side = normalize(vec3(from.z, 0.0, -from.x));
+          slope = (side * (reliefAt(q + vec2(e, 0.0), d, inBed) - here) + vec3(0.0, 1.0, 0.0) * (reliefAt(q + vec2(0.0, e), d - e, inBed) - here)) / e;
+          slope *= min(1.0, 6.0 / max(length(slope), 1e-4)) * 0.09 * (0.15 + 0.85 * fine);
+        }
         bed *= 0.62 + 0.34 * seam + 0.24 * grit;
         bed = mix(bed, vec3(0.62, 0.57, 0.46), stone * 0.55);
         bed = mix(bed, vec3(0.11, 0.075, 0.045), roots * 0.7);
@@ -488,17 +502,7 @@ function cutaway(world: World, p: Projection) {
       .replace(
         '#include <normal_fragment_maps>',
         /* glsl */ `#include <normal_fragment_maps>
-        {
-          vec3 sx = dFdx(vAt), sy = dFdy(vAt);
-          vec3 face = cross(sx, sy);
-          face /= max(length(face), 1e-12);
-          vec3 up = cross(sy, face), across = cross(face, sx);
-          float area = max(dot(sx, across), 1e-6);
-          vec3 slope = (dFdx(relief) * up + dFdy(relief) * -across) / area;
-          float steep = length(slope);
-          slope *= min(1.0, 6.0 / max(steep, 1e-4)) * 0.05;
-          normal = normalize(normal + (viewMatrix * vec4(slope, 0.0)).xyz);
-        }`
+        normal = normalize(normal - (viewMatrix * vec4(slope, 0.0)).xyz);`
       )
       .replace(
         '#include <fog_fragment>',
@@ -809,15 +813,15 @@ function buildVillages(
   const mesh = new InstancedMesh(
     houseGeometry(),
     hazed(new MeshLambertMaterial({ vertexColors: true }), world, {
-      uniforms: { uEvening: evening, uDisc: disc },
+      uniforms: { ...callUniforms, uEvening: evening, uDisc: disc },
       vertex: 'attribute float aGlass; varying float vGlass; uniform vec3 uDisc;',
       // Two houses in three have somebody home, and nobody's lamp is the same.
       body: /* glsl */ `
         float home = fract(sin(dot(instanceMatrix[3].xz, vec2(12.99, 78.23))) * 43758.5);
         vGlass = aGlass * step(0.36, home) * (0.5 + fract(home * 17.0));
         if (distance(instanceMatrix[3].xz, uDisc.xy) > uDisc.z) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`,
-      fragment: 'uniform float uEvening; varying float vGlass;',
-      glow: 'totalEmissiveRadiance += vec3(1.0, 0.56, 0.22) * vGlass * uEvening * 1.7;',
+      fragment: `uniform float uEvening; varying float vGlass; ${CALLED}`,
+      glow: `totalEmissiveRadiance += vec3(1.0, 0.56, 0.22) * vGlass * uEvening * 1.7; ${LANTERN_LIT}`,
     }),
     homes.length
   );
@@ -963,7 +967,11 @@ export function Valley({
       );
       landmark.scale.setScalar(LANDMARK);
       landmark.rotation.y = -0.45;
-      const stone = hazed(new MeshLambertMaterial(), world);
+      const stone = hazed(new MeshLambertMaterial(), world, {
+        uniforms: callUniforms,
+        fragment: CALLED,
+        glow: LANTERN_LIT,
+      });
       const body = new Mesh(new BufferGeometry(), stone);
       body.visible = false;
       shapes().then(
@@ -1066,7 +1074,9 @@ export function Valley({
     }
     const under = underSky(world);
     for (const grove of Object.values(set.plants)) {
-      lightGrove(grove, world, 1.1 * under.key * (model ? 1 - 0.4 * world.aloft : 1), under.fill);
+      // By dusk there is little but the sky to see leaves by; the eye opens to it.
+      const fill = under.fill * (1 + 0.55 * dusk.value);
+      lightGrove(grove, world, 1.1 * under.key * (model ? 1 - 0.4 * world.aloft : 1), fill);
       grove.material.uniforms.uShaded.value = 1;
     }
     // Trees on a model are never to scale, or nobody would see them.

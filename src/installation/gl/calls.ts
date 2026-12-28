@@ -48,6 +48,29 @@ export const CALLED = /* glsl */ `
     }
     return (vec3(1.0, 0.56, 0.24) * pool * uPooled + vec3(1.35, 0.86, 0.42) * ring) * uCalled;
   }
+  /** Where the lantern light comes from. The shorter, the more it comes from all round. */
+  vec3 calledFrom(vec2 at){
+    if (uCalled < 0.002) return vec3(0.0, 0.5, 0.0);
+    vec3 way = vec3(0.0);
+    float all = 1e-4;
+    for (int i = 0; i < ${POOLS}; i++) {
+      vec2 to = uPools[i].xy - at;
+      float w = uPools[i].w / (1.0 + dot(to, to) / (uPools[i].z * uPools[i].z));
+      // A string is a tall lamp: its middle, not its foot, is what shines.
+      way += normalize(vec3(to.x, 0.6 + uPools[i].z * 0.7, to.y)) * w;
+      all += w;
+    }
+    return way / all;
+  }
+`;
+
+/** The same light on walls and roofs, for `hazed` materials. */
+export const LANTERN_LIT = /* glsl */ `
+  {
+    vec2 at = (vHazed.xz - uStand.xz) / uStand.w;
+    float toward = max(dot(inverseTransformDirection(normal, viewMatrix), calledFrom(at)) * 0.5 + 0.5, 0.0);
+    totalEmissiveRadiance += diffuseColor.rgb * called(at) * (toward * toward * toward * 1.7 + 0.1);
+  }
 `;
 
 /** A string for every station that recorded anything; taller ones light more ground. */
@@ -61,7 +84,7 @@ export function lightPools(archive: Archive) {
       const [x, z] = archive.projection.project(s.lat, s.lng);
       const share = Math.sqrt(s.total / top);
       const lit = s.status === 'lost' ? 0.3 : 1;
-      uniforms.uPools.value[i].set(x, z, 1 + 2.5 * share, (0.5 + 1.1 * share) * lit);
+      uniforms.uPools.value[i].set(x, z, 1 + 2.7 * share, (0.7 + 1.7 * share) * lit);
     });
 }
 

@@ -141,12 +141,17 @@ cd scripts/bake
 python stage.py all OUT --rich --gpu --ppd 52 --spp 256 --atlas 4096x3072 --bakespp 384
 python pack.py OUT ../../src/installation/assets/estate
 python impostors.py ../../src/installation/assets/trees.webp ../../src/installation/assets/trees-normal.webp
+python crowns.py ../../src/installation/assets/trees.webp
 ```
 
 `pack.py` also writes the smaller sizes of each picture and squeezes the geometry
 (`squeeze.py`). The first command takes a few minutes on an RTX 4090; leave out `--gpu` and
 lower `--ppd` and `--spp` for a draft on a laptop. The garden is baked for one point
 of view, which is why the camera only leans in that scene.
+
+`crowns.py` evens the light across each crown on the sheet of trees, so that from far off
+a tree is a tree and not a dark blot with a bright line round it. Run it once, on a sheet
+fresh from `impostors.py`.
 
 The wire sign on the wall is set in Monsieur La Doulaise (SIL Open Font License),
 drawn to an image by `sign.py`.
