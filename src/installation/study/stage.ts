@@ -195,7 +195,8 @@ export class Stage {
     this.room.left = near(this.room.left, room.left, dt, 4);
     this.room.bottom = near(this.room.bottom, room.bottom, dt, 4);
     const { left, bottom } = this.room;
-    const [clearW, clearH] = [1 - left, 1 - bottom];
+    // On a tall page the picture runs to both edges, and a tail must not touch them.
+    const [clearW, clearH] = [(1 - left) * (aspect < 0.8 ? 0.93 : 1), 1 - bottom];
     const tan = Math.tan((camera.fov * Math.PI) / 360);
     const far = Math.max(
       shot.wide / (2 * tan * aspect * clearW),

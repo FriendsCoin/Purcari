@@ -164,7 +164,7 @@ function estate(a: Archive): Label[] {
       opens: 'flock',
       rides: birds,
     },
-    { id: 'eyes', at: [13, 1.7, 20], text: 'Глаза в траве', lifts: [14, 40], opens: 'eyes' },
+    { id: 'eyes', at: [1.5, 1.7, 20], text: 'Глаза в траве', lifts: [14, 40], opens: 'eyes' },
   ];
 }
 

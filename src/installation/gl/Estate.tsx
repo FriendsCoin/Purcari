@@ -427,6 +427,7 @@ export function Estate({
     if (set.dressed.visible) set.dawn = Math.min(1, set.dawn + Math.min(delta, 0.1) / 3.2);
     const seen = Math.min(1, set.dawn * 1.8);
     const lamps = Math.max(0, set.dawn * 1.6 - 0.6);
+    Object.assign(world.house, { seen, lamps });
 
     const now = skylight(world.sky, set.day.value);
     now.setRGB(now.r / set.base.r, now.g / set.base.g, now.b / set.base.b);

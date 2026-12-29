@@ -199,6 +199,8 @@ export interface World {
   fog: Color;
   /** 0 by day, 1 in full dark; lamps and stars follow it. */
   night: number;
+  /** The château when it is first seen: how far it has come out of the dusk, and its lamps. */
+  house: { seen: number; lamps: number };
   /** The moon over the lake: 0 new, 0.5 full. The night there is as light as it is. */
   phase: number;
   /** How far the lens is open: 1, or less where a scene looks into the sun. */
@@ -225,6 +227,7 @@ export const makeWorld = (hour: number, stage: Stage): World => {
     sun: new Vector3(0, 1, 0),
     fog: new Color(),
     night: 0,
+    house: { seen: 0, lamps: 0 },
     phase: LAKE_PHASE,
     exposure: 1,
     time: 0,

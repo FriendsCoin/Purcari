@@ -36,7 +36,17 @@ import { sizeToTarget } from './points';
 import { PARTICLE_FRAGMENT, PARTICLE_VERTEX } from './particleShader';
 import { STANDS, type Route } from './routes';
 
+/** An animal seen whole: which record it is, and where it stands on the canvas, pixels. */
+export interface Body {
+  record: number;
+  x: number;
+  y: number;
+  r: number;
+}
+
 export interface FieldControls {
+  /** Those of the scene that are in view, for a hand to find. */
+  herd: Body[];
   pointer: Vector3;
   pointerStrength: number;
   /** Visible slice of the day, minutes. */

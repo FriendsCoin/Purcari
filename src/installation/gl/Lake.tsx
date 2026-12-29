@@ -19,6 +19,7 @@ import {
   type Vector4,
 } from 'three';
 import type { ActKey } from '../acts';
+import { ISLES } from '../herd';
 import { ISLETS, MODEL, mulberry32 } from '../layouts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LAKE_MOON, moonlight, type World } from '../world';
@@ -130,12 +131,17 @@ function reeds(world: World, soft: boolean) {
       const d = Math.sqrt(rnd()) * r;
       const v = 0.3 + rnd() * 0.35;
       c.setRGB(v * 1.0, v * 0.78, v * 0.8);
-      const reed = rnd() < 0.72;
+      const [px, pz] = [x + Math.cos(a) * d * 1.5, z + Math.sin(a) * d * 0.6];
+      // Where somebody sits it is trodden down, and nothing stands before them.
+      const trod = ISLES.some(
+        ({ at, size }) => Math.abs(px - at.x) < 0.5 * size && pz > at.z - 0.16 * size
+      );
+      const reed = rnd() < 0.72 && !trod;
       grove.add(
-        x + Math.cos(a) * d * 1.5,
+        px,
         -0.12,
-        z + Math.sin(a) * d * 0.6,
-        (reed ? 1.5 : 1) * (0.7 + rnd() * 0.6) * (1.2 - (0.5 * d) / r),
+        pz,
+        (trod ? 0.3 : reed ? 1.5 : 1) * (0.7 + rnd() * 0.6) * (1.2 - (0.5 * d) / r),
         reed ? KIND.reed[0] : KIND.grass[Math.floor(rnd() * 2)],
         c,
         reed ? 1.5 : 1
