@@ -347,7 +347,12 @@ export function Hands(props: Props) {
           now.act.key === 'stations' ? lanternAt(see.current(p.x, p.y), lanterns(archive)) : -1;
         const petal =
           now.act.key === 'dial'
-            ? petalOn(see.current(p.x, p.y), controls.current.petals, controls.current.sweep)
+            ? petalOn(
+                see.current(p.x, p.y),
+                controls.current.petals,
+                controls.current.sweep,
+                controls.current.pose
+              )
             : -1;
         // On the record of the summer a touch belongs to the needle, not to a grain: the
         // grooves lie closer together than a grain is wide.
@@ -521,7 +526,12 @@ export function Hands(props: Props) {
       free && act.key === 'stations' ? lanternAt(sight(p.x, p.y), lanterns(archive)) : -1;
     const petal =
       free && act.key === 'dial'
-        ? petalOn(sight(p.x, p.y), controls.current.petals, controls.current.sweep)
+        ? petalOn(
+            sight(p.x, p.y),
+            controls.current.petals,
+            controls.current.sweep,
+            controls.current.pose
+          )
         : -1;
     const hit =
       free && lamp < 0 && petal < 0 ? find.current(p.x, p.y, act.key === 'season' ? 7 : 16) : -1;

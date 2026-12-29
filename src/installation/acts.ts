@@ -37,7 +37,14 @@ export interface Shot {
   fov: number;
   /** Its own idle sway, where the act's would carry something out of the frame. */
   sway?: number;
+  /** And its own opening of the lens, on top of the act's. */
+  exposure?: number;
 }
+
+/** A phone held upright, and anything else as narrow. */
+export const upright = (width: number, height: number) => width < height * 0.85;
+export const shotOf = (act: Act, width: number, height: number) =>
+  (upright(width, height) && act.tall) || act.shot;
 
 export interface Act {
   key: ActKey;
@@ -157,7 +164,7 @@ export const ACTS: Act[] = [
     shot: { eye: [94, 19, -42], at: [-3, 11, 7], fov: 31 },
     // Upright the line fits only end on: from a long way off, or the near ones would win, and
     // high enough for the hill not to hide the feet of those behind it.
-    tall: { eye: [-27, 75, 170], at: [-5.5, 15, 1], fov: 13.2 },
+    tall: { eye: [-27, 75, 170], at: [-5.5, 15, 1], fov: 13.2, exposure: 1.35 },
     shift: [0.1, -0.03],
     sway: 0.055,
     reach: [0.8, 0.3],

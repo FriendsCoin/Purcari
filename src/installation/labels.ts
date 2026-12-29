@@ -21,8 +21,8 @@ import {
   moonAt,
   moons,
   pegAt,
-  PETAL,
   petalAt,
+  poseOf,
   seasonAt,
   SECTIONS,
   singerHeight,
@@ -121,7 +121,6 @@ function stations(a: Archive, columns: boolean): Label[] {
   const over = new Map(flocks(a).map(f => [f.station, f.to + 1.6]));
   return a.stations
     .map((s, i) => ({ s, i }))
-    .filter(({ s }) => columns || s.total > 30)
     .sort((x, y) => y.s.total - x.s.total)
     .map(({ s, i }) => {
       const [x, z] = a.projection.project(s.lat, s.lng);
@@ -129,7 +128,7 @@ function stations(a: Archive, columns: boolean): Label[] {
       // Clear of the birds, or of the lanterns.
       const top = columns
         ? y + LIFT + 0.8 + (s.total / max) * COLUMN_HEIGHT
-        : (over.get(i) ?? y + 4);
+        : (over.get(i) ?? y + (s.total > 30 ? 4 : 1));
       const fate =
         s.status === 'lost'
           ? `потеряна в ${IN_MONTH[s.since ?? ''] ?? s.since}`
@@ -169,7 +168,7 @@ function estate(a: Archive): Label[] {
   ];
 }
 
-function dial(a: Archive, held: number): Label[] {
+function dial(a: Archive, held: number, tall: boolean): Label[] {
   const pin = (minute: number, r: number, y = 0): [number, number, number] => {
     const t = hourAngle(minute);
     return [Math.cos(t) * r, y, Math.sin(t) * r];
@@ -180,7 +179,7 @@ function dial(a: Archive, held: number): Label[] {
   const loud = mine ? mine.loud : 7;
   const [tipR, tipY] = petalAt(
     (mine ? Math.max(...a.hourly.audio) : a.hourly.audio[7]) * DIAL.audioStep,
-    PETAL.shut
+    poseOf(tall).shut
   );
   const out: Label[] = [
     {
@@ -208,7 +207,8 @@ function dial(a: Archive, held: number): Label[] {
       at: pin(loud * 60 + 5, tipR, tipY + 0.6),
       text: mine ? 'Его голос' : 'Услышано',
       note: mine ? `чаще всего в ${loud} ч` : 'по 10 минут в час',
-      lifts: [4, 24],
+      // An open flower brings this point down beside the numbers of the hours.
+      lifts: tall ? [38, 58] : [4, 24],
       opens: 'heard',
     });
   if (!mine || mine.seen)
@@ -455,8 +455,8 @@ export function bodiesFor(a: Archive, act: ActKey): Body[] {
 }
 
 /** The names of a scene; with a species in hand the stations say how much of it they have. */
-export function labelsFor(a: Archive, act: ActKey, held = -1): Label[] {
-  const all = namesFor(a, act, held);
+export function labelsFor(a: Archive, act: ActKey, held = -1, tall = false): Label[] {
+  const all = namesFor(a, act, held, tall);
   if (held < 0) return all;
   const { stations: own } = traceOf(a, held);
   const glass = new Map(a.stations.map((s, i) => [s.id, i]));
@@ -474,7 +474,7 @@ export function labelsFor(a: Archive, act: ActKey, held = -1): Label[] {
   });
 }
 
-function namesFor(a: Archive, act: ActKey, held: number): Label[] {
+function namesFor(a: Archive, act: ActKey, held: number, tall: boolean): Label[] {
   switch (act) {
     case 'estate':
       return estate(a);
@@ -483,7 +483,7 @@ function namesFor(a: Archive, act: ActKey, held: number): Label[] {
     case 'stations':
       return [...stations(a, true), ...places(a)];
     case 'dial':
-      return dial(a, held);
+      return dial(a, held, tall);
     case 'season':
       return season(a);
     case 'choir':

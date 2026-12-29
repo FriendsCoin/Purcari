@@ -25,7 +25,7 @@ import {
 } from 'three';
 import type { Archive } from '../data';
 import { Murmuration, type Threat } from '../flock';
-import { MODEL, PETAL, petalAt, petalLean, turnAbout, type Layout } from '../layouts';
+import { MODEL, PETAL, petalAt, petalLean, turnAbout, type Layout, type Pose } from '../layouts';
 import { LAKE_PHASE, SAME, fullAt } from '../moon';
 import type { World } from '../world';
 import { spread } from '../plumage';
@@ -89,6 +89,8 @@ export interface FieldControls {
    */
   petalScale: Float32Array;
   petals: number[];
+  /** How the petals stand, by the shape of the page. */
+  pose: Pose;
   /** Station whose flock a visitor is pointing at, or -1. */
   flock: number;
   /** Stations whose flocks are about to be put up. */
@@ -267,6 +269,7 @@ export function ParticleField({
         uKind: { value: new Choice() },
         uPicked: { value: -1 },
         uSweep: { value: new Choice() },
+        uPose: { value: new Vector2(PETAL.shut, PETAL.open) },
         uPetal: { value: controls.current.petalScale },
         uMirror: { value: 0 },
         uWing: { value: 0 },
@@ -348,12 +351,13 @@ export function ParticleField({
       if (rate !== 0)
         turnAbout(b.to, i, b.axis[i * 3], b.axis[i * 3 + 1], controls.current.spin * rate);
       // And from the petal as far as the hour had bent it.
-      else if (b.axis[i * 3] < 0 && swept.y > 0) {
+      else if (b.axis[i * 3] < 0) {
         const hour = -b.axis[i * 3] - 1;
         const along = b.axis[i * 3 + 1] * controls.current.petalScale[hour];
-        const lean = petalLean(hour, swept.x);
+        const { pose } = controls.current;
+        const lean = petalLean(hour, swept.x, pose);
         const [shut, low] = petalAt(b.axis[i * 3 + 1], PETAL.shut);
-        const [r, y] = petalAt(along, PETAL.shut + (lean - PETAL.shut) * swept.y);
+        const [r, y] = petalAt(along, pose.shut + (lean - pose.shut) * swept.y);
         const out = Math.hypot(b.to[i * 3], b.to[i * 3 + 2]) || 1;
         b.to[i * 3] *= 1 + ((r - shut) * whirl) / out;
         b.to[i * 3 + 1] += (y - low) * whirl;
@@ -482,6 +486,7 @@ export function ParticleField({
     u.uKind.value.follow(c.kind, delta);
     u.uPicked.value = c.picked;
     u.uSweep.value.follow(c.sweep, delta, true);
+    u.uPose.value.set(c.pose.shut, c.pose.open);
     const wings = layout.guide || aloft ? 1 : 0;
     u.uWing.value += (wings - u.uWing.value) * ease(wings ? 2.4 : 1.2);
     field.birds.mesh.visible = u.uWing.value > 0.01;

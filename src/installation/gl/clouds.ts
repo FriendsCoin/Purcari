@@ -38,9 +38,15 @@ export const COVER = /* glsl */ `
 export const overcast = { value: 0 };
 export const coverUniforms = { uBlown: drift, uOvercast: overcast };
 
+/** How high they are heaped, and how much of the light one of the nine rough slices stops. */
+const HEAP = 0.88;
 const SLICES = 9;
+const STOPS = 0.42;
 
-export function buildClouds(world: World) {
+export function buildClouds(world: World, detail: number) {
+  // Thin enough, the slices are not told apart from the side.
+  const slices = detail > 0.5 ? 18 : SLICES;
+  const stops = 1 - (1 - STOPS) ** (SLICES / slices);
   const group = new Group();
   const k = MODEL.scale;
   const disc: BufferGeometry = new CircleGeometry(MODEL.radius * k, 72);
@@ -54,14 +60,14 @@ export function buildClouds(world: World) {
     uPower: { value: new Vector2() },
     uLevel: { value: 0 },
   };
-  for (let i = 0; i < SLICES; i += 1) {
+  for (let i = 0; i < slices; i += 1) {
     const mesh = new Mesh(
       disc,
       new ShaderMaterial({
         transparent: true,
         depthWrite: false,
         side: 2,
-        uniforms: { ...shared, uSlice: { value: i / (SLICES - 1) } },
+        uniforms: { ...shared, uSlice: { value: i / (slices - 1) } },
         vertexShader: /* glsl */ `
           varying vec2 vAt;
           varying float vOut;
@@ -80,19 +86,19 @@ export function buildClouds(world: World) {
           void main(){
             float c = cover(vAt);
             // Flat underneath, heaped on top: each slice is what still stands that high.
-            float puff = coverNoise(vAt * 0.9 + uBlown * 0.03) * 0.6 + coverNoise(vAt * 2.1) * 0.4;
+            float puff = coverNoise(vAt * 0.9 + uBlown * 0.03) * 0.5 + coverNoise(vAt * 2.1) * 0.32 + coverNoise(vAt * 4.7 - uBlown * 0.05) * 0.18;
             float a = smoothstep(uSlice * 0.92, uSlice * 0.92 + 0.22, c * (0.72 + 0.56 * puff)) * smoothstep(1.0, 0.82, vOut);
             if (a < 0.01) discard;
             // Sunward cloud shades the cloud behind it.
             vec2 to = normalize(uSun.xz + vec2(1e-4)) * 1.6;
             float lee = clamp((cover(vAt + to) - c) * 1.6 + 0.25, 0.0, 1.0);
             vec3 lit = uLight * uPower.x * mix(1.0, 0.3, lee) * (0.45 + 0.55 * uSlice) + uMid * uPower.y * (0.55 + 0.45 * uSlice);
-            gl_FragColor = vec4(lit, a * uLevel * 0.42);
+            gl_FragColor = vec4(lit, a * uLevel * ${stops.toFixed(4)});
           }`,
       })
     );
-    mesh.position.y = (BASE - MODEL.level) * k + 1.05 + i * 0.11;
-    mesh.renderOrder = 2 + i * 0.01;
+    mesh.position.y = (BASE - MODEL.level) * k + 1.05 + (i / (slices - 1)) * HEAP;
+    mesh.renderOrder = 2 + i * 0.005;
     group.add(mesh);
   }
   return {
@@ -108,7 +114,7 @@ export function buildClouds(world: World) {
       shared.uLevel.value = level;
       const under = underSky(world);
       shared.uPower.value.set(
-        world.sky.power * 0.36 * under.key,
+        world.sky.power * 0.5 * under.key,
         world.sky.ambient * 1.5 * under.fill
       );
     },

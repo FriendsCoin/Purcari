@@ -32,7 +32,10 @@ export function whereabouts(
   if (layout.axis && rate === 0 && layout.axis[i * 3] < 0) {
     // Where its petal has taken it.
     const hour = -layout.axis[i * 3] - 1;
-    const [r, up] = petalAt(layout.axis[i * 3 + 1] * c.petalScale[hour], petalLean(hour, c.sweep));
+    const [r, up] = petalAt(
+      layout.axis[i * 3 + 1] * c.petalScale[hour],
+      petalLean(hour, c.sweep, c.pose)
+    );
     const from = Math.hypot(x, z);
     v.set((x / from) * r, up, (z / from) * r);
   }

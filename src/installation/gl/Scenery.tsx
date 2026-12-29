@@ -207,6 +207,7 @@ export function Scenery({
       set.dial.corolla.only(day?.sung ?? null, day?.shots);
     }
     set.dial.corolla.tick(delta);
+    set.dial.corolla.uniforms.uPose.value.set(c.pose.shut, c.pose.open);
     set.dial.corolla.scale(c.petalScale);
     set.dial.corolla.voices(c.petals);
     set.dial.set(c.sweep, set.round.level, world.time, c.petal, delta);

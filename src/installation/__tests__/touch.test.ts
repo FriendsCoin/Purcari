@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import payload from '../../../public/installation.json';
 import landscape from '../../../public/landscape.json';
+import { ACTS } from '../acts';
 import { widen, type Landscape, type Payload } from '../data';
 import {
   dayAt,
@@ -38,6 +39,7 @@ import {
   pegAt,
   petalAt,
   petalLean,
+  poseOf,
   seasonAt,
   seasonDish,
   seasonRadius,
@@ -122,6 +124,32 @@ describe('touch', () => {
         expect(petalOn(ray(eye, at), audio, now)).toBe(hour);
       }
     expect(petalOn(ray(eye, new Vector3(0, 0, 0)), audio, 420)).toBe(-1);
+  });
+
+  it('lays the flower open for a phone, where the camera looks down on it', () => {
+    const { audio } = archive.hourly;
+    const { eye, at: to } = ACTS.find(act => act.key === 'dial')!.tall!;
+    const down = new Vector3(...to).sub(new Vector3(...eye)).normalize();
+    // How much of a petal's length is seen across the line of sight, of the hours by day.
+    const seen = (upright: boolean, hour: number) => {
+      const [r0, y0] = petalAt(0, poseOf(upright).shut);
+      const [r1, y1] = petalAt(audio[hour] * DIAL.audioStep, poseOf(upright).shut);
+      const a = hourAngle(hour * 60 + 5);
+      const along = new Vector3(Math.cos(a) * (r1 - r0), y1 - y0, Math.sin(a) * (r1 - r0));
+      return along.clone().cross(down).length() / along.length();
+    };
+    for (const hour of [9, 11, 12, 14, 16]) {
+      expect(seen(true, hour)).toBeGreaterThan(0.38);
+      expect(seen(true, hour)).toBeGreaterThan(1.2 * seen(false, hour));
+    }
+    const pose = poseOf(true);
+    for (const now of [-1, 425, 725])
+      for (const hour of [7, 8, 10, 12, 14, 17]) {
+        const [r, y] = petalAt(audio[hour] * DIAL.audioStep * 0.6, petalLean(hour, now, pose));
+        const a = hourAngle(hour * 60 + 5);
+        const at = new Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
+        expect(petalOn(ray(new Vector3(...eye), at), audio, now, pose)).toBe(hour);
+      }
   });
 
   it('keeps each voice on the petal of its hour, in proportion to its length', () => {

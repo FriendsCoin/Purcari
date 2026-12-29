@@ -292,8 +292,9 @@ const FRAGMENT = /* glsl */ `
     light /= 1.0 + 2.4 * daybreak() * light;
     far = mix(far * 1.15, light * (0.55 + 1.5 * light) * vec3(3.0, 2.3, 1.8) + vec3(0.13, 0.09, 0.06), 0.88 * wet);
     // The sun is no part of that evening out: through a full glass it is still the sun.
-    far += sunIn(d) * mix(vec3(1.0), vec3(1.25, 1.05, 0.8), wet);
-    vec3 c = far * pass * (1.0 - clear) + gleam + glow;
+    // And so bright that a white wine cannot dye it: left to the wine it comes out lime.
+    vec3 dye = mix(pass, max(pass, pass.g * vec3(1.6, 1.0, 0.5)), wet);
+    vec3 c = (far * pass + sunIn(d) * mix(vec3(1.0), vec3(1.25, 1.0, 0.8), wet) * dye) * (1.0 - clear) + gleam + glow;
 
     // Just inside the lip a ray can lose its way among the walls and come back black.
     c = max(c, scene(straight) * smoothstep(23.0, 25.0, first.y));
@@ -340,7 +341,9 @@ const FRAGMENT = /* glsl */ `
     cover *= heavy;
     // The outline is feathered by hand: the box around it has no edge to smooth.
     float soft = max(dive ? 1.0 : smoothstep(0.02, 0.2, cosi), lip * 0.6) * uAmount;
-    c = min(c, vec3(1.1));
+    // Too bright to show, it pales to candlelight. Cut off channel by channel gold goes lime.
+    float most = max(c.r, max(c.g, c.b)) / 1.1;
+    if (most > 1.0) c = mix(c / most, vec3(2.4, 1.6, 0.7), smoothstep(1.2, 9.0, most));
     gl_FragColor = vec4(c, cover) * soft;
   }
 `;

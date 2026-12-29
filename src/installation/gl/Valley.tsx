@@ -953,7 +953,7 @@ export function Valley({
     const { mesh: village, lights } = buildVillages(world, p, land, evening, disc);
     const cut = cutaway(world, p);
     root.add(ground, village, lights, cut.wall);
-    const clouds = buildClouds(world);
+    const clouds = buildClouds(world, detail);
 
     let lamps: MeshLambertMaterial | null = null;
     let undress: () => void = () => undefined;

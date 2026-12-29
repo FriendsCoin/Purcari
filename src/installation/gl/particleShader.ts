@@ -4,6 +4,7 @@
  * Both collapse to points of light once they are too small to have a shape.
  */
 
+import { PETAL } from '../layouts';
 import { LEAN } from './corolla';
 import { SYNODIC } from '../moon';
 import { CHANTS, PLUCK } from './harp';
@@ -142,7 +143,7 @@ void place(){
 
   // On a petal, it goes out with the petal.
   if (aAxis.x < 0.0 && aAxis.z == 0.0) {
-    vec2 shut = petalAt(aAxis.y, leanOf(0.0, vec2(-1.0, 0.0)));
+    vec2 shut = petalAt(aAxis.y, ${PETAL.shut.toFixed(4)});
     // A petal folded to one species takes its grains in with it.
     vec2 open = petalAt(aAxis.y * uPetal[int(-aAxis.x - 0.5)], leanOf(-aAxis.x - 1.0, uSweep));
     pos += vec3(normalize(pos.xz) * (open.x - shut.x), open.y - shut.y).xzy * uWhirl;

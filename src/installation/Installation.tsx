@@ -18,7 +18,7 @@ import '@fontsource/old-standard-tt/cyrillic-400-italic.css';
 import '@fontsource/old-standard-tt/latin-400-italic.css';
 import './ui/golos.css';
 import './ui/archive.css';
-import { ACTS, type Act, type ActKey } from './acts';
+import { ACTS, upright, type Act, type ActKey } from './acts';
 import { door } from './arrive';
 import { Soundscape } from './audio';
 import { clock, formatDate, plural, type Archive, type Species } from './data';
@@ -30,6 +30,7 @@ import {
   heardOf,
   lanterns,
   makeContext,
+  poseOf,
   singerHeight,
   stringHeight,
   stringPeg,
@@ -405,6 +406,13 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     setTold({ act, started });
   }
 
+  // Held upright, some things have to stand differently to be seen at all.
+  const [tall, setTall] = useState(() => upright(globalThis.innerWidth, globalThis.innerHeight));
+  useEffect(() => {
+    const turned = () => setTall(upright(globalThis.innerWidth, globalThis.innerHeight));
+    globalThis.addEventListener('resize', turned);
+    return () => globalThis.removeEventListener('resize', turned);
+  }, []);
   const context = useMemo(() => makeContext(archive), [archive]);
   const built = useRef(new Map<number, Layout>()).current;
   const layout = useMemo(() => {
@@ -414,8 +422,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   }, [index, context, built]);
   // At the door there is nothing to press but the door.
   const labels = useMemo(
-    () => (started ? labelsFor(archive, act.key, held) : []),
-    [archive, act.key, started, held]
+    () => (started ? labelsFor(archive, act.key, held, tall) : []),
+    [archive, act.key, started, held, tall]
   );
   const story = useMemo(() => (open ? storyOf(archive, open) : null), [archive, open]);
   /** What the archive holds of the species in hand. */
@@ -507,6 +515,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     petal: -1,
     petalScale: new Float32Array(24).fill(1),
     petals: [...archive.hourly.audio],
+    pose: poseOf(tall),
     flock: -1,
     startled: [],
     clap: -Infinity,
@@ -516,6 +525,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
 
   const c = controls.current;
   c.window = filters.window;
+  c.pose = poseOf(tall);
   c.kind = filters.kind;
   c.picked = story?.record ?? -1;
   c.creature = act.creature;
@@ -1411,7 +1421,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
 
   return (
     <div
-      className={`piece${showing ? ' is-showing' : ''}${ledger ? ' has-ledger' : ''}${started ? '' : ' is-closed'}${drawn ? ' is-drawn' : ''}${story ? ' is-telling' : ''}${paged ? ' is-studying' : ''}`}
+      className={`piece${showing ? ' is-showing' : ''}${ledger ? ' has-ledger' : ''}${started ? '' : ' is-closed'}${drawn ? ' is-drawn' : ''}${story ? ' is-telling' : ''}${paged ? ' is-studying' : ''}${act.hour > 5 && act.hour < 19 ? ' is-morning' : ''}`}
     >
       <Canvas
         dpr={[1, quality.dpr]}

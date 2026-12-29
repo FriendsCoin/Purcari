@@ -24,6 +24,11 @@ describe('stories', () => {
     }
   });
 
+  it('name every ring that lies in the valley', () => {
+    const points = labelsFor(a, 'land').map(l => l.opens);
+    a.stations.forEach((_, i) => expect(points).toContain(`station:${i}`));
+  });
+
   it('add up to the archive', () => {
     const count = (key: string) =>
       (storyOf(a, key)?.beams ?? []).reduce(
