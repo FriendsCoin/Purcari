@@ -8,7 +8,7 @@ import { beast, BEAST_OF } from '../study/beasts';
 import { makeGlow } from '../study/coat';
 import { poseBeast, stand } from '../study/poses';
 import { buildRig } from '../study/rig';
-import { sculpt, sculpting, type Clay } from '../study/sculpt';
+import { sculpt, sculpting, spareOf, type Clay } from '../study/sculpt';
 
 const archive = widen(payload as unknown as Payload, landscape as unknown as Landscape);
 const IDLE = { look: 0, nod: 0, weight: 0 };
@@ -133,5 +133,14 @@ describe('the clay they are made of', () => {
     const places = (c: Clay) => Array.from(c.geometry.getAttribute('position').array);
     expect(step.value.count).toBe(whole.count);
     expect(places(step.value)).toEqual(places(whole));
+  });
+
+  it('takes about as long to come on a slow device as its slowness asks, and no longer', () => {
+    // Milliseconds of work done in a second, at so many frames a second.
+    const done = (fps: number) => fps * spareOf(1 / fps);
+    expect(done(60)).toBeGreaterThanOrEqual(210);
+    for (const fps of [30, 15, 7]) expect(done(fps)).toBeGreaterThanOrEqual(done(60) * 0.99);
+    // Even where hardly anything moves it does not stop the picture.
+    expect(spareOf(2)).toBeLessThanOrEqual(40);
   });
 });

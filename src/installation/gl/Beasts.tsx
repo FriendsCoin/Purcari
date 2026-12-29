@@ -37,6 +37,7 @@ import { beast } from '../study/beasts';
 import { makeGlow } from '../study/coat';
 import { ease, poseBeast, stand, type BeastPose } from '../study/poses';
 import { buildRig, clayFor, type Rig } from '../study/rig';
+import { spareOf } from '../study/sculpt';
 import { LAKE_MOON, moonlight, type World } from '../world';
 import { buildBank, soil, type Sight } from './bank';
 import { built } from './built';
@@ -71,8 +72,8 @@ interface Troop {
 
 /** How closely the bank keeps to the eye: along, up, and turning with it. */
 const KEEPS = { go: 0.955, up: 0.93, turn: 0.94 };
-/** Milliseconds of every frame that may go into making them. */
-const SPARE = 3.5;
+/** Seconds the scene has to itself before they are begun. */
+const FIRST = 0.75;
 const wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 
 /** How far to either side the bank is seen on such a page, and a little over. */
@@ -176,7 +177,10 @@ export function Beasts({
         [bank, near],
         [isles, far],
       ] as const) {
-        for (const s of herd) {
+        // Those that will be seen on this page come first.
+        const upon = upright(...frame.current);
+        const last = (s: Sitter) => Number(upon && s.tall === null);
+        for (const s of [...herd].sort((a, b) => last(a) - last(b))) {
           yield* clayFor(s.beast, beast(s.beast), finish.coarse);
           const show = { value: 0 };
           const rig = buildRig(
@@ -213,7 +217,18 @@ export function Beasts({
         }
       }
     }
-    const all = { root, bank, isles, floor, made, work: making(), frames: 0, solid: false, up: 0 };
+    const all = {
+      root,
+      bank,
+      isles,
+      floor,
+      made,
+      work: making(),
+      frames: 0,
+      age: 0,
+      solid: false,
+      up: 0,
+    };
     void prepare(bank.root).then(() => {
       all.solid = true;
     });
@@ -260,8 +275,9 @@ export function Beasts({
 
     // Made while nobody waits for anything: after the first picture, never in a flight.
     set.frames += 1;
-    if (set.frames > 45 && flight.current.t >= 1) {
-      const until = performance.now() + SPARE;
+    set.age += delta;
+    if (set.frames > 5 && set.age > FIRST && flight.current.t >= 1) {
+      const until = performance.now() + spareOf(delta);
       while (performance.now() < until) if (set.work.next().done) break;
     }
     if (!on || !on.root.visible) return;
