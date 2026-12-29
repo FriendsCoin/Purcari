@@ -62,7 +62,7 @@ const BANK: Plan[] = [
     way: 'graze',
     size: 1,
     at: { x: 1.5, z: -5.3, turn: 2.8 },
-    tall: { x: 0.86, z: -5.35, turn: 2.75 },
+    tall: { x: 0.79, z: -5.35, turn: 2.75 },
   },
   {
     sci: 'Meles meles',

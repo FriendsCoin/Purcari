@@ -182,6 +182,12 @@ export function finished<T>(work: Generator<void, T>): T {
   }
 }
 
+/**
+ * Milliseconds of a frame that took `delta` seconds that may go into it: a share of the
+ * frame, so that a slow device, which has few of them, is not kept waiting the longest.
+ */
+export const spareOf = (delta: number) => Math.min(40, Math.max(3.5, 250 * delta));
+
 /** The same a little at a time: between two steps of it a frame can be drawn. */
 export function* sculpting(
   pieces: Piece[],
