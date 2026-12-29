@@ -12,7 +12,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
-import type { Act } from '../acts';
+import { shotOf, type Act } from '../acts';
 import { MODEL } from '../layouts';
 import { DRY, daystop, hoursUntil, updateWorld, type World } from '../world';
 import {
@@ -144,8 +144,7 @@ export function Director({
 
   /** An act's resting pose with sway, visitor offset and parallax applied. */
   function rest(target: Act, out: Pose): Pose {
-    const upright = size.width < size.height * 0.85;
-    const shot = (upright && target.tall) || target.shot;
+    const shot = shotOf(target, size.width, size.height);
     const { eye, at, fov } = shot;
     const portrait = MathUtils.clamp(1.25 - size.width / size.height, 0, 0.8);
     out.look.set(at[0], at[1], at[2]);
@@ -253,8 +252,9 @@ export function Director({
       world.hour = (world.hour + gap * (1 - Math.exp(-delta * 3)) + 24) % 24;
     }
     gain.current = f.t < 1 ? MathUtils.lerp(from.current.skyGain, act.skyGain, t) : act.skyGain;
-    const open = act.exposure ?? 1;
-    world.exposure = f.t < 1 ? MathUtils.lerp(from.current.exposure ?? 1, open, t) : open;
+    const stop = (of: Act) =>
+      (of.exposure ?? 1) * (shotOf(of, size.width, size.height).exposure ?? 1);
+    world.exposure = f.t < 1 ? MathUtils.lerp(stop(from.current), stop(act), t) : stop(act);
     updateWorld(world);
     world.exposure *= daystop(world);
 

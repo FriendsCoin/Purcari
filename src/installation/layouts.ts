@@ -393,17 +393,28 @@ export const hourAngle = (minute: number) => (minute / 1440) * TAU - Math.PI / 2
  * many minutes away it feels the hand.
  */
 export const PETAL = { shut: 0.46, open: 1.08, root: 0.35, bend: 0.1, reach: 95, foot: 0.3 };
+/** How far out the petals lean: at rest, and where the hand has come to. */
+export interface Pose {
+  shut: number;
+  open: number;
+}
+/**
+ * From high above, as a phone held upright sees it, petals that stand are seen edge on.
+ * There the flower lies open.
+ */
+const LAID: Pose = { shut: 1.55, open: 1.75 };
+export const poseOf = (upright: boolean): Pose => (upright ? LAID : PETAL);
 /** Half of a petal's width, radians, at a share of its length. */
 export const petalSpan = (t: number, long: number) =>
   (Math.min(2.75, 0.45 + 0.42 * long) / DIAL.inner) *
   (0.46 + 0.54 * Math.sin((Math.min(1, t / 0.5) * Math.PI) / 2)) *
   Math.max(0, 1 - t ** 2.3) ** 0.85;
-export function petalLean(hour: number, now: number) {
-  if (now < 0) return PETAL.shut;
+export function petalLean(hour: number, now: number, pose: Pose = PETAL) {
+  if (now < 0) return pose.shut;
   const gap = Math.abs(hour * 60 + 5 - now);
   return (
-    PETAL.shut +
-    (PETAL.open - PETAL.shut) * Math.exp(-(Math.min(gap, 1440 - gap) ** 2) / PETAL.reach ** 2)
+    pose.shut +
+    (pose.open - pose.shut) * Math.exp(-(Math.min(gap, 1440 - gap) ** 2) / PETAL.reach ** 2)
   );
 }
 /** Distance from the axis and height of a point `along` a petal that leans so much. */

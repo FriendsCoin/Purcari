@@ -17,6 +17,7 @@ import {
   tipBack,
   type Flock,
   type Lantern,
+  type Pose,
 } from '../layouts';
 import { reliefOf } from '../relief';
 
@@ -42,7 +43,12 @@ export function dialAt({ from, along }: Ray): { minute: number; radius: number }
 export const onRing = (radius: number) => radius > DIAL.inner + 1.6 && radius < DIAL.outer + 3.6;
 
 /** Hour of the petal the ray meets first while the hand is at `now`, or −1. */
-export function petalOn({ from, along }: Ray, voices: number[], now: number): number {
+export function petalOn(
+  { from, along }: Ray,
+  voices: number[],
+  now: number,
+  pose: Pose = PETAL
+): number {
   const mid = -(from.x * along.x + from.y * along.y + from.z * along.z);
   const STEP = 0.35;
   let was = null as { hour: number; gap: number } | null;
@@ -50,16 +56,18 @@ export function petalOn({ from, along }: Ray, voices: number[], now: number): nu
     const [x, y, z] = [from.x + along.x * t, from.y + along.y * t, from.z + along.z * t];
     const turn = (((Math.atan2(z, x) / (Math.PI * 2) + 0.25) % 1) + 1) % 1;
     const hour = Math.round(turn * 24 - 5 / 60) % 24;
-    const lean = petalLean(hour, now);
+    const lean = petalLean(hour, now, pose);
     const [a, b] = [lean * PETAL.root, lean * PETAL.bend];
-    const rise = (y - PETAL.foot) * b + Math.sin(a);
-    if (rise < Math.sin(a) || rise > 1) {
+    // Along its length a petal is an arc: where on it this height and distance lie,
+    // and how far off it they are.
+    const under = y - PETAL.foot + Math.sin(a) / b;
+    const out = DIAL.inner + Math.cos(a) / b - Math.hypot(x, z);
+    const bent = Math.atan2(under, out);
+    if (bent < a) {
       was = null;
       continue;
     }
-    // Outside the flower or in it, at this height.
-    const bent = Math.asin(rise);
-    const gap = Math.hypot(x, z) - DIAL.inner - (Math.cos(a) - Math.cos(bent)) / b;
+    const gap = Math.hypot(under, out) - 1 / b;
     if (was?.hour === hour && was.gap * gap <= 0) {
       const long = voices[hour] * DIAL.audioStep;
       const share = (bent - a) / b / long;

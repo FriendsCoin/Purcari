@@ -75,6 +75,9 @@ const MOON = 1.8 * 0.0131;
 /** How far the ring of the moon's handle stands off it, with the marks at its sides, px. */
 const RING = 22;
 
+/** Fainter than this a singer's name is only its own shadow, and is put away. */
+const FADED = 0.12;
+
 const hits = (a: Box, b: Box, x: number, y: number) =>
   a[0] < b[2] + x && a[2] > b[0] - x && a[1] < b[3] + y && a[3] > b[1] - y;
 
@@ -260,10 +263,12 @@ export function Labels({
         flag = [sung.x, sung.y, sung.x + sung.w, sung.y + sung.h];
         taken.push(flag);
       }
+      // Its place is its own until it is gone, or the next name lies over what is left of it.
+      else if (sung.level > FADED) taken.push([sung.x, sung.y, sung.x + sung.w, sung.y + sung.h]);
       sung.level += ((named ? 1 : 0) - sung.level) * (1 - Math.exp(-delta * (at ? 12 : 4)));
       el0.style.transform = `translate3d(${sung.x.toFixed(1)}px, ${sung.y.toFixed(1)}px, 0)`;
-      el0.style.opacity = sung.level.toFixed(2);
-      el0.style.visibility = sung.level < 0.02 ? 'hidden' : 'visible';
+      el0.style.opacity = Math.max(0, (sung.level - FADED) / (1 - FADED)).toFixed(2);
+      el0.style.visibility = sung.level <= FADED ? 'hidden' : 'visible';
     }
     const ends = [13, size.width - m.right - 1] as const;
     const free = (b: Box, gap: number) =>

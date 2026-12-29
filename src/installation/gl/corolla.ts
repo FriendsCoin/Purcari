@@ -18,6 +18,7 @@ import {
   OneFactor,
   OneMinusSrcAlphaFactor,
   ShaderMaterial,
+  Vector2,
 } from 'three';
 import type { Archive } from '../data';
 import { DIAL, PETAL, STAMEN, hourAngle, stamenAt } from '../layouts';
@@ -30,10 +31,11 @@ const f = (n: number) => n.toFixed(4);
 
 /** How far a petal leans out at a given minute of the hand, and where that puts it. */
 export const LEAN = /* glsl */ `
+  uniform vec2 uPose;
   float leanOf(float hour, vec2 now){
     float gap = abs(hour * 60.0 + 5.0 - now.x);
     gap = min(gap, 1440.0 - gap);
-    return ${f(PETAL.shut)} + ${f(PETAL.open - PETAL.shut)} * now.y * exp(-gap * gap / ${f(PETAL.reach ** 2)});
+    return uPose.x + (uPose.y - uPose.x) * now.y * exp(-gap * gap / ${f(PETAL.reach ** 2)});
   }
   /** Distance from the axis and height of a point so far along a petal. */
   vec2 petalAt(float along, float lean){
@@ -86,6 +88,8 @@ export function buildCorolla(archive: Archive) {
   g.setIndex(index);
   const uniforms = {
     uNow: { value: new Choice() },
+    /** How the petals stand: `Pose` of the layouts. */
+    uPose: { value: new Vector2(PETAL.shut, PETAL.open) },
     uLevel: { value: 0 },
     uTime: { value: 0 },
     /** Hour of the petal pointed at, or −1. */
@@ -126,7 +130,7 @@ export function buildCorolla(archive: Archive) {
         void main(){
           float hour = aHour.x;
           float lean = leanOf(hour, uNow);
-          vNear = (lean - ${f(PETAL.shut)}) / ${f(PETAL.open - PETAL.shut)};
+          vNear = (lean - uPose.x) / (uPose.y - uPose.x);
           vHour = hour;
           // With a species in hand every petal is as long as that species sang in its hour.
           float reach = mix(aHour.y, ${f(top)} * uMine[int(hour + 0.5)], uHeld);
