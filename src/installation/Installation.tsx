@@ -49,6 +49,7 @@ import { Director, type Flight, type Focus, type Handle } from './gl/Director';
 import { SECONDS, routeOf } from './gl/routes';
 import { call } from './gl/calls';
 import { sendForHouse } from './gl/baked';
+import { Beasts, type Herding } from './gl/Beasts';
 import { Estate } from './gl/Estate';
 import { CHANTS } from './gl/harp';
 import { drop, makeRipples } from './gl/ripples';
@@ -106,6 +107,8 @@ type Tier = {
   start?: number;
   /** How finely a species is made for its own stage. */
   craft: Craft;
+  /** And how finely those that stand in the scenes themselves. */
+  herd: Herding;
 };
 const TIERS: { [k: string]: Tier } = {
   high: {
@@ -116,6 +119,7 @@ const TIERS: { [k: string]: Tier } = {
     tufts: 90000,
     detail: 1,
     craft: { shells: 14, strands: 16000, coarse: 1.1, shadows: 2048, cover: true, sparse: 1 },
+    herd: { near: 11, far: 5, coarse: 1.5, blades: 14000 },
   },
   low: {
     samples: 2,
@@ -125,6 +129,7 @@ const TIERS: { [k: string]: Tier } = {
     tufts: 45000,
     detail: 0.5,
     craft: { shells: 10, strands: 8000, coarse: 1.3, shadows: 1024, cover: true, sparse: 0.6 },
+    herd: { near: 7, far: 4, coarse: 1.8, blades: 8000 },
   },
   // A small screen held close: as sharp as it can be drawn, and it works its way up to that.
   phone: {
@@ -136,6 +141,7 @@ const TIERS: { [k: string]: Tier } = {
     detail: 0.5,
     start: 2,
     craft: { shells: 9, strands: 7000, coarse: 1.35, shadows: 1024, cover: true, sparse: 0.5 },
+    herd: { near: 7, far: 4, coarse: 1.8, blades: 8000 },
   },
   min: {
     samples: 0,
@@ -145,6 +151,7 @@ const TIERS: { [k: string]: Tier } = {
     tufts: 20000,
     detail: 0.5,
     craft: { shells: 5, strands: 0, coarse: 1.6, shadows: 0, cover: false, sparse: 0.35 },
+    herd: { near: 0, far: 0, coarse: 2.4, blades: 2500 },
   },
 };
 const tier = (): Tier =>
@@ -486,6 +493,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const moonLive = useRef<number | null>(null);
   const moonDrag = useRef<{ x: number; from: number; moved: boolean } | null>(null);
   const controls = useRef<FieldControls>({
+    herd: [],
     pointer: pointerWorld,
     pointerStrength: 0,
     window: [0, 1440],
@@ -1462,6 +1470,17 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           detail={quality.detail}
           ripples={ripples}
           pointer={pointer}
+        />
+        <Beasts
+          archive={archive}
+          act={act}
+          world={world}
+          finish={quality.herd}
+          cover={quality.samples > 0}
+          controls={controls}
+          pointer={pointer}
+          flight={flight}
+          calm={calm}
         />
         <Valley
           archive={archive}

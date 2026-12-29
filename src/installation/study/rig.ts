@@ -18,11 +18,12 @@ import {
   SkinnedMesh,
   SphereGeometry,
   Vector3,
+  type Material,
 } from 'three';
 import { coatMaterial, strandsOver, type Glow, type Wear } from './coat';
 import { withEars, type Ear } from './ears';
 import { step } from './ink';
-import { sculpt, type P3, type Paint, type Piece } from './sculpt';
+import { finished, sculpting, type Clay, type P3, type Paint, type Piece } from './sculpt';
 
 export interface Joint {
   name: string;
@@ -166,18 +167,44 @@ export interface Leafage {
   make(): BufferGeometry;
 }
 
-const kept = new Map<string, { geometry: BufferGeometry; count: number }>();
+/** What the parts of a body are made of, where it is lit by other means than lamps. */
+export interface Dress {
+  skin(wear: Wear, shells: number): Material;
+  bead(b: Bead): Material;
+  horn(h: Horn): Material;
+}
+const under = (glow: Glow): Dress => ({
+  skin: (wear, shells) => coatMaterial(wear, glow, shells),
+  bead: b =>
+    new MeshStandardMaterial({
+      color: b.looks ? '#ffffff' : b.colour,
+      roughness: b.rough ?? 0.08,
+      vertexColors: Boolean(b.looks),
+    }),
+  horn: h => new MeshStandardMaterial({ vertexColors: true, roughness: h.rough ?? 0.45 }),
+});
 
-export function buildRig(key: string, plan: Plan, glow: Glow, finish: Finish): Rig {
-  const id = `${key}/${finish.coarse}`;
-  const clay =
-    kept.get(id) ??
-    withEars(
-      sculpt(plan.pieces, plan.cell * finish.coarse, plan.soft, plan.paint),
-      plan.ears ?? [],
-      plan.paint
-    );
+const kept = new Map<string, Clay>();
+
+/** Makes the skin of a body ready a little at a time; it is then kept for `buildRig`. */
+export function* clayFor(key: string, plan: Plan, coarse: number): Generator<void, Clay> {
+  const id = `${key}/${coarse}`;
+  const bare = kept.get(id);
+  if (bare) return bare;
+  const body = yield* sculpting(plan.pieces, plan.cell * coarse, plan.soft, plan.paint);
+  const clay = withEars(body, plan.ears ?? [], plan.paint);
   kept.set(id, clay);
+  return clay;
+}
+
+export function buildRig(
+  key: string,
+  plan: Plan,
+  glow: Glow,
+  finish: Finish,
+  dress: Dress = under(glow)
+): Rig {
+  const clay = finished(clayFor(key, plan, finish.coarse));
   clay.geometry.computeBoundingBox();
   const { min, max } = clay.geometry.boundingBox!;
   const group = new Group();
@@ -198,7 +225,9 @@ export function buildRig(key: string, plan: Plan, glow: Glow, finish: Finish): R
   );
   const roots = bones.filter((_, i) => plan.joints[i].parent < 0);
   const wear = (geometry: BufferGeometry, shells: number, strands = false) => {
-    const material = coatMaterial(plan.wear, glow, shells, strands);
+    const material = strands
+      ? coatMaterial(plan.wear, glow, shells, strands)
+      : dress.skin(plan.wear, shells);
     const mesh = new SkinnedMesh(geometry, material);
     mesh.bind(skeleton, new Matrix4());
     mesh.frustumCulled = false;
@@ -225,11 +254,7 @@ export function buildRig(key: string, plan: Plan, glow: Glow, finish: Finish): R
   const ball = new SphereGeometry(1, 20, 14);
   made.push(ball, skeleton);
   for (const b of plan.beads) {
-    const material = new MeshStandardMaterial({
-      color: b.looks ? '#ffffff' : b.colour,
-      roughness: b.rough ?? 0.08,
-      vertexColors: Boolean(b.looks),
-    });
+    const material = dress.bead(b);
     const shape = b.looks ? eyeball(b.colour, b.looks, b.slit) : ball;
     if (shape !== ball) made.push(shape);
     const mesh = new Mesh(shape, material);
@@ -256,7 +281,7 @@ export function buildRig(key: string, plan: Plan, glow: Glow, finish: Finish): R
   }
   for (const h of plan.horns ?? []) {
     const shape = grown(h, plan.joints[h.bone].at);
-    const material = new MeshStandardMaterial({ vertexColors: true, roughness: h.rough ?? 0.45 });
+    const material = dress.horn(h);
     const mesh = new Mesh(shape, material);
     mesh.castShadow = true;
     mesh.receiveShadow = true;

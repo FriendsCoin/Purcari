@@ -145,7 +145,17 @@ export function Hands(props: Props) {
     const c = controls.current;
     let best = -1;
     let bestD = radius * radius;
+    // One that is seen whole is found by any part of it.
+    for (const b of c.herd) {
+      const off = Math.hypot(b.x - px, b.y - py) / (b.r + radius * 0.5);
+      if (off < 1 && off * off * bestD < bestD) {
+        bestD *= off * off;
+        best = b.record;
+      }
+    }
+    if (best >= 0) return best;
     for (let i = 0; i < archive.count; i += 1) {
+      if (layout.size[i] === 0) continue;
       if (c.kind >= 0 && archive.kind[i] !== c.kind) continue;
       if (c.species >= 0 && archive.sp[i] !== c.species) continue;
       if (archive.minute[i] < c.window[0] || archive.minute[i] > c.window[1]) continue;

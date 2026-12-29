@@ -14,6 +14,7 @@ import { lookOf, spread } from './plumage';
 import { reliefOf } from './relief';
 import { GLASS, innerRadius, levelOf } from './glassModel';
 import type { Guide } from './flock';
+import { herdOf } from './herd';
 import { INK, grainColor } from './theme';
 
 export interface Layout {
@@ -175,12 +176,15 @@ export function layoutEstate(ctx: LayoutContext): Layout {
   const S = ESTATE_SCALE;
   out.guide = estateGuide(archive);
   const grown = archive.species.map(spread);
+  const whole = new Set(herdOf(archive, 'estate').map(s => s.record));
   settle(out, out.guide);
   for (let i = 0; i < archive.count; i += 1) {
     if (archive.src[i] === 1) {
       const x = (rnd() * 2 - 1) * 62;
       const z = 12 + rnd() * 34;
       put(out, i, x * S, (estateGround(x, z) + 0.5 + rnd() * 0.5) * S, z * S);
+      // Those have a head of their own to be in.
+      if (whole.has(i)) out.size[i] = 0;
     } else out.size[i] = (0.64 + rnd() * 0.12) * grown[archive.sp[i]];
   }
   return out;
@@ -720,6 +724,7 @@ export function layoutChoir(ctx: LayoutContext): Layout {
     all.map(s => [s, all.filter(o => o !== s && Math.hypot(o.x - s.x, o.z - s.z) < 5.5)])
   );
   const seen = new Int32Array(archive.species.length);
+  const whole = new Set(herdOf(archive, 'choir').map(s => s.record));
   out.axis = new Float32Array(archive.count * 3);
   for (let i = 0; i < archive.count; i += 1) {
     const seat = seats.get(archive.sp[i]);
@@ -727,10 +732,11 @@ export function layoutChoir(ctx: LayoutContext): Layout {
       // The photographed animals never sang. They sit in the dark and listen.
       const [x, z, r] = ISLETS[Math.floor(rnd() * ISLETS.length)];
       const a = rnd() * TAU;
-      const d = Math.sqrt(rnd()) * r;
-      const y = 0.35 + rnd() * 1.1;
-      put(out, i, x + Math.cos(a) * d * 1.6, y, z + 0.4 + Math.sin(a) * d * 0.65);
-      out.size[i] = 0.46;
+      // Scattered through the reeds and out past their edge, so no bed is one red heap.
+      const d = r * (0.35 + 0.95 * Math.sqrt(rnd()));
+      const y = 0.2 + rnd() ** 1.6 * 1.2;
+      put(out, i, x + Math.cos(a) * d * 1.7, y, z - 0.2 + Math.sin(a) * d * 0.62);
+      out.size[i] = whole.has(i) ? 0 : 0.17;
       continue;
     }
     // Each voice circles its singer at the height of the hour it was heard.

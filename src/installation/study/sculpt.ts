@@ -171,6 +171,24 @@ export function surface(pieces: Piece[], soft: number, from: P3, along: P3): P3 
 
 /** The skin of all the pieces together, `cell` fine. */
 export function sculpt(pieces: Piece[], cell: number, soft: number, paint: Paint): Clay {
+  return finished(sculpting(pieces, cell, soft, paint));
+}
+
+/** Goes through with something that could have been done a little at a time. */
+export function finished<T>(work: Generator<void, T>): T {
+  for (;;) {
+    const { done, value } = work.next();
+    if (done) return value;
+  }
+}
+
+/** The same a little at a time: between two steps of it a frame can be drawn. */
+export function* sculpting(
+  pieces: Piece[],
+  cell: number,
+  soft: number,
+  paint: Paint
+): Generator<void, Clay> {
   const baked = pieces.map(p => bake(p, soft));
   const n = pieces.length;
   const field = fieldOf(baked);
@@ -204,7 +222,8 @@ export function sculpt(pieces: Piece[], cell: number, soft: number, paint: Paint
   // Only the blocks the skin may pass through are gone into.
   const near = cell * B * 0.87 * 1.25 + soft * 0.3;
   const half = (cell * B) / 2;
-  for (let k = 0; k < bz; k += 1)
+  for (let k = 0; k < bz; k += 1) {
+    yield;
     for (let j = 0; j < by; j += 1)
       for (let i = 0; i < bx; i += 1) {
         const x = low.x + i * cell * B + half;
@@ -220,10 +239,12 @@ export function sculpt(pieces: Piece[], cell: number, soft: number, paint: Paint
               for (let a = 0; a <= B; a += 1)
                 values[i * B + a + (j * B + b) * nx + (k * B + c) * nx * ny] = -1;
       }
+  }
   for (let k = 0; k < bz; k += 1)
     for (let j = 0; j < by; j += 1)
       for (let i = 0; i < bx; i += 1) {
         if (!live[i + j * bx + k * bx * by]) continue;
+        yield;
         for (let c = 0; c <= B; c += 1)
           for (let b = 0; b <= B; b += 1)
             for (let a = 0; a <= B; a += 1) {
@@ -243,7 +264,8 @@ export function sculpt(pieces: Piece[], cell: number, soft: number, paint: Paint
   const at: number[] = [];
   const index: number[] = [];
   const corner = [0, 1, nx, nx + 1, nx * ny, nx * ny + 1, nx * ny + nx, nx * ny + nx + 1];
-  for (let z = 0; z < nz - 1; z += 1)
+  for (let z = 0; z < nz - 1; z += 1) {
+    yield;
     for (let y = 0; y < ny - 1; y += 1)
       for (let x = 0; x < nx - 1; x += 1) {
         const o = x + y * nx + z * nx * ny;
@@ -281,6 +303,7 @@ export function sculpt(pieces: Piece[], cell: number, soft: number, paint: Paint
         if (x > 0 && z > 0) quad(nx, nx * ny, 1);
         if (x > 0 && y > 0) quad(nx * ny, 1, nx);
       }
+  }
 
   const count = at.length / 3;
   const position = new Float32Array(at);
@@ -307,6 +330,7 @@ export function sculpt(pieces: Piece[], cell: number, soft: number, paint: Paint
   const e = cell * 0.5;
   const ds = new Float32Array(n);
   for (let v = 0; v < count; v += 1) {
+    if (v % 64 === 0) yield;
     let x = position[v * 3];
     let y = position[v * 3 + 1];
     let z = position[v * 3 + 2];
