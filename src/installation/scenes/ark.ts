@@ -98,7 +98,7 @@ const STANDS = new Set([
 const CLIMBS = /^(Dryocopus|Dendrocopos|Leiopicus|Dryobates) /;
 
 /** Small ones a little large, large ones a little small, so that all are seen. */
-function measure(scientific: string): { size: number; drop: number } {
+export function measure(scientific: string): { size: number; drop: number } {
   const b = beast(scientific);
   if (!b) return { size: 0.3, drop: 0 };
   const tall = b.hi[1] - (b.water ? 0 : b.lo[1]);
@@ -107,7 +107,7 @@ function measure(scientific: string): { size: number; drop: number } {
   return { size, drop: b.perch ? ((b.perch - b.lo[1]) * size) / natural : 0 };
 }
 
-function kindOf(scientific: string, size: number): Kind {
+export function kindOf(scientific: string, size: number): Kind {
   const b = beast(scientific);
   if (b?.water) return 'water';
   if (b?.flies) return 'air';

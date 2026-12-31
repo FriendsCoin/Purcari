@@ -33,7 +33,7 @@ so on screen.
 | IV | **Flux** | Seventeen days, seventeen boats, coming down the river from the house. The mast of each is an old vine, and on its branches sit the animals that were heard that day, sculpted: two on the first night, sixty-three on 4 August, one on each of the last three days. Five lanterns hang over the side, one to a recorder, as bright as what it heard; every one of the 2,665 detections is a flame on the water at its own minute, and the sky is the sky of the place on the river. | Pull the river to change the day; tap a passenger and it comes forward and sings; put a lantern out, by itself or by its name under the text, and whoever only that recorder heard goes with it; tap a boat further up and it comes; tap the water for rings |
 | V | **Chevauchement** | Two *horas*, the ring dance of this country, on two round floors before the house. The road between them is the edge of the night: on its left hand it is dark, on its right it is day, from the grass up to the sky. Seven mammals dance in the one and nine birds and a dog in the other, and everybody holds, on a garland, somebody the camera traps found keeping the same hours. Of the 41 bonds among the eighteen species none reaches over the road; the fox walks on it, and has nobody's hand. See *What Chapter V is made of*. | Tap an animal: it climbs into a tub of grapes, those who share its hours dance round it, the closest nearest, and the hour of the whole land becomes theirs. Tap a second, and the two show what they are to each other; for a boar and a pheasant the light goes from one to the other and they are never awake together. Drag to push the night over the land |
 | VI | **Passages** | The road comes down from the house through the vines, and on it walks the whole camera-trap survey: 367 animals, one after another in the order the pictures were taken. Whoever reaches the camera is photographed, under the sky of that very minute. Between one date and the next goes a small moon with the face the real one had that night. | Pull the line to run the summer forward or back; tap an animal and it comes to the front, tap it again to hear it; keep only the night, the day, or its own kind |
-| VII | **La traîne** | The 121 species ranked from most heard to rarest, as a receding colonnade, with the running total climbing away behind it. Eight species make half the record; thirty-two were heard exactly once. Height is logarithmic and the chapter says so — on a linear scale the tail would be invisible. | Drag to travel the ranking, tap a filament |
+| VII | **La traîne** | The cellar of the house, where every voice is a bottle of wine. Each species has as many bottles as it was heard times: a cask for the common ones, with the number burnt into its head and the animal sitting on it, loose bottles on the ledge for the rest. Eight casks hold half of everything. Then the vault runs on, the casks shrink, and it opens on a round hall with twenty-nine birds in it, one bottle each: those heard exactly once. Beyond its gate are the vines and the house. | Tap a cask and its voices fly up as sparks, laid round a day; tap a bird in the hall and its one bottle is opened, the one voice flies out, and the sky outside goes to that hour. *À l’aveugle*: three shadows, one song, whose is it |
 | IX | **Méthodes** | The two instruments on one axis of eighty days: the camera traps below, watching all of it for 367 passages; the microphones above, listening to the last seventeen days for 2,665 detections. Between the lists of 121 and 15 species there are exactly four in common, and they are the only threads that cross. | Tap an instrument, or a crossing thread |
 | VIII | **Livre rouge** | The protected animals of the estate, standing on the estate at night: the twelve species from both surveys that carry a status, cast in dark bronze, each in a circle whose colour is how threatened it is. Touch one and it wakes — the metal lifts off from the feet up, a quarter of its marks are flown in from the posts that recorded it, and the living animal looks round. Untouched, they wake one after another. Far out on the dark, the 44 species of the transcribed national list that neither instrument found here. | Tap an animal to wake it, drag to walk round it, tap a distant mark to read its entry |
 | X | **L’appel** | A whole day hung round the visitor: turning is time, with dawn one way, dusk another and midnight behind, over the vines and hills of the estate. Fifty-nine birds wait at their own hours as flocks of sparks. Hold the sight on one and the flock closes into the bird itself, sculpted and in its colours; its detections settle round it as a twenty-four-hour dial, one dot each; and it **sings its own song**, on a synthesiser, with the score drawn in light underneath as it goes. Every bird called is counted. Untouched, the chapter walks through the day from one bird to the next. | Aim by turning the phone (tap *Capteur* to allow the sensor), or drag the sky; tap a flock to go to it, tap the bird to hear it again |
@@ -513,6 +513,41 @@ npm run single-file # the whole piece as one page -> dist/le-choeur.html (after 
 npm run passages   # camera traps  20251110_100018.csv -> passages.json (14 KB)
 ```
 
+### What Chapter VII is made of
+
+One detection is one bottle of 75 centilitres, and nothing else is scaled. A
+species heard seven times or more has a cask that would hold its bottles: its
+volume goes with the count, so its length and girth go with the cube root, and
+the largest, for 255 detections of the greenfinch, is a barrel of 191 litres.
+Below seven the bottles themselves stand on the ledge. The plan is drawn once, in
+`cellar.ts`, from `atlas.json`; the brass strips in the floor lie where half,
+three quarters and nine tenths of all records are behind the visitor.
+
+**119, not 121.** The export lists 121 names. Two are one species spelled twice
+(*Mésange charbonnière* and *Mesange Charbonniere*), and two are dogs entered as
+« 2 Chiens » and « 3 Chiens ». The cellar counts species, so it merges them: 119,
+of which 29 birds were heard once. The other chapters still count names. Foxes,
+hares, the dogs and the two unidentified animals were photographed and not heard;
+their text says pictures.
+
+**Heard once is not a certainty.** For those 29 the readout gives the score
+BirdNET gave, from 0.50 to 0.97, because a single record rests on nothing else.
+The minute of each is as recorded; all of them fall in the first ten minutes of an
+hour, because that is when the recorders were on.
+
+The vault and the hall are one full-screen triangle, traced analytically in
+`cellarWalls.ts`: a barrel vault with a rib at every bay, a dome with blind arches,
+stone and brick from noise, and depth written out so the casks and animals stand
+in it. The candles are the only lamps. Their light is kept in a small texture as a
+profile along the vault and round the hall, so a hundred flames cost the walls one
+lookup, and an animal is lit by the nearest of them through `creature.lamp()`.
+Outside the gate is the land of the opening (`chorusLand.ts`), painted into two
+panes that cross-fade when the hour changes; with nobody called it is first light.
+
+The songs are the synthesised ones of `engine/songs.ts`, and the note at the foot
+says so. The blind tasting draws on twenty-two voices most people have heard, and
+never puts two that sound alike in the same round.
+
 ### What Chapter IV is made of
 
 **The boats.** `ark.ts` puts everyone heard on a day aboard its boat: 118 named kinds
@@ -633,9 +668,9 @@ sideways — the overlay changes shape rather than shrinking:
   subtitle and the coordinates are wall-label copy.
 - The road of Chapter VI is laid again for the frame: steeper and narrower on a tall
   one, with the photographed animal above the text instead of beside it.
-- Chapter VII slides its viewpoint toward the axis of the ranking as the frame
-  narrows, so a tall screen shows a corridor running away from the viewer rather
-  than a row cropped through the first dozen species.
+- Chapter VII starts further back from the first casks on a tall screen, keeps the
+  gate in the upper half above the type, and in the hall asks for a drag to turn
+  it, since only a slice of it fits.
 - Overlay anchors — the marker, the scale bar, the hour ticks — are measured
   against the canvas rather than the window, because on a phone the two differ by
   the browser chrome.
@@ -695,6 +730,7 @@ scripts/fetch-terrain.mjs              fetches SRTM       -> terrain.json
 scripts/extract-overlap-matrix.mjs     reads the deck     -> overlap.json
 scripts/build-passages-atlas.mjs       bakes the CT export -> passages.json
 scripts/build-status-atlas.mjs         joins the two lists -> status.json
+scripts/build-once-atlas.mjs           voices heard once   -> once.json
 scripts/sources/                       source snapshots, each with its URL and date
 public/installation/                   the two basemap layers
 src/installation/
@@ -732,7 +768,12 @@ src/installation/
     procession.ts                 the 350 records and 80 midnights, in line
     road.ts                       the road they come by, and its map for the land
     moonlets.ts                   the small moons, the flash, the viewfinder
-    TailScene.ts                  the abundance ranking
+    TailScene.ts                  the cellar: where one stands, who is called, what is opened
+    cellar.ts                     its plan: who has a cask, how large, and where
+    cellarWalls.ts                the vault, the hall, the candlelight, and what is outside
+    cellarware.ts                 casks, bottles, candles, and the voices as sparks
+    cellarSound.ts                its room: knock, cork, drip
+    tasting.ts                    the blind tasting: which three, and which one sings
     StatusScene.ts                the four categories, with their evidence
     MethodsScene.ts               the two instruments, and the four threads that cross
   data/
@@ -745,6 +786,7 @@ src/installation/
     status.ts / status.json       the national Red Book and what the surveys found in it
     solar.ts                      sunrise and sunset of a given day
     moon.ts                       the moon's phase on a given night
+    once.json                     the 29 voices heard once, and how sure BirdNET was
   ui/                             Readout, ChapterNav, Hint, Sparkline, Diagnostics
     i18n.ts  names.ts             English and Russian, keyed on the French
   styles/installation.css         overlay chrome (no Tailwind in this bundle)
@@ -765,6 +807,7 @@ npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (6.73 MB)
 npm run single-file # the whole piece as one page -> dist/le-choeur.html (after build, which empties dist)
 npm run passages   # camera traps 20251110_100018.csv    -> passages.json (14 KB)
 npm run status     # conservation  scripts/sources/*.json  -> status.json   (20 KB)
+npm run once       # heard once    data.geojson            -> once.json     (1 KB)
 ```
 
 `npm run basemap` needs a raster library that the project deliberately does not

@@ -152,7 +152,6 @@ const EXACT: Record<string, Pair> = {
   Jour: { en: 'Day', ru: 'День' },
   'Nuits sans rien': { en: 'Empty nights', ru: 'Пустых ночей' },
   'Après le coucher': { en: 'After sunset', ru: 'После заката' },
-  'Moitié du corpus': { en: 'Half of the record', ru: 'Половина записи' },
   'Deux fois ou moins': { en: 'Twice or less', ru: 'Дважды и реже' },
   'Espèces entendues': { en: 'Species heard', ru: 'Слышали видов' },
   'Espèces vues': { en: 'Species seen', ru: 'Видели видов' },
@@ -257,7 +256,13 @@ const EXACT: Record<string, Pair> = {
     en: 'Touch an animal: it comes to you',
     ru: 'Коснитесь зверя — он выйдет к вам',
   },
-  'Glissez le long de la traîne': { en: 'Drag along the tail', ru: 'Ведите вдоль шлейфа' },
+  'Touchez un tonneau': { en: 'Touch a cask', ru: 'Коснитесь бочки' },
+  'Touchez le fond de la cave': {
+    en: 'Touch the far end to walk on',
+    ru: 'Коснитесь глубины погреба, чтобы идти дальше',
+  },
+  'Touchez un oiseau': { en: 'Touch a bird', ru: 'Коснитесь птицы' },
+  'Faites tourner la salle': { en: 'Turn the hall', ru: 'Поверните зал' },
   'Touchez un fil': { en: 'Touch a thread', ru: 'Коснитесь нити' },
   'Glissez le ciel vers une nuée': { en: 'Drag the sky to a flock', ru: 'Ведите небо к стае' },
   'Tournez sur vous-même': { en: 'Turn on the spot', ru: 'Поворачивайтесь вокруг себя' },
@@ -351,6 +356,49 @@ const EXACT: Record<string, Pair> = {
     en: 'songs imitated on a synthesiser',
     ru: 'песни сыграны на синтезаторе',
   },
+  // -- the cellar ------------------------------------------------------------
+  'Les huit': { en: 'The eight', ru: 'Восьмёрка' },
+  'À l’aveugle': { en: 'Blind tasting', ru: 'Вслепую' },
+  'La moitié des voix': { en: 'Half of all voices', ru: 'Половина всех голосов' },
+  'Les trois quarts': { en: 'Three quarters', ru: 'Три четверти' },
+  'Neuf voix sur dix': { en: 'Nine voices in ten', ru: 'Девять из десяти' },
+  'Dans cette cave, une voix est une bouteille. Huit tonneaux en gardent la moitié.': {
+    en: 'In this cellar every voice is a bottle of wine. Eight casks hold half of them all.',
+    ru: 'В этом погребе каждый голос — бутылка вина. Половина всех голосов — в восьми бочках.',
+  },
+  'Huit espèces ont rempli la moitié de la cave. Les cent onze autres se partagent le reste.': {
+    en: 'Eight species filled half of the cellar. The other hundred and eleven share the rest.',
+    ru: 'Восемь видов заполнили полпогреба. Остальные сто одиннадцать делят другую половину.',
+  },
+  'Douze tonneaux de plus, et les trois quarts des voix sont derrière vous.': {
+    en: 'Twelve more casks, and three quarters of the voices are behind you.',
+    ru: 'Ещё двенадцать бочек — и три четверти голосов у вас за спиной.',
+  },
+  'Restent quatre-vingts espèces, et quelques bouteilles pour chacune.': {
+    en: 'Eighty species are still to come, with a few bottles each.',
+    ru: 'Впереди ещё восемьдесят видов, и у каждого — считаные бутылки.',
+  },
+  'Vingt-neuf oiseaux, une bouteille chacun. Touchez-en un : on l’ouvre.': {
+    en: 'Twenty-nine birds, one bottle each. Touch one, and it is opened.',
+    ru: 'Двадцать девять птиц, у каждой одна бутылка. Коснитесь птицы — и бутылку откроют.',
+  },
+  'En vin': { en: 'In wine', ru: 'Вином' },
+  'Confiance BirdNET': { en: 'BirdNET confidence', ru: 'Уверенность BirdNET' },
+  'Dégustation à l’aveugle': { en: 'Blind tasting', ru: 'Слепая дегустация' },
+  'Qui chante ?': { en: 'Who is singing?', ru: 'Кто поёт?' },
+  'Trois ombres, une seule voix. Touchez celle que vous entendez.': {
+    en: 'Three shadows, one voice. Touch the one you hear.',
+    ru: 'Три тени, один голос. Коснитесь того, кого слышите.',
+  },
+  'Bien entendu ! Touchez pour la suivante.': {
+    en: 'Well heard! Touch for the next one.',
+    ru: 'Верно! Коснитесь, чтобы услышать следующего.',
+  },
+  'Raté cette fois. Touchez pour la suivante.': {
+    en: 'Not this time. Touch for the next one.',
+    ru: 'На этот раз мимо. Коснитесь, чтобы услышать следующего.',
+  },
+  Reconnus: { en: 'Recognised', ru: 'Угадано' },
   // -- where it all comes from ----------------------------------------------
   'pièges photo': { en: 'camera traps', ru: 'фотоловушки' },
   'pièges photographiques': { en: 'camera traps', ru: 'фотоловушки' },
@@ -586,16 +634,21 @@ const PATTERNS: { match: RegExp; en: string; ru: string }[] = [
   },
   { match: /^Piège (\w+)\. (.+)$/, en: 'Trap $1. $2', ru: 'Ловушка $1. $2' },
   {
-    match:
-      /^Les (\d+) espèces, de la plus entendue à la plus rare : les (\d+) premières font la moitié de tout, (\d+) n’ont .+$/,
-    en: 'The $1 species, from the most heard to the rarest: the first $2 make half of it all, $3 were heard only once. Logarithmic height.',
-    ru: '$1 {вид|вида|видов}, от самого слышного до самого редкого: первые $2 дают половину всего, $3 слышали один раз. Высота логарифмическая.',
+    match: /^(\d+) voix, donc (\d+) bouteilles : un tonneau de (\d+) litres\.$/,
+    en: '$1 voices, so $2 bottles: a cask of $3 litres.',
+    ru: '$1 {голос|голоса|голосов} — это $2 {бутылка|бутылки|бутылок}: бочка на $3 {литр|литра|литров}.',
   },
   {
-    match: /^(.+) % de l’enregistrement\. Avec tout ce qui la précède : (.+) %\.$/,
-    en: '$1% of the record. With everything ranked above it: $2%.',
-    ru: '$1 % всей записи. Вместе со всеми, кто выше: $2 %.',
+    match: /^(\d+) voix, donc (\d+) bouteilles\.$/,
+    en: '$1 voices, so $2 bottles.',
+    ru: '$1 {голос|голоса|голосов} — это $2 {бутылка|бутылки|бутылок}.',
   },
+  {
+    match: /^(\d+) photos, (\d+) bouteilles\.$/,
+    en: '$1 pictures, $2 bottles.',
+    ru: '$1 {снимок|снимка|снимков} — это $2 {бутылка|бутылки|бутылок}.',
+  },
+  { match: /^([\d,]+) l$/, en: '$1 l', ru: '$1 л' },
   { match: /^Moins de (.+)$/, en: 'Less than $1', ru: 'Меньше $1' },
   {
     match:
@@ -647,7 +700,7 @@ function figure(value: string, lang: Lang): string {
   const signed = value.replace(/^-/, '−');
   if (lang !== 'en') {
     const local = signed.replace(/(\d)\.(\d)/g, '$1,$2');
-    return lang === 'ru' ? local.replace(/ m$/, ' м') : local;
+    return lang === 'ru' ? local.replace(/ m$/, ' м').replace(/ h$/, ' ч') : local;
   }
   return signed
     .replace(/(\d),(\d)/g, '$1.$2')

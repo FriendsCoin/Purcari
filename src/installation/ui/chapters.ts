@@ -60,7 +60,7 @@ export const CHAPTERS: ChapterEntry[] = [
     id: 'tail',
     numeral: 'VII',
     name: 'La traîne',
-    hint: { gesture: 'drag', text: 'Glissez le long de la traîne' },
+    hint: { gesture: 'tap', text: 'Touchez un tonneau' },
   },
   {
     id: 'status',

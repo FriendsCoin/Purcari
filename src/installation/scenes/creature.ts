@@ -236,6 +236,11 @@ export class Creature {
     this.uniforms.uAir.value.copy(tone);
   }
 
+  /** Which way the lamp is, as the visitor sees it: right, up, and toward them. */
+  set lamp(toward: Vector3) {
+    this.uniforms.uLamp.value.copy(toward).normalize();
+  }
+
   /**
    * Share of its marks that are drawn, 0..1; the fewer, the larger, so that they
    * still cover it. For an animal in a crowd, until somebody looks at it.
@@ -375,6 +380,7 @@ function createUniforms(touch: TouchUniforms) {
     uTailAt: { value: new Vector3() },
     uTint: { value: new Color() },
     uAir: { value: new Color(1, 1, 1) },
+    uLamp: { value: new Vector3(-0.52, 0.72, 0.52).normalize() },
     uGold: { value: color(PALETTE.gold) },
     uSource: { value: Array.from({ length: MAX_SOURCES }, () => new Vector3()) },
     /** Where the legs swing from: x and height of the fore pair, then the hind. */
@@ -503,6 +509,7 @@ void waking(float h, vec3 p, out float woke, out float lifted){
 const BODY_VERTEX = /* glsl */ `
 uniform vec3 uTint;
 uniform vec3 uAir;
+uniform vec3 uLamp;
 uniform vec3 uGold;
 uniform vec4 uHaze;
 varying vec3 vColor;
@@ -556,9 +563,9 @@ void main(){
   // No two brush loads are the same.
   coat *= 0.84 + 0.32 * h2;
   float sky = aRig.x;
-  // One lamp, high on the visitor's left; a cellar's violet in the shade; and
-  // a little warmth thrown back up off the ground.
-  float lamp = max(0.0, dot(nv, normalize(vec3(-0.52, 0.72, 0.52))));
+  // One lamp, high on the visitor's left unless told otherwise; a cellar's violet
+  // in the shade; and a little warmth thrown back up off the ground.
+  float lamp = max(0.0, dot(nv, uLamp));
   float bounce = max(0.0, -dot(nv, vec3(0.0, 1.0, 0.0))) * 0.5 + 0.5;
   float rim = pow(1.0 - clamp(facing, 0.0, 1.0), 3.0);
   vec3 light = vec3(0.24, 0.20, 0.30) * (0.5 + 0.5 * sky)
@@ -573,7 +580,7 @@ void main(){
   // At rest: the same animal cast in dark bronze, its markings only just
   // legible in the metal, and an edge of its own colour to find it by.
   float mark = sqrt(dot(coat, vec3(0.3, 0.59, 0.11)));
-  float gleam = pow(max(0.0, dot(reflect(-toEye, nv), normalize(vec3(-0.52, 0.72, 0.52)))), 7.0);
+  float gleam = pow(max(0.0, dot(reflect(-toEye, nv), uLamp)), 7.0);
   vec3 metal = mix(vec3(0.155, 0.100, 0.062), uTint * 0.3, 0.16) * (0.35 + 1.0 * mark);
   vec3 bronze = metal * (0.28 + lamp * 1.15) * (0.4 + 0.6 * sky)
               + mix(uGold, uTint, 0.25) * gleam * 0.30 * sky

@@ -75,6 +75,8 @@ export function createLandUniforms() {
     /** High summer, for a chapter that stays in it: see `summer`. */
     uSummer: { value: 0 },
     uHouse: { value: 0.2 },
+    /** 1 for a picture with no type over it, which nothing has to make room for. */
+    uPlain: { value: 0 },
   };
 }
 
@@ -359,6 +361,7 @@ const FRAGMENT = /* glsl */ `
 uniform float uTime;
 uniform float uReveal;
 uniform float uNarrow;
+uniform float uPlain;
 uniform float uPassed;
 uniform float uEye;
 uniform mat3 uWheel;
@@ -814,7 +817,7 @@ void main(){
   // Morning lies in the hollow between the vines and the hills.
   c = mix(c, mist * 0.95, exp(-pow((el + 0.012) / 0.020, 2.0)) * 0.34 * (0.6 + 0.6 * ring(vec2(az * 7.0 + 30.0 + drift * 1.5, el * 40.0), 512.0)));
 
-  c *= underType(vScreen, uNarrow);
+  c *= mix(underType(vScreen, uNarrow), 1.0, uPlain);
   gl_FragColor = vec4(c * uReveal, 1.0);
 }
 `;
