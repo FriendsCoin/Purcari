@@ -107,7 +107,7 @@ export function beastGeometry(scientific: string): Promise<BufferGeometry> {
       rig[i * 4] = (a & 15) * 17;
       rig[i * 4 + 1] = (a >> 4) * 17;
       rig[i * 4 + 2] = (t & 15) * 17;
-      rig[i * 4 + 3] = t >> 4 ? 255 : 0;
+      rig[i * 4 + 3] = (t >> 4) * 17;
     }
 
     const geometry = new BufferGeometry();

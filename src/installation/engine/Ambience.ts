@@ -30,6 +30,8 @@ const SCALE = [293.66, 349.23, 392.0, 440.0, 587.33, 698.46, 880.0];
 export class Ambience {
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
+  /** What a chapter puts forward. Beside the room, not in it: see `duck`. */
+  private solo: GainNode | null = null;
   private droneFilter: BiquadFilterNode | null = null;
   private muted = false;
   private readonly level = 0.14;
@@ -56,6 +58,13 @@ export class Ambience {
     master.gain.value = 0;
     master.connect(context.destination);
     this.master = master;
+    const solo = context.createGain();
+    solo.gain.value = this.muted ? 0 : 1;
+    // Many notes at once must not be able to clip the panel's amplifier.
+    const guard = context.createDynamicsCompressor();
+    solo.connect(guard);
+    guard.connect(context.destination);
+    this.solo = solo;
     // The room fades up over several seconds; sound that arrives as a cut reads
     // as a malfunction in a quiet space.
     master.gain.linearRampToValueAtTime(this.muted ? 0 : this.level, context.currentTime + 7);
@@ -168,8 +177,10 @@ export class Ambience {
    * touch there is nowhere to play.
    */
   get bus(): { context: AudioContext; destination: GainNode } | null {
-    if (!this.context || !this.master || this.muted) return null;
-    return { context: this.context, destination: this.master };
+    if (!this.context || !this.solo || this.muted) return null;
+    // Not the room's own gain: that is the one `duck` turns down, and a voice
+    // routed through it silences itself by speaking.
+    return { context: this.context, destination: this.solo };
   }
 
   /**
@@ -192,6 +203,7 @@ export class Ambience {
     this.muted = muted;
     if (this.context && this.master) {
       this.master.gain.setTargetAtTime(muted ? 0 : this.level, this.context.currentTime, 0.4);
+      this.solo?.gain.setTargetAtTime(muted ? 0 : 1, this.context.currentTime, 0.1);
     }
   }
 

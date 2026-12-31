@@ -10,6 +10,7 @@ import {
 import { ADDITIVE } from '../engine/blending';
 import { POINT_SIZE, RIPPLE_UNIFORMS, TOUCH_UNIFORMS } from '../engine/glsl';
 import { color, guildColorArray, guildCss, guildIndex, PALETTE } from '../engine/palette';
+import { motion } from '../engine/motion';
 import { speciesSelection } from '../engine/selection';
 import type { FrameContext, Readout } from '../engine/Scene';
 import { atlas, formatHour, normalisedHourly, type AtlasSpecies } from '../data/atlas';
@@ -158,6 +159,8 @@ export class SpeciesScene extends ChapterBase {
    */
   private baseGamma: number | null = null;
   private baseBeta = 0;
+  private readonly stopReading: () => void;
+
   private readonly onOrientation = (event: DeviceOrientationEvent): void => {
     if (event.beta === null || event.gamma === null) return;
     const beta = clamp(event.beta, -80, 80);
@@ -235,9 +238,7 @@ export class SpeciesScene extends ChapterBase {
     // The tilt sensor, where the platform grants one without ceremony. Where it
     // does not (iOS wants a permission dialog), the handler never fires and the
     // web simply floats — the desktop behaviour.
-    if (typeof window !== 'undefined' && 'DeviceOrientationEvent' in window) {
-      window.addEventListener('deviceorientation', this.onOrientation);
-    }
+    this.stopReading = motion.read(this.onOrientation);
 
     this.cachedReadout = this.overviewReadout();
   }
@@ -970,9 +971,7 @@ export class SpeciesScene extends ChapterBase {
   }
 
   dispose(): void {
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('deviceorientation', this.onOrientation);
-    }
+    this.stopReading();
     super.dispose();
   }
 }

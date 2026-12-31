@@ -36,43 +36,46 @@ so on screen.
 | VII | **La traîne** | The 121 species ranked from most heard to rarest, as a receding colonnade, with the running total climbing away behind it. Eight species make half the record; thirty-two were heard exactly once. Height is logarithmic and the chapter says so — on a linear scale the tail would be invisible. | Drag to travel the ranking, tap a filament |
 | IX | **Méthodes** | The two instruments on one axis of eighty days: the camera traps below, watching all of it for 367 passages; the microphones above, listening to the last seventeen days for 2,665 detections. Between the lists of 121 and 15 species there are exactly four in common, and they are the only threads that cross. | Tap an instrument, or a crossing thread |
 | VIII | **Livre rouge** | The protected animals of the estate, standing on the estate at night: the twelve species from both surveys that carry a status, cast in dark bronze, each in a circle whose colour is how threatened it is. Touch one and it wakes — the metal lifts off from the feet up, a quarter of its marks are flown in from the posts that recorded it, and the living animal looks round. Untouched, they wake one after another. Far out on the dark, the 44 species of the transcribed national list that neither instrument found here. | Tap an animal to wake it, drag to walk round it, tap a distant mark to read its entry |
-| X | **L’appel** | The chorus turned inside out: the visitor stands inside the record, all 2,665 detections on a shell around them, every species in its own patch of sky — azimuth is the hour it sings, elevation is how nocturnal it is. Aim at one and it gathers out of the cloud into a figure of its own hours, the rest of the record steps back to a ghost, and it speaks in a **synthesised** voice built from its numbers. | Aim by turning the phone (tap *Capteur* to allow the sensor), or sweep with a finger; hold a patch for a second and it gathers |
+| X | **L’appel** | A whole day hung round the visitor: turning is time, with dawn one way, dusk another and midnight behind, over the vines and hills of the estate. Fifty-nine birds wait at their own hours as flocks of sparks. Hold the sight on one and the flock closes into the bird itself, sculpted and in its colours; its detections settle round it as a twenty-four-hour dial, one dot each; and it **sings its own song**, on a synthesiser, with the score drawn in light underneath as it goes. Every bird called is counted. Untouched, the chapter walks through the day from one bird to the next. | Aim by turning the phone (tap *Capteur* to allow the sensor), or drag the sky; tap a flock to go to it, tap the bird to hear it again |
 
-### The call, and why the voice is synthetic
+### The call: where it points and what it plays
 
-Chapter X is the phone chapter. It is the only one that asks the device where it
-is pointed: `deviceorientation` gives yaw from the compass and pitch from the
-tilt, both against a baseline captured the moment the sensor is switched on, so
-it is relative aiming and never depends on the phone knowing true north. iOS will
-not report orientation until it has been asked and will only ask from inside a
-gesture, so the request is wired to the *Capteur* chip — a chip press is a
-gesture. Everywhere else, and if the visitor refuses, a finger sweeps the sight
-and the chapter opens in that mode so it is never dead on arrival.
+Chapter X is the phone chapter, and the only one that has to know which way the
+device is pointed. `deviceorientation` reports three angles that are a recipe,
+not three directions: with the phone upright, `alpha` alone jumps by tens of
+degrees while the hand moves by three. `engine/gaze.ts` follows the recipe
+through and reads the direction it ends at — yaw, pitch and roll, exact in any
+grip and any screen orientation. How the phone is held when the sensor comes on
+counts as looking where the sight already was, so aiming is relative and never
+depends on true north.
+
+`engine/motion.ts` is the one conversation about the sensor, shared by every
+chapter. It handles a browser that simply reports, iOS, which asks and only from
+inside a gesture, and a page shown inside claude.ai, where the artifact declares
+the `motion` capability, the visitor is asked once and the page reloads — the
+chapter reopens where it was. A second of silence after asking means there is no
+sensor, and the chip goes away. Where there is none, or it is refused, a finger
+does the same job.
+
+The sky is laid out in `scenes/callSky.ts`. Bearing is the hour, but not as on a
+clock face: half the birds sing between four and eleven, so the day is stretched
+where there is more to hear, and the birds are then eased apart to about twenty
+degrees so that one can be aimed at without its neighbour answering. On average a
+bird hangs within an hour of its own mean hour. The 62 species without a
+sculpture — 165 of the 2,665 detections — are the faint far sparks.
 
 **Nothing here is a recording.** The survey kept detections, not audio; the
-repository holds no sound files and the artifact fetches nothing. Every sound in
-the piece, this one included, is oscillators at runtime. What the voice is made
-of is real, and the chapter states all of it on screen:
+repository holds no sound files. `engine/songs.ts` holds one score per species,
+written by hand from the way that bird is described singing — the cuckoo's
+falling third, the chaffinch's run-up and flourish, the woodpecker's drum — as
+pitches, lengths, pulses and breath, and plays it on oscillators and filtered
+noise. The line of light under the bird is drawn from the same score. They are
+imitations made by ear for a show, not reference material, and the chapter says
+so under every bird: *chant imité au synthétiseur*. That line is not decoration;
+a synthesised call passed off as a recording would be the one lie this piece
+cannot afford.
 
-| what you hear | where it comes from |
-|---|---|
-| register | nocturnality — the more of a species' record falls in the night, the lower it speaks |
-| number of syllables | the log of its detection count |
-| phrasing (trill, hoot, honk, cry, bark) | its guild |
-| the exact pitch | a hash of the name, so a species sounds like itself every time |
-
-The readout says *voix de synthèse … aucun enregistrement n'est diffusé* whenever
-a species is held, and the stats print the pitch and syllable count it is using.
-That line is not decoration: a synthesised call presented as a recording would be
-the one lie this piece cannot afford, and it is the reason the chapter names its
-own mechanism instead of hiding it.
-
-Two things are worth knowing if this is ever retuned. Elevation goes by **rank**
-of nocturnality rather than by the raw figure — nineteen species of 121 are
-properly nocturnal, so a linear mapping buries nine tenths of the record under
-the horizon and leaves the sky empty. And the sight is **weighted by abundance**:
-a third of the list was heard exactly once, and an unweighted sight spends its
-whole time locking onto single sparks the visitor cannot see.
+To add a singer: sculpt it, write its song, and list it in `data/singers.ts`.
 
 ### Inside a station
 
@@ -190,15 +193,17 @@ left — and the lines of light run to the exact posts.
 
 ### The bestiary
 
-Twenty-five animals: everything the camera traps photographed and everything
-either survey found with a conservation status. They are modelled in code, in
-`scripts/bestiary/species.mjs`, as clay — tapering limbs and masses blended with a
+Seventy animals: everything the camera traps photographed, everything either
+survey found with a conservation status, and the birds that sing in chapter X.
+They are modelled in code, in
+`scripts/bestiary/species.mjs` and `birds.mjs`, as clay — tapering limbs and masses blended with a
 smooth minimum — with a coat painted on by a function of where on the body a point
 is. `npm run bestiary` covers each surface with brush dabs (position, normal, the
 way the coat lies, colour, how far it turns with the head or the tail), shuffles
 them so any prefix is a coarser version of the whole, and writes
-`public/installation/bestiary.bin` (101,262 dabs, 16 bytes each) with its index in
-`src/installation/data/bestiary.json`. The run is seeded; it takes half a minute.
+`public/installation/bestiary.bin` (70 species, 245,484 dabs, 16 bytes each) with its index in
+`src/installation/data/bestiary.json`. The run is seeded; it takes about a minute, and
+`npm run bestiary -- 'Strix|Otus'` re-fires only the species that match.
 
 `scenes/creature.ts` draws them: opaque strokes, lit in the vertex shader, hiding
 one another, so an animal has a far side. They breathe, look about and move their
@@ -406,7 +411,7 @@ It is the one part of the chapter that is not measurement, and it is what makes
 the measurement legible — 8 h 10 of dark at the solstice, 9 h 50 by mid-August.
 
 ```
-npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (1.55 MB)
+npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (3.75 MB)
 npm run single-file # the whole piece as one page -> dist/le-choeur.html (after build, which empties dist)
 npm run passages   # camera traps  20251110_100018.csv -> passages.json (14 KB)
 ```
@@ -584,7 +589,7 @@ npm run atlas      # detections   data.geojson (3.4 MB) -> atlas.json   (51 KB)
 npm run basemap    # aerial       380 map tiles         -> basemap*.jpg (3.1 MB)
 npm run terrain    # elevation    SRTM via opentopodata -> terrain.json (17 KB)
 npm run overlap -- <heatmap.png>   # chapter V matrix   -> overlap.json  (7 KB)
-npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (1.55 MB)
+npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (3.75 MB)
 npm run single-file # the whole piece as one page -> dist/le-choeur.html (after build, which empties dist)
 npm run passages   # camera traps 20251110_100018.csv    -> passages.json (14 KB)
 npm run status     # conservation  scripts/sources/*.json  -> status.json   (20 KB)

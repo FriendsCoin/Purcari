@@ -13,6 +13,7 @@ import { SpeciesScene } from './scenes/SpeciesScene';
 import { StatusScene } from './scenes/StatusScene';
 import { TailScene } from './scenes/TailScene';
 import { TerroirScene } from './scenes/TerroirScene';
+import { takeReturn } from './engine/motion';
 import { atlas } from './data/atlas';
 import { ChapterNav } from './ui/ChapterNav';
 import { Diagnostics } from './ui/Diagnostics';
@@ -106,7 +107,8 @@ export function Installation(): JSX.Element {
     instance.register(new MethodsScene());
     instance.register(new CallScene());
     instance.setHome('chorus');
-    instance.goTo('chorus', true);
+    // Agreeing to the motion sensor can reload the page; pick up where it was.
+    instance.goTo(takeReturn() === 'call' ? 'call' : 'chorus', true);
     instance.start();
 
     engineRef.current = instance;
@@ -166,9 +168,20 @@ export function Installation(): JSX.Element {
   // touch. The listener stays: start() is idempotent and doubles as resume for
   // a context the browser suspended while the tab was hidden.
   useEffect(() => {
-    const arm = (): void => engineRef.current?.ambience.start();
-    window.addEventListener('pointerdown', arm);
-    return () => window.removeEventListener('pointerdown', arm);
+    // A mouse earns the sound by pressing and a finger by letting go: phones
+    // refuse it to one that is still on the glass.
+    const arm = (event: Event): void => {
+      if (
+        event instanceof PointerEvent &&
+        event.type === 'pointerdown' &&
+        event.pointerType === 'touch'
+      )
+        return;
+      engineRef.current?.ambience.start();
+    };
+    const gestures = ['pointerdown', 'pointerup', 'touchend', 'click'];
+    gestures.forEach(name => window.addEventListener(name, arm));
+    return () => gestures.forEach(name => window.removeEventListener(name, arm));
   }, []);
 
   const shown = translateReadout(readout, lang);

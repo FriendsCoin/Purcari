@@ -416,7 +416,7 @@ body {
 .hint {
   position: absolute;
   left: 50%;
-  bottom: calc(var(--edge) * 2.4);
+  bottom: calc(var(--edge) * 1.8);
   transform: translateX(-50%);
   font-size: clamp(0.55rem, 0.7vw, 0.7rem);
   letter-spacing: 0.42em;

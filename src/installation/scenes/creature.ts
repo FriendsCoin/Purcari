@@ -31,6 +31,10 @@ export interface CreatureOptions {
   tint?: string;
   /** Share of the dabs to draw. The rest are made larger to cover for them. */
   density?: number;
+  /** False for an animal with no ground under it to throw a shadow on. */
+  shadow?: boolean;
+  /** How far the head goes back when it sings, -1..1. An owl bows instead. */
+  lift?: number;
 }
 
 /**
@@ -87,6 +91,7 @@ export class Creature {
 
     const density = options.density ?? 1;
     this.uniforms = createUniforms(options.touch);
+    this.uniforms.uLift.value = options.lift ?? 1;
     this.uniforms.uSpan.value = Math.max(tall, long);
     this.uniforms.uFloor.value = floor;
     this.uniforms.uTall.value = tall;
@@ -137,12 +142,14 @@ export class Creature {
         figure.frustumCulled = false;
         figure.renderOrder = 1;
 
+        inner.add(figure);
+        if (options.shadow === false) return;
         const thin = shared.clone();
         thin.setDrawRange(0, SHADOW_DABS);
         const shadow = new Points(thin, this.shade);
         shadow.frustumCulled = false;
         shadow.renderOrder = 1;
-        inner.add(figure, shadow);
+        inner.add(shadow);
       },
       error => console.error(error)
     );
@@ -167,6 +174,11 @@ export class Creature {
   /** 0 in the dark, 1 in full light. Eased, so a held animal steps forward. */
   set light(value: number) {
     this.shown = value;
+  }
+
+  /** 0..1: how hard it is singing. The head goes up and the throat fills. */
+  set voice(value: number) {
+    this.uniforms.uVoice.value = value;
   }
 
   get formed(): number {
@@ -245,6 +257,8 @@ function createUniforms(touch: TouchUniforms) {
     uForm: { value: 0 },
     uWake: { value: 0 },
     uSeed: { value: 0 },
+    uVoice: { value: 0 },
+    uLift: { value: 1 },
     uSpan: { value: 1 },
     uFloor: { value: 0 },
     uTall: { value: 1 },
@@ -266,6 +280,8 @@ uniform float uReveal;
 uniform float uForm;
 uniform float uWake;
 uniform float uSeed;
+uniform float uVoice;
+uniform float uLift;
 uniform float uSpan;
 uniform float uFloor;
 uniform float uTall;
@@ -294,6 +310,10 @@ void pose(float h, inout vec3 p, inout vec3 n, inout vec3 f){
   float t = uTime + uSeed * 9.0;
   float look = (sin(t * 0.43) * 0.6 + sin(t * 1.07 + 1.3) * 0.28) * 0.42 * aRig.y;
   float nod = (sin(t * 0.61 + 2.0) * 0.5 - 0.25 * sin(t * 1.9)) * 0.11 * aRig.y;
+  // Singing, it stops looking about, throws its head back and fills its throat.
+  look *= 1.0 - uVoice * 0.6;
+  nod += uVoice * 0.26 * uLift * aRig.y;
+  p += n * uVoice * 0.075 * uSpan * aRig.y * (1.0 - aRig.y);
   p = uHeadAt + yawed(pitched(p - uHeadAt, nod), look);
   n = yawed(pitched(n, nod), look);
   f = yawed(pitched(f, nod), look);
@@ -397,8 +417,10 @@ void main(){
   vColor = mix(bronze, alive, woke);
   // In the air a mark is light, not pigment.
   vColor = mix(vColor, mix(uGold, coat + 0.12, 0.45) * 1.15, clamp(loose * 0.75, 0.0, 1.0));
-  vGlint = step(0.5, aRig.w);
-  vColor = mix(vColor, vec3(1.0, 0.95, 0.85) * mix(0.2, 0.75, woke), vGlint);
+  // Round marks: a pupil keeps its paint, a glint is light.
+  float glint = step(0.75, aRig.w);
+  vGlint = step(0.25, aRig.w);
+  vColor = mix(vColor, vec3(1.0, 0.95, 0.85) * mix(0.2, 0.75, woke), glint);
   vColor *= uReveal;
 
   // -- stroke --------------------------------------------------------------
@@ -413,6 +435,9 @@ void main(){
   radius *= smoothstep(0.0, 0.12, gathered) * mix(1.0, smoothstep(0.02, 0.25, woke), flown);
   radius *= smoothstep(0.0, 0.05, uReveal);
   gl_PointSize = pointSizeFor(radius * 2.0 * stretch, mv.z);
+  // An eye lies on the feathers round it. Those are flat to the visitor and
+  // half as wide as it is deep, so it is brought out along the line of sight.
+  mv.xyz += toEye * vGlint * uDab * uScale;
   gl_Position = projectionMatrix * mv;
   // The far side of a solid thing is not drawn.
   if ((facing < -0.12 && loose < 0.05) || radius < 1e-5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);

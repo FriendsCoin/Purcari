@@ -30,7 +30,9 @@ export function Readout({ data, onMode }: ReadoutProps): JSX.Element {
               type="button"
               className={mode.active ? 'readout__mode readout__mode--active' : 'readout__mode'}
               aria-pressed={mode.active}
-              onPointerDown={() => onMode?.(mode.id)}
+              // A click, not a pointerdown: a phone only hands over its sensor
+              // from a finger that has finished its gesture.
+              onClick={() => onMode?.(mode.id)}
             >
               {mode.label}
             </button>

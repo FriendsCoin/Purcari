@@ -148,6 +148,9 @@ export class Engine {
 
     this.active = next;
     this.chapterElapsed = 0;
+    // A tap belongs to the picture it was made on. One the last chapter had no
+    // use for would otherwise be waiting here, and land on something unseen.
+    this.pointer.consumeTaps();
     next.enter();
     this.applyLook(next);
     this.options.onChapterChange?.(id);

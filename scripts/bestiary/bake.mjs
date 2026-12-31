@@ -2,7 +2,9 @@
  * Fires the clay: models every species and writes the dabs the installation
  * draws them with.
  *
- *   npm run bestiary
+ *   npm run bestiary               all of it, about a minute
+ *   npm run bestiary -- merula     only the species whose name matches; the rest
+ *                                  are carried over from the last firing
  *
  * Out come `public/installation/bestiary.bin`, sixteen bytes a dab, and
  * `src/installation/data/bestiary.json`, which says where each animal starts.
@@ -14,7 +16,8 @@
  *  10  u8  x3  coat colour, sRGB
  *  13  u8      dab radius, as a share of the species' largest
  *  14  u8      low nibble: how much sky it sees; high nibble: head weight
- *  15  u8      low nibble: tail weight; high nibble: 15 marks an eye glint
+ *  15  u8      low nibble: tail weight; high nibble: 15 marks an eye glint,
+ *             8 a round mark that keeps its own colour, such as a pupil
  */
 import fs from 'node:fs';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
@@ -77,7 +80,8 @@ function fire(name) {
     for (let k = 0; k < 3; k += 1) out[o + 10 + k] = Math.round(clamp(d.rgb[k]) * 255);
     out[o + 13] = Math.max(1, Math.round((d.size / big) * 255));
     out[o + 14] = Math.round(d.ao * 15) | (Math.round(clamp(d.rig[0]) * 15) << 4);
-    out[o + 15] = Math.round(clamp(d.rig[1]) * 15) | (d.mark ? 240 : 0);
+    out[o + 15] =
+      Math.round(clamp(d.rig[1]) * 15) | (d.mark ? (Math.min(...d.rgb) > 0.85 ? 240 : 128) : 0);
   });
   return {
     name,
@@ -100,6 +104,14 @@ if (!isMainThread) {
   for (const name of workerData) parentPort.postMessage(fire(name));
 } else {
   const names = Object.keys(SPECIES);
+  const BIN = 'public/installation/bestiary.bin';
+  const INDEX = 'src/installation/data/bestiary.json';
+  const only = process.argv[2] && new RegExp(process.argv[2], 'i');
+  const last = only && {
+    index: JSON.parse(fs.readFileSync(INDEX, 'utf8')).species,
+    bytes: fs.readFileSync(BIN),
+  };
+  const stale = names.filter(name => !only || only.test(name) || !last.index[name]);
   const crew = Math.min(4, os.cpus().length);
   const fired = {};
   await Promise.all(
@@ -108,7 +120,7 @@ if (!isMainThread) {
       (_, k) =>
         new Promise((done, fail) => {
           const w = new Worker(new URL(import.meta.url), {
-            workerData: names.filter((_, i) => i % crew === k),
+            workerData: stale.filter((_, i) => i % crew === k),
           });
           w.on('message', m => {
             fired[m.name] = m;
@@ -118,6 +130,14 @@ if (!isMainThread) {
         })
     )
   );
+  for (const name of names)
+    if (!fired[name]) {
+      const { first: from, ...meta } = last.index[name];
+      fired[name] = {
+        out: last.bytes.subarray(from * STRIDE, (from + meta.count) * STRIDE),
+        meta,
+      };
+    }
   let first = 0;
   const index = {};
   const parts = [];
@@ -127,9 +147,9 @@ if (!isMainThread) {
     first += meta.count;
     parts.push(Buffer.from(out));
   }
-  fs.writeFileSync('public/installation/bestiary.bin', Buffer.concat(parts));
+  fs.writeFileSync(BIN, Buffer.concat(parts));
   fs.writeFileSync(
-    'src/installation/data/bestiary.json',
+    INDEX,
     `${JSON.stringify({ stride: STRIDE, dabs: first, species: index }, null, 1)}\n`
   );
   console.log(
