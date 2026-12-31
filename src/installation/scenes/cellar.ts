@@ -50,12 +50,6 @@ const TOWARD = 0.72;
 const LARGER = 1.66;
 /** What the machine never heard: these were taken by the camera traps. */
 const PICTURED = new Set(['Renard', 'Lievre', 'Chien', 'Inconnu']);
-/** Entered twice under two spellings, or by the number in the picture. */
-const SAME: Record<string, string> = {
-  'Mesange Charbonniere': 'Mésange charbonnière',
-  '2 Chiens': 'Chien',
-  '3 Chiens': 'Chien',
-};
 
 export interface Place {
   index: number;
@@ -85,37 +79,6 @@ export interface Place {
   once: { day: number; hour: number; sure: number } | null;
 }
 
-interface Kept {
-  name: string;
-  scientific: string | null;
-  guild: string;
-  count: number;
-  hourly: number[];
-  species: number[];
-}
-
-function inventory(): Kept[] {
-  const kept = new Map<string, Kept>();
-  atlas.species.forEach((species, i) => {
-    const name = SAME[species.name] ?? species.name;
-    const known = kept.get(name);
-    if (known) {
-      known.count += species.count;
-      known.hourly = known.hourly.map((v, h) => v + species.hourly[h]);
-      known.species.push(i);
-    } else
-      kept.set(name, {
-        name,
-        scientific: CAST[i].scientific,
-        guild: species.guild,
-        count: species.count,
-        hourly: species.hourly,
-        species: [i],
-      });
-  });
-  return [...kept.values()].sort((a, b) => b.count - a.count);
-}
-
 /** The minute a kind was heard for the only time. */
 function minuteOf(species: number): { day: number; hour: number } {
   for (let i = 0; i < points.count; i += 1)
@@ -137,7 +100,6 @@ export interface Cellar {
 }
 
 export function layCellar(): Cellar {
-  const kept = inventory();
   const places: Place[] = [];
   // Either side has its own reckoning, and whoever is next goes where there is room
   // nearest the door.
@@ -145,16 +107,15 @@ export function layCellar(): Cellar {
   const marks: Cellar['marks'] = [];
   let sum = 0;
 
-  kept.forEach((each, index) => {
-    const { size: natural, drop } = each.scientific
-      ? measure(each.scientific)
-      : { size: 0.4, drop: 0 };
+  atlas.species.forEach((each, index) => {
+    const { scientific } = CAST[index];
+    const { size: natural, drop } = scientific ? measure(scientific) : { size: 0.4, drop: 0 };
     const size = Math.min(1.7, natural * LARGER);
-    const sits = each.scientific ? kindOf(each.scientific, natural) : 'branch';
+    const sits = scientific ? kindOf(scientific, natural) : 'branch';
     const place: Place = {
       index,
       name: each.name,
-      scientific: each.scientific,
+      scientific,
       guild: each.guild,
       count: each.count,
       hourly: each.hourly,
@@ -175,7 +136,7 @@ export function layCellar(): Cellar {
 
     if (place.kind === 'single') {
       const score = (once as Record<string, number>)[each.name] ?? 0;
-      place.once = { ...minuteOf(each.species[0]), sure: score };
+      place.once = { ...minuteOf(index), sure: score };
       return;
     }
 

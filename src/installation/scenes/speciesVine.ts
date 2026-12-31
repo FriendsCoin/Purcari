@@ -24,7 +24,7 @@ import type { LandUniforms } from './chorusLand';
 import { type Arrangement, bunchPlaces, GRAPE, GROUND, SAMPLES, SHOOTS } from './vineLayout';
 
 /**
- * The vine of species, as things to be drawn: 121 shoots laid together into one
+ * The vine of species, as things to be drawn: 119 shoots laid together into one
  * trunk, the leaves along them, and 2,665 grapes, one to a voice.
  *
  * Where a shoot runs is read from a texture that holds every arrangement of the

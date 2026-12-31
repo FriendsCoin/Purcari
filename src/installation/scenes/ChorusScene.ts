@@ -59,7 +59,7 @@ const LANDING = 1.7;
  * All 2,665 detections are asleep in the rows as points of light. As the hour of
  * each one comes round it lifts out of the leaves, the lights run together into
  * a flock, and the flock closes into a white stork — the bird of Moldovan wine,
- * and one of the 121 species in the record — which carries the day across the
+ * and one of the 119 species in the record — which carries the day across the
  * estate. At dusk it comes apart and the lights go back down into the vines.
  *
  * A touch brings the flock down early, onto the map: this is the way in.

@@ -63,12 +63,9 @@ const OTHERS: readonly [name: string, scientific: string][] = [
   ['Pinson du Nord', 'Fringilla montifringilla'],
   ['Pipit farlouse', 'Anthus pratensis'],
   ['Tarier pâtre', 'Saxicola rubicola'],
-  // Filed a second time, without its accents.
-  ['Mesange Charbonniere', 'Parus major'],
   ['Renard', 'Vulpes vulpes'],
   ['Lievre', 'Lepus europaeus'],
-  ['2 Chiens', 'Canis lupus'],
-  ['3 Chiens', 'Canis lupus'],
+  ['Chien', 'Canis lupus'],
 ];
 
 const BODIES = new Map([...SINGERS, ...OTHERS]);

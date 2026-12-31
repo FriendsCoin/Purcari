@@ -72,7 +72,7 @@ export const CHAPTERS: ChapterEntry[] = [
     id: 'methods',
     numeral: 'IX',
     name: 'Méthodes',
-    hint: { gesture: 'tap', text: 'Touchez un fil' },
+    hint: { gesture: 'drag', text: 'Tirez le rayon de lumière' },
   },
   {
     id: 'call',

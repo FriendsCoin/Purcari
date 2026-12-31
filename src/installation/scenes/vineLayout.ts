@@ -6,7 +6,7 @@ import { hash } from './callSky';
 import { clamp } from './ChapterBase';
 
 /**
- * How the vine of species grows: where each of its 121 shoots ends, and the way
+ * How the vine of species grows: where each of its 119 shoots ends, and the way
  * it takes to get there. One vine, or the same shoots parted into several, by
  * whatever the survey can be parted by. Nothing here draws anything.
  */

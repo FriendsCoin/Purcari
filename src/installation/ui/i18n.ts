@@ -32,9 +32,9 @@ const EXACT: Record<string, Pair> = {
     en: 'The same vine, a stock for every group.',
     ru: 'Та же лоза, для каждой группы свой куст.',
   },
-  'Un pied par poste : chaque espèce pousse là où on l’a le plus entendue.': {
-    en: 'A stock for every recorder: each species grows where it was heard most.',
-    ru: 'У каждого рекордера свой куст: вид растёт там, где его слышали чаще всего.',
+  'Un pied par poste : chaque espèce pousse là où on l’a le plus relevée.': {
+    en: 'A stock for every post: each species grows where it was recorded most.',
+    ru: 'У каждого поста свой куст: вид растёт там, где его отмечали чаще всего.',
   },
   'Un pied pour les espèces du jour, un pied pour celles de la nuit.': {
     en: 'One stock for the species of the day, one for those of the night.',
@@ -49,9 +49,9 @@ const EXACT: Record<string, Pair> = {
   Jours: { en: 'Days', ru: 'Дни' },
   'Voix ce jour': { en: 'Voices that day', ru: 'Голосов в этот день' },
   'Voix en tout': { en: 'Voices in all', ru: 'Голосов всего' },
-  'Sans les micros, nous ne saurions rien de ce jour.': {
-    en: 'Without the microphones we would know nothing of this day.',
-    ru: 'Без микрофонов мы ничего не знали бы об этом дне.',
+  'Sans ces postes, nous ne saurions rien de ce jour.': {
+    en: 'Without these posts we would know nothing of this day.',
+    ru: 'Без этих постов мы ничего не знали бы об этом дне.',
   },
   'La première nuit : un petit-duc et un bihoreau.': {
     en: 'The first night: a scops owl and a night heron.',
@@ -85,11 +85,17 @@ const EXACT: Record<string, Pair> = {
     en: 'One microphone is still listening. Six voices, all of them at night.',
     ru: 'Слушает всего один микрофон. Шесть голосов, и все ночью.',
   },
-  'Une seule voix, à 3 h 04.': { en: 'A single voice, at 3:04.', ru: 'Один голос, в 3:04.' },
-  'Une seule voix, à 18 h 10.': { en: 'A single voice, at 18:10.', ru: 'Один голос, в 18:10.' },
-  'Une dernière voix, à 3 h 32. Puis les cinq lanternes sont éteintes.': {
-    en: 'One last voice, at 3:32. Then all five lanterns are out.',
-    ru: 'Последний голос, в 3:32. Дальше все пять фонарей погашены.',
+  'Plus de voix : un lièvre, pris en photo à 3 h 04.': {
+    en: 'No more voices: one hare, photographed at 3:04.',
+    ru: 'Голосов больше нет. Один заяц, снят в 3:04.',
+  },
+  'Plus de voix : un renard, pris en photo à 18 h 10.': {
+    en: 'No more voices: one fox, photographed at 18:10.',
+    ru: 'Голосов больше нет. Одна лиса, снята в 18:10.',
+  },
+  'Un dernier lièvre, pris en photo à 3 h 32. Puis les cinq lanternes sont éteintes.': {
+    en: 'One last hare, photographed at 3:32. Then all five lanterns are out.',
+    ru: 'Последний заяц, снят в 3:32. Дальше все пять фонарей погашены.',
   },
   // -- the two horas, of Chapter V ------------------------------------------
   'Le renard': { en: 'The fox', ru: 'Лисица' },
@@ -153,11 +159,7 @@ const EXACT: Record<string, Pair> = {
   'Nuits sans rien': { en: 'Empty nights', ru: 'Пустых ночей' },
   'Après le coucher': { en: 'After sunset', ru: 'После заката' },
   'Deux fois ou moins': { en: 'Twice or less', ru: 'Дважды и реже' },
-  'Espèces entendues': { en: 'Species heard', ru: 'Слышали видов' },
-  'Espèces vues': { en: 'Species seen', ru: 'Видели видов' },
-  'En commun': { en: 'In common', ru: 'Общих' },
   'Jours de relevé': { en: 'Days of survey', ru: 'Дней наблюдений' },
-  'Meilleur jour': { en: 'Best day', ru: 'Лучший день' },
   Entendue: { en: 'Heard', ru: 'Слышали' },
   Vue: { en: 'Seen', ru: 'Видели' },
   Espèces: { en: 'Species', ru: 'Виды' },
@@ -263,7 +265,6 @@ const EXACT: Record<string, Pair> = {
   },
   'Touchez un oiseau': { en: 'Touch a bird', ru: 'Коснитесь птицы' },
   'Faites tourner la salle': { en: 'Turn the hall', ru: 'Поверните зал' },
-  'Touchez un fil': { en: 'Touch a thread', ru: 'Коснитесь нити' },
   'Glissez le ciel vers une nuée': { en: 'Drag the sky to a flock', ru: 'Ведите небо к стае' },
   'Tournez sur vous-même': { en: 'Turn on the spot', ru: 'Поворачивайтесь вокруг себя' },
   // -- eyebrow segments -----------------------------------------------------
@@ -274,10 +275,6 @@ const EXACT: Record<string, Pair> = {
   'Liste rouge mondiale': { en: 'Global Red List', ru: 'Мировой красный список' },
   'Sur le domaine': { en: 'On the estate', ru: 'На поместье' },
   Biodiversité: { en: 'Biodiversity', ru: 'Живая природа' },
-  Instrument: { en: 'Instrument', ru: 'Инструмент' },
-  'cinq enregistreurs': { en: 'five recorders', ru: 'пять рекордеров' },
-  'huit pièges photo': { en: 'eight camera traps', ru: 'восемь фотоловушек' },
-  Écouter: { en: 'Listening', ru: 'Слушать' },
   Voir: { en: 'Seeing', ru: 'Смотреть' },
   'Vue et entendue': { en: 'Seen and heard', ru: 'И видели, и слышали' },
   // -- the clock of birds ---------------------------------------------------
@@ -404,13 +401,16 @@ const EXACT: Record<string, Pair> = {
   'pièges photographiques': { en: 'camera traps', ru: 'фотоловушки' },
   UICN: { en: 'IUCN', ru: 'МСОП' },
   'Cartea Roșie a Republicii Moldova': { en: 'Red Book of Moldova', ru: 'Красная книга Молдовы' },
-  '8 pièges photo, 5 enregistreurs': {
-    en: '8 camera traps, 5 recorders',
-    ru: '8 фотоловушек, 5 рекордеров',
+  '8 pièges photo, 4 enregistreurs': {
+    en: '8 camera traps, 4 recorders',
+    ru: '8 фотоловушек, 4 рекордера',
   },
   // -- guilds & tiers (legend + eyebrows) ----------------------------------
-  Passereaux: { en: 'Songbirds', ru: 'Воробьиные' },
-  'Rapaces nocturnes': { en: 'Owls', ru: 'Совы' },
+  'Oiseaux des champs et des bois': {
+    en: 'Birds of field and wood',
+    ru: 'Птицы полей и лесов',
+  },
+  'Oiseaux de nuit': { en: 'Night birds', ru: 'Ночные птицы' },
   'Rapaces diurnes': { en: 'Raptors', ru: 'Дневные хищники' },
   'Oiseaux d’eau': { en: 'Waterbirds', ru: 'Водные птицы' },
   Mammifères: { en: 'Mammals', ru: 'Млекопитающие' },
@@ -418,7 +418,19 @@ const EXACT: Record<string, Pair> = {
   Oiseaux: { en: 'Birds', ru: 'Птицы' },
   Domestiques: { en: 'Domestic', ru: 'Домашние' },
   Domestique: { en: 'Domestic', ru: 'Домашнее' },
-  'Les deux': { en: 'Both', ru: 'И то и другое' },
+  'Les deux': { en: 'Both', ru: 'Вместе' },
+  'L’oreille': { en: 'The ear', ru: 'Слух' },
+  'L’œil': { en: 'The eye', ru: 'Зрение' },
+  Entendues: { en: 'Heard', ru: 'Слышно' },
+  Vues: { en: 'Seen', ru: 'Видно' },
+  Enregistreurs: { en: 'Recorders', ru: 'Рекордеры' },
+  'Pièges photo': { en: 'Camera traps', ru: 'Фотоловушки' },
+  Caméras: { en: 'Cameras', ru: 'Камеры' },
+  Animaux: { en: 'Animals', ru: 'Животные' },
+  'Entendus et vus': { en: 'Heard and seen', ru: 'И слышно, и видно' },
+  'Espèces en tout': { en: 'Species in all', ru: 'Всего видов' },
+  Certitude: { en: 'Certainty', ru: 'Уверенность' },
+  'Tirez le rayon de lumière': { en: 'Drag the line of light', ru: 'Тяните луч света' },
   Oiseau: { en: 'Bird', ru: 'Птица' },
   'Non identifié': { en: 'Unidentified', ru: 'Не определено' },
   'En danger critique': { en: 'Critically endangered', ru: 'На грани исчезновения' },
@@ -455,26 +467,6 @@ const BODIES: { starts: string; en: string; ru: string }[] = [
     ru: 'Каждая нить — голос, услышанный здесь. Она стоит в тот час, когда поёт.',
   },
   {
-    starts: 'Chaque nœud se tient',
-    en: 'Every node stands at the hour its species sings; a thread ties it to those that share its rhythm. Sort them another way and the threads pull.',
-    ru: 'Каждый узел стоит на часе, когда вид поёт; нить ведёт к тем, у кого тот же ритм. Разложите их иначе — и нити натянутся.',
-  },
-  {
-    starts: 'Les mêmes espèces en 6 îles',
-    en: 'The same species on 6 islands, one for each group. Gold marks the threads stretched from island to island.',
-    ru: 'Те же виды на 6 островах, по одному на группу. Золотом горят нити, натянутые между островами.',
-  },
-  {
-    starts: 'Une île par enregistreur',
-    en: 'One island per recorder. 47 species were heard at a single post; 74 move about and gather in the middle.',
-    ru: 'Остров на каждый рекордер. 47 видов слышали лишь на одном посту; 74 кочуют и собираются в середине.',
-  },
-  {
-    starts: 'La plus entendue au centre',
-    en: 'The most heard in the middle, the rare at the rim. 8 species make half the record; 32 were heard only once.',
-    ru: 'Самый слышный — в середине, редкие — по краю. 8 видов дают половину записи; 32 слышали один раз.',
-  },
-  {
     starts: 'Deux horas',
     en: 'Two horas, one by night and one by day. Everyone gives a hand to whoever keeps the same hours. Nobody gives one to the fox.',
     ru: 'Две хоры, ночная и дневная. Каждый подаёт руку тому, с кем делит свои часы. Лисице\u00a0— никто.',
@@ -486,23 +478,28 @@ const BODIES: { starts: string; en: string; ru: string }[] = [
   },
   {
     starts: 'Dix-sept jours, dix-sept barques',
-    en: 'Seventeen days, seventeen boats. On board, everyone heard that day; along the side, a lantern for every microphone.',
-    ru: 'Семнадцать дней — семнадцать лодок. На борту все, кого услышали в этот день, а вдоль борта — по фонарю на каждый микрофон.',
+    en: 'Seventeen days, seventeen boats. On board, everyone heard or photographed that day; along the side, a lantern for every post.',
+    ru: 'Семнадцать дней — семнадцать лодок. На борту все, кого услышали или сняли в этот день, а вдоль борта — по фонарю на каждый пост.',
   },
   {
-    starts: 'Deux instruments, un été',
-    en: 'Two instruments, one summer. Below, the camera traps; above, the microphones: each finds what the other cannot. Only these threads cross.',
-    ru: 'Два инструмента, одно лето. Внизу фотоловушки, вверху микрофоны: каждый находит то, чего не может другой. Соединяют их только эти нити.',
+    starts: 'À gauche, ce que le micro entend',
+    en: 'On the left, what the microphone hears. On the right, what the camera sees. In shadow, those they miss.',
+    ru: 'Слева — то, что слышит микрофон. Справа — то, что видит камера. Тени — те, кого они не заметили.',
   },
   {
-    starts: 'Cinq micros sur le domaine',
-    en: 'Five microphones on the estate, and a model — BirdNET — that names what they catch. It hears everything that sings, from the quail to the bittern, and nothing at all of what walks without a sound: not one badger, not one fox.',
-    ru: 'Пять микрофонов в поместье и модель BirdNET, которая называет пойманные голоса. Она слышит всё, что поёт, от перепела до выпи, — и ничего из того, что ходит бесшумно: ни барсука, ни лисы.',
+    starts: 'Dix minutes au début de chaque heure',
+    en: 'Ten minutes at the start of every hour, day and night. BirdNET put a name to every voice: birds, and nothing but birds.',
+    ru: 'Десять минут в начале каждого часа, днём и ночью. BirdNET дал имя каждому голосу: одни птицы, и никого больше.',
   },
   {
-    starts: 'Huit boîtiers à hauteur de museau',
-    en: 'Eight cameras at muzzle height, set off by movement, read by eye. They see the fox, the jackal, the boar, the wildcat — and never the songbirds that go over.',
-    ru: 'Восемь камер на высоте звериной морды: срабатывают на движение, снимки разобраны глазами. Они видят лису, шакала, кабана, лесного кота — и никогда не увидят певчих птиц, что пролетают выше.',
+    starts: 'Quelqu’un passe, la caméra',
+    en: 'Somebody passes, the camera fires. Never the oriole, nor the owl: almost every bird escapes it.',
+    ru: 'Кто-то прошёл — камера сработала. Но ни иволги, ни совы на снимках нет: почти все птицы от неё ускользают.',
+  },
+  {
+    starts: 'Quatre espèces seulement',
+    en: 'Four species only. Without the microphones, a hundred and eleven would be lost; without the cameras, eleven.',
+    ru: 'Всего четыре вида. Без микрофонов мы потеряли бы сто одиннадцать, без камер — одиннадцать.',
   },
   {
     starts: 'Douze animaux protégés',
@@ -544,7 +541,12 @@ const PATTERNS: { match: RegExp; en: string; ru: string }[] = [
   { match: /^(\d+) espèces représentées$/, en: '$1 species shown', ru: 'показано видов: $1' },
   { match: /^Jour (\d+)$/, en: 'Day $1', ru: 'День $1' },
   { match: /^([\d\s\u00a0\u202f]+) voix$/, en: '$1 voices', ru: '$1 {голос|голоса|голосов}' },
-  { match: /^(\d+) micros$/, en: '$1 microphones', ru: '$1 {микрофон|микрофона|микрофонов}' },
+  { match: /^(\d+) postes$/, en: '$1 posts', ru: '$1 {пост|поста|постов}' },
+  {
+    match: /^(.+) voix, (\d+) photos$/,
+    en: '$1 voices, $2 pictures',
+    ru: '$1 {голос|голоса|голосов}, $2 {снимок|снимка|снимков}',
+  },
   {
     match: /^Sans (.+), une espèce de ce jour serait restée inconnue\.$/,
     en: 'Without $1, one species of this day would have stayed unknown.',
@@ -561,29 +563,42 @@ const PATTERNS: { match: RegExp; en: string; ru: string }[] = [
     ru: 'Без $1 в этот день никто бы не пропал.',
   },
   {
-    match: /^(\d+) espèces à bord, entendues par (\d+) micros\.$/,
-    en: '$1 species on board, heard by $2 microphones.',
-    ru: '$1 {вид|вида|видов} на борту. Слушали микрофоны: $2.',
+    match: /^(\d+) espèces à bord, relevées par (\d+) postes\.$/,
+    en: '$1 species on board, recorded by $2 posts.',
+    ru: '$1 {вид|вида|видов} на борту. Отметили посты: $2.',
   },
   {
-    match: /^Un seul jour à bord\. Entendu par (.+)\.$/,
-    en: 'On board for one day only. Heard by $1.',
-    ru: 'На борту всего один день. Кто слышал: $1.',
+    match: /^Un seul jour à bord\. Relevé par (.+)\.$/,
+    en: 'On board for one day only. Recorded by $1.',
+    ru: 'На борту всего один день. Отметил пост: $1.',
   },
   {
-    match: /^À bord (\d+) jours sur (\d+)\. Ce jour-là, entendu par (.+)\.$/,
-    en: 'On board $1 days out of $2. Heard that day by $3.',
-    ru: 'На борту $1 {день|дня|дней} из $2. Кто слышал в этот день: $3.',
+    match: /^À bord (\d+) jours sur (\d+)\. Ce jour-là, relevé par (.+)\.$/,
+    en: 'On board $1 days out of $2. Recorded that day by $3.',
+    ru: 'На борту $1 {день|дня|дней} из $2. Отметили в этот день: $3.',
   },
   { match: /^(\d+) passages$/, en: '$1 passings', ru: '$1 {проход|прохода|проходов}' },
+  {
+    match: /^Entendu (\d+) fois, jamais sur une photo\.$/,
+    en: 'Heard $1 {time|times}, never in a picture.',
+    ru: '$1 {запись|записи|записей} голоса и ни одного снимка.',
+  },
+  {
+    match: /^Vu (\d+) fois, jamais entendu\.$/,
+    en: 'Seen $1 {time|times}, never heard.',
+    ru: '$1 {встреча|встречи|встреч} перед камерой и ни одной записи голоса.',
+  },
+  {
+    match: /^Entendu (\d+) fois, vu (\d+) fois\. Ils ne sont que quatre dans ce cas\.$/,
+    en: 'Heard $1 {time|times}, seen $2 {time|times}. Only four of them can say so.',
+    ru: 'Голос — $1 {раз|раза|раз}, снимок — $2 {раз|раза|раз}. Таких всего четверо.',
+  },
   {
     match: /^(\d+) pièges photo$/,
     en: '$1 camera traps',
     ru: '$1 {фотоловушка|фотоловушки|фотоловушек}',
   },
   { match: /^imagerie (.+)$/, en: 'imagery $1', ru: 'снимки $1' },
-  { match: /^Micros, (\d+) jours$/, en: 'Microphones, $1 days', ru: 'Микрофоны, $1 дней' },
-  { match: /^Pièges photo, (\d+) jours$/, en: 'Camera traps, $1 days', ru: 'Фотоловушки, $1 дней' },
   { match: /^rang (\d+) sur (\d+)$/, en: 'rank $1 of $2', ru: '$1-е место из $2' },
   {
     match: /^Aux mêmes heures : (.+?), (.+?), (.+?)\.$/,
@@ -709,7 +724,9 @@ function figure(value: string, lang: Lang): string {
 }
 
 /** один вид, два вида, пять видов. */
+/** Three forms as Russian has them, or the two of English. */
 function plural(count: number, forms: string[]): string {
+  if (forms.length === 2) return forms[count === 1 ? 0 : 1];
   const tens = count % 100;
   const ones = count % 10;
   if (ones === 1 && tens !== 11) return forms[0];
@@ -786,7 +803,11 @@ export function translateReadout(readout: Readout, lang: Lang): Readout {
 
   return {
     ...readout,
-    eyebrow: readout.eyebrow ? phrase(readout.eyebrow, lang) : readout.eyebrow,
+    // One of the surveys has no name but the Latin for the wildcat; above a title it is Latin.
+    eyebrow:
+      readout.eyebrow && readout.eyebrow !== 'Felis silvestris'
+        ? phrase(readout.eyebrow, lang)
+        : readout.eyebrow,
     title: readout.title ? exact(readout.title, lang) : readout.title,
     period: readout.period ? exact(readout.period, lang) : readout.period,
     source: readout.source ? phrase(readout.source, lang) : readout.source,

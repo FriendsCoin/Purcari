@@ -284,7 +284,7 @@ export class TerroirScene extends ChapterBase {
       // could hit twice.
       const station = atlas.stations.find(s => {
         const p = lonLatToScene(s.lon, s.lat);
-        return Math.hypot(p.x - c.x, p.z - c.z) * METRES_PER_UNIT < 40;
+        return s.heard > 0 && Math.hypot(p.x - c.x, p.z - c.z) * METRES_PER_UNIT < 40;
       });
       this.places.push({
         camera: i,

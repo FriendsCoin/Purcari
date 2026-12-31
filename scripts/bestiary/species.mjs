@@ -2007,6 +2007,55 @@ const trap = () => {
 };
 
 /**
+ * The other instrument: a recorder on its stake, as high as a hand can reach a
+ * battery, with an ear out on either side under a ball of black foam. It has no
+ * front to speak of, and is modelled looking down +x all the same.
+ */
+const recorder = () => {
+  const c = new Clay();
+  c.chain(
+    [
+      [-0.075, 0.0, 0],
+      [-0.07, 0.6, -0.007],
+      [-0.075, 1.3, 0.005],
+    ],
+    [0.046, 0.041, 0.036],
+    { k: 0.004, tag: 'stake', flow: [0, 1, 0] }
+  );
+  for (const y of [0.84, 0.95, 1.06, 1.17])
+    for (const z of [-0.055, 0.055])
+      c.mass([0.012, y, z], [0.062, 0.082, 0.072], { k: 0.02, tag: 'case', flow: [0, -1, 0] });
+  c.mass([0.03, 1.262, 0], [0.085, 0.014, 0.135], { k: 0.008, tag: 'lid', flow: [0, 0, 1] });
+  c.mass([0.072, 1.12, 0], [0.01, 0.048, 0.062], { k: 0.003, tag: 'plate' });
+  c.mass([0.075, 0.95, 0.03], [0.012, 0.016, 0.016], { k: 0.002, tag: 'latch' });
+  for (const side of [-1, 1]) {
+    c.chain(
+      [
+        [0.012, 1.02, side * 0.12],
+        [0.012, 1.02, side * 0.2],
+      ],
+      [0.017, 0.015],
+      { k: 0.004, tag: 'arm', flow: [0, 0, 1] }
+    );
+    c.mass([0.012, 1.02, side * 0.235], [0.052, 0.052, 0.052], { k: 0.004, tag: 'foam' });
+  }
+  c.mark([0.085, 1.155, -0.036], [1, 0.1, 0], 0.009, GLINT, {});
+  c.headPivot = [0, 1, 0];
+  c.tailPivot = [0, 1, 0];
+  c.paint = (p, n, tag, rand) => {
+    if (tag === 'stake') return wood(p, rand);
+    let k = mix(hex('6d7a63'), hex('55604e'), rand());
+    if (tag === 'lid') k = hex('3b4538');
+    if (tag === 'plate') k = Math.abs(p[1] - 1.12) < 0.012 ? hex('2b2f2a') : hex('d8d2bd');
+    if (tag === 'latch') k = hex('b9b7ae');
+    if (tag === 'arm') k = hex('24262a');
+    if (tag === 'foam') k = mix(hex('101014'), hex('2a2a32'), rand());
+    return grain(k, p, rand, tag === 'foam' ? 70 : 40, 0.14);
+  };
+  return c;
+};
+
+/**
  * How each animal is best seen: `yaw` turns it toward the visitor from a plain
  * side view, `roll` banks it, `dabs` asks for a finer coat.
  */
@@ -2019,6 +2068,7 @@ export const POSE = {
   'Meles meles': { yaw: -0.72 },
   'Sus scrofa': { yaw: -0.5 },
   'Piège photo': { yaw: -0.9, dabs: 2600 },
+  Enregistreur: { yaw: -1.1, dabs: 2800 },
   'Corvus corone': { dabs: 3000 },
   'Sturnus vulgaris': { dabs: 3000 },
   'Turdus merula · au sol': { dabs: 3000 },
@@ -2071,6 +2121,7 @@ export const SPECIES = {
   'Lanius collurio · au sol': () => shrike(ON_FOOT),
   'Erithacus rubecula · au sol': () => robin(ON_FOOT),
   'Piège photo': trap,
+  Enregistreur: recorder,
   // And the rest of those who dance in Chapter V, on a floor.
   'Apodemus sylvaticus': mouse,
   'Corvus corone': afoot(crow),

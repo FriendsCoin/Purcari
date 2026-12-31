@@ -1,6 +1,6 @@
 {
  "stride": 16,
- "dabs": 441258,
+ "dabs": 444055,
  "species": {
   "Vulpes vulpes": {
    "first": 0,
@@ -4285,8 +4285,34 @@
     0
    ]
   },
-  "Apodemus sylvaticus": {
+  "Enregistreur": {
    "first": 401237,
+   "count": 2797,
+   "lo": [
+    -0.12043,
+    -0.04459,
+    -0.28684
+   ],
+   "hi": [
+    0.11475,
+    1.33547,
+    0.28682
+   ],
+   "dab": 0.0136,
+   "yaw": -1.1,
+   "head": [
+    0,
+    1,
+    0
+   ],
+   "tail": [
+    0,
+    1,
+    0
+   ]
+  },
+  "Apodemus sylvaticus": {
+   "first": 404034,
    "count": 3395,
    "lo": [
     -0.53327,
@@ -4318,7 +4344,7 @@
    ]
   },
   "Corvus corone": {
-   "first": 404632,
+   "first": 407429,
    "count": 3008,
    "lo": [
     -0.33367,
@@ -4350,7 +4376,7 @@
    ]
   },
   "Sturnus vulgaris": {
-   "first": 407640,
+   "first": 410437,
    "count": 3001,
    "lo": [
     -0.11059,
@@ -4382,7 +4408,7 @@
    ]
   },
   "Turdus merula · au sol": {
-   "first": 410641,
+   "first": 413438,
    "count": 3006,
    "lo": [
     -0.16494,
@@ -4414,7 +4440,7 @@
    ]
   },
   "Turdus philomelos · au sol": {
-   "first": 413647,
+   "first": 416444,
    "count": 3006,
    "lo": [
     -0.15175,
@@ -4446,7 +4472,7 @@
    ]
   },
   "Fringilla coelebs · au sol": {
-   "first": 416653,
+   "first": 419450,
    "count": 3011,
    "lo": [
     -0.08359,
@@ -4478,7 +4504,7 @@
    ]
   },
   "Passer domesticus · au sol": {
-   "first": 419664,
+   "first": 422461,
    "count": 3013,
    "lo": [
     -0.08468,
@@ -4510,7 +4536,7 @@
    ]
   },
   "Corvus frugilegus · au sol": {
-   "first": 422677,
+   "first": 425474,
    "count": 2992,
    "lo": [
     -0.32382,
@@ -4542,7 +4568,7 @@
    ]
   },
   "Barque": {
-   "first": 425669,
+   "first": 428466,
    "count": 11988,
    "lo": [
     -3.4317,
@@ -4569,7 +4595,7 @@
    "water": true
   },
   "Cuve": {
-   "first": 437657,
+   "first": 440454,
    "count": 3601,
    "lo": [
     -0.65934,

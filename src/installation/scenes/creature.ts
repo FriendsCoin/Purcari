@@ -10,6 +10,7 @@ import {
   type PerspectiveCamera,
   Points,
   ShaderMaterial,
+  Vector2,
   Vector3,
   Vector4,
   ZeroFactor,
@@ -19,6 +20,7 @@ import { ADDITIVE } from '../engine/blending';
 import { HASH, POINT_SIZE, TOUCH_UNIFORMS } from '../engine/glsl';
 import { color, PALETTE } from '../engine/palette';
 import { damp, type TouchUniforms } from './ChapterBase';
+import { type Senses, SENSES } from './senses';
 
 /** Places a creature's own evidence can stream in from. */
 const MAX_SOURCES = 5;
@@ -51,6 +53,8 @@ export interface CreatureOptions {
   eyes?: Color;
   /** True for one that goes in bounds, both hind legs together. */
   bounds?: boolean;
+  /** For Chapter IX, where it is lit by a sound or by a flash: see `known`. */
+  senses?: Senses;
 }
 
 /**
@@ -136,7 +140,8 @@ export class Creature {
       (options.bounds ? 2 : 1);
 
     this.body = new ShaderMaterial({
-      uniforms: this.uniforms,
+      uniforms: options.senses ? { ...this.uniforms, ...options.senses } : this.uniforms,
+      defines: options.senses ? { SENSE: '' } : {},
       vertexShader: BODY_VERTEX,
       fragmentShader: BODY_FRAGMENT,
     });
@@ -255,6 +260,11 @@ export class Creature {
   /** 0..1: how brightly its eyes give back a light, for one made with `eyes`. */
   set shine(value: number) {
     this.uniforms.uShine.value = value;
+  }
+
+  /** For one made with `senses`: whether the ear knows it, and the eye, 0..1. */
+  get known(): Vector2 {
+    return this.uniforms.uKnown.value;
   }
 
   /** What lies between it and the eye: a colour, and how much of it, 0..1. */
@@ -391,6 +401,7 @@ function createUniforms(touch: TouchUniforms) {
     uShine: { value: 0 },
     uEyes: { value: new Color() },
     uHaze: { value: new Vector4(0, 0, 0, 0) },
+    uKnown: { value: new Vector2(1, 1) },
     ...touch,
   };
 }
@@ -520,6 +531,10 @@ ${HASH}
 ${TOUCH_UNIFORMS}
 ${POINT_SIZE}
 ${POSE}
+#ifdef SENSE
+uniform vec2 uKnown;
+${SENSES}
+#endif
 
 void main(){
   float h = hash11(dot(position, vec3(127.1, 311.7, 74.7)) * 3.1);
@@ -548,12 +563,26 @@ void main(){
   world.xz += vec2(sin(home * 6.0 + h * 40.0), cos(home * 5.0 + h2 * 40.0)) * air * uSpan * uScale * 0.16;
   world += touchDisplace(world, uSpan * uScale * 0.45, uSpan * uScale * 0.05);
 
+#ifdef SENSE
+  // Which instrument has this mark, and whether it knows the animal. One that is
+  // known on the one side only comes apart as the line goes over it.
+  vec4 at_ = projectionMatrix * viewMatrix * vec4(world, 1.0);
+  vec2 screen_ = vec2(at_.x / at_.w * uLine.w, at_.y / at_.w);
+  float off_ = screen_.x - seamAt(screen_.y) + (h - 0.5) * 0.05;
+  float eye_ = smoothstep(-0.012, 0.012, off_);
+  float seam_ = exp(-off_ * off_ * 700.0) * abs(uKnown.x - uKnown.y) * step(h2, 0.55);
+  world += (n * 0.07 + whirl * 0.05) * uSpan * uScale * seam_;
+#endif
+
   vec4 mv = viewMatrix * vec4(world, 1.0);
   vec3 nv = normalize((viewMatrix * modelMatrix * vec4(n, 0.0)).xyz);
   vec3 fv = normalize((viewMatrix * modelMatrix * vec4(f, 0.0)).xyz);
   vec3 toEye = normalize(-mv.xyz);
   float facing = dot(nv, toEye);
   float loose = max(air, lifted);
+#ifdef SENSE
+  loose = max(loose, seam_);
+#endif
 
   // -- paint ---------------------------------------------------------------
   vec3 coat = pow(aCoat.rgb, vec3(2.2));
@@ -588,11 +617,23 @@ void main(){
   bronze *= uAir;
 
   vColor = mix(bronze, alive, woke);
+#ifdef SENSE
+  float known_ = mix(uKnown.x, uKnown.y, eye_);
+  vec3 ear_ = vColor * vec3(1.06, 0.94, 0.88) * (0.62 + 1.25 * sounding(screen_));
+  vec3 seen_ = mix(vec3(dot(vColor, vec3(0.3, 0.59, 0.11))), vColor, 0.86) * vec3(0.90, 1.0, 1.10)
+             * (0.66 + 1.15 * flashed(screen_));
+  vec3 shut_ = mix(vec3(0.0065, 0.0030, 0.0145), vec3(0.0030, 0.0060, 0.0085), eye_) * (0.45 + 3.2 * rim);
+  vColor = mix(shut_, mix(ear_, seen_, eye_), known_);
+#endif
   // In the air a mark is light, not pigment.
   vColor = mix(vColor, mix(uGold, coat + 0.12, 0.45) * 1.15, clamp(loose * 0.75, 0.0, 1.0));
   // Round marks: a pupil keeps its paint, a glint is light.
   float glint = step(0.75, aRig.w);
   vGlint = step(0.25, aRig.w);
+#ifdef SENSE
+  // Of somebody in the dark, the eyes are still there.
+  glint *= 0.35 + 0.65 * known_;
+#endif
   vColor = mix(vColor, vec3(1.0, 0.95, 0.85) * mix(0.2, 0.75, woke), glint);
   vColor = mix(vColor, uHaze.rgb, uHaze.a);
   vColor *= uReveal;

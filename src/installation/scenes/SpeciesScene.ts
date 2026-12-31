@@ -86,7 +86,7 @@ interface Shoot {
  * Chapter III — Espèces.
  *
  * One old vine with a shoot for every species the recorders heard. The trunk is
- * nothing but the 121 shoots laid together; on the end of each sits its animal,
+ * nothing but the 119 shoots laid together; on the end of each sits its animal,
  * and under the animal hangs a bunch with exactly as many grapes as it was heard
  * times: 2,665 of them. They are half turned, as they are in August: the dark
  * ones were sung before sunrise or after sunset, the gold ones by daylight.
@@ -1042,7 +1042,7 @@ const DAWN = 5.98;
 
 const PARTED: Record<string, string> = {
   guilds: 'La même vigne, un pied par groupe.',
-  stations: 'Un pied par poste : chaque espèce pousse là où on l’a le plus entendue.',
+  stations: 'Un pied par poste : chaque espèce pousse là où on l’a le plus relevée.',
   daynight: 'Un pied pour les espèces du jour, un pied pour celles de la nuit.',
 };
 

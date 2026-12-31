@@ -36,7 +36,14 @@ export const GUILD_COLORS: Record<GuildId, string> = {
   unknown: '#6d6a75',
 };
 
-export const GUILD_ORDER: GuildId[] = ['songbird', 'nocturnal', 'water', 'raptor', 'mammal', 'unknown'];
+export const GUILD_ORDER: GuildId[] = [
+  'songbird',
+  'nocturnal',
+  'water',
+  'raptor',
+  'mammal',
+  'unknown',
+];
 
 const cache = new Map<string, Color>();
 
@@ -60,15 +67,17 @@ export function guildCss(guild: string): string {
 
 export function guildLabel(guild: string): string {
   return (
-    {
-      songbird: 'Passereaux',
-      nocturnal: 'Rapaces nocturnes',
-      raptor: 'Rapaces diurnes',
-      water: 'Oiseaux d’eau',
-      mammal: 'Mammifères',
-      unknown: 'Non identifié',
-    } as Record<string, string>
-  )[guild] ?? 'Non identifié';
+    (
+      {
+        songbird: 'Oiseaux des champs et des bois',
+        nocturnal: 'Oiseaux de nuit',
+        raptor: 'Rapaces diurnes',
+        water: 'Oiseaux d’eau',
+        mammal: 'Mammifères',
+        unknown: 'Non identifié',
+      } as Record<string, string>
+    )[guild] ?? 'Non identifié'
+  );
 }
 
 /** Flat RGB triples for guilds, indexed by GUILD_ORDER — uploaded as a uniform array. */

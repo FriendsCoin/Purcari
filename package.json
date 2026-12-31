@@ -15,6 +15,7 @@
     "passages": "node scripts/build-passages-atlas.mjs",
     "status": "node scripts/build-status-atlas.mjs",
     "once": "node scripts/build-once-atlas.mjs",
+    "senses": "node scripts/build-senses-atlas.mjs",
     "bestiary": "node scripts/bestiary/bake.mjs",
     "single-file": "node scripts/single-file.mjs",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",

@@ -4,6 +4,10 @@ export interface AtlasMeta {
   total: number;
   speciesCount: number;
   stationCount: number;
+  /** Of the total, those a microphone took. The others are pictures. */
+  heard: number;
+  /** Of the stations, those with a microphone. */
+  recorderCount: number;
   start: string;
   end: string;
   nightShare: number;
@@ -22,6 +26,8 @@ export interface AtlasStation {
   /** Metres south of the survey centroid. */
   z: number;
   total: number;
+  /** Of them, sounds. None at the one place that had only a camera. */
+  heard: number;
   species: number;
   hourly: number[];
 }

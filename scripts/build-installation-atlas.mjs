@@ -42,7 +42,8 @@ const GUILDS = [
   },
   {
     id: 'nocturnal',
-    label: 'Rapaces nocturnes',
+    // Owls, and a nightjar, which is not one.
+    label: 'Oiseaux de nuit',
     patterns: ['chouette', 'hibou', 'duc', 'effraie', 'chevêche', 'chevêchette', 'nyctale', 'engoulevent'],
   },
   {
@@ -62,7 +63,8 @@ const GUILDS = [
   },
 ];
 
-const DEFAULT_GUILD = { id: 'songbird', label: 'Passereaux' };
+/** Not only songbirds: pigeons, woodpeckers, the cuckoo, quail and partridge too. */
+const DEFAULT_GUILD = { id: 'songbird', label: 'Oiseaux des champs et des bois' };
 
 function classify(name) {
   const lower = name.toLowerCase();
@@ -88,8 +90,15 @@ const round = (n, digits) => {
   return Math.round(n * f) / f;
 };
 
+/** One species under two spellings, and one that was entered by the head. */
+const SAME = {
+  'Mesange Charbonniere': 'Mésange charbonnière',
+  '2 Chiens': 'Chien',
+  '3 Chiens': 'Chien',
+};
+
 const raw = JSON.parse(readFileSync(SOURCE, 'utf8'));
-const items = raw.items ?? [];
+const items = (raw.items ?? []).map(item => ({ ...item, title: SAME[item.title] ?? item.title }));
 if (items.length === 0) throw new Error(`No items found in ${SOURCE}`);
 
 // ---------------------------------------------------------------- stations --
@@ -102,10 +111,12 @@ for (const item of items) {
   const key = `${lon.toFixed(5)},${lat.toFixed(5)}`;
   if (!stationIndex.has(key)) {
     stationIndex.set(key, stations.length);
-    stations.push({ key, lon, lat, total: 0, species: new Set(), sensors: new Set(), hourly: new Array(24).fill(0) });
+    stations.push({ key, lon, lat, total: 0, heard: 0, species: new Set(), sensors: new Set(), hourly: new Array(24).fill(0) });
   }
   const station = stations[stationIndex.get(key)];
   station.total += 1;
+  // The rest were taken by the camera traps, and are in the same export.
+  if (item.datatype !== 'camera') station.heard += 1;
   station.species.add(item.title);
   const sensor = item.properties?.sensor?.ref;
   if (sensor) station.sensors.add(sensor);
@@ -201,6 +212,8 @@ const atlas = {
     total: items.length,
     speciesCount: sortedSpecies.length,
     stationCount: stations.length,
+    heard: stations.reduce((sum, s) => sum + s.heard, 0),
+    recorderCount: stations.filter(s => s.heard > 0).length,
     start: items.reduce((min, i) => (i.startdate < min ? i.startdate : min), items[0].startdate),
     end: items.reduce((max, i) => (i.startdate > max ? i.startdate : max), items[0].startdate),
     nightShare: round(nightTotal / items.length, 4),
@@ -224,6 +237,7 @@ const atlas = {
       x: round(x, 1),
       z: round(z, 1),
       total: s.total,
+      heard: s.heard,
       species: s.species.size,
       hourly: s.hourly,
     };

@@ -752,7 +752,7 @@ export class FluxScene extends ChapterBase {
       active: !this.out[s],
     }));
     return {
-      source: `${atlas.meta.total.toLocaleString('fr-FR')} voix · ${atlas.meta.stationCount} micros · Every1Counts & BirdNET · chants imités au synthétiseur`,
+      source: `${atlas.meta.heard.toLocaleString('fr-FR')} voix, ${atlas.meta.total - atlas.meta.heard} photos · ${atlas.meta.stationCount} postes · Every1Counts & BirdNET · chants imités au synthétiseur`,
       legend: [],
       labels: this.labels,
       modes: chips,
@@ -771,7 +771,7 @@ export class FluxScene extends ChapterBase {
       ...this.chapterFrame(),
       eyebrow: 'Chapitre IV',
       title: 'Flux',
-      body: 'Dix-sept jours, dix-sept barques. À bord, tous ceux qu’on a entendus ce jour-là ; au flanc, une lanterne par micro.',
+      body: 'Dix-sept jours, dix-sept barques. À bord, tous ceux qu’on a entendus ou photographiés ce jour-là ; au flanc, une lanterne par poste.',
       stats: [
         { label: 'Voix', value: atlas.meta.total.toLocaleString('fr-FR') },
         { label: 'Espèces', value: String(atlas.meta.speciesCount) },
@@ -796,7 +796,7 @@ export class FluxScene extends ChapterBase {
       title: formatDay(boat.date),
       body: dark.length
         ? missing(dark, lost)
-        : (REMARKS[boat.day] ?? `${aboard} espèces à bord, entendues par ${listening} micros.`),
+        : (REMARKS[boat.day] ?? `${aboard} espèces à bord, relevées par ${listening} postes.`),
       stats: [
         {
           label: 'Voix',
@@ -806,7 +806,7 @@ export class FluxScene extends ChapterBase {
           label: 'Espèces',
           value: lost ? `${aboard - lost} / ${aboard}` : String(aboard),
         },
-        { label: 'Micros', value: `${listening} / ${RECORDERS}` },
+        { label: 'Postes', value: `${listening} / ${RECORDERS}` },
       ],
       spark: this.boats.map(b => b.voices / maxDaily),
       sparkAt: boat.day,
@@ -826,8 +826,8 @@ export class FluxScene extends ChapterBase {
       title: atlas.species[species].name,
       body:
         aboard === 1
-          ? `Un seul jour à bord. Entendu par ${by.map(s => s.code).join(' + ')}.`
-          : `À bord ${aboard} jours sur ${this.boats.length}. Ce jour-là, entendu par ${by.map(s => s.code).join(' + ')}.`,
+          ? `Un seul jour à bord. Relevé par ${by.map(s => s.code).join(' + ')}.`
+          : `À bord ${aboard} jours sur ${this.boats.length}. Ce jour-là, relevé par ${by.map(s => s.code).join(' + ')}.`,
       stats: [
         { label: 'Voix ce jour', value: String(here?.voices ?? 0) },
         { label: 'Voix en tout', value: String(atlas.species[species].count) },
@@ -870,14 +870,14 @@ const REMARKS: Record<number, string> = {
   10: 'Deux lanternes de moins, et pourtant AU-03 entend 29 espèces : dix de plus que le premier jour entier.',
   12: 'À 7 h 07, AU-03 se tait.',
   13: 'Un seul micro écoute encore. Six voix, toutes la nuit.',
-  14: 'Une seule voix, à 3 h 04.',
-  15: 'Une seule voix, à 18 h 10.',
-  16: 'Une dernière voix, à 3 h 32. Puis les cinq lanternes sont éteintes.',
+  14: 'Plus de voix : un lièvre, pris en photo à 3 h 04.',
+  15: 'Plus de voix : un renard, pris en photo à 18 h 10.',
+  16: 'Un dernier lièvre, pris en photo à 3 h 32. Puis les cinq lanternes sont éteintes.',
 };
 
 /** What we would not know without some of the recorders. */
 function missing(dark: string[], lost: number): string {
-  if (dark.length === RECORDERS) return 'Sans les micros, nous ne saurions rien de ce jour.';
+  if (dark.length === RECORDERS) return 'Sans ces postes, nous ne saurions rien de ce jour.';
   const without = `Sans ${dark.join(' + ')}`;
   if (lost === 0) return `${without}, personne ne manquerait ce jour-là.`;
   return lost === 1
