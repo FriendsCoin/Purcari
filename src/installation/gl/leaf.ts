@@ -38,7 +38,7 @@ function marksOf(e: RedEntry): { says: string; full: number; all: number } | nul
   if (e.left) {
     const { from, to, once } = e.left;
     return {
-      says: `В Молдове осталось ${leftOf(e)}${once ? `, ${once}` : ''}`.replace(
+      says: `В Молдове ${leftOf(e)}${once ? `, ${once}` : ''}`.replace(
         /(\d) (?=[а-я])/g,
         '$1\u00a0'
       ),
