@@ -48,7 +48,7 @@ export const CHAPTERS: ChapterEntry[] = [
     id: 'overlap',
     numeral: 'V',
     name: 'Chevauchement',
-    hint: { gesture: 'tap', text: 'Touchez une espèce de l’anneau' },
+    hint: { gesture: 'tap', text: 'Touchez un danseur' },
   },
   {
     id: 'passages',

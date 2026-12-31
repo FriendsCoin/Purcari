@@ -12,7 +12,7 @@ import {
   Vector3,
   WebGLRenderTarget,
 } from 'three';
-import type { DataTexture, PerspectiveCamera } from 'three';
+import type { DataTexture, IUniform, PerspectiveCamera } from 'three';
 import { RIPPLE_UNIFORMS } from '../engine/glsl';
 import { clamp } from './ChapterBase';
 import { SKY_NOISE, skyAt, UNDER_TYPE } from './callSky';
@@ -190,14 +190,16 @@ export function aim(u: LandUniforms, camera: PerspectiveCamera): void {
  *
  * `road` cuts a way through the vines: see `Road`, which draws the map of it.
  * With `water` the way is a river instead, and the sky is in it, and the boats:
- * see `River` and `Mirror`.
+ * see `River` and `Mirror`. With `split` the way is the edge of the night, and
+ * beside it lie two floors to dance on: see `Clearing`.
  */
 export function createLand(
   uniforms: LandUniforms,
   scale = 1,
   lit = { value: 1 },
   road?: { map: DataTexture; scale: [number, number, number] },
-  water?: Mirror
+  water?: Mirror,
+  split?: Record<string, IUniform>
 ): Mesh {
   const land = wholeScreen(
     new ShaderMaterial({
@@ -205,11 +207,12 @@ export function createLand(
         ? {
             ...uniforms,
             ...water?.uniforms,
+            ...split,
             tRoad: { value: road.map },
             uRoad: { value: road.scale },
           }
         : uniforms,
-      defines: road ? { [water ? 'RIVER' : 'ROAD']: '', WAY: '' } : {},
+      defines: road ? { [water ? 'RIVER' : 'ROAD']: '', WAY: '', ...(split && { SPLIT: '' }) } : {},
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       depthTest: false,
@@ -372,6 +375,28 @@ uniform float uNight;
 uniform float uSummer;
 uniform float uHouse;
 varying vec2 vScreen;
+#ifdef SPLIT
+// Night and day at once. What is one number everywhere else is here a question
+// of where one is looking, and answered at the top of \`main\`.
+uniform vec4 uFloors[2];
+uniform vec4 uEdge;
+uniform float uShare;
+uniform float uLamps[2];
+uniform vec3 uSunNow;
+uniform float uSummers;
+float nightHere;
+float summerHere;
+vec3 sunHere;
+#define uNight nightHere
+#define uSummer summerHere
+#define uSunLight sunHere
+// What the clouds have of the sun beside them, and how thick the haze lies.
+#define LIT exp(-toSun * 9.0) * 0.24
+#define HAZE 0.014
+#else
+#define LIT exp(-toSun * 2.6) * 0.55
+#define HAZE 0.026
+#endif
 
 ${UNDER_TYPE}
 ${SKY_NOISE}
@@ -381,6 +406,16 @@ const float ROW = ${n(LAND.row)};
 const float WRAP = ${n(LAND.wrap)};
 const vec2 ALONG = vec2(${n(Math.sin(LAND.lean))}, ${n(-Math.cos(LAND.lean))});
 const vec2 ACROSS = vec2(${n(Math.cos(LAND.lean))}, ${n(Math.sin(LAND.lean))});
+
+#ifdef SPLIT
+/** 0 where it is night, 1 where it is day: see \`Clearing.daylight\`. */
+float daylight(vec3 dir){
+  float d = dir.y < -0.0015 ? min(4000.0, uEye * -dir.z / -dir.y) : 4000.0;
+  float x = dir.x / max(0.05, -dir.z) * d;
+  float edge = mix(uEdge.x, uEdge.y, smoothstep(uEdge.z, uEdge.w, d)) + uShare * (0.95 * d + 2.0);
+  return smoothstep(-1.0, 1.0, (x - edge) / (0.42 + 0.07 * max(0.0, d - 18.0)));
+}
+#endif
 
 float box(vec2 p, vec2 c, vec2 h, float soft){
   vec2 d = abs(p - c) - h;
@@ -441,6 +476,73 @@ float vine(vec3 w){
   return max(abs(across) - wide + under, (y - 0.70 - 0.34 * clump) * 0.3);
 }
 
+#ifdef SPLIT
+/**
+ * The two floors: the head of a cask, wide enough to dance on. Oak staves in an
+ * iron hoop, a crescent let into one of them and a sun into the other.
+ */
+vec3 floors(vec3 dir, vec3 land, vec3 low, float reach){
+  for (int i = 0; i < 2; i++) {
+    vec4 f = uFloors[i];
+    vec2 on = dir.xz * (uEye - f.w) / -dir.y - f.xy;
+    vec2 under = dir.xz * uEye / -dir.y - f.xy;
+    float q = length(on) / f.z;
+    float foot = length(under) / f.z;
+    float soft = fwidth(q) * 0.8 + 0.001;
+    float lamp = i == 0 ? uLamps[0] : uLamps[1];
+    vec3 light = low * 0.62 + sunHere * vec3(0.46, 0.42, 0.34) + vec3(0.020, 0.026, 0.050) * nightHere
+               + vec3(1.0, 0.52, 0.18) * lamp * (0.10 + 0.34 * exp(-q * q * 1.3));
+    // Its shade in the grass, and what its lamps throw out there.
+    land *= 1.0 - 0.55 * exp(-max(0.0, foot - 1.0) * f.z * 3.2) * step(1.0, foot);
+    land += vec3(0.30, 0.16, 0.05) * lamp * exp(-max(0.0, foot - 1.0) * f.z * 0.9) * 0.16;
+    if (foot > 1.02 && q > 1.02) continue;
+
+    float turn = i == 0 ? 0.42 : -0.30;
+    vec2 p = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * on;
+    float stave = p.x / 0.40 + 0.5;
+    float which = floor(stave);
+    float joint = abs(fract(stave) - 0.5) * 2.0;
+    float grain = ring(vec2(p.y * 0.8 + which * 17.0 + 60.0, p.x * 15.0 + 200.0), 512.0) * 0.6
+                + ring(vec2(p.y * 3.2 + which * 5.0 + 20.0, p.x * 44.0 + 90.0), 512.0) * 0.4;
+    float age = hash21(vec2(which, 7.0 + float(i)));
+    vec3 oak = mix(vec3(0.235, 0.118, 0.050), vec3(0.46, 0.285, 0.140), 0.2 + 0.45 * age + 0.5 * (grain - 0.35));
+    // Worn pale where everybody treads.
+    oak *= 0.84 + 0.40 * exp(-pow((q - 0.80) / 0.17, 2.0)) * (0.5 + 0.7 * grain);
+    oak *= 1.0 - 0.62 * smoothstep(1.0 - 0.055 - fwidth(stave) * 1.5, 1.0, joint) * smoothstep(0.9, 0.2, fwidth(stave) * 2.0);
+
+    // The inlay: night on one, day on the other.
+    vec2 m = on / f.z;
+    float s2 = soft * 1.4;
+    float sign_;
+    if (i == 0) {
+      float moon = smoothstep(0.36 + s2, 0.36 - s2, length(m));
+      sign_ = moon * smoothstep(0.31 - s2, 0.31 + s2, length(m - vec2(0.15, -0.07)));
+    } else {
+      float a = atan(m.y, m.x) * 12.0 / 6.28318;
+      float ray = abs(fract(a) - 0.5) * 2.0;
+      float tip = 0.245 + 0.20 * ray * (0.72 + 0.28 * step(0.5, fract(floor(a) * 0.5)));
+      sign_ = max(smoothstep(0.205 + s2, 0.205 - s2, length(m)),
+                  smoothstep(tip + s2, tip - s2, length(m)) * smoothstep(0.235 - s2, 0.235 + s2, length(m)));
+    }
+    vec3 inlay = i == 0 ? vec3(0.62, 0.60, 0.52) : vec3(0.86, 0.46, 0.10);
+    oak = mix(oak, inlay * (0.62 + 0.5 * grain), sign_ * 0.82);
+    float line = smoothstep(0.014 + s2, 0.004, abs(q - 0.55)) + smoothstep(0.014 + s2, 0.004, abs(q - 0.58));
+    oak = mix(oak, vec3(0.20, 0.045, 0.05), min(1.0, line) * 0.75);
+
+    vec3 iron = vec3(0.070, 0.066, 0.074) * (0.7 + 0.7 * grain);
+    float hoop = smoothstep(0.945 - soft, 0.945 + soft, q);
+    vec3 top = mix(oak, iron * 1.5, hoop) * light * 1.55;
+    top += (sunHere * vec3(0.30, 0.24, 0.14) + vec3(0.045, 0.055, 0.09) * nightHere) * hoop * exp(-pow((q - 0.968) / 0.012, 2.0));
+    // The side of it, where that is turned this way.
+    float edge = smoothstep(1.0 + soft, 1.0 - soft, foot) * smoothstep(1.0 - soft, 1.0 + soft, q);
+    vec3 wall = mix(oak * 0.55, iron, 0.55) * light * 0.75;
+    land = mix(land, wall, edge);
+    land = mix(land, top, smoothstep(1.0 + soft, 1.0 - soft, q));
+  }
+  return land;
+}
+#endif
+
 void main(){
   vec3 dir = normalize(uAhead + uRight * vScreen.x * uHalf[0] + uUp * vScreen.y * uHalf[1]);
 #ifdef RIVER
@@ -465,9 +567,22 @@ void main(){
 #endif
   float az = atan(dir.x, -dir.z);
   float el = asin(clamp(dir.y, -1.0, 1.0));
+#ifdef SPLIT
+  float side = daylight(dir);
+  nightHere = 1.0 - side;
+  summerHere = uSummers * side;
+  sunHere = uSunNow * side;
+  float dawn = 4.0 * side * (1.0 - side);
+#else
   float side = smoothstep(-0.62, 0.62, az);
+#endif
   vec3 low = mix(uLow[0], uLow[1], side);
   vec3 high = mix(uHigh[0], uHigh[1], side);
+#ifdef SPLIT
+  // Where they meet it is always about to be morning.
+  low += vec3(0.46, 0.13, 0.05) * dawn;
+  high += vec3(0.16, 0.03, 0.10) * dawn;
+#endif
 
   float toSun = acos(clamp(dot(dir, uSun), -1.0, 1.0));
   vec3 mist = low * 0.62 + uSunLight * exp(-toSun * 3.0) * 0.16;
@@ -480,7 +595,12 @@ void main(){
   if (dir.y > -0.012) {
   // -- air ------------------------------------------------------------------
   float up = pow(max(0.0, sin(max(el, 0.0))), 0.62);
+#ifdef SPLIT
+  // Only the foot of the sky is in the picture here, and it has to do for all of it.
+  c = mix(low, high, mix(clamp(up * 1.30, 0.0, 1.0), smoothstep(0.0, 0.115, el), side));
+#else
   c = mix(low, high, clamp(up * 1.30, 0.0, 1.0));
+#endif
   vec2 s = vec2(az * 11.0 + 40.0, el * 34.0);
   float stroke = ring(s, 512.0) * 0.6 + ring(vec2(az * 31.0 + 90.0, el * 120.0), 512.0) * 0.4;
   c *= 0.80 + 0.42 * stroke;
@@ -490,14 +610,20 @@ void main(){
   cloud = smoothstep(0.50, 0.74, cloud) * smoothstep(0.03, 0.14, el) * smoothstep(0.95, 0.30, el);
   cloud *= mix(1.0, smoothstep(0.40, 0.17, el), uSummer * 0.85);
   // Lit from below while the sun is on the horizon, which is when it matters.
-  vec3 under = low * 0.95 + uSunLight * (exp(-toSun * 2.6) * 0.55 + 0.13 * uSummer * (0.25 + 1.10 * stroke));
+  vec3 under = low * 0.95 + uSunLight * (LIT + 0.13 * uSummer * (0.25 + 1.10 * stroke));
   c = mix(c, mix(c * 0.72, under, smoothstep(0.62, 0.05, el)), cloud * 0.68);
 
   // -- lights ---------------------------------------------------------------
   float disc = smoothstep(0.050, 0.044, toSun);
   // Overhead it is only bright; it is near the ground that it burns.
   float low_ = mix(0.35, 1.0, smoothstep(0.55, 0.05, uSun.y));
+#ifdef SPLIT
+  low_ *= 0.3;
+#endif
   c += uSunLight * (exp(-toSun * 7.5) * 0.30 + exp(-toSun * 1.9) * 0.10) * low_;
+#ifdef SPLIT
+  disc *= 0.6;
+#endif
   c += uSunLight * vec3(1.0, 0.86, 0.60) * disc * 0.85;
   if (uNight > 0.004) {
   float far = acos(clamp(dot(dir, uMoon), -1.0, 1.0));
@@ -596,6 +722,10 @@ void main(){
     vec3 leaves = vec3(0.009, 0.024, 0.016) + warm * vec3(0.72, 1.0, 0.52) * (0.05 + 0.34 * tall * tall) * (0.25 + 1.35 * leaf);
     // The low sun comes through the top of the leaves toward the visitor.
     leaves += uSunLight * vec3(0.56, 0.76, 0.24) * pow(tall, 2.4) * leaf * (0.14 + 0.42 * exp(-toSun * 2.0) + 0.30 * uSummer);
+#ifdef SPLIT
+    // And the moon lies on the top of them, on the side where there is one.
+    leaves += vec3(0.055, 0.100, 0.150) * nightHere * pow(tall, 2.0) * leaf;
+#endif
     vec3 land = mix(soil, leaves, hit);
     // Too far off to be rows: the field's own average.
     vec3 field = mix(soil, vec3(0.010, 0.026, 0.017) + warm * 0.13, 0.55);
@@ -611,6 +741,9 @@ void main(){
     tuft = mix(0.5, tuft, 0.35 + 0.65 * seen);
     vec3 grass = vec3(0.009, 0.020, 0.012) + warm * vec3(0.60, 0.92, 0.46) * (0.05 + 0.30 * tuft * tuft);
     grass += uSunLight * vec3(0.30, 0.40, 0.13) * tuft * tuft * (0.30 + 0.25 * uSummer);
+#ifdef SPLIT
+    grass += vec3(0.026, 0.050, 0.070) * nightHere * tuft * tuft;
+#endif
     grass *= 0.75 + 0.5 * mix(0.5, fine, seen);
     // Poppies, in drifts: a few round dabs, not a pattern.
     vec2 bed_ = flat_ * vec2(13.0, 9.0);
@@ -637,7 +770,10 @@ void main(){
     land *= 1.0 - 0.6 * exp(-max(0.0, -out_) * 7.0);
 #endif
 #endif
-    land = mix(land, mist * 0.55, 1.0 - exp(-max(0.0, reach - 9.0) * 0.026));
+#ifdef SPLIT
+    land = floors(dir, land, low, reach);
+#endif
+    land = mix(land, mist * 0.55, 1.0 - exp(-max(0.0, reach - 9.0) * HAZE));
     c = mix(c, land, smoothstep(-0.002, -0.010, dir.y));
   }
 #ifdef RIVER

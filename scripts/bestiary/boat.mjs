@@ -26,7 +26,7 @@ export const ARMS = [
   [3.42, 0.6],
 ];
 
-const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+export const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 const OAK = hex('#8a5d38');
 const PALE = hex('#c79f6c');
 const TAR = hex('#33231c');
@@ -34,8 +34,8 @@ const WINE = hex('#8c1c38');
 const CREAM = hex('#ead9b0');
 const MOSS = hex('#4c5a34');
 const BARK = hex('#6d4a33');
-const LEAF = [hex('#456b27'), hex('#5b7f2e'), hex('#87913a'), hex('#2f5524')];
-const GRAPE = [hex('#4a1f55'), hex('#6b2a63'), hex('#2f1a48')];
+export const LEAF = [hex('#456b27'), hex('#5b7f2e'), hex('#87913a'), hex('#2f5524')];
+export const GRAPE = [hex('#4a1f55'), hex('#6b2a63'), hex('#2f1a48')];
 
 const rail = u => 0.64 + (u > 0 ? 0.66 : 0.5) * Math.abs(u) ** 3.2;
 const beam = u => 0.03 + 0.93 * (1 - Math.abs(u) ** 2.7) ** 0.62;
@@ -50,10 +50,10 @@ const lining = (u, y, side) => {
   const p = plank(u, y / rail(u), side);
   return [p[0] * 0.975, y, side * Math.max(0, Math.abs(p[2]) - 0.05)];
 };
-const speckle = (p, by, n) => 1 - by / 2 + by * noise3(p[0] * n, p[1] * n + 9, p[2] * n + 4);
+export const speckle = (p, by, n) => 1 - by / 2 + by * noise3(p[0] * n, p[1] * n + 9, p[2] * n + 4);
 
 /** A tube along a bent line. */
-function tube(points, radii, o) {
+export function tube(points, radii, o) {
   const at = i => points[clamp(i, 0, points.length - 1)];
   const last = points.length - 1;
   const spine = t => {
@@ -89,7 +89,7 @@ function tube(points, radii, o) {
 }
 
 /** A round thing: a grape, or what a tuft of leaves fits into. */
-const ball = (c, r, o) => ({
+export const ball = (c, r, o) => ({
   ...o,
   at(u, v) {
     const y = 1 - 2 * v;
@@ -363,14 +363,17 @@ function build() {
   return parts;
 }
 
-export function barque() {
-  const parts = build();
+export const barque = () =>
+  patched(build(), { water: true, lo: [-HALF, 0, -1], hi: [HALF, 3.8, 1] });
+
+/** A thing made of patches, in the shape the kiln knows an animal by. */
+export function patched(parts, { lo, hi, water = false }) {
   return {
     headPivot: [0, 1, 0],
     tailPivot: [0, 1, 0],
-    water: true,
+    water,
     paint: null,
-    bounds: () => ({ lo: [-HALF, 0, -1], hi: [HALF, 3.8, 1] }),
+    bounds: () => ({ lo, hi }),
     /** Covers it in about `want` dabs, evenly, the fine parts in finer ones. */
     cover(want, _paint, seed = 1) {
       const rand = rng(seed);

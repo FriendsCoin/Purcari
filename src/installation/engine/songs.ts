@@ -698,6 +698,23 @@ export const SONGS: Record<string, Song> = {
       n(0.36, 0.035, [1900, 1400], { air: 0.7 }),
     ])
   ),
+  // -- seen by the camera traps, never heard by the recorders -----------------
+  'Corvus corone': song(
+    'reed',
+    ...again(3, 0.62, [n(0, 0.38, [900, 960, 760], { beat: 92, air: 0.6 })])
+  ),
+  'Sturnus vulgaris': song(
+    'flute',
+    n(0, 0.75, [2600, 2100, 1500, 1250]),
+    ...chatter(389, 0.9, 1.0, [1800, 5200], [0.02, 0.06], { air: 0.35 }),
+    ...run(2.0, 9, [3900, 3600], [0.05, 0.05], 0.025, 0.8, { air: 0.3 })
+  ),
+  // Most of what a mouse says is over our heads; this is the part that is not.
+  'Apodemus sylvaticus': song(
+    'flute',
+    ...run(0, 4, [6400, 6900], [0.16, 0.13], 0.05, 1.12, { level: 0.6 }),
+    ...run(0.95, 3, [6900, 6200], [0.13, 0.16], 0.05, 0.9, { level: 0.6 })
+  ),
   // -- on four legs -----------------------------------------------------------
   'Vulpes vulpes': song(
     'reed',

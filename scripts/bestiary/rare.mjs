@@ -869,6 +869,88 @@ const rook = () =>
     }
   );
 
+/** Seen by the camera traps and never heard: it is in no list of this file. */
+export const crow = () =>
+  paint(
+    corvid(0.47, {
+      bill: {
+        pts: [
+          [0.084, 0.002],
+          [0.165, 0.002],
+          [0.218, -0.03],
+        ],
+        r: [0.036, 0.029, 0.006],
+        flat: 0.72,
+      },
+      neckR: [0.134, 0.106],
+    }),
+    {
+      back: '14161c',
+      belly: '111218',
+      breast: '161820',
+      crown: '14161d',
+      face: '12131a',
+      wing: '151a22',
+      wingEdge: '2e4250',
+      primaries: '131419',
+      primaryEdge: '263540',
+      tail: '111218',
+      bill: '191a1e',
+      leg: '18181c',
+      rough: 0.26,
+      mark: ({ k, rand, back, tag }) =>
+        tag !== 'bill' && back > 0.2 && rand() < 0.15 ? hex('34505e') : k,
+    }
+  );
+
+/** The same: short in the tail, sharp in the bill, and full of stars. */
+export const starling = () =>
+  paint(
+    thrush(0.215, {
+      pitch: 0.42,
+      bill: {
+        pts: [
+          [0.088, -0.004],
+          [0.16, -0.008],
+          [0.226, -0.02],
+        ],
+        r: [0.023, 0.016, 0.004],
+        flat: 0.8,
+      },
+      tail: {
+        pts: [
+          [-0.36, 0.03],
+          [-0.52, 0.015],
+        ],
+        r: [0.05, 0.044, 0.044],
+        flat: 0.36,
+      },
+    }),
+    {
+      back: '1d2230',
+      belly: '1a1a26',
+      breast: '241c34',
+      vent: '2a2632',
+      crown: '1c1c2c',
+      face: '1b1a28',
+      nape: '1b2a2e',
+      wing: '2a2420',
+      wingEdge: '9a7448',
+      primaries: '231e1c',
+      primaryEdge: '8a6a44',
+      tail: '221e1c',
+      bill: 'e2b23a',
+      leg: 'c46a54',
+      rough: 0.18,
+      mark: ({ tag, p, s, k, rand, top }) => {
+        if (tag === 'wing' || tag === 'bill' || tag === 'leg' || tag === 'foot') return k;
+        if (spots(p, s, top ? 34 : 38, 0.63)) return hex(top ? 'd9b27a' : 'efe6d4');
+        if (rand() < 0.2) return top ? hex('1f5a4c') : hex('4a2a6a');
+        return k;
+      },
+    }
+  );
+
 const jackdaw = () =>
   paint(
     corvid(0.33, {

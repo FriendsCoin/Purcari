@@ -28,17 +28,14 @@ export const overlapMatrix = overlap.matrix;
 export const overlapCount = overlapSpecies.length;
 
 /**
- * Ring order: species sorted along the dominant eigenvector of the correlation
- * matrix.
+ * Where each species stands along the dominant eigenvector of the correlation
+ * matrix, -1..1.
  *
  * This is not a chosen arrangement — it is the axis the data itself is built
- * around, recovered by power iteration. It separates the eight mammals from the
- * ten birds cleanly, puts the red fox almost exactly at zero (crepuscular, at
- * home in both halves) and files the dog with the birds, because dogs are walked
- * in daylight. Ordering the ring by it means neighbours on the ring are species
- * that share their hours, and opposite sides are species that never meet.
+ * around, recovered by power iteration. Seven mammals come out on one side of it,
+ * nine birds and the dog on the other, and the red fox almost exactly at zero.
  */
-export const overlapOrder = (() => {
+export const overlapAxis = (() => {
   const n = overlapCount;
   let v = new Array(n).fill(1 / Math.sqrt(n));
 
@@ -59,28 +56,9 @@ export const overlapOrder = (() => {
     Math.max(1, overlapSpecies.filter(s => s.kind === 'mammal').length);
   if (mammalMean > 0) v = v.map(x => -x);
 
-  return {
-    /** Species indices, ordered along the axis. */
-    indices: v.map((_, i) => i).sort((a, b) => v[a] - v[b]),
-    /** Each species' position on the axis, -1..1 after normalising. */
-    axis: (() => {
-      const max = Math.max(...v.map(Math.abs)) || 1;
-      return v.map(x => x / max);
-    })(),
-  };
+  const max = Math.max(...v.map(Math.abs)) || 1;
+  return v.map(x => x / max);
 })();
-
-/** Strongest positive and strongest negative partner of a species. */
-export function overlapExtremes(index: number): { closest: number; furthest: number } {
-  let closest = -1;
-  let furthest = -1;
-  for (let j = 0; j < overlapCount; j += 1) {
-    if (j === index) continue;
-    if (closest < 0 || overlapMatrix[index][j] > overlapMatrix[index][closest]) closest = j;
-    if (furthest < 0 || overlapMatrix[index][j] < overlapMatrix[index][furthest]) furthest = j;
-  }
-  return { closest, furthest };
-}
 
 /** Every unordered pair, strongest agreement first. */
 export const overlapPairs = (() => {
@@ -92,7 +70,3 @@ export const overlapPairs = (() => {
   }
   return pairs.sort((a, b) => b.rho - a.rho);
 })();
-
-export function overlapKindLabel(kind: OverlapKind): string {
-  return kind === 'mammal' ? 'Mammifère' : kind === 'bird' ? 'Oiseau' : 'Domestique';
-}

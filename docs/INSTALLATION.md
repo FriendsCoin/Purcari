@@ -31,7 +31,7 @@ so on screen.
 | II | **Circadien** | A clock made of birds, standing in the vineyard of the opening. Twenty-four posts in a ring, one to an hour, each as tall as its hour is loud; on each a sculpted bird that was heard in that hour, bronze until the hour comes round, then alive and singing. The whole survey sits on the wires between them, 2,665 small birds, and an hour's own take off when it faces the visitor. Sky, sun, moon and stars turn with the ring. The tallest posts, 04:00 and 05:00, stand where the wire is still violet: before the sun is up. | Drag to turn the hours, tap a bird to bring it round, tap the one in front for another voice of its hour |
 | III | **Espèces** | One old vine in the vineyard, with a shoot for each of the 121 species. On the end of every shoot stands its animal, sculpted; under it hangs a bunch with one grape for every time it was heard, 2,665 in all, gold for a voice of the day and dark for one of the night. The vine whole is the reference; parted by group, by recorder or by day and night it regrows, shoot by shoot, into as many vines standing side by side. See *The vine and its shapes*. | Tap a bird, or its grapes: the vine brings it round, the sky goes to its hour, it sings, and the three species that keep the same hours are carried to it. Drag to turn the vine; pick another shape; on phones, tilting the device leans the shoots |
 | IV | **Flux** | Seventeen days, seventeen boats, coming down the river from the house. The mast of each is an old vine, and on its branches sit the animals that were heard that day, sculpted: two on the first night, sixty-three on 4 August, one on each of the last three days. Five lanterns hang over the side, one to a recorder, as bright as what it heard; every one of the 2,665 detections is a flame on the water at its own minute, and the sky is the sky of the place on the river. | Pull the river to change the day; tap a passenger and it comes forward and sings; put a lantern out, by itself or by its name under the text, and whoever only that recorder heard goes with it; tap a boat further up and it comes; tap the water for rings |
-| V | **Chevauchement** | Eighteen camera-trap species and the correlation between their daily rhythms, as a ring of chords. Warm means two species are out at the same hours, cool means they avoid each other. The highlight walks the ring on its own. | Tap a species to hold it |
+| V | **Chevauchement** | Two *horas*, the ring dance of this country, on two round floors before the house. The road between them is the edge of the night: on its left hand it is dark, on its right it is day, from the grass up to the sky. Seven mammals dance in the one and nine birds and a dog in the other, and everybody holds, on a garland, somebody the camera traps found keeping the same hours. Of the 41 bonds among the eighteen species none reaches over the road; the fox walks on it, and has nobody's hand. See *What Chapter V is made of*. | Tap an animal: it climbs into a tub of grapes, those who share its hours dance round it, the closest nearest, and the hour of the whole land becomes theirs. Tap a second, and the two show what they are to each other; for a boar and a pheasant the light goes from one to the other and they are never awake together. Drag to push the night over the land |
 | VI | **Passages** | The road comes down from the house through the vines, and on it walks the whole camera-trap survey: 367 animals, one after another in the order the pictures were taken. Whoever reaches the camera is photographed, under the sky of that very minute. Between one date and the next goes a small moon with the face the real one had that night. | Pull the line to run the summer forward or back; tap an animal and it comes to the front, tap it again to hear it; keep only the night, the day, or its own kind |
 | VII | **La traîne** | The 121 species ranked from most heard to rarest, as a receding colonnade, with the running total climbing away behind it. Eight species make half the record; thirty-two were heard exactly once. Height is logarithmic and the chapter says so — on a linear scale the tail would be invisible. | Drag to travel the ranking, tap a filament |
 | IX | **Méthodes** | The two instruments on one axis of eighty days: the camera traps below, watching all of it for 367 passages; the microphones above, listening to the last seventeen days for 2,665 detections. Between the lists of 121 and 15 species there are exactly four in common, and they are the only threads that cross. | Tap an instrument, or a crossing thread |
@@ -218,16 +218,16 @@ left — and the lines of light run to the exact posts.
 
 ### The bestiary
 
-One hundred and twenty-seven sculptures: every species either survey put a name
-to, and the white stork of the opening once more, in flight.
-The boat of chapter IV is in the same file (`boat.mjs`), because it is painted and
-lit the same way. They are modelled in code, in
+One hundred and thirty species: every one either survey put a name to, the three more
+that only the matrix of chapter V knows, and the white stork of the opening once more, in
+flight. The boat of chapter IV (`boat.mjs`) and the tub of chapter V (`tub.mjs`) are in
+the same file, because they are painted and lit the same way. They are modelled in code, in
 `scripts/bestiary/species.mjs`, `birds.mjs` and `rare.mjs`, as clay — tapering limbs and masses blended with a
 smooth minimum — with a coat painted on by a function of where on the body a point
 is. `npm run bestiary` covers each surface with brush dabs (position, normal, the
 way the coat lies, colour, how far it turns with the head or the tail), shuffles
 them so any prefix is a coarser version of the whole, and writes
-`public/installation/bestiary.bin` (133 sculptures, 413,225 dabs, 16 bytes each) with its index in
+`public/installation/bestiary.bin` (142 sculptures, 441,258 dabs, 16 bytes each) with its index in
 `src/installation/data/bestiary.json`. The run is seeded; it takes about two minutes, and
 `npm run bestiary -- 'Strix|Otus'` re-fires only the species that match.
 
@@ -239,8 +239,8 @@ robin, and at true scale one of the two is not on the screen.
 They also walk. The sculptor marks every dab of a leg as fore or hind when it bakes,
 and the index keeps the height of the shoulder and the hip; `walk(advance, effort)`
 swings each leg about its joint by the ground actually covered, so a foot that is down
-stays where it is, forwards or back. Hares and martens bound instead. Four animals that
-were sculpted on a perch or sitting have a second figure for the road, on their feet.
+stays where it is, forwards or back. Hares and martens bound instead. Nine animals that
+were sculpted on a perch or sitting have a second figure for the ground, on their feet.
 
 The camera survey files the estate's dogs as *Canis lupus*. They are sculpted, and
 named, as dogs.
@@ -427,8 +427,9 @@ On the current deck the symmetry error is **0.000** and the worst colour sits
 anything the chapter draws. **If the raw correlation table ever becomes
 available, delete this script and use it.**
 
-The ring order is also not a design choice. It is the dominant eigenvector of the
-matrix, recovered by power iteration, and it separates the community by itself:
+Which side of the road a species dances on is not a design choice either. It is the
+sign of the dominant eigenvector of the matrix, recovered by power iteration
+(`overlapAxis`), and it separates the community by itself:
 
 ```
 Sanglier  Blaireau  Chacal  Mulot  Lièvre  Chat  Chevreuil  Renard | Grive  Pinson …
@@ -436,11 +437,31 @@ Sanglier  Blaireau  Chacal  Mulot  Lièvre  Chat  Chevreuil  Renard | Grive  Pin
    \___________________ mammals _______________________/          \____ birds ____/
 ```
 
-Eight mammals at one pole, ten birds at the other, the **red fox at almost
-exactly zero** — crepuscular, at home in both halves — and the dog filed among
-the birds, because dogs are walked in daylight. Neighbours on the ring share
-their hours; opposite sides never meet. The strongest relationships in the whole
-matrix are avoidances: pheasant/wild boar -0.85, badger/pheasant -0.85.
+Seven mammals at one pole, nine birds at the other, the **red fox at almost exactly
+zero**, and the dog among the birds, whose hours it keeps. The strongest bond in the
+matrix is blackbird/pheasant +0.93; the widest gaps are pheasant/wild boar and
+badger/pheasant, both -0.85.
+
+**The hands.** `hora.ts` calls it a bond when two rhythms correlate by **+0.3 or more**
+(`HOLDS`), and says so in the footer. That makes 41 bonds, 15 on the night's side and 26
+on the day's, and none between the two. In both sets there is an order in which the ring
+closes with a bond at every joint; `close()` looks for the one whose weakest bond is the
+strongest. The weakest hand of the night is cat/boar, +0.31, and of the day
+chaffinch/dog, +0.33. The fox's best is the chaffinch, at +0.23: it has no hand to hold.
+The threshold is a choice, and the only one: raise it to +0.35 and both rings break, lower it to
++0.2 and the fox is let in, and the hare takes the song thrush's hand over the road.
+
+The sentences on two animals together go by the same number: from +0.7 inseparable, from
++0.3 hand in hand, down to -0.3 by chance, down to -0.7 each its own hour, below that
+night and day. They speak of rhythms over the day, not of meetings: a correlation does
+not say that a boar and a pheasant were never in front of the same camera.
+
+**The clearing.** `clearing.ts` lays the two floors and the road, and draws them once into
+a small map for the land shader (`chorusLand.ts`, `SPLIT`), so that no vine stands in
+front of a dancer. Whether a place lies in night or in day is asked in two languages,
+`Clearing.daylight` and the shader's `daylight`: they must agree, or an animal stands in
+a light the ground under it is not in. `uShare` pushes the edge over the land, from all
+day (-1) to all night (1).
 
 ### What Chapter VI is made of
 
@@ -487,7 +508,7 @@ Nothing has been removed: every chapter still says 367. Without the repeats it w
 whoever keeps the Every1Counts export before touching it.
 
 ```
-npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (6.31 MB)
+npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (6.73 MB)
 npm run single-file # the whole piece as one page -> dist/le-choeur.html (after build, which empties dist)
 npm run passages   # camera traps  20251110_100018.csv -> passages.json (14 KB)
 ```
@@ -703,7 +724,10 @@ src/installation/
     arkLights.ts                  the lanterns, and the flames on the water
     river.ts                      its course, and the map of it for the land
     mirror.ts                     the fleet, seen in the water
-    OverlapScene.ts
+    OverlapScene.ts               the two horas: who is called, who comes, whose hour it is
+    hora.ts                       who holds whose hand, and the step of the dance
+    clearing.ts                   the floors, the road, and the edge of the night
+    garland.ts                    what they hold each other by
     PassagesScene.ts              the procession: who is in front, what the camera does
     procession.ts                 the 350 records and 80 midnights, in line
     road.ts                       the road they come by, and its map for the land
@@ -737,7 +761,7 @@ npm run atlas      # detections   data.geojson (3.4 MB) -> atlas.json   (51 KB)
 npm run basemap    # aerial       380 map tiles         -> basemap*.jpg (3.1 MB)
 npm run terrain    # elevation    SRTM via opentopodata -> terrain.json (17 KB)
 npm run overlap -- <heatmap.png>   # chapter V matrix   -> overlap.json  (7 KB)
-npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (6.31 MB)
+npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (6.73 MB)
 npm run single-file # the whole piece as one page -> dist/le-choeur.html (after build, which empties dist)
 npm run passages   # camera traps 20251110_100018.csv    -> passages.json (14 KB)
 npm run status     # conservation  scripts/sources/*.json  -> status.json   (20 KB)

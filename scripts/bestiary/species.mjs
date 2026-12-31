@@ -11,7 +11,7 @@
 import { Clay, clamp, noise3, smooth, V } from './sculpt.mjs';
 import { BIRD_POSE, BIRDS } from './birds.mjs';
 import { barque } from './boat.mjs';
-import { RARE, RARE_POSE } from './rare.mjs';
+import { crow, RARE, RARE_POSE, starling } from './rare.mjs';
 import {
   bird,
   columbid,
@@ -25,6 +25,7 @@ import {
   scallop,
   wood,
 } from './kit.mjs';
+import { tub } from './tub.mjs';
 
 /** Anything on four legs. Every number is in metres. */
 function quadruped(o) {
@@ -795,6 +796,74 @@ const runningHare = () => {
   return c;
 };
 
+/**
+ * A wood mouse: mostly ear, eye and tail. Modelled four times as large as life,
+ * where the clay still has room for its feet.
+ */
+const mouse = () => {
+  const m = 4;
+  const c = quadruped({
+    L: 0.088 * m,
+    H: 0.04 * m,
+    Hr: 0.047 * m,
+    sag: -0.002 * m,
+    chest: [0.03 * m, 0.027 * m],
+    waist: [0.034 * m, 0.031 * m],
+    rump: [0.038 * m, 0.035 * m],
+    k: 0.018 * m,
+    neck: [0.0145 * m, 0.0135 * m, 0.0125 * m],
+    neckAt: 0.4,
+    neckFlat: 0.95,
+    head: {
+      at: [0.047 * m, 0.0395 * m],
+      size: 0.0142 * m,
+      drop: 0.22,
+      wide: 0.92,
+      cheek: 0.55,
+      muzzle: { len: 0.0265 * m, r0: 0.0092 * m, r1: 0.0034 * m, fall: -0.003 * m, flat: 0.92 },
+      ear: {
+        len: 0.0185 * m,
+        r: 0.0094 * m,
+        up: 0.95,
+        sweep: 0.26,
+        spread: 0.5,
+        out: 0.58,
+        high: 0.5,
+        tip: 0.78,
+        flat: 0.26,
+        turn: 0.7,
+      },
+      eye: { r: 0.0036 * m, f: 0.6, u: 0.3, z: 0.7 },
+    },
+    fore: [0.0078 * m, 0.0048 * m, 0.0029 * m, 0.0025 * m, 0.003 * m],
+    hind: [0.0125 * m, 0.0088 * m, 0.0038 * m, 0.0028 * m, 0.0034 * m],
+    gait: 0.0075 * m,
+    tail: {
+      low: 0.55,
+      pts: [
+        [-0.02 * m, -0.008 * m, 0],
+        [-0.045 * m, -0.006 * m, 0.006 * m],
+        [-0.072 * m, 0.008 * m, 0.004 * m],
+        [-0.092 * m, 0.028 * m, -0.002 * m],
+      ],
+      r: [0.0042 * m, 0.0032 * m, 0.0026 * m, 0.0021 * m, 0.0012 * m],
+    },
+  });
+  c.paint = (p, n, tag, rand) => {
+    let k = mix(hex('b1763f'), hex('7a4d2b'), smooth(0.1, 0.95, n[1]) * 0.7 + rand() * 0.25);
+    if (rand() < 0.1) k = hex('4a2f1e');
+    if (n[1] < -0.25 && ['chest', 'belly', 'rump', 'neck'].includes(tag)) k = hex('f3ece0');
+    if (tag === 'jaw' || (tag === 'muzzle' && n[1] < -0.2)) k = hex('f3ece0');
+    if (tag === 'foreleg' || tag === 'hindleg') k = p[1] < 0.014 * m ? hex('e6b8a2') : k;
+    if (tag === 'ear') k = n[0] > 0.1 ? hex('e2a894') : hex('9a6a4c');
+    if (tag === 'tail') k = n[1] > 0 ? hex('8a5f4c') : hex('dba994');
+    if (tag === 'eye') k = DARK;
+    if (tag === 'nose') k = hex('d98f86');
+    return grain(k, p, rand, 60, 0.13);
+  };
+  return c;
+};
+
 const roe = () => {
   const c = quadruped({
     L: 0.8,
@@ -1049,6 +1118,12 @@ const horse = () => {
 
 /** Takes the twig away. The feet were made to stand on something flat. */
 const ON_FOOT = { perch: null };
+/** The same, of a bird that is already made. */
+const afoot = make => () => {
+  const c = make();
+  c.prims = c.prims.filter(prim => prim.tag !== 'perch');
+  return c;
+};
 
 const robin = footing => {
   const c = passerine(0.15, footing);
@@ -1944,7 +2019,16 @@ export const POSE = {
   'Meles meles': { yaw: -0.72 },
   'Sus scrofa': { yaw: -0.5 },
   'Piège photo': { yaw: -0.9, dabs: 2600 },
+  'Corvus corone': { dabs: 3000 },
+  'Sturnus vulgaris': { dabs: 3000 },
+  'Turdus merula · au sol': { dabs: 3000 },
+  'Turdus philomelos · au sol': { dabs: 3000 },
+  'Fringilla coelebs · au sol': { dabs: 3000 },
+  'Passer domesticus · au sol': { dabs: 3000 },
+  'Corvus frugilegus · au sol': { dabs: 3000 },
+  'Apodemus sylvaticus': { dabs: 3400 },
   Barque: { yaw: 0, dabs: 12000 },
+  Cuve: { yaw: 0, dabs: 3600 },
   ...BIRD_POSE,
   ...RARE_POSE,
 };
@@ -1987,6 +2071,17 @@ export const SPECIES = {
   'Lanius collurio · au sol': () => shrike(ON_FOOT),
   'Erithacus rubecula · au sol': () => robin(ON_FOOT),
   'Piège photo': trap,
+  // And the rest of those who dance in Chapter V, on a floor.
+  'Apodemus sylvaticus': mouse,
+  'Corvus corone': afoot(crow),
+  'Sturnus vulgaris': afoot(starling),
+  'Turdus merula · au sol': afoot(BIRDS['Turdus merula']),
+  'Turdus philomelos · au sol': afoot(BIRDS['Turdus philomelos']),
+  'Fringilla coelebs · au sol': afoot(BIRDS['Fringilla coelebs']),
+  'Passer domesticus · au sol': afoot(RARE['Passer domesticus']),
+  'Corvus frugilegus · au sol': afoot(RARE['Corvus frugilegus']),
   // What the days go by in, in Chapter IV.
   Barque: barque,
+  // And what they tread the grapes in, in Chapter V.
+  Cuve: tub,
 };
