@@ -113,7 +113,11 @@ const EXACT: Record<string, Pair> = {
   'Touchez un cercle': { en: 'Touch a circle', ru: 'Коснитесь круга' },
   'Touchez un animal': { en: 'Touch an animal', ru: 'Коснитесь животного' },
   'Touchez un filament': { en: 'Touch a filament', ru: 'Коснитесь нити' },
-  'Faites tourner le cadran': { en: 'Turn the dial', ru: 'Поверните циферблат' },
+  'Faites tourner les heures': { en: 'Turn the hours', ru: 'Поверните часы' },
+  'Touchez l’oiseau : une autre voix vient': {
+    en: 'Touch the bird: another voice comes',
+    ru: 'Коснитесь птицы: появится другая',
+  },
   'Passez la main dans la toile': {
     en: 'Run a hand through the web',
     ru: 'Проведите рукой по паутине',
@@ -139,7 +143,6 @@ const EXACT: Record<string, Pair> = {
   'Liste rouge mondiale': { en: 'Global Red List', ru: 'Мировой красный список' },
   'Sur le domaine': { en: 'On the estate', ru: 'На поместье' },
   Biodiversité: { en: 'Biodiversity', ru: 'Живая природа' },
-  'Heure maintenue': { en: 'Hour held', ru: 'Час удержан' },
   'Jour maintenu': { en: 'Day held', ru: 'День удержан' },
   'Chevauchement temporel': { en: 'Shared hours', ru: 'Общие часы' },
   'Deux équipes': { en: 'Two shifts', ru: 'Две смены' },
@@ -149,10 +152,35 @@ const EXACT: Record<string, Pair> = {
   Écouter: { en: 'Listening', ru: 'Слушать' },
   Voir: { en: 'Seeing', ru: 'Смотреть' },
   'Vue et entendue': { en: 'Seen and heard', ru: 'И видели, и слышали' },
-  // -- light, as the circadian dial words it --------------------------------
+  // -- the clock of birds ---------------------------------------------------
   'Avant le lever du soleil': { en: 'Before sunrise', ru: 'До восхода солнца' },
   'Après le coucher du soleil': { en: 'After sunset', ru: 'После заката солнца' },
   'En plein jour': { en: 'In daylight', ru: 'При свете дня' },
+  'Plus le poteau est haut, plus il y a de voix': {
+    en: 'The taller the post, the more voices',
+    ru: 'Чем выше столб, тем больше голосов',
+  },
+  'C’est l’heure la plus sonore': {
+    en: 'It is the loudest hour of the day',
+    ru: 'Это самый громкий час суток',
+  },
+  'C’est l’heure la plus calme': {
+    en: 'It is the quietest hour of the day',
+    ru: 'Это самый тихий час суток',
+  },
+  'C’est le creux de la journée': {
+    en: 'It is the quiet of the day',
+    ru: 'Это дневное затишье',
+  },
+  'En une heure, presque trois fois moins de voix': {
+    en: 'Nearly three times fewer voices than an hour ago',
+    ru: 'За час голосов стало почти втрое меньше',
+  },
+  'Les autres voix': { en: 'The other voices', ru: 'Остальные голоса' },
+  'chants imités au synthétiseur': {
+    en: 'songs imitated on a synthesiser',
+    ru: 'песни сыграны на синтезаторе',
+  },
   // -- where it all comes from ----------------------------------------------
   'pièges photo': { en: 'camera traps', ru: 'фотоловушки' },
   'pièges photographiques': { en: 'camera traps', ru: 'фотоловушки' },
@@ -324,15 +352,22 @@ const PATTERNS: { match: RegExp; en: string; ru: string }[] = [
     en: 'The sun sets at $1',
     ru: 'Солнце садится в $1',
   },
+  { match: /^Lever (\d\d:\d\d)$/, en: 'Sunrise $1', ru: 'Восход $1' },
+  { match: /^Coucher (\d\d:\d\d)$/, en: 'Sunset $1', ru: 'Закат $1' },
   {
-    match: /^(.+?) · (.+?) en majorité\. (.+)\.$/,
-    en: '$1. Mostly: $2. $3.',
-    ru: '$1. Больше всего: $2. $3.',
+    match: /^(\d+) voix sur (\d+)\. ([^.]+)\.$/,
+    en: '$1 of $2 voices. $3.',
+    ru: '$1 {голос|голоса|голосов} из $2. $3.',
   },
   {
-    match: /^(.+?) · aucune détection à cette heure\.$/,
-    en: '$1. Nothing was heard at this hour.',
-    ru: '$1. В этот час никого не слышали.',
+    match: /^Déjà (\d+) espèces chantent$/,
+    en: '$1 species are singing already',
+    ru: 'Поют уже $1 {вид|вида|видов}',
+  },
+  {
+    match: /^(\d+) voix sur (\d+)\. (.+?)\. (.+?)\.$/,
+    en: '$1 of $2 voices. $3. $4.',
+    ru: '$1 {голос|голоса|голосов} из $2. $3. $4.',
   },
   {
     match: /^(\d+) espèces distinctes ce jour-là\.$/,

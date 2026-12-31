@@ -345,7 +345,7 @@ body {
   gap: 0.9rem;
   /* Sized for a fingertip on a wall panel, not a mouse: comfortably past the
      44 px minimum even with eight chapters stacked on a 720p panel. */
-  padding: 0.5rem 0 0.5rem 3rem;
+  padding: 0.5rem 0 0.5rem 1rem;
   min-height: 2.55rem;
   text-align: right;
   opacity: 0.68;

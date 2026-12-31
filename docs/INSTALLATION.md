@@ -28,7 +28,7 @@ so on screen.
 |---|---|---|---|
 | — | **Le chœur** | Attract state, and the way in: one day over the vineyard, in forty-seven seconds. All 2,665 detections are asleep in the rows as points of light; as the hour of each comes round it lifts out of the leaves, the lights run together into a flock, and the flock closes into a white stork — the bird of Moldovan wine, and one of the 121 species heard here. At dusk it comes apart again. The birds of the hour sing, one after another. | Tap, and the flock comes down onto the map; drag to look round |
 | I | **Terroir** | The estate from above, and the way into everything else. Every mark is a circle. Eight stand where an instrument stood: touching one falls to the ground there and calls up every animal its camera saw, sculpted, at the size of the company; where a microphone shared the post, *Entendus* turns the clearing into its listening post. Seven more are the other chapters, hung round the château; one touch goes through. Six of the eight posts are down the valley, off the opening view, and wait along the lower edge with an arrow. | Tap a circle; tap an animal to walk up to it, tap the ground to climb back; drag to pan, pinch to zoom |
-| II | **Circadien** | A crown of twenty-four blades standing on the day itself. Each blade is an hour, its height the detections in it, and inside it every one of those detections is a mote placed by its own minute and coloured by guild. The ground is the real day for 46.52° N — gold from sunrise at 05:49 to sunset at 20:24, violet either side. The two tallest blades in the ring stand entirely on the violet. | Drag sideways to walk round it, up/down to fall from clock to skyline, pinch to close in, tap an hour to hold it |
+| II | **Circadien** | A clock made of birds, standing in the vineyard of the opening. Twenty-four posts in a ring, one to an hour, each as tall as its hour is loud; on each a sculpted bird that was heard in that hour, bronze until the hour comes round, then alive and singing. The whole survey sits on the wires between them, 2,665 small birds, and an hour's own take off when it faces the visitor. Sky, sun, moon and stars turn with the ring. The tallest posts, 04:00 and 05:00, stand where the wire is still violet: before the sun is up. | Drag to turn the hours, tap a bird to bring it round, tap the one in front for another voice of its hour |
 | III | **Espèces** | 121 species as a living spring web, Verlet-integrated every frame, anchored where the clock puts them and sprung to the species that share their rhythm. That figure is the reference — and the same web can be re-sorted live into guilds, into one island per recorder, or into the bare abundance ranking, with the links untouched, so what each arrangement costs shows up as tension. See *The web and its configurations*. | Pick a configuration; drag through it and the wake travels the links; tap to pluck it and select a species; on phones, tilting the device pours gravity through the web |
 | IV | **Flux** | The seventeen days of the survey as a river of light, thinning from 347 detections on 4 August to one on the last three days. | Drag left/right to scrub the day |
 | V | **Chevauchement** | Eighteen camera-trap species and the correlation between their daily rhythms, as a ring of chords. Warm means two species are out at the same hours, cool means they avoid each other. The highlight walks the ring on its own. | Tap a species to hold it |
@@ -268,11 +268,31 @@ the median of all 2,649 scored detections is 0.71.
 
 ### What Chapter II is made of
 
-The crown's ground is the sun: NOAA's solar equations for the middle of the
-survey, 05:49 to 20:24. The seventeen days move sunrise by twenty minutes, less
-than the width of the drawn seam, so one arc for the window is honest — and the
-figures in the readout do not use it anyway. Each detection is measured against
-the sunrise of **its own day**:
+`CircadianScene.ts` holds the turning, the birds and the singing; `birdClock.ts`
+the posts, plates, wires and the flock. The land under it is the opening's
+(`chorusLand.ts`), seen from higher up, with `summer()` over it: the opening
+hurries through the middle of the day, and this chapter stands in it.
+
+**The recorders listened for the first ten minutes of every hour.** 2,650 of the
+2,665 detections fall in minutes 00 to 09. So an hour's post stands on the hour,
+not at half past, its sky is the sky at the top of the hour, and the stretch of
+wire around it is those ten minutes strung out, each detection at its own. The
+voices of 05:00 were all heard by ten past, forty minutes before the sun.
+
+**Post height, wire height and the number of birds on the wire are the same
+number**: the detections of that hour. The birds on the wire that turn gold are
+the hour's detections of the species on the post.
+
+**The bird on a post was heard in that hour**, and the chapter says how often. A
+strict ranking would put the same three finches on most of the day, so where
+there is no clear leader the post goes to somebody else from the hour's list;
+`castHours` throws if a name in `WATCH` was not recorded in its hour. Tapping the
+bird in front goes on through the list, commonest first.
+
+The sun is NOAA's solar equations for the middle of the survey, 05:49 to 20:24.
+The seventeen days move sunrise by twenty minutes, less than the width of the
+lamp that marks it on the wire. The figures below do not use it: each detection
+is measured against the sunrise of **its own day**.
 
 | | detections | share |
 |---|---|---|
@@ -281,13 +301,11 @@ the sunrise of **its own day**:
 
 Nearly a quarter of the record is sung in the dark, and only four percent of it
 after dusk. The two loudest hours of the whole survey, 04:00 (222) and 05:00
-(239), both end before the sun clears the horizon. The dawn chorus is not an
+(239), are both over before the sun clears the horizon. The dawn chorus is not an
 early-morning thing; it is a night thing that stops when the light arrives.
 
-The guilds sort themselves without being asked, which is why the blades are
-tinted by the dominant guild of their own hour: waterbirds hold midnight to
-02:00, owls and nightjars hold 03:00 and everything from 19:00, songbirds hold
-the rest.
+The moon is there for the light of it. It is full, as it was on 9 August, but it
+crosses on the hour and not on an almanac.
 
 ### What Chapter I is made of
 
@@ -468,15 +486,13 @@ Designed for a wall panel with no cursor, no keyboard and no scroll:
   tap on the same thing and let it go. Nothing could be selected by finger at
   all, and a mouse, which does not leave the canvas when a click ends, showed
   none of it.
-- Where something plays on its own — the circadian sweep, the river of days — a
-  tap **holds it**: the hour you pointed at stays, and its detections fan open
-  out of the blade into a comb you can count. Tapping the middle of the ring, or
-  the day already held, hands it back. A held hour also names more of what was
-  singing in it.
+- Where something plays on its own — the clock of birds, the river of days — a
+  hand **holds it**. The hour turned to stays, and its bird goes on singing, until
+  nobody has touched the panel for sixteen seconds; the day tapped stays until it
+  is tapped again.
 - A chapter with a three-dimensional object in it separates the axes rather than
   overloading one drag: sideways turns, up and down changes the angle you read it
-  from, two fingers change how close you stand. Chapter II falls from a clock
-  face to a skyline that way, and it is the same object either way round.
+  from, two fingers change how close you stand.
 - A flick keeps spinning after release, then the framing eases back toward a
   composed one — so a visitor who spins the camera and walks away leaves the
   piece looking intentional for the next person.
@@ -547,8 +563,8 @@ pinch and tap already were the whole vocabulary.
 
 ### The look: phosphor trails
 
-Three chapters render through a persistence buffer — the prologue strongly, the
-circadian crown and the river of days gently. The scene is folded in as
+Five chapters render through a persistence buffer — the river of days and the
+living web strongly; the opening, the clock of birds and the call gently. The scene is folded in as
 `max(scene, previous × decay)` rather than added, so a moving light leaves a
 cooling wake (tinted a step toward the cellar's violet as it dies) and a static
 one can never charge the buffer past its own brightness, which is the classic
@@ -615,7 +631,9 @@ src/installation/
     ChapterBase.ts                camera rig + touch uniform plumbing
     ChorusScene.ts                the opening: a day, and the flock that is a stork
     chorusLand.ts                 its sky, vines and house, in one shader
-    TerroirScene.ts  CircadianScene.ts
+    TerroirScene.ts
+    CircadianScene.ts             the clock of birds: what turns, stands and sings
+    birdClock.ts                  its posts, plates and wires, and the survey on them
     SpeciesScene.ts FluxScene.ts  OverlapScene.ts
     PassagesScene.ts              the eighty-night actogram
     TailScene.ts                  the abundance ranking

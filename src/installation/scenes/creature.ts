@@ -181,6 +181,20 @@ export class Creature {
     this.uniforms.uVoice.value = value;
   }
 
+  /**
+   * The colour of the light it stands in. White is the lamp it was painted
+   * under; a chapter with a sky of its own passes the sky's.
+   */
+  set air(tone: Color) {
+    this.uniforms.uAir.value.copy(tone);
+  }
+
+  /** Larger than it was made, about its own feet: 1 is as it was made. */
+  set grown(times: number) {
+    this.object.scale.setScalar(times);
+    this.uniforms.uScale.value = this.scale * times;
+  }
+
   get formed(): number {
     return this.uniforms.uForm.value;
   }
@@ -267,6 +281,7 @@ function createUniforms(touch: TouchUniforms) {
     uHeadAt: { value: new Vector3() },
     uTailAt: { value: new Vector3() },
     uTint: { value: new Color() },
+    uAir: { value: new Color(1, 1, 1) },
     uGold: { value: color(PALETTE.gold) },
     uSource: { value: Array.from({ length: MAX_SOURCES }, () => new Vector3()) },
     ...touch,
@@ -339,6 +354,7 @@ void waking(float h, vec3 p, out float woke, out float lifted){
 
 const BODY_VERTEX = /* glsl */ `
 uniform vec3 uTint;
+uniform vec3 uAir;
 uniform vec3 uGold;
 varying vec3 vColor;
 varying vec4 vStroke;
@@ -399,7 +415,7 @@ void main(){
   vec3 light = vec3(0.24, 0.20, 0.30) * (0.5 + 0.5 * sky)
              + vec3(1.22, 1.06, 0.82) * lamp * mix(0.35, 1.0, sky)
              + vec3(0.17, 0.10, 0.05) * bounce * (1.0 - lamp);
-  vec3 alive = coat * light * 1.2 + mix(uGold, uTint, 0.35) * rim * 0.16 * sky;
+  vec3 alive = (coat * light * 1.2 + mix(uGold, uTint, 0.35) * rim * 0.16 * sky) * uAir;
   // A shoulder, so a white coat in full lamplight is still a coat with hair in
   // it and not a hole burnt in the picture.
   alive = mix(vec3(dot(alive, vec3(0.3, 0.59, 0.11))), alive, 0.88);
@@ -413,6 +429,7 @@ void main(){
   vec3 bronze = metal * (0.28 + lamp * 1.15) * (0.4 + 0.6 * sky)
               + mix(uGold, uTint, 0.25) * gleam * 0.30 * sky
               + uTint * rim * 0.55;
+  bronze *= uAir;
 
   vColor = mix(bronze, alive, woke);
   // In the air a mark is light, not pigment.

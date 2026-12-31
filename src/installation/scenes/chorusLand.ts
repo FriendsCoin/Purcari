@@ -1,4 +1,12 @@
-import { BufferAttribute, BufferGeometry, Color, Mesh, ShaderMaterial, Vector3 } from 'three';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  Matrix3,
+  Mesh,
+  ShaderMaterial,
+  Vector3,
+} from 'three';
 import type { PerspectiveCamera } from 'three';
 import { clamp } from './ChapterBase';
 import { SKY_NOISE, skyAt, UNDER_TYPE } from './callSky';
@@ -41,6 +49,10 @@ export function createLandUniforms() {
     uNarrow: { value: 0 },
     /** Units flown past the rows, already wrapped. */
     uPassed: { value: 0 },
+    /** Eye above the soil, for a chapter that stands higher than the opening. */
+    uEye: { value: LAND.eye as number },
+    /** How far the stars have wheeled round. */
+    uWheel: { value: new Matrix3() },
     uAhead: { value: new Vector3(0, 0, -1) },
     uRight: { value: new Vector3(1, 0, 0) },
     uUp: { value: new Vector3(0, 1, 0) },
@@ -53,6 +65,8 @@ export function createLandUniforms() {
     uSunLight: { value: new Color() },
     uMoon: { value: new Vector3(-0.13, 0.33, -0.93).normalize() },
     uNight: { value: 1 },
+    /** High summer, for a chapter that stays in it: see `summer`. */
+    uSummer: { value: 0 },
     uHouse: { value: 0.2 },
   };
 }
@@ -91,14 +105,39 @@ export function setHour(u: LandUniforms, hour: number): void {
   u.uNight.value = 1 - clamp((Math.min(day, 1 - day) + 0.1) / 0.12, 0, 1);
 }
 
-/** Points the painting where the camera looks. */
+const SUMMER_HIGH = new Color().setRGB(0.022, 0.13, 0.4);
+const SUMMER_LOW = new Color().setRGB(0.2, 0.36, 0.52);
+
+/**
+ * The opening hurries through the middle of the day and paints it as a haze. A
+ * chapter that stops there wants the thing itself: a deep sky, clouds with sun
+ * on them, light in the leaves. Called after `setHour`, which it adds to.
+ */
+export function summer(u: LandUniforms, hour: number): void {
+  const day = (hour - SUNRISE.hour) / (SUNSET.hour - SUNRISE.hour);
+  const x = clamp((Math.min(day, 1 - day) - 0.03) / 0.17, 0, 1);
+  const high = x * x * (3 - 2 * x);
+  u.uSummer.value = high;
+  for (const side of [0, 1]) {
+    u.uHigh.value[side].lerp(SUMMER_HIGH, high * 0.85);
+    u.uLow.value[side].lerp(SUMMER_LOW, high * 0.8);
+  }
+}
+
+/**
+ * Points the painting where the camera looks. Read off the lens itself, so one
+ * that is shifted or cropped still has the land behind everything it draws.
+ */
 export function aim(u: LandUniforms, camera: PerspectiveCamera): void {
   camera.updateMatrixWorld();
+  const lens = camera.projectionMatrix.elements;
   camera.matrixWorld.extractBasis(u.uRight.value, u.uUp.value, u.uAhead.value);
-  u.uAhead.value.negate();
-  const half = Math.tan((camera.fov * Math.PI) / 360);
-  u.uHalf.value[0] = half * camera.aspect;
-  u.uHalf.value[1] = half;
+  u.uAhead.value
+    .negate()
+    .addScaledVector(u.uRight.value, lens[8] / lens[0])
+    .addScaledVector(u.uUp.value, lens[9] / lens[5]);
+  u.uHalf.value[0] = 1 / lens[0];
+  u.uHalf.value[1] = 1 / lens[5];
 }
 
 export function createLand(uniforms: LandUniforms): Mesh {
@@ -137,6 +176,8 @@ uniform float uTime;
 uniform float uReveal;
 uniform float uNarrow;
 uniform float uPassed;
+uniform float uEye;
+uniform mat3 uWheel;
 uniform vec3 uAhead;
 uniform vec3 uRight;
 uniform vec3 uUp;
@@ -147,13 +188,13 @@ uniform vec3 uSun;
 uniform vec3 uSunLight;
 uniform vec3 uMoon;
 uniform float uNight;
+uniform float uSummer;
 uniform float uHouse;
 varying vec2 vScreen;
 
 ${UNDER_TYPE}
 ${SKY_NOISE}
 
-const float EYE = ${n(LAND.eye)};
 const float VINE = ${n(LAND.vine)};
 const float ROW = ${n(LAND.row)};
 const float WRAP = ${n(LAND.wrap)};
@@ -192,7 +233,7 @@ float vine(vec3 w){
   float a = (dot(w.xz, ACROSS) + uPassed) / ROW;
   float r = dot(w.xz, ALONG);
   float row = mod(floor(a), WRAP);
-  float y = (w.y + EYE) / VINE;
+  float y = (w.y + uEye) / VINE;
   float across = fract(a) - 0.5;
   float clump = ring(vec2(r * 1.7 + row * 13.0, y * 2.0 - abs(across) * 4.0 + row * 3.0 + sign(across) * 7.0 + 20.0), 512.0);
   float fine = ring(vec2(r * 5.0 + row * 5.0, y * 6.0 - abs(across) * 13.0 + 30.0), 512.0);
@@ -220,9 +261,10 @@ void main(){
               + ring(vec2(az * 9.5 + 130.0 + drift * 2.0, el * 41.0 + 3.0), 512.0) * 0.30
               + ring(vec2(az * 24.0 + 210.0 + drift * 2.6, el * 110.0), 512.0) * 0.15;
   cloud = smoothstep(0.50, 0.74, cloud) * smoothstep(0.03, 0.14, el) * smoothstep(0.95, 0.30, el);
+  cloud *= mix(1.0, smoothstep(0.40, 0.17, el), uSummer * 0.85);
   float toSun = acos(clamp(dot(dir, uSun), -1.0, 1.0));
   // Lit from below while the sun is on the horizon, which is when it matters.
-  vec3 under = low * 0.95 + uSunLight * exp(-toSun * 2.6) * 0.55;
+  vec3 under = low * 0.95 + uSunLight * (exp(-toSun * 2.6) * 0.55 + 0.13 * uSummer * (0.25 + 1.10 * stroke));
   c = mix(c, mix(c * 0.72, under, smoothstep(0.62, 0.05, el)), cloud * 0.68);
 
   // -- lights ---------------------------------------------------------------
@@ -236,7 +278,7 @@ void main(){
   float seas = ring(vec2(az * 66.0 + 80.0, el * 66.0), 512.0) * 0.6 + ring(vec2(az * 140.0 + 9.0, el * 140.0), 512.0) * 0.4;
   c += vec3(0.46, 0.55, 0.80) * exp(-far * 9.0) * 0.15 * uNight;
   c = mix(c, vec3(0.88, 0.84, 0.70) * (0.52 + 0.42 * seas), face);
-  vec3 q = dir * 74.0;
+  vec3 q = uWheel * dir * 74.0;
   vec3 cell = floor(q);
   float h = hash21(cell.xy + cell.z * 17.3);
   vec3 off = fract(q) - 0.5 - (vec3(hash21(cell.yz), hash21(cell.zx + 3.1), h) - 0.5) * 0.5;
@@ -285,8 +327,8 @@ void main(){
 
   // -- vines ----------------------------------------------------------------
   if (dir.y < -0.002) {
-    float t0 = EYE / -dir.y;
-    float t1 = (EYE - VINE) / -dir.y;
+    float t0 = uEye / -dir.y;
+    float t1 = (uEye - VINE) / -dir.y;
     vec2 flat_ = dir.xz * t0;
     float reach = length(flat_);
     float runs = dot(flat_, ALONG);
@@ -315,7 +357,7 @@ void main(){
       }
     }
     vec3 w = dir * struck;
-    float tall = clamp((w.y + EYE) / VINE, 0.0, 1.0);
+    float tall = clamp((w.y + uEye) / VINE, 0.0, 1.0);
     vec2 bed = vec2(dot(w.xz, ALONG), dot(w.xz, ACROSS) + uPassed);
     float face_ = tall * 7.0 - abs(fract(bed.y / ROW) - 0.5) * 16.0;
     float leaf = ring(vec2(bed.x * 5.5 + 300.0, face_ + floor(bed.y / ROW) * 9.0 + 60.0), 512.0) * 0.5
@@ -324,7 +366,7 @@ void main(){
     leaf = smoothstep(0.22, 0.80, leaf);
     vec3 leaves = vec3(0.009, 0.024, 0.016) + warm * vec3(0.72, 1.0, 0.52) * (0.05 + 0.34 * tall * tall) * (0.25 + 1.35 * leaf);
     // The low sun comes through the top of the leaves toward the visitor.
-    leaves += uSunLight * vec3(0.56, 0.76, 0.24) * pow(tall, 2.4) * leaf * (0.14 + 0.42 * exp(-toSun * 2.0));
+    leaves += uSunLight * vec3(0.56, 0.76, 0.24) * pow(tall, 2.4) * leaf * (0.14 + 0.42 * exp(-toSun * 2.0) + 0.30 * uSummer);
     vec3 land = mix(soil, leaves, hit);
     // Too far off to be rows: the field's own average.
     vec3 field = mix(soil, vec3(0.010, 0.026, 0.017) + warm * 0.13, 0.55);

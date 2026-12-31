@@ -30,7 +30,7 @@ export const CHAPTERS: ChapterEntry[] = [
     id: 'circadian',
     numeral: 'II',
     name: 'Circadien',
-    hint: { gesture: 'drag', text: 'Faites tourner le cadran' },
+    hint: { gesture: 'drag', text: 'Faites tourner les heures' },
   },
   {
     id: 'species',

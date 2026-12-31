@@ -116,14 +116,6 @@ export function formatHour(hour: number): string {
   return `${String(hour).padStart(2, '0')}:00`;
 }
 
-/** Species active at a given hour, most abundant first. */
-export function speciesAtHour(hour: number, limit = 6): AtlasSpecies[] {
-  return atlas.species
-    .filter(s => s.hourly[hour] > 0)
-    .sort((a, b) => b.hourly[hour] - a.hourly[hour])
-    .slice(0, limit);
-}
-
 /** Species recorded at a given station, most abundant first. */
 export function speciesAtStation(stationId: number, limit = 6): AtlasSpecies[] {
   return atlas.species.filter(s => s.stations.includes(stationId)).slice(0, limit);
