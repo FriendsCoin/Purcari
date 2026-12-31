@@ -103,13 +103,18 @@ export function stationScenePosition(station: AtlasStation, spread: number): [nu
   return [(station.x - surveyExtent.centerX) * scale, (station.z - surveyExtent.centerZ) * scale];
 }
 
-const dayFormatter = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short' });
+const dayFormatter = new Intl.DateTimeFormat('fr-FR', {
+  day: 'numeric',
+  month: 'long',
+  timeZone: 'UTC',
+});
 
+/** 4 août, and 1er août. */
 export function formatDay(date: string): string {
   // Parsed as UTC then read back in UTC, so the label never slips a day on a
   // kiosk configured for a different timezone than the recorder.
   const d = new Date(`${date}T12:00:00Z`);
-  return dayFormatter.format(d).replace('.', '');
+  return dayFormatter.format(d).replace(/^1 /, '1er ');
 }
 
 export function formatHour(hour: number): string {

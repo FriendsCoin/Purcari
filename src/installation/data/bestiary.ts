@@ -24,6 +24,8 @@ export interface Beast {
   water?: boolean;
   /** On the wing. */
   flies?: boolean;
+  /** The height of the branch it sits on, for one that was modelled on one. */
+  perch?: number;
   /** Where its legs swing from: x and height of the fore pair, then of the hind. */
   legs?: [number, number, number, number];
 }

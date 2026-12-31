@@ -51,7 +51,7 @@ export function Readout({ data, onMode }: ReadoutProps): JSX.Element {
         </dl>
       )}
 
-      {data.spark && <Sparkline values={data.spark} />}
+      {data.spark && <Sparkline values={data.spark} active={data.sparkAt} />}
     </div>
   );
 }

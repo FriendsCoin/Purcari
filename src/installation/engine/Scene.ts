@@ -31,6 +31,8 @@ export interface Readout {
   stats?: { label: string; value: string }[];
   /** 24 normalised values, drawn as an activity sparkline. */
   spark?: number[];
+  /** The one of them that is being shown. The others stand back. */
+  sparkAt?: number;
   /** Accent colour, as CSS. */
   accent?: string;
   /**

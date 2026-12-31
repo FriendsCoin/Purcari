@@ -30,7 +30,7 @@ so on screen.
 | I | **Terroir** | The estate from above, and the way into everything else. Every mark is a circle. Eight stand where an instrument stood: touching one falls to the ground there and calls up every animal its camera saw, sculpted, at the size of the company; where a microphone shared the post, *Entendus* turns the clearing into its listening post. Seven more are the other chapters, hung round the château; one touch goes through. Six of the eight posts are down the valley, off the opening view, and wait along the lower edge with an arrow. | Tap a circle; tap an animal to walk up to it, tap the ground to climb back; drag to pan, pinch to zoom |
 | II | **Circadien** | A clock made of birds, standing in the vineyard of the opening. Twenty-four posts in a ring, one to an hour, each as tall as its hour is loud; on each a sculpted bird that was heard in that hour, bronze until the hour comes round, then alive and singing. The whole survey sits on the wires between them, 2,665 small birds, and an hour's own take off when it faces the visitor. Sky, sun, moon and stars turn with the ring. The tallest posts, 04:00 and 05:00, stand where the wire is still violet: before the sun is up. | Drag to turn the hours, tap a bird to bring it round, tap the one in front for another voice of its hour |
 | III | **Espèces** | One old vine in the vineyard, with a shoot for each of the 121 species. On the end of every shoot stands its animal, sculpted; under it hangs a bunch with one grape for every time it was heard, 2,665 in all, gold for a voice of the day and dark for one of the night. The vine whole is the reference; parted by group, by recorder or by day and night it regrows, shoot by shoot, into as many vines standing side by side. See *The vine and its shapes*. | Tap a bird, or its grapes: the vine brings it round, the sky goes to its hour, it sings, and the three species that keep the same hours are carried to it. Drag to turn the vine; pick another shape; on phones, tilting the device leans the shoots |
-| IV | **Flux** | The seventeen days of the survey as a river of light, thinning from 347 detections on 4 August to one on the last three days. | Drag left/right to scrub the day |
+| IV | **Flux** | Seventeen days, seventeen boats, coming down the river from the house. The mast of each is an old vine, and on its branches sit the animals that were heard that day, sculpted: two on the first night, sixty-three on 4 August, one on each of the last three days. Five lanterns hang over the side, one to a recorder, as bright as what it heard; every one of the 2,665 detections is a flame on the water at its own minute, and the sky is the sky of the place on the river. | Pull the river to change the day; tap a passenger and it comes forward and sings; put a lantern out, by itself or by its name under the text, and whoever only that recorder heard goes with it; tap a boat further up and it comes; tap the water for rings |
 | V | **Chevauchement** | Eighteen camera-trap species and the correlation between their daily rhythms, as a ring of chords. Warm means two species are out at the same hours, cool means they avoid each other. The highlight walks the ring on its own. | Tap a species to hold it |
 | VI | **Passages** | The road comes down from the house through the vines, and on it walks the whole camera-trap survey: 367 animals, one after another in the order the pictures were taken. Whoever reaches the camera is photographed, under the sky of that very minute. Between one date and the next goes a small moon with the face the real one had that night. | Pull the line to run the summer forward or back; tap an animal and it comes to the front, tap it again to hear it; keep only the night, the day, or its own kind |
 | VII | **La traîne** | The 121 species ranked from most heard to rarest, as a receding colonnade, with the running total climbing away behind it. Eight species make half the record; thirty-two were heard exactly once. Height is logarithmic and the chapter says so — on a linear scale the tail would be invisible. | Drag to travel the ranking, tap a filament |
@@ -220,13 +220,14 @@ left — and the lines of light run to the exact posts.
 
 One hundred and twenty-seven sculptures: every species either survey put a name
 to, and the white stork of the opening once more, in flight.
-They are modelled in code, in
+The boat of chapter IV is in the same file (`boat.mjs`), because it is painted and
+lit the same way. They are modelled in code, in
 `scripts/bestiary/species.mjs`, `birds.mjs` and `rare.mjs`, as clay — tapering limbs and masses blended with a
 smooth minimum — with a coat painted on by a function of where on the body a point
 is. `npm run bestiary` covers each surface with brush dabs (position, normal, the
 way the coat lies, colour, how far it turns with the head or the tail), shuffles
 them so any prefix is a coarser version of the whole, and writes
-`public/installation/bestiary.bin` (132 sculptures, 401,237 dabs, 16 bytes each) with its index in
+`public/installation/bestiary.bin` (133 sculptures, 413,225 dabs, 16 bytes each) with its index in
 `src/installation/data/bestiary.json`. The run is seeded; it takes about two minutes, and
 `npm run bestiary -- 'Strix|Otus'` re-fires only the species that match.
 
@@ -486,16 +487,41 @@ Nothing has been removed: every chapter still says 367. Without the repeats it w
 whoever keeps the Every1Counts export before touching it.
 
 ```
-npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (6.12 MB)
+npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (6.31 MB)
 npm run single-file # the whole piece as one page -> dist/le-choeur.html (after build, which empties dist)
 npm run passages   # camera traps  20251110_100018.csv -> passages.json (14 KB)
 ```
 
+### What Chapter IV is made of
+
+**The boats.** `ark.ts` puts everyone heard on a day aboard its boat: 118 named kinds
+over seventeen days, 599 passengers. A species keeps its seat from boat to boat, so its going
+and coming can be seen. Small birds sit on the branches of the vine, waders on the rail,
+large birds and mammals on deck, woodpeckers on the trunk; swan and eider swim
+alongside. A voice BirdNET could not name is counted among the voices and is not
+aboard. The hour of a boat is the hour of its day with the most detections. The arms of
+the vine are written twice, here and in `scripts/bestiary/boat.mjs`: they must agree.
+
+**The lanterns.** One to a recorder, in the order the atlas lists them, as bright as the
+square root of what it heard that day. Put out by hand, a recorder takes with it whoever
+nobody else heard: on 7 August AU-05 was alone in hearing twenty species.
+
+**The river.** `river.ts` lays the course and draws it once into a small map for the land
+shader (`chorusLand.ts`, `RIVER`), and into a strip the flames on the water read their
+places from. The water is painted by the shader; what floats on it is drawn a second
+time through a lens turned over at the waterline (`mirror.ts`), at half size and with a
+third of the marks, and broken up by the same waves as everything else.
+
+**What it costs.** Six boats and some 350 animals are in view at once, about 230,000
+dabs with the reflection. `detail` in `FluxScene.sail` is where to turn that down.
+
 ### A note on the decline in Chapter IV
 
-The daily counts fall away across the survey. That is the listening effort
-winding down — recorders being collected — not birds leaving the vineyard. The
-chapter is written to say so; please keep that framing if the copy is edited.
+The boats empty toward the end. That is the listening effort winding down, not birds
+leaving the vineyard: AU-05 falls silent on 7 August, ct47 on the 9th, AU-03 on the
+12th, ct48 on the 14th and ct45 on the 16th. The lanterns are there to show it, and the
+text says it day by day; on 10 August, with two of them gone, AU-03 hears ten species
+more than on the first whole day. Please keep that framing if the copy is edited.
 
 ---
 
@@ -672,7 +698,12 @@ src/installation/
     SpeciesScene.ts               the vine of the species: who is called, and what follows
     vineLayout.ts                 the shapes it grows in
     speciesVine.ts                its wood, leaves, grapes and ground, in shaders
-    FluxScene.ts  OverlapScene.ts
+    FluxScene.ts                  the river of days: which boat is in front, and its lanterns
+    ark.ts                        who is aboard on which day, and where they sit
+    arkLights.ts                  the lanterns, and the flames on the water
+    river.ts                      its course, and the map of it for the land
+    mirror.ts                     the fleet, seen in the water
+    OverlapScene.ts
     PassagesScene.ts              the procession: who is in front, what the camera does
     procession.ts                 the 350 records and 80 midnights, in line
     road.ts                       the road they come by, and its map for the land
@@ -706,7 +737,7 @@ npm run atlas      # detections   data.geojson (3.4 MB) -> atlas.json   (51 KB)
 npm run basemap    # aerial       380 map tiles         -> basemap*.jpg (3.1 MB)
 npm run terrain    # elevation    SRTM via opentopodata -> terrain.json (17 KB)
 npm run overlap -- <heatmap.png>   # chapter V matrix   -> overlap.json  (7 KB)
-npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (6.12 MB)
+npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (6.31 MB)
 npm run single-file # the whole piece as one page -> dist/le-choeur.html (after build, which empties dist)
 npm run passages   # camera traps 20251110_100018.csv    -> passages.json (14 KB)
 npm run status     # conservation  scripts/sources/*.json  -> status.json   (20 KB)

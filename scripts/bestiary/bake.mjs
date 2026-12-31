@@ -99,6 +99,7 @@ function fire(name) {
       (d.mark ? (Math.min(...d.rgb) > 0.85 ? 240 : 128) : (LEG[d.tag] ?? 0) << 4);
   });
   const hind = hinge(dabs, 2);
+  const twig = dabs.filter(d => d.tag === 'perch').map(d => d.p[1]);
   const fore = hinge(dabs, 1);
   return {
     name,
@@ -112,6 +113,8 @@ function fire(name) {
       head: roll(clay.headPivot).map(v => round(v)),
       tail: roll(clay.tailPivot ?? [lo[0], hi[1] / 2, 0]).map(v => round(v)),
       ...(hind && { legs: [...(fore ?? hind), ...hind].map(v => round(v)) }),
+      // The height of what it sits on, for a chapter that has a branch for it.
+      ...(twig.length > 40 && { perch: round(twig.sort((a, b) => a - b)[twig.length >> 1]) }),
       ...(clay.water && { water: true }),
       ...(clay.flies && { flies: true }),
     },

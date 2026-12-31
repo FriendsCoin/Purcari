@@ -44,13 +44,59 @@ const EXACT: Record<string, Pair> = {
     en: 'A voice that nobody recognised.',
     ru: 'Голос, который никто не узнал.',
   },
+  // -- the seventeen boats ---------------------------------------------------
+  Micros: { en: 'Microphones', ru: 'Микрофоны' },
+  Jours: { en: 'Days', ru: 'Дни' },
+  'Voix ce jour': { en: 'Voices that day', ru: 'Голосов в этот день' },
+  'Voix en tout': { en: 'Voices in all', ru: 'Голосов всего' },
+  'Sans les micros, nous ne saurions rien de ce jour.': {
+    en: 'Without the microphones we would know nothing of this day.',
+    ru: 'Без микрофонов мы ничего не знали бы об этом дне.',
+  },
+  'La première nuit : un petit-duc et un bihoreau.': {
+    en: 'The first night: a scops owl and a night heron.',
+    ru: 'Первая ночь: сплюшка и кваква.',
+  },
+  'Le premier jour entier.': { en: 'The first whole day.', ru: 'Первый полный день.' },
+  'La barque la plus pleine : 63 espèces.': {
+    en: 'The fullest boat: 63 species.',
+    ru: 'Самая полная лодка: 63 вида.',
+  },
+  'À 22 h 09, AU-05 entend sa dernière voix. Vingt espèces de ce jour n’étaient connues que de lui.':
+    {
+      en: 'At 22:09 AU-05 hears its last voice. Twenty species of this day were known to it alone.',
+      ru: 'В 22:09 AU-05 слышит последний голос. Двадцать видов этого дня знал только он.',
+    },
+  'AU-05 s’est tu : une lanterne de moins.': {
+    en: 'AU-05 has gone silent: one lantern fewer.',
+    ru: 'AU-05 замолчал: одним фонарём меньше.',
+  },
+  'À 9 h 08, ct47 se tait à son tour.': {
+    en: 'At 9:08 ct47 goes silent in its turn.',
+    ru: 'В 9:08 замолкает и ct47.',
+  },
+  'Deux lanternes de moins, et pourtant AU-03 entend 29 espèces : dix de plus que le premier jour entier.':
+    {
+      en: 'Two lanterns fewer, and yet AU-03 hears 29 species: ten more than on the first whole day.',
+      ru: 'Двух фонарей уже нет, а AU-03 слышит 29 видов — на десять больше, чем в первый полный день.',
+    },
+  'À 7 h 07, AU-03 se tait.': { en: 'At 7:07 AU-03 goes silent.', ru: 'В 7:07 замолкает AU-03.' },
+  'Un seul micro écoute encore. Six voix, toutes la nuit.': {
+    en: 'One microphone is still listening. Six voices, all of them at night.',
+    ru: 'Слушает всего один микрофон. Шесть голосов, и все ночью.',
+  },
+  'Une seule voix, à 3 h 04.': { en: 'A single voice, at 3:04.', ru: 'Один голос, в 3:04.' },
+  'Une seule voix, à 18 h 10.': { en: 'A single voice, at 18:10.', ru: 'Один голос, в 18:10.' },
+  'Une dernière voix, à 3 h 32. Puis les cinq lanternes sont éteintes.': {
+    en: 'One last voice, at 3:32. Then all five lanterns are out.',
+    ru: 'Последний голос, в 3:32. Дальше все пять фонарей погашены.',
+  },
   // -- stat labels ----------------------------------------------------------
   Détections: { en: 'Detections', ru: 'Записи' },
   Voix: { en: 'Voices', ru: 'Голоса' },
   'Part du total': { en: 'Share of all', ru: 'Доля от всех' },
   'Avant le lever': { en: 'Before sunrise', ru: 'До восхода' },
   'Lever · coucher': { en: 'Sunrise · sunset', ru: 'Восход · закат' },
-  'Du maximum': { en: 'Of the best day', ru: 'От лучшего дня' },
   Paires: { en: 'Pairs', ru: 'Пары' },
   Période: { en: 'Period', ru: 'Срок' },
   '10 mois': { en: '10 months', ru: '10 месяцев' },
@@ -144,9 +190,17 @@ const EXACT: Record<string, Pair> = {
     en: 'Touch a bird on the vine',
     ru: 'Коснитесь птицы на лозе',
   },
-  'Glissez pour changer de jour': {
-    en: 'Drag to change the day',
-    ru: 'Ведите в сторону: сменится день',
+  'Tirez le fleuve : les jours défilent': {
+    en: 'Pull the river: the days go by',
+    ru: 'Потяните реку — поплывут дни',
+  },
+  'Touchez un passager : il chante': {
+    en: 'Touch a passenger: it sings',
+    ru: 'Коснитесь пассажира — он запоёт',
+  },
+  'Éteignez une lanterne : qui part ?': {
+    en: 'Put out a lantern: who goes?',
+    ru: 'Погасите фонарь: кто исчезнет?',
   },
   'Touchez une espèce de l’anneau': {
     en: 'Touch a species on the ring',
@@ -172,7 +226,6 @@ const EXACT: Record<string, Pair> = {
   'Liste rouge mondiale': { en: 'Global Red List', ru: 'Мировой красный список' },
   'Sur le domaine': { en: 'On the estate', ru: 'На поместье' },
   Biodiversité: { en: 'Biodiversity', ru: 'Живая природа' },
-  'Jour maintenu': { en: 'Day held', ru: 'День удержан' },
   'Chevauchement temporel': { en: 'Shared hours', ru: 'Общие часы' },
   'Deux équipes': { en: 'Two shifts', ru: 'Две смены' },
   Instrument: { en: 'Instrument', ru: 'Инструмент' },
@@ -345,14 +398,9 @@ const BODIES: { starts: string; en: string; ru: string }[] = [
     ru: 'Все, кого сняли фотоловушки, — в том порядке, как они шли. Каждая маленькая луна — полночь, и фаза у неё настоящая.',
   },
   {
-    starts: 'Première nuit d’enregistrement',
-    en: 'The first night of recording, begun in the evening.',
-    ru: 'Первая ночь записи: начали вечером.',
-  },
-  {
-    starts: 'Fin de la campagne',
-    en: 'The end of the survey: the recorders stop one by one.',
-    ru: 'Конец наблюдений: рекордеры замолкают один за другим.',
+    starts: 'Dix-sept jours, dix-sept barques',
+    en: 'Seventeen days, seventeen boats. On board, everyone heard that day; along the side, a lantern for every microphone.',
+    ru: 'Семнадцать дней — семнадцать лодок. На борту все, кого услышали в этот день, а вдоль борта — по фонарю на каждый микрофон.',
   },
   {
     starts: 'Deux instruments, un été',
@@ -407,6 +455,39 @@ const PATTERNS: { match: RegExp; en: string; ru: string }[] = [
   { match: /^(.+) détections$/, en: '$1 detections', ru: '$1 {запись|записи|записей}' },
   { match: /^(\d+) espèces$/, en: '$1 species', ru: '$1 {вид|вида|видов}' },
   { match: /^(\d+) espèces représentées$/, en: '$1 species shown', ru: 'показано видов: $1' },
+  { match: /^Jour (\d+)$/, en: 'Day $1', ru: 'День $1' },
+  { match: /^([\d\s\u00a0\u202f]+) voix$/, en: '$1 voices', ru: '$1 {голос|голоса|голосов}' },
+  { match: /^(\d+) micros$/, en: '$1 microphones', ru: '$1 {микрофон|микрофона|микрофонов}' },
+  {
+    match: /^Sans (.+), une espèce de ce jour serait restée inconnue\.$/,
+    en: 'Without $1, one species of this day would have stayed unknown.',
+    ru: 'Без $1 один вид этого дня остался бы неизвестным.',
+  },
+  {
+    match: /^Sans (.+), (\d+) espèces de ce jour seraient restées inconnues\.$/,
+    en: 'Without $1, $2 species of this day would have stayed unknown.',
+    ru: 'Без $1 мы не узнали бы о $2 {виде|видах|видах} этого дня.',
+  },
+  {
+    match: /^Sans (.+), personne ne manquerait ce jour-là\.$/,
+    en: 'Without $1, nobody would be missing that day.',
+    ru: 'Без $1 в этот день никто бы не пропал.',
+  },
+  {
+    match: /^(\d+) espèces à bord, entendues par (\d+) micros\.$/,
+    en: '$1 species on board, heard by $2 microphones.',
+    ru: '$1 {вид|вида|видов} на борту. Слушали микрофоны: $2.',
+  },
+  {
+    match: /^Un seul jour à bord\. Entendu par (.+)\.$/,
+    en: 'On board for one day only. Heard by $1.',
+    ru: 'На борту всего один день. Кто слышал: $1.',
+  },
+  {
+    match: /^À bord (\d+) jours sur (\d+)\. Ce jour-là, entendu par (.+)\.$/,
+    en: 'On board $1 days out of $2. Heard that day by $3.',
+    ru: 'На борту $1 {день|дня|дней} из $2. Кто слышал в этот день: $3.',
+  },
   { match: /^(\d+) passages$/, en: '$1 passings', ru: '$1 {проход|прохода|проходов}' },
   {
     match: /^(\d+) pièges photo$/,
@@ -453,11 +534,6 @@ const PATTERNS: { match: RegExp; en: string; ru: string }[] = [
     match: /^(\d+) voix sur (\d+)\. (.+?)\. (.+?)\.$/,
     en: '$1 of $2 voices. $3. $4.',
     ru: '$1 {голос|голоса|голосов} из $2. $3. $4.',
-  },
-  {
-    match: /^(\d+) espèces distinctes ce jour-là\.$/,
-    en: '$1 different species that day.',
-    ru: 'За этот день — $1 {разный вид|разных вида|разных видов}.',
   },
   {
     match:
@@ -518,7 +594,10 @@ const MONTHS: Record<string, Pair> = {
   juillet: { en: 'July', ru: 'июля' },
   août: { en: 'August', ru: 'августа' },
 };
-const DATE = new RegExp(`^(\\d{1,2}) (${Object.keys(MONTHS).join('|')})$`);
+const DATE = new RegExp(`^(\\d{1,2})(?:er)? (${Object.keys(MONTHS).join('|')})$`);
+
+/** Recorders by their numbers: ct47, or ct47 + AU-05. The same in any language. */
+const CODES = /^(ct|AU-)\d+( \+ (ct|AU-)\d+)*$/;
 
 /** Species are written in lower case in the middle of a French sentence. */
 const LOWER = new Map(Object.entries(NAMES).map(([name, pair]) => [name.toLowerCase(), pair]));
@@ -553,6 +632,7 @@ function exact(value: string, lang: Lang): string {
   if (lang === 'fr') return FIGURE.test(value) ? figure(value, lang) : value;
   const hit = EXACT[value] ?? LOWER.get(value);
   if (hit) return hit[lang];
+  if (CODES.test(value)) return value;
   if (FIGURE.test(value)) return figure(value, lang);
   const date = DATE.exec(value);
   if (date) return `${Number(date[1])} ${MONTHS[date[2]][lang]}`;

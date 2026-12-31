@@ -42,7 +42,7 @@ export const CHAPTERS: ChapterEntry[] = [
     id: 'flux',
     numeral: 'IV',
     name: 'Flux',
-    hint: { gesture: 'drag', text: 'Glissez pour changer de jour' },
+    hint: { gesture: 'drag', text: 'Tirez le fleuve : les jours défilent' },
   },
   {
     id: 'overlap',

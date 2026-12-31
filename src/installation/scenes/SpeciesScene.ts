@@ -920,7 +920,7 @@ export class SpeciesScene extends ChapterBase {
       body: 'Un seul pied de vigne, un sarment par espèce. Chaque grain est une voix entendue.',
       stats: [
         { label: 'Espèces', value: String(atlas.species.length) },
-        { label: 'Voix', value: String(points.count) },
+        { label: 'Voix', value: points.count.toLocaleString('fr-FR') },
       ],
       legend: GRAPES,
       source: SOURCE,

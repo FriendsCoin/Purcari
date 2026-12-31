@@ -1,522 +1,895 @@
-import {
-  BufferAttribute,
-  BufferGeometry,
-  DoubleSide,
-  MathUtils,
-  Mesh,
-  Points,
-  ShaderMaterial,
-} from 'three';
-import { ADDITIVE } from '../engine/blending';
-import { EASING, HASH, POINT_SIZE, RIPPLE_UNIFORMS, SIMPLEX3, SPRITE, TOUCH_UNIFORMS } from '../engine/glsl';
-import { color, guildColorArray, guildIndex, PALETTE } from '../engine/palette';
+import { Color, Euler, MathUtils, Scene, Vector3, type Vector2 } from 'three';
+import { atlas, formatDay, maxDaily } from '../data/atlas';
+import { beast } from '../data/bestiary';
+import { formatClock } from '../data/solar';
+import type { Ambience } from '../engine/Ambience';
+import { PALETTE } from '../engine/palette';
 import type { FrameContext, Readout } from '../engine/Scene';
-import { atlas, formatDay, maxDaily, points } from '../data/atlas';
-import { ChapterBase, clamp, damp, type TouchUniforms } from './ChapterBase';
+import { speciesSelection } from '../engine/selection';
+import { loudness, sing, type Song, SONGS } from '../engine/songs';
+import { type Boat, embark, hourAt, IRONS, type Passenger, RECORDERS } from './ark';
+import { APART, createVoices, Lanterns } from './arkLights';
+import { besideType } from './birdClock';
+import { ChapterBase, clamp, damp } from './ChapterBase';
+import { aim, createLand, createLandUniforms, gild, lend, setHour, summer } from './chorusLand';
+import { Creature } from './creature';
+import { Mirror } from './mirror';
+import { River } from './river';
 
-/** Scene-unit width of the whole 17-day span. */
-const SPAN = 34;
-const MAX_HEIGHT = 11;
-const BASELINE = -6;
+/** The boat of the day the chapter opens on, in turn. Full ones: that is what it is about. */
+const OPENINGS = [1, 4, 7, 10];
 
-/** Subdivisions between adjacent days along the ribbon. */
-const RIBBON_STEPS = 16;
+/** Units of river to a metre of boat. */
+const SCALE = 1.2;
+/** Seconds a boat lies before the visitor. */
+const POSE = 7.5;
+/** The same, for one somebody has touched. */
+const LINGER = 12;
+/** Boats a second, when nobody is in a hurry. */
+const PACE = 0.27;
+/** How far up the river a boat is drawn at all, and how far down. */
+const HORIZON = 60;
+const GONE = -17;
+/** Animals made in one frame. The rest come aboard in the next. */
+const HANDS = 14;
+/** Units up the river from which a boat is reflected without its passengers. */
+const DEEP = 20;
+/** How much larger than the rest one is who has been called. */
+const CALLED = 0.95;
+/** Seconds the chapter speaks for itself before the days do. */
+const PREFACE = 7;
 
-/** Seconds of real time per day of the record. */
-const SECONDS_PER_DAY = 1.35;
-const RESUME_DELAY = 4.5;
+/** An owl looks at whoever looks at it, whichever way it sits. */
+const STARES = /^(Strix|Otus|Tyto|Bubo|Asio|Athene|Glaucidium|Aegolius) /;
+
+interface Crew {
+  passenger: Passenger;
+  creature: Creature;
+  detail: number;
+  /** Whether it is drawn at all. */
+  seen: boolean;
+  /** 0..1: called forward by a hand. */
+  called: number;
+  seed: number;
+}
+
+interface Afloat {
+  boat: Boat;
+  hull: Creature;
+  crew: Crew[];
+  /** Those still on the bank. */
+  waiting: Passenger[];
+  /** Flames of its lanterns, 0..1. */
+  flames: number[];
+  heading: number;
+}
 
 /**
  * Chapter IV — Flux.
  *
- * The survey ran for seventeen days, from 31 July to 16 August 2025, and the
- * daily counts fall away across it: 347 detections on 4 August, one on the last
- * three days. That decline is the listening effort winding down, not the birds
- * leaving, and the chapter is framed as the shape of the recording itself — a
- * river of light running left to right and thinning out.
+ * Seventeen days, seventeen boats. Down the river from the house comes the whole
+ * survey, a boat to a day, and aboard are all the kinds that were heard on it,
+ * on the branches of an old vine that is the mast. The first carries a scops owl
+ * and a night heron. The fifth carries sixty-three. The last three have a hare,
+ * a fox and a hare.
+ *
+ * It looks as if the birds were leaving, and that is what the lanterns are for.
+ * There are five over every side, one to a recorder, as bright as what it heard
+ * that day, and it is they that go out one after another: the listening ended,
+ * not the singing. Put one out by hand, and whoever only that recorder heard
+ * goes with it.
+ *
+ * On the water between the boats floats every voice, at the minute it was heard,
+ * and the sky over the river is the sky of that minute.
  */
 export class FluxScene extends ChapterBase {
   readonly id = 'flux' as const;
-  readonly look = { exposure: 0.98, bloom: 0.58, grain: 0.024, aberration: 1.0, vignette: 1.12, trail: 0.7 };
+  readonly look = {
+    exposure: 1.06,
+    bloom: 0.36,
+    grain: 0.018,
+    aberration: 0.7,
+    vignette: 0.85,
+    trail: 0,
+  };
 
-  private readonly ribbon: Mesh;
-  private readonly embers: Points;
-  private readonly uniforms: ReturnType<typeof createUniforms>;
+  private readonly land = createLandUniforms();
+  private readonly lit = { value: 1 };
+  private readonly river = new River();
+  /** Whatever stands on the water, and is seen in it. */
+  private readonly fleet = new Scene();
+  private readonly mirror: Mirror;
+  private readonly voices: ReturnType<typeof createVoices>;
+  private readonly lanterns: Lanterns;
 
-  /** Continuous playhead across the record, 0..dayCount. */
-  private day = 0;
-  private scrubHold = 0;
-  /** True while a tap is holding the playhead on one day. */
-  private pinned = false;
+  private readonly boats = embark();
+  private readonly last = this.boats.length - 1;
+  /** The most one recorder heard in a day. */
+  private readonly most = Math.max(...this.boats.flatMap(boat => boat.heard));
+  private readonly afloat = new Map<number, Afloat>();
+  private readonly spare = new Map<string, Creature[]>();
+
+  /** The place on the line of boats that is before the visitor. */
+  private travel = 0;
+  private speed = 0;
+  private goal = 0;
+  private rested = 0;
+  private pose = POSE;
+  private opening = 0;
+  private since = 0;
+
+  /** Recorders put out by hand. */
+  private readonly out = new Array<boolean>(RECORDERS).fill(false);
+  private kin: number | null = null;
+  private touched = false;
+  private called = false;
+  private darkened = false;
+
+  private hour = 22;
+  private narrow = 0;
+  private foot = -0.24;
+  private eye = 5;
+
+  private ambience: Ambience | null = null;
+  private hush: (() => void) | null = null;
+  private song: { score: Song; from: number; by: number } | null = null;
+
+  private readonly air = new Color();
+  private readonly mist = new Color();
+  private readonly tone = new Color();
+  private readonly probe = new Vector3();
+  private readonly spot = new Vector3();
+  private readonly tilt = new Euler(0, 0, 0, 'YXZ');
+  private readonly labels: NonNullable<Readout['labels']> = [];
+
   private cachedReadout: Readout;
-  private readoutDay = -1;
+  private readoutKey = '';
 
   constructor() {
-    super(42);
-    this.aside = 0.13;
+    super(46);
+    this.yields = false;
+    this.aside = 0.14;
 
-    this.restSpherical.set(46, Math.PI / 2, 0);
-    this.spherical.copy(this.restSpherical);
-    this.desired.copy(this.restSpherical);
-    this.desiredTarget.set(0, 0, 0);
-    this.target.set(0, 0, 0);
-    this.interactionPlane.normal.set(0, 0, 1);
-    this.interactionPlane.constant = 0;
-
-    this.uniforms = createUniforms(this.touch);
-    this.ribbon = this.buildRibbon();
-    this.embers = this.buildEmbers();
-    this.scene.add(this.ribbon, this.embers);
-
-    this.cachedReadout = { eyebrow: '', title: '' };
-  }
-
-  // ------------------------------------------------------------------ build --
-
-  /**
-   * A strip whose upper edge follows the daily counts through a Catmull-Rom
-   * spline. Interpolating rather than stepping matters: seventeen hard columns
-   * would read as a bar chart, and the point here is the shape of the decline.
-   */
-  private buildRibbon(): Mesh {
-    const dayCount = atlas.days.length;
-    const columns = (dayCount - 1) * RIBBON_STEPS + 1;
-    const position = new Float32Array(columns * 2 * 3);
-    const uv = new Float32Array(columns * 2 * 2);
-    const height = new Float32Array(columns * 2);
-    const nightShare = new Float32Array(columns * 2);
-    const index: number[] = [];
-
-    const counts = atlas.days.map(d => d.count / maxDaily);
-    const nights = atlas.days.map(d => (d.count > 0 ? d.night / d.count : 0));
-
-    for (let c = 0; c < columns; c += 1) {
-      const t = c / (columns - 1);
-      const dayPosition = t * (dayCount - 1);
-      const h = catmullRom(counts, dayPosition);
-      const night = catmullRom(nights, dayPosition);
-      const x = (t - 0.5) * SPAN;
-
-      for (let edge = 0; edge < 2; edge += 1) {
-        const v = c * 2 + edge;
-        position[v * 3] = x;
-        position[v * 3 + 1] = BASELINE + (edge === 1 ? h * MAX_HEIGHT : 0);
-        position[v * 3 + 2] = 0;
-        uv[v * 2] = t;
-        uv[v * 2 + 1] = edge;
-        height[v] = h;
-        nightShare[v] = night;
+    this.mirror = new Mirror(this.fleet, this.touch);
+    this.mirror.around = drawing => {
+      // Broken up by the waves as it is, a reflection needs few marks. Far up the
+      // river nobody can tell a bird in it, and there it is the boats alone.
+      for (const { boat, crew, hull } of this.afloat.values()) {
+        const near = (boat.day - this.travel) * APART < DEEP;
+        for (const each of crew) {
+          each.creature.detail = each.detail * (drawing ? 0.3 : 1);
+          each.creature.object.visible = each.seen && (near || !drawing);
+        }
+        hull.detail = this.hullDetail(hull) * (drawing ? 0.4 : 1);
       }
-
-      if (c < columns - 1) {
-        // Wound counter-clockwise as seen from +Z, where the camera sits.
-        const a = c * 2;
-        index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
-      }
-    }
-
-    const geometry = new BufferGeometry();
-    geometry.setAttribute('position', new BufferAttribute(position, 3));
-    geometry.setAttribute('uv', new BufferAttribute(uv, 2));
-    geometry.setAttribute('aHeight', new BufferAttribute(height, 1));
-    geometry.setAttribute('aNight', new BufferAttribute(nightShare, 1));
-    geometry.setIndex(index);
-
-    const mesh = new Mesh(
-      geometry,
-      new ShaderMaterial({
-        uniforms: this.uniforms,
-        vertexShader: RIBBON_VERTEX,
-        fragmentShader: RIBBON_FRAGMENT,
-        transparent: true,
-        depthWrite: false,
-        // The camera sways either side of the strip, and the vertex shader pushes
-        // the crest in z, so both faces have to draw.
-        side: DoubleSide,
-        ...ADDITIVE,
-      })
+    };
+    this.voices = createVoices(this.boats, this.river, this.touch.uHalfHeight);
+    this.lanterns = new Lanterns(this.touch.uHalfHeight);
+    this.fleet.add(this.lanterns.object);
+    this.scene.add(
+      createLand(this.land, 0.8, this.lit, this.river, this.mirror),
+      this.voices.object,
+      this.fleet
     );
-    mesh.frustumCulled = false;
-    return mesh;
+    this.cachedReadout = this.overviewReadout();
   }
 
-  /** One ember per detection, stacked into the day it belongs to. */
-  private buildEmbers(): Points {
-    const count = points.count;
-    const position = new Float32Array(count * 3);
-    const day = new Float32Array(count);
-    const guild = new Float32Array(count);
-    const seed = new Float32Array(count);
-    const weight = new Float32Array(count);
-
-    const stack = new Uint16Array(atlas.days.length);
-    for (let i = 0; i < count; i += 1) {
-      const d = points.day[i];
-      const rank = stack[d];
-      stack[d] += 1;
-
-      const t = d / Math.max(1, atlas.days.length - 1);
-      const jitter = (hash(i * 4.19) - 0.5) * (SPAN / atlas.days.length) * 1.15;
-
-      position[i * 3] = (t - 0.5) * SPAN + jitter;
-      position[i * 3 + 1] = BASELINE + (rank / maxDaily) * MAX_HEIGHT;
-      position[i * 3 + 2] = (hash(i * 9.71) - 0.5) * 2.6;
-
-      day[i] = d;
-      const species = atlas.species[points.species[i]];
-      guild[i] = guildIndex(species.guild);
-      seed[i] = hash(i * 2.37);
-      weight[i] = clamp(Math.log2(species.count + 1) / 8, 0.2, 1);
-    }
-
-    const geometry = new BufferGeometry();
-    geometry.setAttribute('position', new BufferAttribute(position, 3));
-    geometry.setAttribute('aDay', new BufferAttribute(day, 1));
-    geometry.setAttribute('aGuild', new BufferAttribute(guild, 1));
-    geometry.setAttribute('aSeed', new BufferAttribute(seed, 1));
-    geometry.setAttribute('aWeight', new BufferAttribute(weight, 1));
-
-    const cloud = new Points(
-      geometry,
-      new ShaderMaterial({
-        uniforms: this.uniforms,
-        vertexShader: EMBER_VERTEX,
-        fragmentShader: EMBER_FRAGMENT,
-        transparent: true,
-        depthWrite: false,
-        ...ADDITIVE,
-      })
-    );
-    cloud.frustumCulled = false;
-    return cloud;
+  setAmbience(ambience: Ambience): void {
+    this.ambience = ambience;
   }
-
-  // ----------------------------------------------------------------- update --
 
   enter(): void {
     super.enter();
-    this.uniforms.uReveal.value = 0;
-    this.day = 0;
-    this.scrubHold = 0;
-    this.pinned = false;
-    this.readoutDay = -1;
+    this.land.uReveal.value = 0;
+    this.since = 0;
+    this.touched = false;
+    this.called = false;
+    this.darkened = false;
+    this.readoutKey = '';
+    this.out.fill(false);
+
+    // A kind held in another chapter is looked for on the first boat it took.
+    const held = atlas.species.findIndex(s => s.name === speciesSelection.name);
+    const first = this.boats.findIndex(b => b.passengers.some(p => p.species === held));
+    this.kin = held >= 0 && first >= 0 ? held : null;
+    this.goal = this.kin === null ? OPENINGS[this.opening % OPENINGS.length] : first;
+    this.opening += 1;
+    this.travel = this.goal - 0.42;
+    this.speed = 0;
+    this.rested = 0;
+    this.pose = POSE;
+    this.hour = wrap(hourAt(this.boats, this.travel));
+  }
+
+  exit(): void {
+    super.exit();
+    this.stopSong();
+    this.ambience?.follow(null);
+  }
+
+  resize(width: number, height: number): void {
+    this.narrow = clamp((1.25 - width / Math.max(1, height)) / 0.5, 0, 1);
+    this.camera.fov = MathUtils.lerp(46, 58, this.narrow);
+    super.resize(width, height);
+    this.foot = this.standing ? -0.02 : -0.24;
+    this.eye = MathUtils.lerp(5, 5.8, this.narrow);
+    this.land.uHouse.value = MathUtils.lerp(0.1, 0.06, this.narrow);
+    this.river.lay(this.narrow);
   }
 
   update(ctx: FrameContext): void {
     this.syncTouchUniforms(ctx);
-    this.uniforms.uTime.value = ctx.time;
-    this.uniforms.uReveal.value = damp(this.uniforms.uReveal.value, 1, 0.85, ctx.delta);
-
-    const lastDay = atlas.days.length - 1;
-
-    // Tapping the river stops it on that day, which is the only way to read a
-    // day that lasts a second and a half. Tapping the held day lets it run.
-    for (const tap of ctx.pointer.consumeTaps()) {
-      const target = clamp((tap.world.x / SPAN + 0.5) * lastDay, 0, lastDay);
-      const sameDay = this.pinned && Math.abs(target - this.day) < 0.75;
-      this.pinned = !sameDay;
-      if (this.pinned) {
-        this.day = target;
-        this.scrubHold = 0;
-      }
-    }
-
-    const drag = ctx.pointer.dragWithInertia;
-    if (Math.abs(drag.x) > 1e-5) {
-      this.day = clamp(this.day + drag.x * atlas.days.length * 0.6, 0, lastDay);
-      this.scrubHold = RESUME_DELAY;
-      this.pinned = false;
-    } else if (this.pinned) {
-      // Held by a tap: the record waits.
-    } else if (this.scrubHold > 0) {
-      this.scrubHold -= ctx.delta;
-    } else {
-      this.day += ctx.delta / SECONDS_PER_DAY;
-      // Hold on the last day for a beat, then run the record again.
-      if (this.day > lastDay + 2.5) this.day = 0;
-    }
-
-    this.uniforms.uDay.value = Math.min(this.day, lastDay);
-    this.uniforms.uScrub.value = damp(
-      this.uniforms.uScrub.value,
-      this.scrubHold > 0 || this.pinned ? 1 : 0,
-      3,
-      ctx.delta
-    );
-
-    this.frameCamera(ctx);
+    this.since += ctx.delta;
+    this.frame(ctx);
+    for (const tap of ctx.pointer.consumeTaps()) this.tap(tap.ndc);
+    this.steer(ctx);
+    this.paint(ctx);
+    this.sail(ctx);
+    this.write(ctx);
     this.refreshReadout();
   }
 
-  private frameCamera(ctx: FrameContext): void {
-    const halfV = MathUtils.degToRad(this.camera.fov) / 2;
-    const halfH = Math.atan(Math.tan(halfV) * ctx.aspect * this.room(0.68));
-    // Framed on the width of the record; on a portrait panel that means backing
-    // off far enough that the whole seventeen days still fit.
-    const distance = (SPAN * 0.62) / Math.tan(halfH) + 4;
+  // ------------------------------------------------------------- the water --
 
-    this.spherical.radius = damp(this.spherical.radius, distance, 2.0, ctx.delta);
-    this.spherical.theta = damp(
-      this.spherical.theta,
-      Math.sin(ctx.time * 0.19) * 0.05 + ctx.pointer.centroid.x * 0.07,
-      1.5,
-      ctx.delta
-    );
-    this.spherical.phi = damp(
-      this.spherical.phi,
-      Math.PI / 2 - (Math.cos(ctx.time * 0.15) * 0.025 + ctx.pointer.centroid.y * 0.05),
-      1.5,
-      ctx.delta
-    );
+  setMode(id: string): void {
+    if (id === 'species') this.release();
+    else this.darken(Number(id));
+  }
 
-    this.camera.position.setFromSpherical(this.spherical);
-    this.camera.lookAt(0, BASELINE + MAX_HEIGHT * 0.28, 0);
+  /** The boat in front, or the one the visitor is on the way to. */
+  private get front(): Boat {
+    return this.boats[clamp(Math.round(this.goal), 0, this.last)];
+  }
+
+  private steer(ctx: FrameContext): void {
+    const { delta, pointer } = ctx;
+    // Down the frame or across it, the way the water goes: both pull the river.
+    const drag = pointer.dragWithInertia;
+    const pull = drag.x * (1 - 0.4 * this.narrow) - drag.y;
+    if (Math.abs(pull) > 0.0015) {
+      const rate = Math.abs(pull) / Math.max(delta, 1 / 120);
+      this.travel += pull * 0.75 * (1 + Math.min(5, rate * rate * 0.2));
+      this.travel = clamp(this.travel, -0.5, this.last + 0.5);
+      this.speed = 0;
+      this.goal = clamp(Math.round(this.travel), 0, this.last);
+      this.rested = 0;
+      this.pose = POSE;
+      if (Math.abs(pull) > 0.004) this.touched = true;
+    } else if (pointer.activeCount === 0) {
+      if (Math.abs(this.goal - this.travel) < 0.02) this.rested += delta;
+      if (this.rested > this.pose) this.onward();
+      this.glide(delta);
+    }
+    // The last boat has gone by. They come down from the house again.
+    if (this.goal > this.last && this.travel > this.goal - 0.1) {
+      this.travel = -2.6;
+      this.goal = 0;
+      this.speed = 0;
+    }
+  }
+
+  private onward(): void {
+    this.goal += this.goal >= this.last ? 1.6 : 1;
+    this.rested = 0;
+    this.pose = POSE;
+    this.stopSong();
+  }
+
+  private glide(delta: number): void {
+    const to = this.goal;
+    const most = Math.max(PACE, Math.abs(to - this.travel) / 1.8);
+    const steps = Math.ceil(delta / 0.02);
+    const dt = delta / steps;
+    for (let i = 0; i < steps; i += 1) {
+      this.speed += ((to - this.travel) * 7 - this.speed * 5.4) * dt;
+      this.speed = clamp(this.speed, -most, most);
+      this.travel += this.speed * dt;
+    }
+  }
+
+  private frame(ctx: FrameContext): void {
+    const half = Math.tan((this.camera.fov * Math.PI) / 360);
+    /** How high in the frame the river comes out of the hills. */
+    const horizon = MathUtils.lerp(0.5, this.standing ? 0.72 : 0.56, this.narrow);
+    const { centroid } = ctx.pointer;
+    this.camera.position.set(0, this.eye + Math.sin(ctx.time * 0.37) * 0.03, 0);
+    this.camera.rotation.order = 'YXZ';
+    this.camera.rotation.set(
+      -Math.atan(horizon * half) + Math.sin(ctx.time * 0.19) * 0.003 + centroid.y * 0.008,
+      Math.sin(ctx.time * 0.13) * 0.006 - centroid.x * 0.014,
+      0
+    );
+    this.land.uEye.value = this.camera.position.y;
+    aim(this.land, this.camera);
+  }
+
+  /** The hour of the place on the river, and never faster than an eye can bear. */
+  private paint(ctx: FrameContext): void {
+    const { land } = this;
+    const off = wrap(hourAt(this.boats, this.travel) - this.hour + 12) - 12;
+    this.hour = wrap(this.hour + clamp(off * 6, -8, 8) * ctx.delta);
+    setHour(land, this.hour);
+    summer(land, this.hour, 0.16);
+    gild(land, this.hour);
+    lend(land, this.air, this.mist);
+    this.ambience?.follow(this.hour);
+
+    const reveal = damp(land.uReveal.value, 1, 1.4, ctx.delta);
+    land.uTime.value = ctx.time + this.travel * 60;
+    land.uReveal.value = reveal;
+    land.uNarrow.value = this.narrow;
+    this.lit.value = MathUtils.lerp(0.9, 1.14, land.uSummer.value);
+    this.mirror.uniforms.uDrift.value = ctx.time * 0.16 + this.travel * APART;
+
+    const { uniforms } = this.voices;
+    uniforms.uTime.value = ctx.time;
+    uniforms.uTravel.value = this.travel * APART;
+    uniforms.uReveal.value = reveal;
+    uniforms.uNight.value = land.uNight.value;
+    uniforms.uNarrow.value = this.narrow;
+    uniforms.uFoot.value = this.foot;
+    uniforms.uKin.value = this.kin ?? -1;
+    for (let s = 0; s < RECORDERS; s += 1)
+      uniforms.uHears.value[s] = damp(
+        uniforms.uHears.value[s],
+        this.out[s] ? 0 : 1,
+        this.out[s] ? 5 : 3,
+        ctx.delta
+      );
+  }
+
+  // ------------------------------------------------------------- the boats --
+
+  private sail(ctx: FrameContext): void {
+    const reveal = this.land.uReveal.value;
+    const night = this.land.uNight.value;
+    let hands = HANDS;
+    // The nearest are manned first.
+    const near = this.boats
+      .map(boat => ({ boat, u: (boat.day - this.travel) * APART }))
+      .sort((a, b) => Math.abs(a.u) - Math.abs(b.u));
+    for (const { boat, u } of near) {
+      const here = u > GONE && u < HORIZON;
+      let afloat = this.afloat.get(boat.day);
+      if (!here) {
+        if (afloat) this.sink(afloat);
+        continue;
+      }
+      afloat ??= this.launch(boat);
+      while (afloat.waiting.length > 0 && hands > 0) {
+        const passenger = afloat.waiting.pop();
+        if (passenger) afloat.crew.push(this.board(passenger));
+        hands -= 1;
+      }
+    }
+
+    const heard = this.song
+      ? loudness(this.song.score, (performance.now() - this.song.from) / 1000 - 0.04)
+      : 0;
+    this.lanterns.uniforms.uTime.value = ctx.time;
+    this.lanterns.uniforms.uAir.value.copy(this.air);
+    this.lanterns.uniforms.uNight.value = night;
+    this.lanterns.begin();
+    this.mirror.uniforms.uWakes.value.forEach(wake => wake.set(0, 1000, 0, 0));
+
+    const fleet = [...this.afloat.values()].sort((a, b) => b.boat.day - a.boat.day);
+    fleet.forEach((afloat, order) => {
+      const { boat, hull, crew, flames } = afloat;
+      const u = (boat.day - this.travel) * APART;
+      const heading = this.river.at(u, hull.object.position);
+      const { position } = hull.object;
+      const phase = ctx.time * 0.8 + boat.day * 1.7;
+      position.y = Math.sin(phase) * 0.035 - 0.02;
+      const roll = Math.sin(phase * 0.83 + 1) * 0.016;
+      const pitch = Math.cos(phase * 0.7) * 0.008 + clamp(this.speed, -1, 1) * 0.02;
+      afloat.heading = heading + Math.sin(phase * 0.31) * 0.02;
+      this.tilt.set(roll, afloat.heading, pitch, 'YXZ');
+
+      const d = Math.hypot(position.x, position.z);
+      this.probe.copy(position).setY(1.4).project(this.camera);
+      // Beside the text it is dimmed, but never to a black shape on the water. Under
+      // the list of chapters it may be one: that has to be read.
+      const clear = Math.max(
+        MathUtils.lerp(this.probe.x < 0 ? 0.5 : 0.07, 0.3, this.narrow),
+        besideType(this.probe.x, this.probe.y, this.narrow, this.foot)
+      );
+      const arriving = ramp(HORIZON, HORIZON - 18, u);
+      // It comes out of the mist, and not out of the dark.
+      const haze = 1 - arriving * (1 - clamp(1 - Math.exp(-(d - 13) * 0.014), 0, 0.6));
+      const push = 0.16 + Math.min(1.4, Math.abs(this.speed) * 4);
+      const wake = this.mirror.uniforms.uWakes.value[order];
+      wake?.set(position.x, position.z, afloat.heading, push * arriving);
+
+      // -- the lanterns, and what they throw on everybody --
+      let glow = 0;
+      IRONS.forEach((iron, s) => {
+        const flame = this.out[s] ? 0 : boat.heard[s] / this.most;
+        const to = flame > 0 ? 0.34 + 0.66 * Math.sqrt(flame) : 0;
+        flames[s] = damp(flames[s], to, to > flames[s] ? 2.2 : 5, ctx.delta);
+        glow += flames[s];
+        this.place(iron.x, iron.y, iron.z, position);
+        this.spot.y += Math.sin(phase * 1.3 + s) * 0.012;
+        this.lanterns.add(
+          this.spot,
+          0.135 * SCALE,
+          flames[s],
+          clear * arriving * reveal * (1 - haze * 0.5)
+        );
+      });
+      this.lightOn(night, glow / RECORDERS);
+
+      hull.object.rotation.order = 'YXZ';
+      hull.object.rotation.set(roll, 0, pitch);
+      hull.turn = afloat.heading;
+      hull.light = clear;
+      hull.haze(this.mist, haze);
+      hull.air = this.tone;
+      hull.detail = this.hullDetail(hull);
+      hull.update(ctx.time, ctx.delta, reveal);
+
+      const sought = this.kin !== null && this.passengerOf(boat, this.kin) !== undefined;
+      for (const each of crew) {
+        const { passenger, creature, seed } = each;
+        const { seat } = passenger;
+        const asked = this.kin === passenger.species;
+        const forward = asked && boat === this.front ? 1 : 0;
+        each.called = damp(each.called, forward, 4, ctx.delta);
+
+        // One that is called comes out a little, over the heads of the others.
+        this.place(
+          seat.x,
+          seat.y - passenger.drop * (1 + each.called * CALLED),
+          seat.z + each.called * 0.5,
+          position
+        );
+        creature.object.position.copy(this.spot);
+        if (seat.kind === 'water')
+          creature.object.position.y = Math.sin(phase * 1.1 + seed) * 0.03 - 0.02;
+        if (seat.kind === 'air') creature.object.position.y += Math.sin(phase * 0.5) * 0.25;
+        creature.grown = 1 + each.called * CALLED;
+
+        const toward = Math.atan2(-this.spot.x, -this.spot.z);
+        const glance = Math.sin(ctx.time * 0.21 + seed * 6) * 0.13;
+        creature.turn = STARES.test(passenger.scientific)
+          ? toward + (beast(passenger.scientific)?.yaw ?? -0.6) + glance
+          : afloat.heading + (seat.ahead ? 0.02 : Math.PI + 0.42) + glance * 0.6;
+        creature.object.rotation.x = roll;
+
+        const missing = !this.hearing(passenger);
+        creature.form = missing ? 0 : 1;
+        if (creature.formed < 1) creature.setSources(this.lampsOf(afloat, passenger));
+        each.seen = clear > 0.03 && creature.formed > 0.002;
+        creature.object.visible = each.seen;
+        const shy = sought && !asked ? 0.42 : 1;
+        creature.light = clear * shy;
+        each.detail = clamp(
+          Math.pow((creature.height * (1 + each.called) * 25) / d, 1.8) * 0.36,
+          0.03,
+          1
+        );
+        creature.detail = each.detail;
+        creature.haze(this.mist, haze);
+        creature.air = this.tone;
+        // Somebody is always singing on a boat like this.
+        const solo = Math.max(0, Math.sin(ctx.time * (0.5 + seed * 0.4) + seed * 40) - 0.86) * 5;
+        creature.voice =
+          asked && this.song?.by === passenger.species && boat === this.front
+            ? heard
+            : solo * Math.abs(Math.sin(ctx.time * 9 + seed * 9));
+        creature.update(ctx.time, ctx.delta, reveal);
+      }
+    });
+    this.lanterns.end();
+  }
+
+  /** From metres of a boat to the river, for the boat being looked after. */
+  private place(x: number, y: number, z: number, at: Vector3): Vector3 {
+    return this.spot.set(x, y, z).multiplyScalar(SCALE).applyEuler(this.tilt).add(at);
+  }
+
+  /** The sky's light, and at night the lanterns' under it. */
+  private lightOn(night: number, glow: number): Color {
+    const warm = glow * (0.1 + 0.62 * night);
+    this.tone.copy(this.air).multiplyScalar(1 - 0.22 * night);
+    this.tone.r += warm + 0.05;
+    this.tone.g += warm * 0.74 + 0.05;
+    this.tone.b += warm * 0.4 + 0.05;
+    return this.tone;
+  }
+
+  private hullDetail(hull: Creature): number {
+    const { x, z } = hull.object.position;
+    return clamp(Math.pow(14.5 / Math.max(1, Math.hypot(x, z)), 1.8), 0.06, 1);
+  }
+
+  private hearing(passenger: Passenger): boolean {
+    for (let s = 0; s < RECORDERS; s += 1)
+      if (passenger.heardBy & (1 << s) && !this.out[s]) return true;
+    return false;
+  }
+
+  /** The lanterns of those who heard it: it goes into them, and comes back out. */
+  private lampsOf(afloat: Afloat, passenger: Passenger): Vector3[] {
+    const lamps: Vector3[] = [];
+    IRONS.forEach((iron, s) => {
+      if (passenger.heardBy & (1 << s))
+        lamps.push(this.place(iron.x, iron.y, iron.z, afloat.hull.object.position).clone());
+    });
+    return lamps;
+  }
+
+  private launch(boat: Boat): Afloat {
+    const afloat: Afloat = {
+      boat,
+      hull: this.fetch('Barque', HULL, 0),
+      crew: [],
+      waiting: [...boat.passengers],
+      flames: new Array<number>(RECORDERS).fill(0),
+      heading: 0,
+    };
+    this.afloat.set(boat.day, afloat);
+    return afloat;
+  }
+
+  private board(passenger: Passenger): Crew {
+    const { scientific, size, species } = passenger;
+    return {
+      passenger,
+      creature: this.fetch(scientific, size * SCALE, this.hearing(passenger) ? 1 : 0),
+      detail: 0.1,
+      seen: false,
+      called: 0,
+      seed: (species * 0.618) % 1,
+    };
+  }
+
+  private fetch(scientific: string, size: number, form: number): Creature {
+    let creature = this.spare.get(scientific)?.pop();
+    if (!creature) {
+      creature = new Creature(scientific, {
+        size,
+        touch: this.touch,
+        tint: PALETTE.gold,
+        shadow: false,
+        density: 0.1,
+      });
+      creature.formSeconds = 1.3;
+      creature.object.rotation.order = 'YXZ';
+    }
+    creature.cut(scientific === 'Barque' ? 1 : form, 1);
+    this.fleet.add(creature.object);
+    return creature;
+  }
+
+  /** Out of sight. Everybody goes ashore, to wait for the next boat. */
+  private sink(afloat: Afloat): void {
+    this.afloat.delete(afloat.boat.day);
+    for (const creature of [afloat.hull, ...afloat.crew.map(each => each.creature)]) {
+      creature.object.removeFromParent();
+      creature.voice = 0;
+      creature.grown = 1;
+      this.spare.set(creature.scientific, [
+        ...(this.spare.get(creature.scientific) ?? []),
+        creature,
+      ]);
+    }
+  }
+
+  // -------------------------------------------------------------- the hand --
+
+  private tap(ndc: Vector2): void {
+    const { aspect } = this.camera;
+    const near = [...this.afloat.values()].sort((a, b) => a.boat.day - b.boat.day);
+
+    // The lanterns first: they are small, and they hang where nobody sits.
+    for (const afloat of near) {
+      if (afloat.boat !== this.front) continue;
+      this.tilt.set(0, afloat.heading, 0, 'YXZ');
+      let least = 0.05 + 0.014 * this.narrow;
+      let found = -1;
+      IRONS.forEach((iron, s) => {
+        this.place(iron.x, iron.y, iron.z, afloat.hull.object.position).project(this.camera);
+        const off = Math.hypot((this.spot.x - ndc.x) * Math.min(1.4, aspect), this.spot.y - ndc.y);
+        if (off >= least) return;
+        least = off;
+        found = s;
+      });
+      if (found >= 0) {
+        this.darken(found);
+        return;
+      }
+      // Then whoever is aboard. Of two in one line, the nearer.
+      let best = 1.3;
+      let hit: Crew | null = null;
+      for (const each of afloat.crew) {
+        if (each.creature.formed < 0.6 || !each.creature.object.visible) continue;
+        const reach =
+          each.creature.hit(ndc.x, ndc.y, this.camera) - each.passenger.seat.z * 0.08 - each.called;
+        if (reach >= best) continue;
+        best = reach;
+        hit = each;
+      }
+      if (hit) {
+        this.call(hit.passenger);
+        return;
+      }
+    }
+    for (const { boat, hull } of near) {
+      if (boat === this.front || hull.hit(ndc.x, ndc.y, this.camera) > 1) continue;
+      this.touched = true;
+      this.goal = boat.day;
+      this.rested = 0;
+      this.pose = LINGER;
+      this.stopSong();
+      return;
+    }
+    // Only the water. It has its rings; and whoever was held is let go.
+    this.release();
+  }
+
+  private call(passenger: Passenger): void {
+    this.touched = true;
+    this.called = true;
+    this.rested = 0;
+    this.pose = LINGER;
+    this.kin = passenger.species;
+    speciesSelection.set(atlas.species[passenger.species].name);
+    this.stopSong();
+    const score = SONGS[passenger.scientific];
+    if (!score) return;
+    this.song = { score, from: performance.now(), by: passenger.species };
+    const bus = this.ambience?.bus;
+    if (!bus) return;
+    const gain = bus.context.createGain();
+    gain.gain.value = 0.85;
+    gain.connect(bus.destination);
+    this.hush = sing(bus.context, gain, score);
+    this.ambience?.duck(score.length + 0.5, 0.3);
+  }
+
+  private release(): void {
+    if (this.kin === null) return;
+    this.kin = null;
+    this.stopSong();
+  }
+
+  /** Puts a recorder out, or lights it again. */
+  private darken(recorder: number): void {
+    if (!(recorder >= 0 && recorder < RECORDERS)) return;
+    this.out[recorder] = !this.out[recorder];
+    this.touched = true;
+    this.darkened = true;
+    this.rested = 0;
+    this.pose = LINGER;
+    this.release();
+    this.chime(this.out[recorder]);
+  }
+
+  /** Glass, once: down when a lantern goes out, up when it is lit. */
+  private chime(out: boolean): void {
+    const bus = this.ambience?.bus;
+    if (!bus) return;
+    const { context, destination } = bus;
+    for (const [at, hz] of out
+      ? [
+          [0, 880],
+          [0.11, 587],
+        ]
+      : [
+          [0, 587],
+          [0.11, 880],
+        ]) {
+      const from = context.currentTime + at;
+      const tone = context.createOscillator();
+      tone.frequency.value = hz;
+      const gain = context.createGain();
+      gain.gain.setValueAtTime(0.0001, from);
+      gain.gain.exponentialRampToValueAtTime(0.07, from + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0003, from + 0.9);
+      tone.connect(gain).connect(destination);
+      tone.start(from);
+      tone.stop(from + 1);
+    }
+  }
+
+  private stopSong(): void {
+    this.hush?.();
+    this.hush = null;
+    this.song = null;
+  }
+
+  // ------------------------------------------------------------- the words --
+
+  private write(ctx: FrameContext): void {
+    this.labels.length = 0;
+    const afloat = this.afloat.get(this.front.day);
+    if (!afloat || Math.abs(this.goal - this.travel) > 0.16 || this.land.uReveal.value < 0.7)
+      return;
+    this.tilt.set(0, afloat.heading, 0, 'YXZ');
+    const put = (text: string, strong: boolean, rise: number): void => {
+      this.probe.copy(this.spot).project(this.camera);
+      this.labels.push({
+        text,
+        x: (this.probe.x + 1) / 2,
+        y: (1 - this.probe.y) / 2 + rise / ctx.height,
+        strong,
+      });
+    };
+    for (const each of afloat.crew) {
+      if (each.called < 0.5) continue;
+      const { creature, passenger } = each;
+      this.spot.copy(creature.object.position);
+      this.spot.y += creature.height * (1 + each.called * CALLED) + 0.1;
+      put(atlas.species[passenger.species].name, true, -10);
+      return;
+    }
+    IRONS.forEach((iron, s) => {
+      this.place(iron.x, iron.y - 0.2, iron.z, afloat.hull.object.position);
+      put(atlas.stations[s].code, false, 16);
+    });
   }
 
   private refreshReadout(): void {
-    const index = clamp(Math.round(this.day), 0, atlas.days.length - 1);
-    const key = index + (this.pinned ? atlas.days.length : 0);
-    if (key === this.readoutDay) return;
-    this.readoutDay = key;
+    const speaks = this.touched || this.since > PREFACE;
+    const key = `${speaks ? this.front.day : 'title'}-${this.kin}-${this.out.map(Number).join('')}-${this.touched}-${this.called}-${this.darkened}`;
+    if (key === this.readoutKey) return;
+    this.readoutKey = key;
+    this.cachedReadout = !speaks
+      ? this.overviewReadout()
+      : this.kin !== null && this.passengerOf(this.front, this.kin)
+        ? this.speciesReadout(this.front, this.kin)
+        : this.dayReadout(this.front);
+  }
 
-    const day = atlas.days[index];
-    const share = ((day.count / maxDaily) * 100).toFixed(0);
+  private passengerOf(boat: Boat, species: number): Passenger | undefined {
+    return boat.passengers.find(p => p.species === species);
+  }
 
-    this.cachedReadout = {
-      eyebrow: this.pinned ? 'Chapitre IV · Jour maintenu' : 'Chapitre IV · Flux',
-      title: formatDay(day.date),
-      body:
-        index === 0
-          ? 'Première nuit d’enregistrement, commencée en soirée.'
-          : day.count < 10
-            ? 'Fin de la campagne : les enregistreurs s’arrêtent un à un.'
-            : `${day.species} espèces distinctes ce jour-là.`,
+  private chapterFrame(): Readout {
+    const chips = atlas.stations.map((station, s) => ({
+      id: String(s),
+      label: station.code,
+      active: !this.out[s],
+    }));
+    return {
+      source: `${atlas.meta.total.toLocaleString('fr-FR')} voix · ${atlas.meta.stationCount} micros · Every1Counts & BirdNET · chants imités au synthétiseur`,
+      legend: [],
+      labels: this.labels,
+      modes: chips,
+      hint: !this.touched
+        ? undefined
+        : !this.called
+          ? { gesture: 'tap', text: 'Touchez un passager : il chante' }
+          : !this.darkened
+            ? { gesture: 'tap', text: 'Éteignez une lanterne : qui part ?' }
+            : null,
+    };
+  }
+
+  private overviewReadout(): Readout {
+    return {
+      ...this.chapterFrame(),
+      eyebrow: 'Chapitre IV',
+      title: 'Flux',
+      body: 'Dix-sept jours, dix-sept barques. À bord, tous ceux qu’on a entendus ce jour-là ; au flanc, une lanterne par micro.',
       stats: [
-        { label: 'Détections', value: String(day.count) },
-        { label: 'Espèces', value: String(day.species) },
-        { label: 'Du maximum', value: `${share} %` },
-        { label: 'La nuit', value: String(day.night) },
+        { label: 'Voix', value: atlas.meta.total.toLocaleString('fr-FR') },
+        { label: 'Espèces', value: String(atlas.meta.speciesCount) },
+        { label: 'Jours', value: String(this.boats.length) },
       ],
-      spark: atlas.days.map(d => d.count / maxDaily),
-      accent: PALETTE.ember,
+      spark: this.boats.map(b => b.voices / maxDaily),
+      accent: PALETTE.gold,
+    };
+  }
+
+  private dayReadout(boat: Boat): Readout {
+    const dark = this.out.flatMap((out, s) => (out ? [atlas.stations[s].code] : []));
+    const lost = boat.passengers.filter(p => !this.hearing(p)).length;
+    // Whoever is on the boat. A voice the model could not name is not on it.
+    const aboard = boat.passengers.length;
+    const kept = boat.heard.filter((_, s) => !this.out[s]);
+    const listening = kept.filter(v => v > 0).length;
+    const voices = kept.reduce((sum, v) => sum + v, 0);
+    return {
+      ...this.chapterFrame(),
+      eyebrow: `Jour ${boat.day + 1} · ${formatClock(Math.floor(wrap(boat.hour) * 60))}`,
+      title: formatDay(boat.date),
+      body: dark.length
+        ? missing(dark, lost)
+        : (REMARKS[boat.day] ?? `${aboard} espèces à bord, entendues par ${listening} micros.`),
+      stats: [
+        {
+          label: 'Voix',
+          value: voices < boat.voices ? `${voices} / ${boat.voices}` : String(boat.voices),
+        },
+        {
+          label: 'Espèces',
+          value: lost ? `${aboard - lost} / ${aboard}` : String(aboard),
+        },
+        { label: 'Micros', value: `${listening} / ${RECORDERS}` },
+      ],
+      spark: this.boats.map(b => b.voices / maxDaily),
+      sparkAt: boat.day,
+      accent: PALETTE.gold,
+    };
+  }
+
+  private speciesReadout(boat: Boat, species: number): Readout {
+    const known = this.boats.map(b => this.passengerOf(b, species));
+    const aboard = known.filter(Boolean).length;
+    const most = Math.max(...known.map(p => p?.voices ?? 0), 1);
+    const here = known[boat.day];
+    const by = atlas.stations.filter((_, s) => (here?.heardBy ?? 0) & (1 << s));
+    return {
+      ...this.chapterFrame(),
+      eyebrow: formatDay(boat.date),
+      title: atlas.species[species].name,
+      body:
+        aboard === 1
+          ? `Un seul jour à bord. Entendu par ${by.map(s => s.code).join(' + ')}.`
+          : `À bord ${aboard} jours sur ${this.boats.length}. Ce jour-là, entendu par ${by.map(s => s.code).join(' + ')}.`,
+      stats: [
+        { label: 'Voix ce jour', value: String(here?.voices ?? 0) },
+        { label: 'Voix en tout', value: String(atlas.species[species].count) },
+      ],
+      spark: known.map(p => (p?.voices ?? 0) / most),
+      sparkAt: boat.day,
+      accent: PALETTE.gold,
     };
   }
 
   readout(): Readout {
     return this.cachedReadout;
   }
+
+  dispose(): void {
+    this.stopSong();
+    for (const afloat of [...this.afloat.values()]) this.sink(afloat);
+    for (const idle of this.spare.values()) for (const each of idle) each.dispose();
+    this.river.dispose();
+    this.mirror.dispose();
+    super.dispose();
+  }
 }
 
-function createUniforms(touch: TouchUniforms) {
-  return {
-    uTime: { value: 0 },
-    uReveal: { value: 0 },
-    uDay: { value: 0 },
-    uScrub: { value: 0 },
-    uDayCount: { value: atlas.days.length },
-    uSpan: { value: SPAN },
-    uBaseline: { value: BASELINE },
-    uHeight: { value: MAX_HEIGHT },
-    uGuildColors: { value: guildColorArray() },
-    uGold: { value: color(PALETTE.gold) },
-    uEmber: { value: color(PALETTE.ember) },
-    uDusk: { value: color(PALETTE.dusk) },
-    uWine: { value: color(PALETTE.wine) },
-    ...touch,
-  };
+/** The boat's size, by the same rule every sculpture is sized by. */
+const HULL = (() => {
+  const b = beast('Barque');
+  if (!b) return 6;
+  return Math.max(b.hi[1], (b.hi[0] - b.lo[0]) * 0.78) * SCALE;
+})();
+
+/** What a day has to say for itself, where it has something. */
+const REMARKS: Record<number, string> = {
+  0: 'La première nuit : un petit-duc et un bihoreau.',
+  1: 'Le premier jour entier.',
+  4: 'La barque la plus pleine : 63 espèces.',
+  7: 'À 22 h 09, AU-05 entend sa dernière voix. Vingt espèces de ce jour n’étaient connues que de lui.',
+  8: 'AU-05 s’est tu : une lanterne de moins.',
+  9: 'À 9 h 08, ct47 se tait à son tour.',
+  10: 'Deux lanternes de moins, et pourtant AU-03 entend 29 espèces : dix de plus que le premier jour entier.',
+  12: 'À 7 h 07, AU-03 se tait.',
+  13: 'Un seul micro écoute encore. Six voix, toutes la nuit.',
+  14: 'Une seule voix, à 3 h 04.',
+  15: 'Une seule voix, à 18 h 10.',
+  16: 'Une dernière voix, à 3 h 32. Puis les cinq lanternes sont éteintes.',
+};
+
+/** What we would not know without some of the recorders. */
+function missing(dark: string[], lost: number): string {
+  if (dark.length === RECORDERS) return 'Sans les micros, nous ne saurions rien de ce jour.';
+  const without = `Sans ${dark.join(' + ')}`;
+  if (lost === 0) return `${without}, personne ne manquerait ce jour-là.`;
+  return lost === 1
+    ? `${without}, une espèce de ce jour serait restée inconnue.`
+    : `${without}, ${lost} espèces de ce jour seraient restées inconnues.`;
 }
 
-/** Centripetal-ish Catmull-Rom through a series, clamped at both ends. */
-function catmullRom(values: number[], position: number): number {
-  const i = Math.floor(position);
-  const t = position - i;
-  const at = (n: number) => values[clamp(n, 0, values.length - 1)];
-  const p0 = at(i - 1);
-  const p1 = at(i);
-  const p2 = at(i + 1);
-  const p3 = at(i + 2);
-  const t2 = t * t;
-  const t3 = t2 * t;
-  return (
-    0.5 *
-    (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
-  );
+function wrap(hour: number): number {
+  return ((hour % 24) + 24) % 24;
 }
 
-function hash(n: number): number {
-  const s = Math.sin(n * 91.7) * 43758.5453;
-  return s - Math.floor(s);
+function ramp(a: number, b: number, v: number): number {
+  const t = clamp((v - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
 }
-
-// ------------------------------------------------------------------ shaders --
-
-const PLAYHEAD = /* glsl */ `
-uniform float uDay;
-uniform float uDayCount;
-uniform float uSpan;
-
-/** Signed distance from the playhead, in days. Negative = already passed. */
-float daysFromPlayhead(float day){
-  return day - uDay;
-}
-
-/** Position along the ribbon, 0..1, expressed as a day index. */
-float dayAt(float t){
-  return t * (uDayCount - 1.0);
-}
-`;
-
-const RIBBON_VERTEX = /* glsl */ `
-uniform float uTime;
-uniform float uReveal;
-uniform float uBaseline;
-attribute float aHeight;
-attribute float aNight;
-varying vec2 vUv;
-varying float vHeight;
-varying float vNight;
-varying float vPlayhead;
-
-${SIMPLEX3}
-${EASING}
-${PLAYHEAD}
-${TOUCH_UNIFORMS}
-${RIPPLE_UNIFORMS}
-
-void main(){
-  vec3 pos = position;
-  vPlayhead = daysFromPlayhead(dayAt(uv.x));
-
-  // The crest ripples; the baseline stays put, so the strip reads as a surface.
-  float wave = snoise(vec3(uv.x * 6.0, uTime * 0.35, 0.0)) * 0.35 * uv.y;
-  pos.y += wave;
-  pos.z += snoise(vec3(uv.x * 4.0, uTime * 0.22, 3.1)) * 0.7 * uv.y;
-
-  pos += touchDisplace(pos, 5.0, 1.2);
-  float ripple = rippleField(pos, 9.0, 2.6, 1.6);
-  pos.y += ripple * 1.2 * uv.y;
-
-  // Draws on left to right as the chapter opens.
-  float draw = easeOutQuart(clamp(uReveal * 1.8 - uv.x * 0.8, 0.0, 1.0));
-  pos.y = mix(uBaseline, pos.y, draw);
-
-  vUv = uv;
-  vHeight = aHeight;
-  vNight = aNight;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
-}
-`;
-
-const RIBBON_FRAGMENT = /* glsl */ `
-uniform float uTime;
-uniform float uReveal;
-uniform float uScrub;
-uniform vec3 uGold;
-uniform vec3 uEmber;
-uniform vec3 uDusk;
-varying vec2 vUv;
-varying float vHeight;
-varying float vNight;
-varying float vPlayhead;
-
-${SIMPLEX3}
-
-void main(){
-  // Bright crest, dark body: the strip is lit from its own upper edge.
-  float crest = pow(vUv.y, 2.4);
-  float body = (1.0 - vUv.y) * 0.22;
-
-  // Flow, sampled against the direction of travel so it reads as current.
-  float flow = snoise(vec3(vUv.x * 9.0 - uTime * 0.32, vUv.y * 3.0, uTime * 0.1)) * 0.5 + 0.5;
-
-  // Caustics: two counter-running bands that pinch into bright filaments where
-  // they cross, the way light does on the surface of moving water.
-  float c1 = snoise(vec3(vUv.x * 22.0 - uTime * 0.7, vUv.y * 5.0, 0.0));
-  float c2 = snoise(vec3(vUv.x * 17.0 + uTime * 0.5, vUv.y * 4.0, 9.3));
-  float caustic = pow(max(1.0 - abs(c1 - c2), 0.0), 7.0) * 0.5;
-
-  vec3 tint = mix(uGold, uEmber, vUv.x * 0.7);
-  tint = mix(tint, uDusk * 1.5, vNight * 0.75);
-
-  // A bright band sits under the playhead and fades behind it.
-  float head = exp(-vPlayhead * vPlayhead * 3.0);
-  float passed = smoothstep(0.4, -0.6, vPlayhead);
-
-  float intensity = (crest * (0.60 + flow * 0.55 + caustic) + body) * (0.5 + passed * 0.5);
-  intensity += head * crest * 0.7;
-  intensity *= 0.55 + vHeight * 0.9;
-  intensity *= uReveal * (1.0 + uScrub * 0.35);
-
-  gl_FragColor = vec4(tint * intensity * 0.9, intensity * 0.9);
-}
-`;
-
-const EMBER_VERTEX = /* glsl */ `
-uniform float uTime;
-uniform float uReveal;
-uniform float uBaseline;
-uniform vec3 uGuildColors[6];
-attribute float aDay;
-attribute float aGuild;
-attribute float aSeed;
-attribute float aWeight;
-varying vec3 vColor;
-varying float vAlpha;
-
-${SIMPLEX3}
-${HASH}
-${EASING}
-${PLAYHEAD}
-${TOUCH_UNIFORMS}
-${POINT_SIZE}
-${RIPPLE_UNIFORMS}
-
-void main(){
-  vec3 pos = position;
-  float fromHead = daysFromPlayhead(aDay);
-
-  // Embers lift and drift once the playhead has gone past them, so the record
-  // leaves a rising trail behind the head rather than a static histogram.
-  float passed = smoothstep(0.6, -0.4, fromHead);
-  float age = max(-fromHead, 0.0);
-  float lift = passed * (0.5 + aSeed * 2.2) * min(age, 3.0);
-
-  pos.y += lift;
-  pos.x += sin(uTime * 0.5 + aSeed * 20.0) * lift * 0.16;
-  pos.z += cos(uTime * 0.41 + aSeed * 14.0) * lift * 0.2;
-  pos += vec3(snoise(vec3(pos.xy * 0.16, uTime * 0.14))) * (0.2 + lift * 0.14);
-
-  pos += touchDisplace(pos, 5.5, 2.0);
-  float ripple = rippleField(pos, 9.0, 2.6, 1.7);
-  pos.y += ripple * 1.6;
-
-  float reveal = easeOutQuart(clamp(uReveal * 1.9 - (position.x / uSpan + 0.5) * 0.85, 0.0, 1.0));
-  pos.y = mix(uBaseline, pos.y, reveal);
-
-  // At the head they burn gold; further back they cool to their guild colour and
-  // dim as they climb out of frame.
-  float head = exp(-fromHead * fromHead * 2.2);
-  vec3 guild = uGuildColors[int(aGuild)];
-  vColor = mix(guild * 0.85, mix(guild, vec3(1.0, 0.82, 0.5), 0.55) * 1.5, head);
-  vColor += vec3(0.4, 0.28, 0.12) * ripple + vec3(0.3) * touchGlow(pos, 5.5);
-
-  float faded = 1.0 - smoothstep(1.4, 3.0, age);
-  vAlpha = (0.16 + head * 0.55) * (0.35 + aWeight * 0.65) * reveal * mix(0.35, 1.0, faded);
-
-  vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-  gl_PointSize = pointSizeFor(0.075 + aWeight * 0.13 + head * 0.14 + ripple * 0.25, mv.z);
-  gl_Position = projectionMatrix * mv;
-}
-`;
-
-const EMBER_FRAGMENT = /* glsl */ `
-varying vec3 vColor;
-varying float vAlpha;
-${SPRITE}
-
-void main(){
-  float a = spriteAlpha(gl_PointCoord, 0.82) * vAlpha;
-  if (a < 0.004) discard;
-  gl_FragColor = vec4(vColor * a * 0.45, a);
-}
-`;

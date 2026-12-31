@@ -10,6 +10,7 @@
  */
 import { Clay, clamp, noise3, smooth, V } from './sculpt.mjs';
 import { BIRD_POSE, BIRDS } from './birds.mjs';
+import { barque } from './boat.mjs';
 import { RARE, RARE_POSE } from './rare.mjs';
 import {
   bird,
@@ -1943,6 +1944,7 @@ export const POSE = {
   'Meles meles': { yaw: -0.72 },
   'Sus scrofa': { yaw: -0.5 },
   'Piège photo': { yaw: -0.9, dabs: 2600 },
+  Barque: { yaw: 0, dabs: 12000 },
   ...BIRD_POSE,
   ...RARE_POSE,
 };
@@ -1985,4 +1987,6 @@ export const SPECIES = {
   'Lanius collurio · au sol': () => shrike(ON_FOOT),
   'Erithacus rubecula · au sol': () => robin(ON_FOOT),
   'Piège photo': trap,
+  // What the days go by in, in Chapter IV.
+  Barque: barque,
 };

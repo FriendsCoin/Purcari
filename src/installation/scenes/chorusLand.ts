@@ -13,8 +13,10 @@ import {
   WebGLRenderTarget,
 } from 'three';
 import type { DataTexture, PerspectiveCamera } from 'three';
+import { RIPPLE_UNIFORMS } from '../engine/glsl';
 import { clamp } from './ChapterBase';
 import { SKY_NOISE, skyAt, UNDER_TYPE } from './callSky';
+import type { Mirror } from './mirror';
 
 /**
  * The estate as the opening sees it: from among the vines, looking out over
@@ -117,15 +119,36 @@ const SUMMER_LOW = new Color().setRGB(0.2, 0.36, 0.52);
  * The opening hurries through the middle of the day and paints it as a haze. A
  * chapter that stops there wants the thing itself: a deep sky, clouds with sun
  * on them, light in the leaves. Called after `setHour`, which it adds to.
+ *
+ * `from` is the share of the day it waits after sunrise, and ends before sunset:
+ * a chapter that lingers there keeps the low sun's own gold by a longer wait.
  */
-export function summer(u: LandUniforms, hour: number): void {
+export function summer(u: LandUniforms, hour: number, from = 0.03): void {
   const day = (hour - SUNRISE.hour) / (SUNSET.hour - SUNRISE.hour);
-  const x = clamp((Math.min(day, 1 - day) - 0.03) / 0.17, 0, 1);
+  const x = clamp((Math.min(day, 1 - day) - from) / 0.17, 0, 1);
   const high = x * x * (3 - 2 * x);
   u.uSummer.value = high;
   for (const side of [0, 1]) {
     u.uHigh.value[side].lerp(SUMMER_HIGH, high * 0.85);
     u.uLow.value[side].lerp(SUMMER_LOW, high * 0.8);
+  }
+}
+
+const GOLD_HIGH = new Color().setRGB(0.085, 0.085, 0.24);
+const GOLD_LOW = new Color().setRGB(0.74, 0.3, 0.085);
+
+/**
+ * The hour after sunrise and the two before sunset, when the light lies flat and
+ * everything it touches is gold. Called last, for a chapter that stops in them.
+ */
+export function gild(u: LandUniforms, hour: number): void {
+  const day = (hour - SUNRISE.hour) / (SUNSET.hour - SUNRISE.hour);
+  const edge = Math.min(day, 1 - day);
+  const x = clamp((edge + 0.01) / 0.07, 0, 1) * clamp((0.24 - edge) / 0.12, 0, 1);
+  const gold = x * x * (3 - 2 * x);
+  for (const side of [0, 1]) {
+    u.uHigh.value[side].lerp(GOLD_HIGH, gold * 0.75);
+    u.uLow.value[side].lerp(GOLD_LOW, gold * 0.72);
   }
 }
 
@@ -166,19 +189,27 @@ export function aim(u: LandUniforms, camera: PerspectiveCamera): void {
  * is how much of its light it keeps there, and can be turned as it plays.
  *
  * `road` cuts a way through the vines: see `Road`, which draws the map of it.
+ * With `water` the way is a river instead, and the sky is in it, and the boats:
+ * see `River` and `Mirror`.
  */
 export function createLand(
   uniforms: LandUniforms,
   scale = 1,
   lit = { value: 1 },
-  road?: { map: DataTexture; scale: [number, number, number] }
+  road?: { map: DataTexture; scale: [number, number, number] },
+  water?: Mirror
 ): Mesh {
   const land = wholeScreen(
     new ShaderMaterial({
       uniforms: road
-        ? { ...uniforms, tRoad: { value: road.map }, uRoad: { value: road.scale } }
+        ? {
+            ...uniforms,
+            ...water?.uniforms,
+            tRoad: { value: road.map },
+            uRoad: { value: road.scale },
+          }
         : uniforms,
-      defines: road ? { ROAD: '' } : {},
+      defines: road ? { [water ? 'RIVER' : 'ROAD']: '', WAY: '' } : {},
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       depthTest: false,
@@ -213,6 +244,7 @@ export function createLand(
       Math.max(1, Math.round(size.x * scale)),
       Math.max(1, Math.round(size.y * scale))
     );
+    water?.catch(renderer, camera as PerspectiveCamera);
     renderer.setRenderTarget(canvas);
     renderer.render(studio, camera);
     renderer.setRenderTarget(frame);
@@ -258,6 +290,67 @@ void main(){
 `;
 
 const n = (value: number): string => value.toFixed(4);
+
+/**
+ * The river's own weather, for the painting of it and for whatever is laid over
+ * the painting. `uDrift` is how far the water has gone by.
+ */
+export const WAVES = /* glsl */ `
+uniform float uDrift;
+uniform sampler2D tMirror;
+uniform vec4 uWakes[4];
+${RIPPLE_UNIFORMS}
+/** Which way \`ring\` slopes, from one look at it instead of three. */
+vec2 slope(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  vec2 d = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+  float a = hash21(i), b = hash21(i + vec2(1.0, 0.0));
+  float c = hash21(i + vec2(0.0, 1.0)), e = hash21(i + 1.0);
+  float k = a - b - c + e;
+  return d * vec2(b - a + k * u.y, c - a + k * u.x);
+}
+/** Which way the water leans here. Far off the waves are too small to be seen. */
+vec2 waves(vec2 ground, float reach){
+  vec2 q = ground - vec2(0.86, 0.5) * uDrift;
+  vec2 a = q * vec2(0.42, 0.62) + vec2(uTime * 0.05, uTime * 0.21) + 40.0;
+  vec2 b = q * vec2(1.5, 2.3) + vec2(-uTime * 0.17, uTime * 0.34) + 90.0;
+  vec2 lean = slope(a) * 0.066 + slope(b) * 0.054;
+  // Close by there is a finer grain on it, which breaks the sun into sparks.
+  float near = smoothstep(34.0, 9.0, reach);
+  if (near > 0.0) {
+    vec2 c = vec2(q.x + q.y * 0.42, q.y - q.x * 0.21) * vec2(4.3, 7.4) + vec2(uTime * 0.4, -uTime * 0.7) + 150.0;
+    lean += slope(c) * 0.105 * near;
+  }
+  lean /= 1.0 + reach * 0.055;
+  // A boat pushes two long folds of water out behind its bow, and laps a little
+  // even when it lies still.
+  for (int i = 0; i < 4; i++) {
+    vec4 b = uWakes[i];
+    vec2 d = ground - b.xy;
+    vec2 ahead = vec2(cos(b.z), -sin(b.z));
+    vec2 beside = vec2(sin(b.z), cos(b.z));
+    float behind = 3.6 - dot(d, ahead);
+    float across = dot(d, beside);
+    if (behind < 0.0 || behind > 26.0) continue;
+    float arm = 0.35 + behind * 0.31;
+    float wide = 0.13 + behind * 0.035;
+    float fold = (abs(across) - arm) / wide;
+    lean += beside * sign(across) * fold * exp(-fold * fold) * exp(-behind * 0.10) * b.w * 0.55;
+  }
+  // And a finger sends out rings.
+  for (int i = 0; i < MAX_RIPPLES; i++) {
+    if (i >= uRippleCount) break;
+    vec4 r = uRipples[i];
+    if (r.w > 5.0) continue;
+    vec2 d = ground - r.xz;
+    float far = max(1e-3, length(d));
+    float front = (far - r.w * 1.7) / 0.42;
+    lean += d / far * sin(front * 5.0) * exp(-front * front) * exp(-r.w * 0.75) * 0.5;
+  }
+  return lean;
+}
+`;
 
 const FRAGMENT = /* glsl */ `
 uniform float uTime;
@@ -316,7 +409,10 @@ vec2 house(vec2 p, float soft){
   return vec2(solid, lit);
 }
 
-#ifdef ROAD
+#ifdef RIVER
+${WAVES}
+#endif
+#ifdef WAY
 uniform sampler2D tRoad;
 uniform float uRoad[3];
 /** x: how high a vine may stand here; y: how near the middle of the road. */
@@ -332,7 +428,7 @@ float vine(vec3 w){
   float r = dot(w.xz, ALONG);
   float row = mod(floor(a), WRAP);
   float y = (w.y + uEye) / VINE;
-#ifdef ROAD
+#ifdef WAY
   float grown = road(w.xz).x;
   if (grown < 0.42) return 1.0;
   y /= grown;
@@ -347,25 +443,52 @@ float vine(vec3 w){
 
 void main(){
   vec3 dir = normalize(uAhead + uRight * vScreen.x * uHalf[0] + uUp * vScreen.y * uHalf[1]);
+#ifdef RIVER
+  // Where there is water one looks into the sky: the same ray, thrown up again.
+  float wet = 0.0;
+  float out_ = 0.0;
+  vec2 pool = vec2(0.0);
+  vec2 tilt = vec2(0.0);
+  vec3 look = dir;
+  if (look.y < -0.002) {
+    pool = look.xz * uEye / -look.y;
+    float reach = length(pool);
+    out_ = (road(pool).y - 0.5) * 16.0 + (ring(pool * 0.9 + 30.0, 512.0) - 0.5) * 0.9;
+    wet = step(0.0, out_);
+    if (wet > 0.5) {
+      tilt = waves(pool, reach);
+      dir = reflect(look, normalize(vec3(tilt.x, 1.0, tilt.y)));
+      dir.y = max(abs(dir.y), 0.0025);
+      dir = normalize(dir);
+    }
+  }
+#endif
   float az = atan(dir.x, -dir.z);
   float el = asin(clamp(dir.y, -1.0, 1.0));
   float side = smoothstep(-0.62, 0.62, az);
   vec3 low = mix(uLow[0], uLow[1], side);
   vec3 high = mix(uHigh[0], uHigh[1], side);
 
+  float toSun = acos(clamp(dot(dir, uSun), -1.0, 1.0));
+  vec3 mist = low * 0.62 + uSunLight * exp(-toSun * 3.0) * 0.16;
+  // A pixel's own size, in radians: every edge below is softened by one.
+  float px = fwidth(el) * 0.9 + 0.0004;
+  float drift = uTime * 0.045;
+  vec3 c = vec3(0.0);
+
+  // The field hides all of this from a little under the horizon down.
+  if (dir.y > -0.012) {
   // -- air ------------------------------------------------------------------
   float up = pow(max(0.0, sin(max(el, 0.0))), 0.62);
-  vec3 c = mix(low, high, clamp(up * 1.30, 0.0, 1.0));
+  c = mix(low, high, clamp(up * 1.30, 0.0, 1.0));
   vec2 s = vec2(az * 11.0 + 40.0, el * 34.0);
   float stroke = ring(s, 512.0) * 0.6 + ring(vec2(az * 31.0 + 90.0, el * 120.0), 512.0) * 0.4;
   c *= 0.80 + 0.42 * stroke;
-  float drift = uTime * 0.045;
   float cloud = ring(vec2(az * 3.6 + 60.0 + drift, el * 15.0), 512.0) * 0.55
               + ring(vec2(az * 9.5 + 130.0 + drift * 2.0, el * 41.0 + 3.0), 512.0) * 0.30
               + ring(vec2(az * 24.0 + 210.0 + drift * 2.6, el * 110.0), 512.0) * 0.15;
   cloud = smoothstep(0.50, 0.74, cloud) * smoothstep(0.03, 0.14, el) * smoothstep(0.95, 0.30, el);
   cloud *= mix(1.0, smoothstep(0.40, 0.17, el), uSummer * 0.85);
-  float toSun = acos(clamp(dot(dir, uSun), -1.0, 1.0));
   // Lit from below while the sun is on the horizon, which is when it matters.
   vec3 under = low * 0.95 + uSunLight * (exp(-toSun * 2.6) * 0.55 + 0.13 * uSummer * (0.25 + 1.10 * stroke));
   c = mix(c, mix(c * 0.72, under, smoothstep(0.62, 0.05, el)), cloud * 0.68);
@@ -376,6 +499,7 @@ void main(){
   float low_ = mix(0.35, 1.0, smoothstep(0.55, 0.05, uSun.y));
   c += uSunLight * (exp(-toSun * 7.5) * 0.30 + exp(-toSun * 1.9) * 0.10) * low_;
   c += uSunLight * vec3(1.0, 0.86, 0.60) * disc * 0.85;
+  if (uNight > 0.004) {
   float far = acos(clamp(dot(dir, uMoon), -1.0, 1.0));
   float face = smoothstep(0.036, 0.033, far) * uNight;
   float seas = ring(vec2(az * 66.0 + 80.0, el * 66.0), 512.0) * 0.6 + ring(vec2(az * 140.0 + 9.0, el * 140.0), 512.0) * 0.4;
@@ -388,12 +512,10 @@ void main(){
   float star = step(0.92, h) * smoothstep(0.13, 0.02, length(off));
   star *= 0.55 + 0.45 * sin(uTime * (0.8 + h * 2.0) + h * 80.0);
   c += vec3(0.62, 0.70, 0.95) * star * uNight * (1.0 - cloud) * (1.0 - face) * 0.7 * (0.35 + h);
+  }
 
   // -- hills ----------------------------------------------------------------
-  // A pixel's own size, in radians: every edge below is softened by one.
-  float px = fwidth(el) * 0.9 + 0.0004;
   float slide = 0.05 * sin(uTime * 0.021);
-  vec3 mist = low * 0.62 + uSunLight * exp(-toSun * 3.0) * 0.16;
   float a1 = az + slide * 0.4;
   float r1 = 0.052 + 0.020 * sin(a1 * 3.1 + 1.0) + 0.010 * sin(a1 * 7.3 + 0.4)
            + ring(vec2(a1 * 42.0 + 200.0, 1.0), 512.0) * 0.004;
@@ -427,6 +549,7 @@ void main(){
   c += vec3(1.0, 0.60, 0.22) * home.y * lamps * 0.95;
   c += vec3(1.0, 0.55, 0.20) * exp(-dot(p - vec2(0.1, 0.3), p - vec2(0.1, 0.3)) * 0.9) * 0.05 * lamps;
   c = mix(c, near * (0.80 + 0.3 * stroke), smoothstep(r2 + px, r2 - px, el));
+  }
 
   // -- vines ----------------------------------------------------------------
   if (dir.y < -0.002) {
@@ -461,7 +584,7 @@ void main(){
     }
     vec3 w = dir * struck;
     float tall = clamp((w.y + uEye) / VINE, 0.0, 1.0);
-#ifdef ROAD
+#ifdef WAY
     tall = clamp(tall / max(0.42, road(w.xz).x), 0.0, 1.0);
 #endif
     vec2 bed = vec2(dot(w.xz, ALONG), dot(w.xz, ACROSS) + uPassed);
@@ -477,7 +600,7 @@ void main(){
     // Too far off to be rows: the field's own average.
     vec3 field = mix(soil, vec3(0.010, 0.026, 0.017) + warm * 0.13, 0.55);
     land = mix(land, field, smoothstep(0.28, 0.75, wide));
-#ifdef ROAD
+#ifdef WAY
     // The verge is grass, let grow; the road is the pale earth of the hill,
     // worn into two tracks, and by night it is the lightest thing on the ground.
     vec2 way = road(flat_);
@@ -497,6 +620,7 @@ void main(){
     bloom *= smoothstep(0.58, 0.68, ring(flat_ * 0.7 + 70.0, 512.0)) * smoothstep(15.0, 6.0, reach) * smoothstep(3.0, 5.2, reach);
     grass = mix(grass, vec3(0.42, 0.035, 0.045) * (0.22 + 1.9 * dot(low, vec3(0.33)) + uSunLight.r * 0.7), bloom * 0.8);
     land = mix(land, grass, max(smoothstep(0.98, 0.60, way.x), 0.62 * seen) * (1.0 - hit));
+#ifdef ROAD
     float edge_ = (1.0 - way.y) * 3.0 + (tuft - 0.5) * 0.55 * seen;
     float track = exp(-pow((edge_ - 0.52) / 0.17, 2.0));
     float crown = exp(-pow(edge_ / 0.22, 2.0));
@@ -505,10 +629,52 @@ void main(){
     dust *= 1.0 - 0.26 * track * seen;
     dust = mix(dust, grass * 1.25, crown * 0.5 * seen * smoothstep(0.35, 0.7, tuft));
     land = mix(land, dust, smoothstep(1.12, 0.80, edge_) * (1.0 - hit));
+#else
+    // Reeds at the water's edge, and the wet foot of the bank under them.
+    float reed = ring(vec2(flat_.x * 6.0 + 20.0, flat_.y * 0.9 + 50.0), 512.0);
+    float brink = exp(-max(0.0, -out_) * 1.1);
+    land = mix(land, grass * mix(0.45, 1.7, reed) + warm * vec3(0.10, 0.10, 0.03) * reed, brink * (1.0 - hit));
+    land *= 1.0 - 0.6 * exp(-max(0.0, -out_) * 7.0);
+#endif
 #endif
     land = mix(land, mist * 0.55, 1.0 - exp(-max(0.0, reach - 9.0) * 0.026));
     c = mix(c, land, smoothstep(-0.002, -0.010, dir.y));
   }
+#ifdef RIVER
+  if (wet > 0.5) {
+    float reach = length(pool);
+    // The far bank stands on its head in the water before the sky does.
+    vec2 on = dir.xz / max(1e-3, length(dir.xz));
+    float rise = dir.y / max(1e-3, length(dir.xz));
+    float bank = 0.0;
+    for (int i = 0; i < 5; i++) {
+      float t = 1.4 + float(i) * float(i) * 1.7;
+      vec2 there = pool + on * t;
+      float land_ = (0.5 - road(there).y) * 16.0;
+      bank = max(bank, smoothstep(0.0, 1.0, land_) * smoothstep(0.25, -0.25, t * rise - 0.25 - 1.05 * road(there).x));
+    }
+    vec3 green = vec3(0.006, 0.013, 0.010) + mix(vec3(0.02, 0.05, 0.03), low, 0.55) * vec3(0.10, 0.13, 0.08) + uSunLight * vec3(0.03, 0.04, 0.012);
+    c = mix(c, green, bank * 0.9);
+    // Steeply down one sees into it, and it is deep.
+    float glance = pow(1.0 + look.y, 2.2);
+    vec3 deep = vec3(0.004, 0.012, 0.016) + low * vec3(0.05, 0.09, 0.10) + uSunLight * vec3(0.004, 0.012, 0.010);
+    c = mix(deep, c * vec3(0.86, 0.93, 0.95), mix(0.34, 0.96, glance));
+    // The brush goes along the water, whatever is in it.
+    vec2 q = pool - vec2(0.86, 0.5) * uDrift;
+    float wash = ring(vec2(q.x * 0.5 + 200.0, q.y * 2.6 + 70.0), 512.0) * 0.6 + ring(vec2(q.x * 1.6 + 20.0, q.y * 7.0 + 90.0), 512.0) * 0.4;
+    c *= mix(1.0, 0.72 + 0.56 * wash, smoothstep(46.0, 8.0, reach));
+    // Who floats on it. Three looks, one under another, as a brush would drag it.
+    vec2 at = vScreen * 0.5 + 0.5 + tilt * vec2(0.10, 0.16) / (1.0 + reach * 0.05);
+    vec4 afloat = texture2D(tMirror, at) * 0.5
+                + texture2D(tMirror, at + vec2(tilt.x * 0.02, -0.007)) * 0.3
+                + texture2D(tMirror, at + vec2(-tilt.y * 0.02, -0.016)) * 0.2;
+    float shows = mix(0.62, 0.92, glance);
+    c = c * (1.0 - min(1.0, afloat.a) * shows) + afloat.rgb * shows * vec3(0.80, 0.88, 0.92);
+    // Shade under the bank, and a thread of light where it is wet.
+    c *= 1.0 - 0.55 * exp(-out_ * 1.6);
+    c += low * 0.16 * exp(-pow((out_ - 0.22) / 0.10, 2.0)) * smoothstep(40.0, 10.0, reach);
+  }
+#endif
   // Morning lies in the hollow between the vines and the hills.
   c = mix(c, mist * 0.95, exp(-pow((el + 0.012) / 0.020, 2.0)) * 0.34 * (0.6 + 0.6 * ring(vec2(az * 7.0 + 30.0 + drift * 1.5, el * 40.0), 512.0)));
 
