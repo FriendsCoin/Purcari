@@ -25,7 +25,7 @@ npm run build:page       # the piece alone as a folder of files, for a web host
 ```
 
 `build:standalone` writes `dist-standalone/purcari-living-archive.html`, about
-16 MB with code, fonts, data and images inlined. It opens from `file://`
+31 MB with code, fonts, data and images inlined. It opens from `file://`
 and makes no network requests, which is what you want on a gallery machine. For
 unattended use add `?kiosk` to skip the entrance; `?q=low` or `?q=min` lowers the
 rendering quality.
@@ -53,7 +53,7 @@ without its words, 1200×630, with the château inside the middle square that so
 | 6   | Лето          | night       | A record standing in the lake, one groove wound out from its middle a turn a day for 80 days, each in the colours of its own sky (midnight at the top) and glowing where the records crowd (log scale), with the real phases of the moon down the midnight side. The moon in the sky can be dragged round its phases: the nights it stood like that stay lit on the record, eyes open on the far shore (a pair for every frame the cameras took in the dark of those nights), and the caption counts them |
 | 7   | Хор           | night       | 115 bird species in solid glass on a lake, a core in the colours of the hours cased in clear, seated by kind of voice: as tall as the species was heard often, as wide at each height as it sang at that hour (03:00 at the foot, the next night at the crown). The animals listen from the reeds                                                                                                                                                                                                         |
 | 8   | Арфа          | night       | Rank abundance as a harp: a fluted column, a gilt neck that runs down the abundance curve, and a string for each of the 126 species, as long as its records are many and as thick, the small hours at the water and the evening on top. The 62 species recorded five times or fewer hang in the scroll at the neck's end. Whoever sings shakes the string, and the name stands over it for as long                                                                                                        |
-| 9   | Красная книга | 03:42       | A book open over the lake with a page for each of the 21 species that a red list names, most endangered first: a wax seal with the category, how many pairs are left as marks to be counted, and the hours it was here. The bird stands up off the plate as a paper cut-out, and the leaves turn under the hand                                                                                                                                                                                           |
+| 9   | Красная книга | 03:42       | One animal at a time out of the 21 species that a red list names, most endangered first, alive over the night lake as 120 000 strokes of light. A lantern under the hand lights it and its shadow falls on itself; it turns its head after the flame. On the water burns a light for every pair left in the country, four for the eagle owl and six hundred for the stork, with a dead one for each that was there before. Asked for the next, it goes to sparks and that one gathers out of them         |
 | 10  | Мера          | 06:05       | Sunrise, seen against the light: the sun stands in the empty half of a glass, on the wine. A wine glass for each of the ten stations, from the river up the slope, filled to the Shannon index of its own records: what the cameras saw is red, what the microphones heard is gold, a layer of liquid to a species, and each lays a streak of its colour on the water. Two stations sent nothing and stand empty. The voices leave in wedges, one species to each                                         |
 
 Neighbouring scenes are joined by a passage of their own, each a single shot
@@ -86,7 +86,9 @@ the result contradicts itself.
   number and hour, since the review's figures carry no record ids.
 - **Red lists.** `red.ts` holds the standing of 21 species, each with the list and page it was
   read from: the Red Book of Moldova (2015) first, then the global IUCN list, then the European
-  one (2021). Numbers of pairs are the book's and may have changed since. A species recorded
+  one (2021). Numbers of pairs are the book's and may have changed since. A light on the water is
+  one of them, the upper number where the book gives a range; where nobody has counted in Moldova,
+  a hundred stand for the Europe of 1980 and the share it has lost since is out. A species recorded
   once or twice by the microphones alone is marked as a find to be confirmed, and those already
   listed as doubtful are left out.
 - **Zones.** On _Карта_ vineyards, houses and roads are the map's; what lies between them comes
@@ -131,9 +133,12 @@ does the same, coarser, for the twenty kilometres around it.
 - Relief: Terrain Tiles (Mapzen, AWS Open Data), exaggerated 3×
 - Vineyards, buildings, roads, water: © OpenStreetMap contributors, ODbL
 
-- Plates of _Красная книга_ (`assets/plates`): hand-coloured lithographs by J. G. Keulemans from
-  H. E. Dresser, _A History of the Birds of Europe_ (1871–1881), and the wildcat by A. Thorburn
-  from _British Mammals_ (1920), scanned by the Internet Archive; public domain
+- Animals of _Красная книга_ (`assets/clouds`): made by neural networks after public-domain plates,
+  hand-coloured lithographs by J. G. Keulemans from H. E. Dresser, _A History of the Birds of
+  Europe_ (1871–1881), and the wildcat by A. Thorburn from _British Mammals_ (1920). Pose and
+  plumage are the plate's, the side it does not show is the model's guess: an image of the species,
+  not a record of it. The body is a Gaussian cloud by [Idol](https://huggingface.co/speridlabs/idol)
+  (Apache 2.0); `scripts/bake/clouds.py` tells how each came about
 - Red lists: [Red Book of the Republic of Moldova, 3rd ed.](https://gbni.usm.md/wp-content/uploads/2023/05/Cartea_Rosie_2015.pdf)
   (2015), [European Red List of Birds](https://www.birdlife.org/wp-content/uploads/2022/05/BirdLife-European-Red-List-of-Birds-2021.pdf.pdf)
   (BirdLife International, 2021), [IUCN Red List](https://www.iucnredlist.org), and trends since
@@ -219,7 +224,8 @@ picked by eye from the sonograms; names in `<work>/skip.json` are passed over.
 | Sweep over the choir         | Conduct it in «Хор»: singers answer, louder higher up                                              |
 | Strum the harp               | Species answer one by one in «Арфа»                                                                |
 | Click a piece of ground      | Its zone rises in «Карта» and says who was recorded near it                                        |
-| Click a page                 | The leaf turns in «Красная книга»; swipe, or `[` `]`; the picture opens its species                |
+| Carry the lantern            | It lights the animal of «Красная книга»; drag to walk round it, click to open its species          |
+| `[` `]`, a swipe on a phone  | The next animal of «Красная книга» gathers out of the sparks of the last                           |
 | Point at a glass             | Read that station in «Мера»; click to ring it and hear a bird                                      |
 | Swipe up or down             | Next scene, the one before; on a touch screen                                                      |
 | Tip the phone                | Look round, and the wine in «Мера» sways                                                           |
@@ -235,7 +241,7 @@ taken along is answered by every scene in its own way: its lanterns in «Ста�
 «Сутки» folded to its own day (petals as long as it sang in each hour, stamens where it was
 photographed), its days on the record, its layer in the glasses of «Мера», its singer and its
 string on the lake, with the camera coming up to both, the zones that hear it on the map and its
-page in the Red Book.
+body in the Red Book.
 
 ### Code
 

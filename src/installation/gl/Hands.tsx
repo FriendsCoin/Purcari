@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Vector3, type PerspectiveCamera, type Vector4 } from 'three';
 import type { Act } from '../acts';
-import { bookUnder } from '../bookModel';
+import { animalUnder } from '../rareModel';
 import type { Archive } from '../data';
 import {
   cellar,
@@ -408,9 +408,7 @@ export function Hands(props: Props) {
         }
         if (now.act.key === 'red') {
           const e = redOf(archive)[controls.current.page];
-          const part = e && bookUnder(see.current(p.x, p.y), e.sci);
-          if (part === 'picture') opens = `species:${e.species.id}`;
-          else if (part) now.onLeaf(part === 'next' ? 1 : -1);
+          if (e && animalUnder(see.current(p.x, p.y), e.sci)) opens = `species:${e.species.id}`;
         }
         if (now.act.key === 'index') {
           const glass = glassAt(see.current(p.x, p.y), places);
@@ -458,11 +456,14 @@ export function Hands(props: Props) {
         const p = local(e);
         const way = flick(p.x - down.x, p.y - down.y, e.timeStamp - down.since);
         if (way && e.pointerType !== 'mouse') latest.current.onFlick(way);
-        else if (latest.current.act.key === 'red') {
-          // Drawn to the left the page goes over to the left.
+        else if (latest.current.act.key === 'red' && e.pointerType !== 'mouse') {
+          // A quick stroke across sends for the next animal; a slow one walks round this one.
           const across = p.x - down.x;
-          if (Math.abs(across) > 44 && Math.abs(across) > 1.5 * Math.abs(p.y - down.y))
+          const quick = e.timeStamp - down.since < 420;
+          if (quick && Math.abs(across) > 44 && Math.abs(across) > 1.5 * Math.abs(p.y - down.y)) {
+            h.yaw = down.yaw;
             latest.current.onLeaf(across < 0 ? 1 : -1);
+          }
         }
       }
       down = null;
@@ -615,7 +616,7 @@ export function Hands(props: Props) {
     }
     if (free && act.key === 'red') {
       const e = redOf(archive)[controls.current.page];
-      if (e && bookUnder(sight(p.x, p.y), e.sci)) under = 'pointer';
+      if (e && animalUnder(sight(p.x, p.y), e.sci)) under = 'pointer';
     }
     const place = free && act.key === 'map' ? chart.current(p.x, p.y) : null;
     controls.current.zoneOver = place && place.station < 0 ? place.zone : -1;

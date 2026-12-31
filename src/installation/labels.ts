@@ -29,13 +29,12 @@ import {
   singerHeight,
   stringHeight,
   stringPeg,
-  SWARM,
   tailAt,
 } from './layouts';
-import { BOOK, SEAL, fromBook, onPicture, pageRise } from './bookModel';
+import { fireNear, firesOf, lifeOf, onAnimal } from './rareModel';
 import { GLASS, levelOf } from './glassModel';
 import { traceOf } from './held';
-import { redOf } from './red';
+import { leftOf, redOf } from './red';
 import { PLINTH, ZONES, heartOf } from './zones';
 
 export type Side = 'right' | 'left' | 'above' | 'centre';
@@ -205,38 +204,39 @@ function map(a: Archive): Label[] {
   return [...own.slice(0, 5), ...zones, ...own.slice(5), bar];
 }
 
-/** Three things to ask of the book: who is on the page, what the seal says, what glows round it. */
+/** What to ask: who it is, how many are left, and how grave it all is. */
 function red(a: Archive, page: number, tall: boolean): Label[] {
   const all = redOf(a);
-  const { species } = all[page] ?? all[0];
-  const spark = (18.5 / 24) * Math.PI * 2;
-  const seal = SEAL.s - SEAL.r * 1.25;
+  const e = all[page] ?? all[0];
+  const { species } = e;
+  const { head, ask } = lifeOf(species.sci);
+  const fires = firesOf(e);
+  const side = head[0] < 0 ? -1 : 1;
   const pins: Label[] = [
     {
-      id: 'picture',
-      at: onPicture(species.sci, 0.9, 0.1) ?? [BOOK.middle, BOOK.y + 4, BOOK.z],
+      id: 'who',
+      at: onAnimal(species.sci, ...(ask ?? ([head[0] + 0.1 * side, head[1] + 0.09] as const))),
       text: 'Кто это',
       opens: `species:${species.id}`,
     },
-    {
-      id: 'seal',
-      at: fromBook([-seal, pageRise(seal) + 0.2, SEAL.z + SEAL.r * 0.9]),
-      text: '',
-      spoken: 'Печать',
-      opens: 'seal',
-    },
-    {
-      id: 'sparks',
-      at: [
-        Math.sin(spark) * SWARM.from,
-        SWARM.y + 1.2 * Math.sin(spark * 3 + 1),
-        SWARM.z - Math.cos(spark) * SWARM.from * SWARM.flat,
-      ],
-      text: 'Искры',
-      opens: 'sparks',
-    },
   ];
-  // On a phone held upright they are all behind the book or under the words.
+  if (fires)
+    pins.push({
+      id: 'fires',
+      at: fireNear(fires, tall ? [-6.5, 10.4] : [9.4, 2.6]),
+      text:
+        fires.of === 'share'
+          ? `Осталось ${e.fell ? 'не больше ' : ''}${fires.lit} из 100`
+          : `В стране ${leftOf(e)}`,
+      opens: `fires:${species.id}`,
+    });
+  pins.push({
+    id: 'grave',
+    at: onAnimal(species.sci, -0.2 * side, 0.03),
+    text: '',
+    spoken: 'Насколько всё серьёзно',
+    opens: 'grave',
+  });
   return tall ? pins.slice(0, 2) : pins;
 }
 

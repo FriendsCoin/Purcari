@@ -1,13 +1,26 @@
-import { existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { inflateSync } from 'node:zlib';
 import payload from '../../../public/installation.json';
 import landscape from '../../../public/landscape.json';
-import { BOOK, bookUnder, fromBook, onPicture, plateOf, toBook } from '../bookModel';
 import { widen, type Landscape, type Payload } from '../data';
 import { heldLine, traceOf } from '../held';
 import { layoutRed, makeContext } from '../layouts';
+import {
+  SLOTS,
+  animalUnder,
+  burning,
+  fireNear,
+  firesOf,
+  lifeOf,
+  nameOf,
+  onAnimal,
+  slotAt,
+} from '../rareModel';
 import { CATEGORY, RED, leftOf, redNoteOf, redOf, warning } from '../red';
 import { ACTS, shotOf } from '../acts';
+import { labelsFor } from '../labels';
+import { storyOf } from '../stories';
 
 const archive = widen(payload as unknown as Payload, landscape as unknown as Landscape);
 const book = redOf(archive);
@@ -51,47 +64,87 @@ describe('the red book', () => {
     expect(book.find(e => e.sci === 'Bubo bubo')?.sure).toBe(true);
   });
 
-  it('has a plate for each', () => {
+  it('has a body for each, light enough for a phone and as wide as it is said to be', () => {
     for (const e of book) {
-      const plate = plateOf(e.sci);
-      expect(plate).not.toBeNull();
-      if (!plate) continue;
-      expect(existsSync(join(__dirname, '../assets/plates', `${plate.name}.webp`))).toBe(true);
-      expect(plate.width).toBeLessThanOrEqual(BOOK.room[0] + 1e-6);
-      expect(plate.height).toBeLessThanOrEqual(BOOK.room[1] + 1e-6);
+      const heads = ['', '-more'].map(part => {
+        const file = join(__dirname, '../assets/clouds', `${nameOf(e.sci)}${part}.bin`);
+        const packed = readFileSync(file);
+        expect(packed.length).toBeLessThan(900 * 1024);
+        const raw = inflateSync(packed);
+        const count = raw.readUInt32LE(0);
+        // The head, and eighteen planes of bytes.
+        expect(raw.length).toBe(36 + count * 17);
+        return { count, box: [0, 1, 2, 3, 4, 5].map(k => raw.readFloatLE(4 + k * 4)) };
+      });
+      expect(heads.map(h => h.count)).toEqual([48000, 72000]);
+      expect(heads[0].box).toEqual(heads[1].box);
+      const [x0, y0, , x1, y1] = heads[0].box;
+      const { tall, wide } = lifeOf(e.sci);
+      expect(Math.abs(wide / tall / ((x1 - x0) / (y1 - y0)) - 1)).toBeLessThan(0.12);
+      expect(wide).toBeLessThan(18.5);
     }
   });
 
-  it('answers a hand: the picture, and a page to either side', () => {
-    const at = toBook(fromBook([3, 2, 1]));
-    [3, 2, 1].forEach((v, k) => expect(at[k]).toBeCloseTo(v, 6));
+  it('is there for the hand, and nowhere but where it stands', () => {
     const act = ACTS.find(a => a.key === 'red');
     if (!act) throw new Error('no act');
-    const { eye } = shotOf(act, 1440, 810);
-    const look = (to: [number, number, number] | null) => {
-      if (!to) throw new Error('nowhere');
-      const d = to.map((v, k) => v - eye[k]);
-      return {
-        from: { x: eye[0], y: eye[1], z: eye[2] },
-        along: { x: d[0], y: d[1], z: d[2] },
+    for (const [w, h] of [
+      [1440, 810],
+      [390, 844],
+    ]) {
+      const { eye } = shotOf(act, w, h);
+      const look = (to: [number, number, number]) => {
+        const d = to.map((v, k) => v - eye[k]);
+        return {
+          from: { x: eye[0], y: eye[1], z: eye[2] },
+          along: { x: d[0], y: d[1], z: d[2] },
+        };
       };
-    };
-    for (const e of book) {
-      expect(bookUnder(look(onPicture(e.sci, 0.5, 0.5)), e.sci)).toBe('picture');
-      expect(bookUnder(look(fromBook([-8, 0.9, 0])), e.sci)).toBe('back');
-      expect(bookUnder(look(fromBook([15.5, 0.9, 9.8])), e.sci)).toBe('next');
-      expect(bookUnder(look([-40, 0, 0]), e.sci)).toBeNull();
+      for (const { sci } of book) {
+        expect(animalUnder(look(onAnimal(sci, 0, 0.5)), sci)).toBe(true);
+        expect(animalUnder(look(onAnimal(sci, 0.8, 0.5)), sci)).toBe(false);
+        expect(animalUnder(look(onAnimal(sci, 0, 1.2)), sci)).toBe(false);
+        expect(animalUnder(look([0, 0, 20]), sci)).toBe(false);
+      }
     }
   });
 
-  it('has a spark for each record of its species, and only those in the ring', () => {
-    const { position } = layoutRed(makeContext(archive));
-    const own = new Set(book.map(e => e.species.id));
-    for (let i = 0; i < archive.count; i += 1) {
-      const r = Math.hypot(position[i * 3], position[i * 3 + 2]);
-      if (own.has(archive.sp[i])) expect(r).toBeLessThan(45);
-      else expect(r).toBeGreaterThan(50);
+  it('burns a light for every pair that is left, and one that is out for those that were', () => {
+    for (const e of book) {
+      const fires = firesOf(e);
+      // Where nobody has a number the water stays dark.
+      expect(fires === null).toBe(['Calidris alpina', 'Coturnix coturnix'].includes(e.sci));
+      if (!fires) continue;
+      const state = burning(fires);
+      expect(state).toHaveLength(SLOTS);
+      expect(state.filter(v => v === 2)).toHaveLength(fires.lit);
+      expect(state.filter(v => v === 1)).toHaveLength(fires.out);
+      if (e.left) expect(fires.lit).toBe(e.left.to);
+      else expect(fires.lit + fires.out).toBe(100);
+      // The word on the water stands by one that burns.
+      const [x, , z] = fireNear(fires, [15, 9]);
+      const slot = Array.from({ length: SLOTS }, (_, i) => i).find(i => {
+        const [sx, sz] = slotAt(i);
+        return sx === x && sz === z;
+      });
+      expect(state[slot ?? -1]).toBe(2);
     }
+  });
+
+  it('asks about each of them in the scene, and every question has an answer', () => {
+    book.forEach((_, n) => {
+      const pins = labelsFor(archive, 'red', -1, false, n);
+      expect(pins.length).toBeGreaterThan(1);
+      for (const pin of pins) if (pin.opens) expect(storyOf(archive, pin.opens)).not.toBeNull();
+    });
+  });
+
+  it('leaves the records far out on the water, beyond the lights', () => {
+    const { position } = layoutRed(makeContext(archive));
+    const [x, z] = slotAt(SLOTS - 1);
+    for (let i = 0; i < archive.count; i += 1)
+      expect(Math.hypot(position[i * 3], position[i * 3 + 2])).toBeGreaterThan(85);
+    expect(Math.hypot(x, z)).toBeGreaterThan(80);
   });
 
   it('speaks of any species that is in hand', () => {

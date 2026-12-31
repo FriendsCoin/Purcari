@@ -17,6 +17,7 @@ import {
 } from './data';
 import { GLASS } from './glassModel';
 import { cellar, choirSeats, singerHeight, stringHeight, tailAt } from './layouts';
+import { firesOf } from './rareModel';
 import { CATEGORY, leftOf, redNoteOf, redOf, warning, type Category } from './red';
 import { INK, hourColor } from './theme';
 
@@ -262,13 +263,12 @@ const summerOf = (a: Archive, pick: 'audio' | 'camera'): Beam[] => {
 const GRAVE: Record<Category, number> = { CR: 1, EN: 0.8, VU: 0.55, NT: 0.34 };
 
 const TOLD: Record<string, (a: Archive, key: string) => Story> = {
-  seal: (a, key) => {
+  grave: (a, key) => {
     const red = redOf(a);
     const how = (cat: Category) => red.filter(e => e.cat === cat).length;
     return {
       key,
-      name: 'Печать',
-      also: 'Насколько всё серьёзно',
+      name: 'Насколько всё серьёзно',
       left: true,
       pale: true,
       tell: `CR — на грани исчезновения: ${kinds(how('CR'))}. EN — под угрозой: ${how('EN')}. VU — уязвимый: ${how('VU')}. NT — близок к уязвимому: ${how('NT')}.`,
@@ -277,19 +277,6 @@ const TOLD: Record<string, (a: Archive, key: string) => Story> = {
         tone: tones.wax,
         says: `${e.species.ru}: ${CATEGORY[e.cat]}${e.left ? `, ${leftOf(e)}` : ''}`,
       })),
-    };
-  },
-  sparks: (a, key) => {
-    const own = new Set(redOf(a).map(e => e.species.id));
-    const t = tally(a, i => own.has(a.sp[i]));
-    return {
-      key,
-      name: 'Искры',
-      left: true,
-      pale: true,
-      tell: `Каждая искра — запись вида из этой книги, всего ${nf.format(sum(t.heard) + sum(t.seen))}. Они кружат по часам суток: полночь за книгой, полдень перед ней.`,
-      beams: dayOf(t.heard, t.seen),
-      hours: true,
     };
   },
   house: (a, key) => ({
@@ -467,6 +454,33 @@ function ofMoon(a: Archive, day: number, key: string): Story {
   };
 }
 
+/** The lights on the water round a protected species: what one of them stands for. */
+function ofFires(a: Archive, id: number, key: string): Story | null {
+  const e = redNoteOf(a, id);
+  const fires = e && firesOf(e);
+  if (!e || !fires) return null;
+  const counted = redOf(a).filter(o => o.left);
+  const most = Math.max(...counted.map(o => o.left?.to ?? 0));
+  const gone = fires.out ? ' Погасшие — те, кого уже нет.' : '';
+  const tell =
+    fires.of === 'share'
+      ? `Сколько их в Молдове, никто не считал. Поэтому огоньков сто, это вся Европа ${e.fell ? 'до спада' : '1980 года'}: горят ${fires.lit}, погасли ${e.fell ? 'не меньше ' : ''}${fires.out}.`
+      : `Каждый огонёк — ${fires.of === 'pairs' ? 'одна пара, которая живёт' : 'один зверь, который живёт'} в стране. Красная книга Молдовы насчитала ${leftOf(e)}${e.left?.once ? `, ${e.left.once}` : ''}.${gone}`;
+  return {
+    key,
+    name: 'Огоньки на воде',
+    also: e.species.ru,
+    left: true,
+    pale: true,
+    tell,
+    beams: counted.map(o => ({
+      size: Math.sqrt((o.left?.to ?? 0) / most),
+      tone: o === e ? tones.lamp : tones.ember,
+      says: `${o.species.ru}: ${leftOf(o)}`,
+    })),
+  };
+}
+
 /** Reads a key such as `species:12`, `record:554`, or the name of a one-off story. */
 export function storyOf(a: Archive, key: string): Story | null {
   const story = read(a, key);
@@ -480,6 +494,7 @@ function read(a: Archive, key: string): Story | null {
   if (what === 'species' && a.species[n]) return ofSpecies(a, n, key);
   if (what === 'record' && n < a.count) return ofRecord(a, n, key);
   if (what === 'station' && a.stations[n]) return ofStation(a, n, key);
+  if (what === 'fires') return ofFires(a, n, key);
   if (what === 'glass' && a.stations[n]) return ofGlass(a, n, key);
   if (what === 'moon' && n < a.meta.days) return ofMoon(a, n, key);
   return null;

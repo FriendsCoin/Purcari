@@ -84,8 +84,8 @@ import { Chart } from './gl/Chart';
 import threshold from './ui/threshold.html?raw';
 
 const ACT_SECONDS = 22;
-/** The show gives a page of the Red Book this long. */
-const LEAF_SECONDS = 7.2;
+/** The show gives an animal of the Red Book this long. */
+const BEAST_SECONDS = 7.2;
 /** When in that time a point of the scene is open. */
 const SHOWS = [7, 18];
 /** Quiet time before the show takes over again; longer with something open. */
@@ -239,8 +239,8 @@ function Words({
   zone?: number;
   /** Asks about a zone, or no longer. */
   onZone?: (zone: number) => void;
-  /** The page the Red Book is open at, and whether the words here are all there is to read. */
-  leaf?: { entry: RedEntry; alone: boolean };
+  /** Who of the Red Book stands in the scene. */
+  leaf?: RedEntry;
   /** Turns it: on (1) or back (-1). */
   onLeaf?: (way: -1 | 1) => void;
   /** The moon in the hand: the scene then speaks of the nights it stood like that. */
@@ -321,35 +321,32 @@ function Words({
       )}
       {page && (
         <p className="caption__held caption__page">
-          {page.alone && (
-            <span>
-              {page.entry.species.ru} <em>{page.entry.sci}</em>
-            </span>
-          )}
+          <span>
+            {page.species.ru} <em>{page.sci}</em>
+          </span>
           <span className="caption__turn">
             <button
               type="button"
               onClick={() => onLeaf?.(-1)}
               disabled={leaving}
-              aria-label="Предыдущая страница"
-              title="Предыдущая страница  [ "
+              aria-label="Предыдущий вид"
+              title="Предыдущий вид  [ "
             >
               ‹
             </button>
             <small>
-              {page.entry.n + 1} из {redOf(archive).length}
+              {page.n + 1} из {redOf(archive).length}
             </small>
             <button
               type="button"
               onClick={() => onLeaf?.(1)}
               disabled={leaving}
-              aria-label="Следующая страница"
-              title="Следующая страница  ] "
+              aria-label="Следующий вид"
+              title="Следующий вид  ] "
             >
               ›
             </button>
           </span>
-          {!page.alone && <span className="caption__said">{page.entry.species.ru}</span>}
         </p>
       )}
       <p className="caption__line" aria-live={lunar ? 'polite' : undefined}>
@@ -359,8 +356,8 @@ function Words({
             ? heldLine(archive, trace, act.key)
             : asked >= 0
               ? zoneLine(archive, asked)
-              : page?.alone
-                ? `${warning(page.entry)} ${page.entry.tell}`
+              : page
+                ? `${warning(page)} ${page.tell}`
                 : act.line(archive)}
       </p>
       {act.key === 'map' && !enter && (
@@ -397,8 +394,8 @@ function Words({
               ? heldFigures(archive, trace)
               : asked >= 0
                 ? zoneFigures(archive, asked)
-                : page?.alone
-                  ? heldFigures(archive, traceOf(archive, page.entry.species.id))
+                : page
+                  ? heldFigures(archive, traceOf(archive, page.species.id))
                   : act.figures(archive)
           ).map(([n, what], i) => (
             <div key={lunar ? i : what}>
@@ -969,20 +966,20 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     [archive, chant]
   );
 
-  /** Turns the Red Book over by a page, and whoever is on it answers. */
+  /** Asks the Red Book for its next animal, and that one answers. */
   const leafOver = useCallback(
     (way: -1 | 1) => {
       const next = (live.current.page + way + red.length) % red.length;
       setOpen(null);
       setHeld(-1);
       setPage(next);
-      scape.current?.leaf(way);
+      scape.current?.scatter(way);
       const { species } = red[next];
       if (species.voice !== 'none')
         globalThis.setTimeout(() => {
           const s = live.current;
           if (s.page === next && ACTS[s.index].key === 'red') chant(species.id);
-        }, 2100);
+        }, 2600);
     },
     [chant, red]
   );
@@ -1363,9 +1360,9 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       }
       if (guided.current && (dwell.current > SHOWS[1] || (!running && quiet > IDLE))) setOpen(null);
       if (s.open === null && dwell.current > SHOWS[1]) guided.current = false;
-      // The book is leafed through while it is shown.
+      // One animal gives way to another while the book is shown.
       if (running && arrived && key === 'red' && s.held < 0) {
-        const due = Math.floor(dwell.current / LEAF_SECONDS);
+        const due = Math.floor(dwell.current / BEAST_SECONDS);
         if (due > leafed.current && dwell.current < ACT_SECONDS - 3) leafOver(1);
         leafed.current = due;
       } else leafed.current = 0;
@@ -1685,6 +1682,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           act={act.key}
           controls={controls}
           flight={flight}
+          ripples={ripples}
           fine={quality.samples > 2}
         />
         <ParticleField
@@ -1992,7 +1990,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
             archive={archive}
             enter={left.started ? undefined : begin}
             trace={trace}
-            leaf={{ entry, alone: tall }}
+            leaf={entry}
             leaving
           />
         </div>
@@ -2013,7 +2011,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           onStep={stepHeld}
           zone={zone}
           onZone={i => openAt(`zone:${i}`)}
-          leaf={{ entry, alone: tall }}
+          leaf={entry}
           onLeaf={leafOver}
           onMoon={by =>
             takeMoon(by === null ? null : (moon ?? Math.round(world.phase * 16) / 16) + by / 16)

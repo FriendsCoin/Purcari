@@ -306,7 +306,7 @@ export const ACTS: Act[] = [
     key: 'red',
     title: 'Красная книга',
     line: a =>
-      `Здесь записали ${plural(redOf(a).length, 'вид', 'вида', 'видов')} из охранных списков Молдовы, Европы и мира. Листайте: каждый встаёт со своей страницы. Искры вокруг книги — его записи по часам.`,
+      `Здесь записали ${plural(redOf(a).length, 'вид', 'вида', 'видов')} из охранных списков Молдовы, Европы и мира. Огоньки на воде — те, кто ещё остался в стране.`,
     figures: a => {
       const all = redOf(a);
       return [
@@ -317,12 +317,12 @@ export const ACTS: Act[] = [
     },
     hour: 3.7,
     stage: 'lake',
-    shot: { eye: [0, 25, 50], at: [0, 9.2, -1], fov: 36 },
-    // Upright there is room for one page: the one the picture stands on.
-    tall: { eye: [9, 25, 47], at: [8.8, 9, -1], fov: 40 },
-    shift: [0.15, 0.02],
-    sway: 0.035,
-    reach: [0.3, 0.16],
+    shot: { eye: [4, 8.5, 46], at: [0, 7.6, 0], fov: 30 },
+    tall: { eye: [2.4, 7.9, 47], at: [0, 5.5, 0], fov: 36 },
+    shift: [0.17, 0.02],
+    sway: 0.05,
+    // It can be walked round, very nearly.
+    reach: [1.25, 0.12],
     creature: 0,
     drift: 0.45,
     skyGain: 1,

@@ -644,35 +644,52 @@ export class Soundscape {
     }, 5200);
   }
 
-  /** A heavy page goes over: it is lifted, sweeps through the air and lies down. */
-  leaf(way: number) {
-    const t = this.ctx.currentTime + 0.36;
+  /** One goes to sparks and off on the wind, the next gathers out of them. */
+  scatter(way: number) {
+    const t = this.ctx.currentTime + 0.02;
     const p = this.ctx.createStereoPanner();
-    p.pan.setValueAtTime(0.4 * way, t);
-    p.pan.linearRampToValueAtTime(-0.4 * way, t + 1);
+    p.pan.setValueAtTime(0, t);
+    p.pan.linearRampToValueAtTime(-0.6 * way, t + 1);
+    p.pan.linearRampToValueAtTime(0.5 * way, t + 1.15);
+    p.pan.linearRampToValueAtTime(0, t + 3);
     p.connect(this.dry);
-    for (const [hz, wide, from, long, level] of [
-      [3400, 0.7, 0, 0.3, 0.035],
-      [1500, 0.5, 0.12, 0.8, 0.05],
-      [2600, 0.9, 0.86, 0.34, 0.06],
+    for (const [from, to, at, long, level] of [
+      [900, 5600, 0, 1.35, 0.04],
+      [420, 1500, 0.05, 1, 0.045],
+      [5200, 640, 0.95, 1.9, 0.034],
+      [240, 330, 1.3, 1.9, 0.07],
     ]) {
       const src = this.ctx.createBufferSource();
       src.buffer = this.noise;
       src.loop = true;
       const band = this.ctx.createBiquadFilter();
       band.type = 'bandpass';
-      band.frequency.setValueAtTime(hz, t + from);
-      band.frequency.linearRampToValueAtTime(hz * 0.7, t + from + long);
-      band.Q.value = wide;
+      band.Q.value = 1.1;
+      band.frequency.setValueAtTime(from, t + at);
+      band.frequency.exponentialRampToValueAtTime(to, t + at + long);
       const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0, t + from);
-      g.gain.linearRampToValueAtTime(level, t + from + long * 0.35);
-      g.gain.exponentialRampToValueAtTime(0.0002, t + from + long);
+      g.gain.setValueAtTime(0, t + at);
+      g.gain.linearRampToValueAtTime(level, t + at + long * 0.3);
+      g.gain.exponentialRampToValueAtTime(0.0002, t + at + long);
       src.connect(band).connect(g).connect(p);
-      src.start(t + from, from);
-      src.stop(t + from + long + 0.05);
+      src.start(t + at, at);
+      src.stop(t + at + long + 0.05);
     }
-    globalThis.setTimeout(() => p.disconnect(), 3000);
+    // The sparks themselves: tiny, high, ever fewer, then ever more.
+    for (let i = 0; i < 22; i += 1) {
+      const away = i < 12;
+      const at = away ? 0.1 + 1.1 * (i / 12) ** 1.6 : 1.1 + 1.5 * ((i - 11) / 11) ** 0.6;
+      const o = this.ctx.createOscillator();
+      o.frequency.value = 2300 + 4200 * ((i * 0.618) % 1);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0, t + at);
+      g.gain.linearRampToValueAtTime(0.0035 + 0.003 * ((i * 0.37) % 1), t + at + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.16);
+      o.connect(g).connect(p);
+      o.start(t + at);
+      o.stop(t + at + 0.18);
+    }
+    globalThis.setTimeout(() => p.disconnect(), 3600);
   }
 
   /** Has these ready before they are called on, one after another so nothing stutters. */

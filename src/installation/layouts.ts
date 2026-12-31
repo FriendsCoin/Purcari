@@ -909,43 +909,25 @@ export function layoutTail(ctx: LayoutContext): Layout {
 
 // ------------------------------------------------------------------ red book
 
-/** The ring of fireflies round the book: its middle, and how wide it is. */
-export const SWARM = { y: 5.4, z: -1, from: 24.5, flat: 0.86 };
-
 /**
- * Every record of a protected species is a spark in a ring about the book, at the hour it
- * was made: midnight behind the book, noon before it. All the others lie far out on the
- * water, too faint to count.
+ * The scene belongs to the animals. The records lie far out on the water as they fell, at
+ * the hour they were made, too faint to be taken for the lights that are counted there.
  */
 export function layoutRed(ctx: LayoutContext): Layout {
   const { archive } = ctx;
   const out = start(ctx, 0.3);
   const own = new Set(redOf(archive).map(e => e.species.id));
   const rnd = mulberry32(2015);
-  const lit = new Color(INK.amber);
   const c = new Color();
   for (let i = 0; i < archive.count; i += 1) {
-    const s = archive.species[archive.sp[i]];
     const a = (archive.minute[i] / 1440) * TAU;
-    if (!own.has(s.id)) {
-      const r = 58 + 26 * Math.sqrt(rnd());
-      put(out, i, Math.sin(a) * r, 0.25, SWARM.z - Math.cos(a) * r);
-      out.size[i] = 0.12;
-      c.fromArray(out.color, i * 3)
-        .multiplyScalar(0.22)
-        .toArray(out.color, i * 3);
-      continue;
-    }
-    // Where many are heard at once the ring is thick.
-    const off = gauss(rnd) * 1.5;
-    const r = SWARM.from + 3 * rnd() ** 2 + Math.abs(off) * 0.8;
-    const y = SWARM.y + off * 1.2 + 1.2 * Math.sin(a * 3 + 1);
-    put(out, i, Math.sin(a) * r, Math.max(0.8, y), SWARM.z - Math.cos(a) * r * SWARM.flat);
+    const mine = own.has(archive.species[archive.sp[i]].id);
+    const r = 90 + 40 * Math.sqrt(rnd());
+    put(out, i, Math.sin(a) * r, 0.25, -Math.cos(a) * r);
+    out.size[i] = mine ? 0.16 : 0.11;
     c.fromArray(out.color, i * 3)
-      .lerp(lit, 0.55)
+      .multiplyScalar(mine ? 0.34 : 0.2)
       .toArray(out.color, i * 3);
-    // One record is one spark, and is not to be lost among a thousand.
-    out.size[i] = s.count < 4 ? 0.85 : s.count < 60 ? 0.5 : 0.32;
   }
   return out;
 }

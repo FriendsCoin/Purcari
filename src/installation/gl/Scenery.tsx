@@ -14,6 +14,7 @@ import {
   MeshBasicMaterial,
   RingGeometry,
   type PerspectiveCamera,
+  type Vector4,
 } from 'three';
 import type { ActKey } from '../acts';
 import type { Archive } from '../data';
@@ -23,7 +24,6 @@ import { INK } from '../theme';
 import type { Stage, World } from '../world';
 import type { FieldControls } from './ParticleField';
 import type { Flight } from './Director';
-import { buildCodex } from './codex';
 import { buildDial } from './dial';
 import { buildGlasses } from './glass';
 import { STANDS } from './routes';
@@ -31,6 +31,7 @@ import { buildEyes } from './eyes';
 import { buildHarp } from './harp';
 import { callUniforms, lightPools } from './calls';
 import { buildLanterns } from './lanterns';
+import { buildRare } from './rare';
 import { buildSingers } from './singers';
 import { swellTexture } from '../voices';
 import { buildSpiral } from './spiral';
@@ -76,6 +77,7 @@ export function Scenery({
   world,
   controls,
   flight,
+  ripples,
   fine,
 }: {
   archive: Archive;
@@ -83,6 +85,7 @@ export function Scenery({
   act: ActKey;
   controls: React.MutableRefObject<FieldControls>;
   flight: React.MutableRefObject<Flight>;
+  ripples: React.MutableRefObject<Vector4[]>;
   /** Enough GPU for the longer ray walks through the glass. */
   fine: boolean;
 }) {
@@ -115,8 +118,8 @@ export function Scenery({
     const row = piece(harp.group, 'lake', 'tail');
     const cups = piece(glasses.group, 'lake', 'index');
     const choir = piece(singers.group, 'lake', 'choir');
-    const codex = buildCodex(archive, world, fine);
-    const book = piece(codex.group, 'lake', 'red');
+    const rare = buildRare(archive, world, fine);
+    const animals = piece(rare.group, 'lake', 'red');
     // One species in hand is the same choice for everything that stands in the scenes.
     const only = new Choice();
     for (const u of [strung.uniforms, spiral.uniforms, glasses.uniforms]) u.uOnly.value = only;
@@ -124,7 +127,7 @@ export function Scenery({
       only,
       /** The species whose days, hours and layers these pieces are marked with. */
       marked: { species: -1, flower: -1 },
-      pieces: [marks, lamps, round, thread, watch, choir, row, book, cups],
+      pieces: [marks, lamps, round, thread, watch, choir, row, animals, cups],
       eyes,
       watch,
       choir,
@@ -133,8 +136,8 @@ export function Scenery({
       lamps,
       row,
       harp,
-      codex,
-      book,
+      rare,
+      animals,
       marks,
       round,
       thread,
@@ -159,7 +162,7 @@ export function Scenery({
       set.spiral.dispose();
       set.glasses.dispose();
       set.singers.dispose();
-      set.codex.dispose();
+      set.rare.dispose();
     },
     [set]
   );
@@ -246,7 +249,14 @@ export function Scenery({
     harp.uTime.value = world.time;
     harp.uOnly.value.follow(c.species, delta);
 
-    if (set.book.group.visible) set.codex.step(delta, c.page, set.book.level);
+    if (set.animals.group.visible)
+      set.rare.step(delta, {
+        page: c.page,
+        level: set.animals.level,
+        gaze: c.gaze,
+        camera: camera as PerspectiveCamera,
+        ripples: ripples.current,
+      });
 
     const choir = set.singers.uniforms;
     choir.uLevel.value = set.choir.level;

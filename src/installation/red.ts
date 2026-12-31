@@ -25,8 +25,10 @@ export interface RedNote {
   eu?: Category;
   /** Change over Europe since 1980, per cent. */
   trend?: number;
+  /** What the European list says is gone, per cent, where the scheme has no figure. */
+  fell?: number;
   /** How many are left in the country, by the Red Book: pairs, or animals. */
-  left?: { from: number; to: number; of: 'pairs' | 'animals'; once?: string };
+  left?: { from: number; to: number; of: 'pairs' | 'animals'; once?: string; was?: number };
   /** What the book says of it that its numbers do not. */
   tell: string;
 }
@@ -36,7 +38,7 @@ export const RED: RedNote[] = [
   {
     sci: 'Bubo bubo',
     md: { cat: 'CR', page: 322 },
-    left: { from: 3, to: 4, of: 'pairs', once: 'в 1960-х было\u00a030–40' },
+    left: { from: 3, to: 4, of: 'pairs', once: 'в 1960-х было\u00a030–40', was: 40 },
     tell: 'Гнездится на скалах и склонах, где его никто не тревожит.',
   },
   {
@@ -92,7 +94,7 @@ export const RED: RedNote[] = [
   {
     sci: 'Zapornia parva',
     md: { cat: 'VU', page: 310 },
-    left: { from: 80, to: 150, of: 'pairs', once: 'в начале века было 150–200' },
+    left: { from: 80, to: 150, of: 'pairs', once: 'в начале века было 150–200', was: 200 },
     tell: 'Живёт в залитых водой зарослях. Книга отмечает резкий спад.',
   },
   {
@@ -111,7 +113,7 @@ export const RED: RedNote[] = [
     sci: 'Ciconia ciconia',
     md: { cat: 'VU', page: 276 },
     trend: 92,
-    left: { from: 400, to: 600, of: 'pairs', once: 'в 1980-х было 800–900' },
+    left: { from: 400, to: 600, of: 'pairs', once: 'в 1980-х было 800–900', was: 900 },
     tell: 'В Европе аистов прибавилось, в Молдове стало меньше.',
   },
   {
@@ -135,6 +137,7 @@ export const RED: RedNote[] = [
   {
     sci: 'Corvus frugilegus',
     eu: 'VU',
+    fell: 30,
     tell: 'Европа потеряла больше 30\u00a0% грачей. Главная причина — преследование.',
   },
   {
@@ -161,7 +164,7 @@ export const RED: RedNote[] = [
 ];
 
 export interface RedEntry extends RedNote {
-  /** Its page in the book of the scene, from 0. */
+  /** Its turn in the scene, from 0. */
   n: number;
   species: Species;
   /** The gravest word any of the lists has for it. */

@@ -275,7 +275,7 @@ export function StudyWords({
           </button>
           {entry && (
             <button type="button" onClick={onBook}>
-              В Красную книгу
+              К Красной книге
             </button>
           )}
           <button type="button" className="is-quiet" onClick={frame === 3 ? onShots : onNotes}>
