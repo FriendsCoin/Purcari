@@ -68,7 +68,7 @@ interface Props {
   focus: React.MutableRefObject<Focus>;
   /** Where the species in hand stands in this scene: the camera turns to have it in view. */
   toward: React.MutableRefObject<Focus>;
-  /** How much nearer the camera stands to the summer's record while it is still small, 0–1. */
+  /** How much nearer the camera stands to the summer's record while it is being poured, 0–1. */
   nearer: React.MutableRefObject<number>;
   /** Hour to light the world by while an act plays through the day, or null. */
   hourOverride: React.MutableRefObject<number | null>;
@@ -152,7 +152,7 @@ export function Director({
     const portrait = MathUtils.clamp(1.25 - size.width / size.height, 0, 0.8);
     out.look.set(at[0], at[1], at[2]);
     s.v.set(eye[0] - at[0], eye[1] - at[1], eye[2] - at[2]);
-    // It backs away as the record grows, so there is something to see from the first turn.
+    // It backs away a little as the record fills.
     const by = calm || target.key !== 'season' ? 0 : nearer.current;
     const r = s.v.length() * (1 + portrait * 0.55) * (1 - by);
     const h = handle.current;

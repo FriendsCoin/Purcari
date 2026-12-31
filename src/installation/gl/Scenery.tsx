@@ -91,7 +91,7 @@ export function Scenery({
 }) {
   const set = useMemo(() => {
     const dial = buildDial(archive);
-    const spiral = buildSpiral(archive);
+    const spiral = buildSpiral(archive, fine);
     const harp = buildHarp(archive, world, controls.current.chant, swellTexture(archive), fine);
     const glasses = buildGlasses(archive, world, fine);
     const singers = buildSingers(

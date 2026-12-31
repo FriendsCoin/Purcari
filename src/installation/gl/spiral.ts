@@ -7,34 +7,34 @@
 
 import {
   AdditiveBlending,
-  BackSide,
   BufferAttribute,
   BufferGeometry,
   CircleGeometry,
   Color,
+  CustomBlending,
   DataTexture,
   DataUtils,
-  FrontSide,
   Group,
   HalfFloatType,
   LinearFilter,
   Mesh,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
   Points,
   RGBAFormat,
   RedFormat,
   RepeatWrapping,
   ShaderMaterial,
   Vector2,
-  Vector3,
   Vector4,
 } from 'three';
 import type { Archive } from '../data';
-import { SEASON, moonAt, moons, seasonAt, tip } from '../layouts';
+import { SEASON, moonAt, moons, tip } from '../layouts';
 import { LAKE_PHASE, SAME, SYNODIC, fullAt } from '../moon';
-import { reliefOf } from '../relief';
 import { skyAt } from '../world';
 import { sizeToTarget } from './points';
 import { Choice } from './choice';
+import { PLATE, ROOM, faceOf, lipsOf } from './plate';
 import { needleAt } from './touch';
 
 /** Sunrise and sunset of the day `skyAt` is tuned to, minutes. */
@@ -99,50 +99,19 @@ function lampTexture(archive: Archive) {
   return t;
 }
 
-/** The thread, wound out from the middle over the relief of the records. */
-function whorl(archive: Archive) {
-  const { days } = archive.meta;
-  const AROUND = 288;
-  const PER_DAY = 2;
-  const relief = reliefOf(archive);
-  const lift = (u: number, day: number) => relief.at(u * 1440, day + u) * SEASON.swell;
-  const p = (u: number, day: number) =>
-    new Vector3(...seasonAt(archive, u * 1440, day, lift(u, day)));
-  const pos: number[] = [];
-  const nor: number[] = [];
-  const at: number[] = [];
-  const index: number[] = [];
-  const rows = days * PER_DAY;
-  const e = 1 / 144;
-  for (let j = 0; j <= rows; j += 1) {
-    // Half a turn's width on either side of the first and the last thread.
-    const day = j / PER_DAY - 0.5;
-    for (let i = 0; i <= AROUND; i += 1) {
-      const u = i / AROUND;
-      p(u, day).toArray(pos, pos.length);
-      const round = p(u + e, day).sub(p(u - e, day));
-      const out = p(u, day + 0.5).sub(p(u, day - 0.5));
-      round.cross(out).normalize().toArray(nor, nor.length);
-      at.push(u, day, lift(u, day) / SEASON.swell);
-      if (i < AROUND && j < rows) {
-        const k = j * (AROUND + 1) + i;
-        index.push(k, k + 1, k + AROUND + 1, k + 1, k + AROUND + 2, k + AROUND + 1);
-      }
-    }
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
-  g.setAttribute('aAt', new BufferAttribute(new Float32Array(at), 3));
-  g.setIndex(index);
-  return g;
+/** Where one month gives way to the next, days from the first. */
+function gaps(archive: Archive) {
+  const first = Date.parse(`${archive.meta.firstDay}T00:00:00Z`);
+  const out: number[] = [];
+  for (let d = 1; d < archive.meta.days; d += 1)
+    if (new Date(first + d * 864e5).getUTCDate() === 1) out.push(d - 0.5);
+  return out;
 }
 
-export function buildSpiral(archive: Archive) {
+export function buildSpiral(archive: Archive, fine: boolean) {
   const group = new Group();
   const sky = skyTexture(archive);
   const lamp = lampTexture(archive);
-  const geometry = whorl(archive);
   const { days } = archive.meta;
   const mine = new DataTexture(new Uint8Array(24 * days), 24, days, RedFormat);
   mine.minFilter = LinearFilter;
@@ -169,124 +138,258 @@ export function buildSpiral(archive: Archive) {
     /** The voice the needle last let out: seconds ago, and whether it was a photograph. */
     uVoice: { value: new Vector2(99, 0) },
   };
-  const side = (which: typeof FrontSide | typeof BackSide) => {
-    const mesh = new Mesh(
-      geometry,
-      new ShaderMaterial({
-        side: which,
-        transparent: true,
-        depthWrite: which === FrontSide,
-        uniforms,
-        defines: which === BackSide ? { UNDER: '' } : {},
-        vertexShader: /* glsl */ `
-          attribute vec3 aAt;
-          uniform float uTime, uDays;
-          varying vec3 vAt, vN, vW;
-          void main(){
-            vAt = aAt;
-            vec3 p = position;
-            // It breathes: a slow swell runs outward through it, widest at the rim.
-            float r = 6.0 + 31.0 * aAt.y / uDays;
-            p += normal * 0.34 * sin(r * 0.2 - uTime * 0.55 + aAt.x * 12.56637) * smoothstep(8.0, 37.0, r);
-            vN = normal;
-            vec4 w = modelMatrix * vec4(p, 1.0);
-            vW = w.xyz;
-            gl_Position = projectionMatrix * viewMatrix * w;
-          }`,
-        fragmentShader: /* glsl */ `
-          uniform sampler2D uSky, uLamp, uMine;
-          uniform vec2 uPoint, uOnly, uNeedle;
-          uniform float uLevel, uDays, uHead, uTime;
-          uniform vec2 uSound;
-          uniform vec4 uMoon;
-          varying vec3 vAt, vN, vW;
-          void main(){
-            float s = vAt.y, day = floor(s + 0.5);
-            float passed = s + vAt.x;
-            if (passed > uHead) discard;
-            vec3 c = texture2D(uSky, vec2(vAt.x, (day + 0.5) / uDays)).rgb;
-            float l = dot(c, vec3(0.3, 0.55, 0.15));
-            // Between blue and flame the sky passes through grey; here it passes through gold.
-            float top = max(c.r, max(c.g, c.b));
-            float chroma = (top - min(c.r, min(c.g, c.b))) / max(top, 1e-4);
-            c = mix(c * vec3(1.22, 0.9, 0.56), c, smoothstep(0.12, 0.5, chroma));
-            c = max(mix(vec3(l), c, 1.65), 0.0);
-            float lamp = texture2D(uLamp, vec2(0.5, (day + 0.5) / uDays)).r;
-            // One thread a day; the threads run together before they could shimmer.
-            float w = fwidth(s);
-            float blur = smoothstep(0.18, 0.42, w);
-            float ply = 0.5 + 0.5 * cos(6.28318 * s);
-            float body = mix(smoothstep(0.16 - w * 0.5, 0.36 + w * 0.5, ply), 0.72, blur);
-            float round1 = mix(sqrt(max(ply, 0.0)), 0.66, blur);
-            vec3 n = normalize(vN), v = normalize(cameraPosition - vW);
-            float facing = abs(dot(n, v));
-            float high = vAt.z;
-            float r = 6.0 + 31.0 * max(passed, 0.0) / uDays;
-            // Light goes round in it as in a galaxy: two arms, turning. The hours do not.
-            float arm = 0.5 + 0.5 * cos(12.56637 * vAt.x - 7.0 * log(r) - uTime * 0.16);
-            float heard = step(uSound.x, day) * step(day, uSound.y);
-            float fresh = exp(-max(uHead - passed, 0.0) * 0.9) * step(uHead, uDays);
-            float point = uPoint.y * step(abs(day - uPoint.x), 0.25);
-            #ifdef UNDER
-              vec3 lit = c * (0.22 + 0.5 * lamp * lamp) * (0.5 + 0.5 * round1);
-            #else
-              vec3 lit = c * (0.16 + 0.34 * round1 * round1) * (0.62 + 0.75 * arm);
-              // The hills are lit from within: where something was recorded, it glows.
-              lit += (c * 1.2 + vec3(0.22, 0.1, 0.03)) * high * high * (0.25 + 0.75 * round1) * 0.66;
-              // A groove throws light back in a fan across the record, and the fan goes
-              // round as the lamp does: the record plays, and its hours stay where they are.
-              vec3 along = dFdx(vW) * dFdy(s) - dFdy(vW) * dFdx(s);
-              along /= max(length(along), 1e-9);
-              float turn = uTime * 0.11;
-              vec3 lamp1 = normalize(vec3(0.62 * cos(turn), 0.62 * sin(turn) + 0.12, 0.78));
-              float across = dot(along, normalize(lamp1 + v));
-              float fan = exp(-across * across * 26.0);
-              lit += (c * 0.85 + vec3(0.2, 0.23, 0.3)) * fan * (0.3 + 0.7 * round1) * (1.0 - 0.5 * blur) * 0.42;
-              lit += (c + 0.04) * pow(max(1.0 - facing, 0.0), 3.0) * 0.4;
-              // Something is always on its way along the thread.
-              float run = fract((passed - uTime * 0.35) / 9.0);
-              lit += (c * 1.4 + 0.12) * exp(-(1.0 - run) * (1.0 - run) * 186.6) * round1 * (0.25 + 0.75 * heard);
-            #endif
-            lit += (c + 0.12) * fresh * 1.8;
-            lit += (c * 1.5 + vec3(0.42, 0.36, 0.26)) * point * round1;
-            // Of a species in hand only its own hours are left alight, the rest goes dark.
-            if (uOnly.y > 0.002) {
-              float own = texture2D(uMine, vec2(vAt.x, (day + 0.5) / uDays)).r;
-              // A day is a hair's breadth here: its neighbours on both sides take some of its light.
-              own = max(own, 0.42 * max(texture2D(uMine, vec2(vAt.x, (day - 0.5) / uDays)).r, texture2D(uMine, vec2(vAt.x, (day + 1.5) / uDays)).r));
-              vec3 kept = lit * 0.2 + (c * 0.7 + vec3(1.0, 0.64, 0.26)) * own * (0.35 + 0.65 * round1) * 1.05;
-              lit = mix(lit, kept, uOnly.y);
-            }
-            float groove = day + vAt.x;
-            // A moon taken in the hand: the nights it stood like that stay alight, in its own
-            // light, and the rest of the summer goes dark.
-            if (uMoon.y > 0.002) {
-              float under = fract(0.5 + (groove - uMoon.w) / ${SYNODIC.toFixed(6)});
-              float off = abs(fract(under - uMoon.x + 0.5) - 0.5);
-              float same = 1.0 - smoothstep(uMoon.z * 0.85, uMoon.z * 1.1, off);
-              float dark = texture2D(uSky, vec2(vAt.x, (day + 0.5) / uDays)).a;
-              float full = 0.5 - 0.5 * cos(6.28318 * uMoon.x);
-              vec3 silver = mix(vec3(0.2, 0.24, 0.42), vec3(0.78, 0.86, 1.0), full);
-              vec3 kept = lit * 0.14 + (lit * 1.6 + silver * (0.2 + 0.8 * round1) * (0.5 + 1.1 * high)) * same * dark;
-              lit = mix(lit, kept, uMoon.y);
-            }
-            // The needle: what it has played glows behind it for a turn, what is to come waits.
-            float behind = uNeedle.x - groove;
-            float tail = step(0.0, behind) * exp(-max(behind, 0.0) * 2.6);
-            lit *= mix(1.0, behind < 0.0 ? 0.56 : 1.0, uNeedle.y);
-            lit += (c * 1.3 + vec3(0.5, 0.42, 0.3)) * tail * round1 * uNeedle.y * 0.85;
-            vec2 off = vec2((passed - uNeedle.x) * ${(SEASON.outer - SEASON.inner).toFixed(1)} / uDays, (fract(vAt.x - fract(uNeedle.x) + 0.5) - 0.5) * 6.28318 * r);
-            lit += vec3(1.0, 0.9, 0.7) * exp(-dot(off, off) * 1.6) * uNeedle.y * 2.4;
-            // A dark film between the threads keeps the glitter of the water out of them.
-            float film = mix(0.62, 1.0, body);
-            gl_FragColor = vec4(lit * body / film, uLevel * film * smoothstep(-0.5, -0.3, s));
-          }`,
-      })
-    );
-    mesh.renderOrder = which === BackSide ? 5 : 6;
-    return mesh;
-  };
-  group.add(side(BackSide), side(FrontSide));
+  // The plate lies in its own frame, round its axis, and is tipped up whole.
+  const plate = new Group();
+  plate.rotation.x = SEASON.tilt;
+  plate.position.y = SEASON.hub;
+  group.add(plate);
+
+  const COLOUR = /* glsl */ `
+    uniform sampler2D uSky;
+    uniform float uDays;
+    /** The sky at an hour of a day, as deep as it looks through glass. */
+    vec3 skyOf(float u, float day){
+      vec3 c = texture2D(uSky, vec2(u, (day + 0.5) / uDays)).rgb;
+      float l = dot(c, vec3(0.3, 0.55, 0.15));
+      // Between blue and flame the sky passes through grey; here it passes through gold.
+      float top = max(c.r, max(c.g, c.b));
+      float chroma = (top - min(c.r, min(c.g, c.b))) / max(top, 1e-4);
+      c = mix(c * vec3(1.22, 0.9, 0.56), c, smoothstep(0.12, 0.5, chroma));
+      return max(mix(vec3(l), c, 1.65), 0.0);
+    }
+    /** Glass as it cools: white, then gold, then a red that goes out. */
+    vec3 hot(float t){
+      return vec3(1.0, 0.5, 0.16) * exp(-t * 0.55) * 1.3 + vec3(1.0, 0.86, 0.6) * exp(-t * 2.4) * 2.6 + vec3(0.5, 0.05, 0.01) * exp(-t * 0.2) * 0.5;
+    }`;
+
+  const face = new Mesh(
+    faceOf(archive, fine),
+    new ShaderMaterial({
+      transparent: true,
+      premultipliedAlpha: true,
+      blending: CustomBlending,
+      blendSrc: OneFactor,
+      blendDst: OneMinusSrcAlphaFactor,
+      uniforms,
+      vertexShader: /* glsl */ `
+        attribute vec3 aAt;
+        uniform float uTime, uDays;
+        varying vec3 vAt, vN, vL, vEye;
+        void main(){
+          vAt = aAt;
+          vN = normal;
+          vL = position;
+          vec4 w = modelMatrix * vec4(position, 1.0);
+          // The eye, in the frame of the plate: it is only ever turned and moved, never bent.
+          vEye = (vec4(cameraPosition - w.xyz, 0.0) * modelMatrix).xyz;
+          gl_Position = projectionMatrix * viewMatrix * w;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D uLamp, uMine;
+        uniform vec2 uPoint, uOnly, uNeedle, uSound;
+        uniform vec4 uMoon;
+        uniform float uLevel, uHead, uTime;
+        uniform mat4 modelMatrix;
+        varying vec3 vAt, vN, vL, vEye;
+        const float INNER = ${SEASON.inner.toFixed(1)}, SPAN = ${(SEASON.outer - SEASON.inner).toFixed(1)};
+        ${COLOUR}
+        ${ROOM}
+        float grain(float n){ return fract(sin(n * 91.7) * 4375.5453); }
+        void main(){
+          vec3 v = normalize(vEye);
+          vec3 out1 = normalize(vec3(vL.x, 0.0, vL.z));
+          float passed = vAt.y, s = passed - vAt.x;
+          // The glass lies flat until the summer has been poured there; then it stands up in hills.
+          float risen = smoothstep(0.0, 5.0, uHead - passed);
+          vec3 flat1 = normalize(vec3(-out1.x * vL.y * 2.0 / length(vL.xz), 1.0, -out1.z * vL.y * 2.0 / length(vL.xz)));
+          vec3 hill = normalize(mix(flat1, normalize(vN), risen));
+          // One groove a day; they run together before they could shimmer.
+          float w = fwidth(s);
+          float blur = smoothstep(0.14, 0.34, w);
+          float ply = 0.5 + 0.5 * cos(6.28318 * s);
+          // The months are left smooth, as the gaps between the pieces on a record are.
+          float day1 = floor(s + 0.5);
+          float gap = 0.0;
+          ${gaps(archive)
+            .map(d => `gap = max(gap, 1.0 - smoothstep(0.3, 0.55 + w, abs(s - ${d.toFixed(1)})));`)
+            .join('\n          ')}
+          float cut = (1.0 - blur) * (1.0 - gap) * smoothstep(-0.6, -0.2, passed) * smoothstep(uDays + 0.4, uDays, passed);
+          vec3 n = normalize(hill - out1 * sin(6.28318 * s) * 0.34 * cut);
+
+          // ---- into the glass, down to where the colours lie
+          vec3 in1 = refract(-v, normalize(mix(hill, n, 0.25)), 0.66);
+          float deep = ${PLATE.deep.toFixed(2)} + vAt.z * ${SEASON.swell.toFixed(2)};
+          vec3 at = vL + in1 * deep / max(-in1.y, 0.2);
+          float r = length(at.xz);
+          float u = fract(atan(at.z, at.x) / 6.28318 + 0.25);
+          float groove = (r - INNER) / SPAN * uDays;
+          float day = clamp(floor(groove - u + 0.5), 0.0, uDays - 1.0);
+          vec3 c = skyOf(u, day);
+          float lamp = texture2D(uLamp, vec2(0.5, (day + 0.5) / uDays)).r;
+          float own1 = 0.5 + 0.5 * cos(6.28318 * (groove - u));
+          float thread = mix(0.52 + 0.48 * own1, 0.76, blur);
+          float high = vAt.z;
+          float heard = step(uSound.x, day) * step(day, uSound.y);
+          float filled = smoothstep(0.0, max(w, 0.04) * 1.5, uHead - groove) * smoothstep(-0.7, -0.2, groove);
+
+          // Light goes round in it as in a galaxy: two arms, turning. The hours do not.
+          float arm = 0.5 + 0.5 * cos(12.56637 * u - 7.0 * log(max(r, 1.0)) - uTime * 0.16);
+          vec3 lit = c * thread * (0.13 + 0.2 * arm);
+          // A day is as bright as it was full, so the turns stand apart as the tracks on a record do.
+          lit *= mix(0.5, 1.5, lamp) * mix(0.8 + 0.4 * grain(day), 1.0, blur * 0.4);
+          // The hills have a lit side and a shaded one: the light comes from up on the left.
+          float slope = dot(hill - flat1, normalize(vec3(-0.6, 0.35, -0.72)));
+          lit *= clamp(1.0 + 1.5 * slope, 0.3, 1.9);
+          // Where something was recorded it is lit from within.
+          lit += (c * 0.8 + vec3(0.16, 0.08, 0.03)) * high * high * (0.35 + 0.65 * thread) * (0.6 + 0.4 * clamp(1.0 + 1.5 * slope, 0.0, 2.0)) * 0.62;
+          // Something is always on its way along the thread.
+          float run = fract((groove - uTime * 0.35) / 9.0);
+          lit += (c * 1.2 + 0.08) * exp(-(1.0 - run) * (1.0 - run) * 186.6) * thread * (0.15 + 0.6 * heard);
+          float point = uPoint.y * step(abs(day - uPoint.x), 0.25);
+          lit += (c * 1.5 + vec3(0.42, 0.36, 0.26)) * point * thread;
+
+          // Of a species in hand only its own hours are left alight, the rest goes dark.
+          if (uOnly.y > 0.002) {
+            float own = texture2D(uMine, vec2(u, (day + 0.5) / uDays)).r;
+            // A day is a hair's breadth here: its neighbours on both sides take some of its light.
+            own = max(own, 0.42 * max(texture2D(uMine, vec2(u, (day - 0.5) / uDays)).r, texture2D(uMine, vec2(u, (day + 1.5) / uDays)).r));
+            vec3 kept = lit * 0.2 + (c * 0.7 + vec3(1.0, 0.64, 0.26)) * own * (0.35 + 0.65 * thread) * 1.05;
+            lit = mix(lit, kept, uOnly.y);
+          }
+          // A moon taken in the hand: the nights it stood like that stay alight, in its own
+          // light, and the rest of the summer goes dark.
+          if (uMoon.y > 0.002) {
+            float under = fract(0.5 + (day + u - uMoon.w) / ${SYNODIC.toFixed(6)});
+            float off = abs(fract(under - uMoon.x + 0.5) - 0.5);
+            float same = 1.0 - smoothstep(uMoon.z * 0.85, uMoon.z * 1.1, off);
+            float dark = texture2D(uSky, vec2(u, (day + 0.5) / uDays)).a;
+            float full = 0.5 - 0.5 * cos(6.28318 * uMoon.x);
+            vec3 silver = mix(vec3(0.2, 0.24, 0.42), vec3(0.78, 0.86, 1.0), full);
+            vec3 kept = lit * 0.14 + (lit * 1.6 + silver * (0.2 + 0.8 * thread) * (0.5 + 1.1 * high)) * same * dark;
+            lit = mix(lit, kept, uMoon.y);
+          }
+          // The needle: what it has played glows behind it for a turn, what is to come waits.
+          float behind = uNeedle.x - (day + u);
+          float tail = step(0.0, behind) * exp(-max(behind, 0.0) * 2.6);
+          lit *= mix(1.0, behind < 0.0 ? 0.56 : 1.0, uNeedle.y);
+          lit += (c * 1.3 + vec3(0.5, 0.42, 0.3)) * tail * thread * uNeedle.y * 0.85;
+          vec2 off1 = vec2((groove - uNeedle.x) * SPAN / uDays, (fract(u - fract(uNeedle.x) + 0.5) - 0.5) * 6.28318 * r);
+          lit += vec3(1.0, 0.9, 0.7) * exp(-dot(off1, off1) * 1.6) * uNeedle.y * 2.4;
+
+          // ---- the pouring: behind the head it cools, before it the clear glass is warmed
+          float pouring = step(uHead, uDays);
+          float since = max(uHead - groove, 0.0), ahead = max(groove - uHead, 0.0);
+          lit = lit * filled + hot(since) * filled * pouring * (0.6 + 0.4 * thread);
+          lit += vec3(1.0, 0.36, 0.1) * exp(-ahead * 0.34) * (1.0 - filled) * pouring * 0.3;
+
+          // ---- what its face gives back
+          float facing = clamp(dot(n, v), 0.0, 1.0);
+          float fresnel = 0.045 + 0.955 * pow(max(1.0 - facing, 0.0), 5.0);
+          vec3 back = reflect(-v, n);
+          // Where the face turns faster than the picture can follow, a glint would only flicker.
+          float vary = length(fwidth(hill));
+          vec3 seen = min(room(normalize((modelMatrix * vec4(back, 0.0)).xyz)), 3.0);
+          lit += seen * (fresnel + 0.05) / (1.0 + vary * 14.0);
+          // Cut grooves throw a light back in a fan across the record, every groove its own
+          // breadth of it; the fan goes round as the lamp does, and the hours stay.
+          vec3 along = out1;
+          float turn = uTime * 0.11;
+          vec3 lamp1 = normalize(vec3(0.62 * cos(turn), 0.72, 0.62 * sin(turn)));
+          vec3 lamp2 = normalize(vec3(-0.5, 0.8, -0.36));
+          vec3 round1 = vec3(-out1.z, 0.0, out1.x);
+          float mark = mix(0.55 + 0.9 * grain(day1), 1.0, blur);
+          float a1 = dot(round1, normalize(lamp1 + v)), a2 = dot(round1, normalize(lamp2 + v));
+          float fan1 = exp(-a1 * a1 * 110.0 / mark) + 0.22 * exp(-a1 * a1 * 18.0);
+          float fan2 = exp(-a2 * a2 * 160.0 / mark);
+          float rough = (1.0 - gap) * (0.4 + 0.6 * mark) * smoothstep(-0.6, 0.0, passed) * smoothstep(uDays + 0.4, uDays, passed);
+          vec3 dressed = mix(vec3(0.25, 0.32, 0.5), c * 0.9 + vec3(0.2, 0.23, 0.3), filled);
+          lit += dressed * (fan1 * 0.34 + fan2 * 0.2) * rough;
+
+          // Clear glass lets the night through; full of a summer it does not.
+          float body = mix(0.3 + 0.12 * cut * ply, 0.97, filled);
+          body = max(body, fresnel);
+          vec3 film = vec3(0.006, 0.009, 0.022) * (1.0 - filled);
+          gl_FragColor = vec4(lit + film, body) * uLevel;
+        }`,
+    })
+  );
+  face.renderOrder = 6;
+  plate.add(face);
+
+  const lips = new Mesh(
+    lipsOf(fine),
+    new ShaderMaterial({
+      transparent: true,
+      premultipliedAlpha: true,
+      blending: CustomBlending,
+      blendSrc: OneFactor,
+      blendDst: OneMinusSrcAlphaFactor,
+      uniforms,
+      vertexShader: /* glsl */ `
+        attribute vec3 aLip;
+        varying vec3 vLip, vN, vL, vEye;
+        void main(){
+          vLip = aLip;
+          vN = normal;
+          vL = position;
+          vec4 w = modelMatrix * vec4(position, 1.0);
+          vEye = (vec4(cameraPosition - w.xyz, 0.0) * modelMatrix).xyz;
+          gl_Position = projectionMatrix * viewMatrix * w;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uLevel, uHead, uTime;
+        uniform mat4 modelMatrix;
+        varying vec3 vLip, vN, vL, vEye;
+        ${COLOUR}
+        ${ROOM}
+        void main(){
+          vec3 v = normalize(vEye), n = normalize(vN);
+          float outer = step(0.5, vLip.z);
+          // Ninety-six flats, a quarter of an hour each; every hour has a deeper cut.
+          float q = vLip.x * ${PLATE.flats.toFixed(1)};
+          float px = max(fwidth(q), 1e-4);
+          float mid = (floor(q) + 0.5) / ${PLATE.flats.toFixed(1)};
+          float a = (vLip.x - mid) * 6.28318;
+          // The normal of the flat is that of its middle: undo the part of the turn past it.
+          vec3 flat1 = vec3(n.x * cos(a) + n.z * sin(a), n.y, -n.x * sin(a) + n.z * cos(a));
+          n = normalize(mix(n, flat1, outer));
+          float edge = min(fract(q), 1.0 - fract(q));
+          float seam = (1.0 - smoothstep(0.02, 0.05 + px, edge)) * outer;
+          float hour = abs(fract(vLip.x * 24.0 + 0.5) - 0.5) / 24.0 * ${PLATE.flats.toFixed(1)};
+          float tick = (1.0 - smoothstep(0.05, 0.1 + px, hour)) * outer * smoothstep(0.08, 0.16, vLip.y) * smoothstep(0.44, 0.34, vLip.y);
+
+          float facing = clamp(dot(n, v), 0.0, 1.0);
+          float fresnel = 0.05 + 0.95 * pow(max(1.0 - facing, 0.0), 4.0);
+          vec3 back = normalize((modelMatrix * vec4(reflect(-v, n), 0.0)).xyz);
+          vec3 through = normalize((modelMatrix * vec4(refract(-v, n, 0.66), 0.0)).xyz);
+          vec3 lit = min(room(back), 3.0) * (fresnel * 1.2 + 0.2);
+          // It is a lens for what stands behind it, and bends it the harder the nearer its edge.
+          vec3 bent = normalize(through + 0.6 * (modelMatrix * vec4(-n, 0.0)).xyz);
+          lit += min(room(bent), 3.0) * (1.0 - fresnel) * 0.55;
+          // Its own two edges, where the glass turns away: a bright line and a dark one beside it.
+          vec2 lines = (vLip.yy - vec2(0.12, 0.47)) * vec2(16.0, 22.0);
+          float turn1 = exp(-lines.x * lines.x) + 0.6 * exp(-lines.y * lines.y);
+          lit += vec3(0.32, 0.4, 0.62) * turn1 * (0.16 + 0.5 * seam);
+
+          // What is lit inside runs out to the edge and shows there, as in the edge of a pane.
+          float days = mix(0.0, uDays - 1.0, outer);
+          float near = mix(uHead, uHead - uDays, outer);
+          float reached = smoothstep(-26.0, 0.0, near);
+          vec3 c = skyOf(vLip.x, days);
+          float piped = 0.14 + 0.7 * pow(max(1.0 - facing, 0.0), 2.0) + 0.8 * seam;
+          lit += (c * 0.62 + vec3(0.012, 0.016, 0.03)) * piped * reached;
+          float pouring = step(uHead, uDays);
+          lit += hot(abs(near)) * pouring * 0.35 * piped;
+          lit += (c * reached * 0.6 + vec3(0.42, 0.46, 0.58)) * tick * 0.6;
+          // Its outline is drawn out over a pixel or two: too bright a line for the smoothing alone.
+          float rim = dot(normalize(vN), v);
+          float outline = smoothstep(0.0, 2.2, rim / max(fwidth(rim), 1e-4));
+          gl_FragColor = vec4(lit + vec3(0.01, 0.014, 0.03), max(0.72, fresnel)) * uLevel * outline;
+        }`,
+    })
+  );
+  lips.renderOrder = 5;
+  plate.add(lips);
 
   // What it sheds on the water before it: noon in the middle, the two twilights at the sides.
   const spill = new Mesh(
