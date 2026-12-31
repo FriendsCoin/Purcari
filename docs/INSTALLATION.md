@@ -29,7 +29,7 @@ so on screen.
 | — | **Le chœur** | Attract state, and the way in: one day over the vineyard, in forty-seven seconds. All 2,665 detections are asleep in the rows as points of light; as the hour of each comes round it lifts out of the leaves, the lights run together into a flock, and the flock closes into a white stork — the bird of Moldovan wine, and one of the 121 species heard here. At dusk it comes apart again. The birds of the hour sing, one after another. | Tap, and the flock comes down onto the map; drag to look round |
 | I | **Terroir** | The estate from above, and the way into everything else. Every mark is a circle. Eight stand where an instrument stood: touching one falls to the ground there and calls up every animal its camera saw, sculpted, at the size of the company; where a microphone shared the post, *Entendus* turns the clearing into its listening post. Seven more are the other chapters, hung round the château; one touch goes through. Six of the eight posts are down the valley, off the opening view, and wait along the lower edge with an arrow. | Tap a circle; tap an animal to walk up to it, tap the ground to climb back; drag to pan, pinch to zoom |
 | II | **Circadien** | A clock made of birds, standing in the vineyard of the opening. Twenty-four posts in a ring, one to an hour, each as tall as its hour is loud; on each a sculpted bird that was heard in that hour, bronze until the hour comes round, then alive and singing. The whole survey sits on the wires between them, 2,665 small birds, and an hour's own take off when it faces the visitor. Sky, sun, moon and stars turn with the ring. The tallest posts, 04:00 and 05:00, stand where the wire is still violet: before the sun is up. | Drag to turn the hours, tap a bird to bring it round, tap the one in front for another voice of its hour |
-| III | **Espèces** | 121 species as a living spring web, Verlet-integrated every frame, anchored where the clock puts them and sprung to the species that share their rhythm. That figure is the reference — and the same web can be re-sorted live into guilds, into one island per recorder, or into the bare abundance ranking, with the links untouched, so what each arrangement costs shows up as tension. See *The web and its configurations*. | Pick a configuration; drag through it and the wake travels the links; tap to pluck it and select a species; on phones, tilting the device pours gravity through the web |
+| III | **Espèces** | One old vine in the vineyard, with a shoot for each of the 121 species. On the end of every shoot stands its animal, sculpted; under it hangs a bunch with one grape for every time it was heard, 2,665 in all, gold for a voice of the day and dark for one of the night. The vine whole is the reference; parted by group, by recorder or by day and night it regrows, shoot by shoot, into as many vines standing side by side. See *The vine and its shapes*. | Tap a bird, or its grapes: the vine brings it round, the sky goes to its hour, it sings, and the three species that keep the same hours are carried to it. Drag to turn the vine; pick another shape; on phones, tilting the device leans the shoots |
 | IV | **Flux** | The seventeen days of the survey as a river of light, thinning from 347 detections on 4 August to one on the last three days. | Drag left/right to scrub the day |
 | V | **Chevauchement** | Eighteen camera-trap species and the correlation between their daily rhythms, as a ring of chords. Warm means two species are out at the same hours, cool means they avoid each other. The highlight walks the ring on its own. | Tap a species to hold it |
 | VI | **Passages** | Eighty nights as eighty rows — an actogram. Midnight at both edges, noon in the middle, and every light is one of the 367 animals that crossed a camera trap between 29 May and 16 August, at the minute it crossed. The violet field is the real night for 46.52° N, computed per day, so it narrows into the solstice and reopens through August. Half the passages fall inside it. | Drag to travel the nights, pinch to zoom, tap a passage |
@@ -81,8 +81,8 @@ The sky is laid out in `scenes/callSky.ts`. Bearing is the hour, but not as on a
 clock face: half the birds sing between four and eleven, so the day is stretched
 where there is more to hear, and the birds are then eased apart to about twenty
 degrees so that one can be aimed at without its neighbour answering. On average a
-bird hangs within an hour of its own mean hour. The 62 species without a
-sculpture — 165 of the 2,665 detections — are the faint far sparks.
+bird hangs within an hour of its own mean hour. The other
+62 species — 165 of the 2,665 detections — are the faint far sparks.
 
 **Nothing here is a recording.** The survey kept detections, not audio; the
 repository holds no sound files. `engine/songs.ts` holds one score per species,
@@ -124,42 +124,47 @@ rather than straight down. Overhead the two are the same; leaning in at a post
 they are not, and the bar would otherwise report a third of the distance it
 draws.
 
-### The web and its configurations
+### The vine and its shapes
 
-Chapter III is a Verlet solver, not a layout. 121 nodes, ~270 springs joining
-species by similarity of daily rhythm, mass proportional to abundance, integrated
-every frame. Anchors say where the current arrangement wants each node; the
-springs say which species belong together; the picture is the argument between
-them, and it can be dragged, plucked and tilted while it runs.
+Chapter III is one vine with 121 shoots, and nothing in it is only decoration:
 
-The reference figure — **Rythme** — is the clock arrangement, and the springs are
-calibrated on it: every rest length *is* the length that link has there. So the
-étalon is the relaxed state and reads **Tension 0 %**. The same 121 species can
-then be re-sorted live, with the links untouched:
+- **A shoot is a species.** The trunk is nothing but the shoots laid together, so
+  a vine is as thick as the number of species in it.
+- **A grape is a detection.** Gold if it was recorded between that day's sunrise
+  and sunset, dark if not. A greenfinch hangs 255 of them, thirty-two species one.
+- **An animal is a sculpture** from *The bestiary*. The one voice nobody
+  recognised, *Inconnu*, has a shoot and grapes and no animal.
 
-| | arranges by | what it shows | tension |
-|---|---|---|---|
-| **Rythme** | hour of song (angle), abundance (radius) | the reference figure | 0 % |
-| **Guildes** | one island per group, each a clock in miniature | the passerines are two thirds of the list; the links that must now cross the void are the rhythms the groups do not share | ~20 % |
-| **Stations** | one island per recorder, north to south, a clump per set of posts that shared a species | 47 species were heard at a single post and stay on their island; 74 travel and gather in the middle | ~30 % |
-| **Abondance** | the bare ranking, wound out as a sunflower | 8 species make half the record, 32 were heard exactly once — and gold everywhere, because rank says nothing about rhythm | ~35 % |
+The whole vine is the reference. It comes apart three ways:
 
-A link burns gold in proportion to how far it has been dragged from its reference
-length, and thins as it heats, so an arrangement stays legible under the tension
-it causes. The readout totals that strain as a single percentage, which makes the
-four arrangements comparable rather than merely different.
+| | a vine for each | what it shows |
+|---|---|---|
+| **Ensemble** | — | the reference: everything that was heard |
+| **Groupes** | group | songbirds are 77 of the 121; the birds of prey of the day are two |
+| **Stations** | recorder | each species grows at the post that heard it most; 74 were heard at several. The vines stand in the order the recorders do, the north at the back |
+| **Jour et nuit** | half of the clock | 102 species of the day, 19 of the night |
 
-Three things make this work as physics rather than as a tween. The spring
-correction is **capped** (`MAX_PULL`): uncapped, a link stretched across the frame
-pulls proportionally to that length, hauls its node bodily out of the island it
-was put in, and every arrangement collapses back into the same blob. Anchors move
-through a **staggered morph** — each node joins the change at a delay set by its
-own mean hour — so a re-sorting arrives as a wave round the clock rather than as
-a cut. And every arrangement is centred and scaled to the same spread before use,
-so the framing never lurches.
+`vineLayout.ts` grows the shapes once, on load: for each, thirty points and a
+girth along every shoot, about the foot of its own vine. All of it goes into one
+texture. A shoot's way from one shape to the next is worked out in the vertex
+shader (`speciesVine.ts`, `shootAt`), and again on the CPU for the hundred or so
+points that animals, labels and taps need. The two have to agree, so a change to
+one is a change to the other. The change runs through the vine as a wave, each
+shoot a little after the last, with its animal flying alongside.
 
-Untouched for fourteen seconds, the chapter starts walking its own configurations
-every eleven. A wall panel has to make the argument without a visitor's help.
+The camera finds its own place for each shape: `frameFor` tries distances until
+every vine is inside the part of the frame that the text and the chapter list
+leave free, so a new shape, a phone and a tall panel need no numbers of their own.
+
+When a bird is called from a vine at the back, the vines standing in front of it
+fold into the ground until it is let go (`inTheWay`).
+
+*The same hours* is measured: the cosine between the hourly counts of two
+species, each blurred by an hour. Only species heard five times or more are
+offered as company, and a species heard once is said to have been heard once.
+
+Untouched for fourteen seconds the vine begins to go through its shapes by itself,
+twelve seconds each, with one bird after another singing.
 
 ### A note on what the piece is
 
@@ -213,16 +218,15 @@ left — and the lines of light run to the exact posts.
 
 ### The bestiary
 
-Seventy-one sculptures: everything the camera traps photographed, everything either
-survey found with a conservation status, the birds that sing in chapter X, and the
-white stork of the opening, in flight.
+One hundred and twenty-seven sculptures: every species either survey put a name
+to, and the white stork of the opening once more, in flight.
 They are modelled in code, in
-`scripts/bestiary/species.mjs` and `birds.mjs`, as clay — tapering limbs and masses blended with a
+`scripts/bestiary/species.mjs`, `birds.mjs` and `rare.mjs`, as clay — tapering limbs and masses blended with a
 smooth minimum — with a coat painted on by a function of where on the body a point
 is. `npm run bestiary` covers each surface with brush dabs (position, normal, the
 way the coat lies, colour, how far it turns with the head or the tail), shuffles
 them so any prefix is a coarser version of the whole, and writes
-`public/installation/bestiary.bin` (71 species, 253,492 dabs, 16 bytes each) with its index in
+`public/installation/bestiary.bin` (127 species, 382,642 dabs, 16 bytes each) with its index in
 `src/installation/data/bestiary.json`. The run is seeded; it takes about two minutes, and
 `npm run bestiary -- 'Strix|Otus'` re-fires only the species that match.
 
@@ -450,7 +454,7 @@ It is the one part of the chapter that is not measurement, and it is what makes
 the measurement legible — 8 h 10 of dark at the solstice, 9 h 50 by mid-August.
 
 ```
-npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (3.87 MB)
+npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (5.84 MB)
 npm run single-file # the whole piece as one page -> dist/le-choeur.html (after build, which empties dist)
 npm run passages   # camera traps  20251110_100018.csv -> passages.json (14 KB)
 ```
@@ -563,8 +567,8 @@ pinch and tap already were the whole vocabulary.
 
 ### The look: phosphor trails
 
-Five chapters render through a persistence buffer — the river of days and the
-living web strongly; the opening, the clock of birds and the call gently. The scene is folded in as
+Four chapters render through a persistence buffer — the river of days strongly;
+the opening, the clock of birds and the call gently. The scene is folded in as
 `max(scene, previous × decay)` rather than added, so a moving light leaves a
 cooling wake (tinted a step toward the cellar's violet as it dies) and a static
 one can never charge the buffer past its own brightness, which is the classic
@@ -634,13 +638,17 @@ src/installation/
     TerroirScene.ts
     CircadianScene.ts             the clock of birds: what turns, stands and sings
     birdClock.ts                  its posts, plates and wires, and the survey on them
-    SpeciesScene.ts FluxScene.ts  OverlapScene.ts
+    SpeciesScene.ts               the vine of the species: who is called, and what follows
+    vineLayout.ts                 the shapes it grows in
+    speciesVine.ts                its wood, leaves, grapes and ground, in shaders
+    FluxScene.ts  OverlapScene.ts
     PassagesScene.ts              the eighty-night actogram
     TailScene.ts                  the abundance ranking
     StatusScene.ts                the four categories, with their evidence
     MethodsScene.ts               the two instruments, and the four threads that cross
   data/
     atlas.ts / atlas.json         the baked detections
+    cast.ts                       which sculpture stands for which species
     basemap.ts / basemap.json     the aerial layers: bounds, projection, extent
     terrain.ts / terrain.json     elevations, now only quoted as figures
     overlap.ts / overlap.json     the camera-trap correlation matrix
@@ -663,7 +671,7 @@ npm run atlas      # detections   data.geojson (3.4 MB) -> atlas.json   (51 KB)
 npm run basemap    # aerial       380 map tiles         -> basemap*.jpg (3.1 MB)
 npm run terrain    # elevation    SRTM via opentopodata -> terrain.json (17 KB)
 npm run overlap -- <heatmap.png>   # chapter V matrix   -> overlap.json  (7 KB)
-npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (3.87 MB)
+npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (5.84 MB)
 npm run single-file # the whole piece as one page -> dist/le-choeur.html (after build, which empties dist)
 npm run passages   # camera traps 20251110_100018.csv    -> passages.json (14 KB)
 npm run status     # conservation  scripts/sources/*.json  -> status.json   (20 KB)

@@ -18,6 +18,32 @@ type Pair = { en: string; ru: string };
 /** Exact matches: labels, chips, eyebrow segments, short UI strings. */
 const EXACT: Record<string, Pair> = {
   ...NAMES,
+  // -- the vine of the species ----------------------------------------------
+  Ensemble: { en: 'Whole', ru: 'Вместе' },
+  'Jour et nuit': { en: 'Day and night', ru: 'День и ночь' },
+  'Entendues à plusieurs': { en: 'Heard at several', ru: 'Слышали на нескольких' },
+  'Chanté de jour': { en: 'Sung by day', ru: 'Пели днём' },
+  'Chanté dans le noir': { en: 'Sung in the dark', ru: 'Пели в темноте' },
+  'Un seul pied de vigne, un sarment par espèce. Chaque grain est une voix entendue.': {
+    en: 'One vine, one shoot for every species. Each grape is a voice we heard.',
+    ru: 'Одна лоза, у каждого вида свой побег. Каждая ягода — услышанный голос.',
+  },
+  'La même vigne, un pied par groupe.': {
+    en: 'The same vine, a stock for every group.',
+    ru: 'Та же лоза, для каждой группы свой куст.',
+  },
+  'Un pied par poste : chaque espèce pousse là où on l’a le plus entendue.': {
+    en: 'A stock for every recorder: each species grows where it was heard most.',
+    ru: 'У каждого рекордера свой куст: вид растёт там, где его слышали чаще всего.',
+  },
+  'Un pied pour les espèces du jour, un pied pour celles de la nuit.': {
+    en: 'One stock for the species of the day, one for those of the night.',
+    ru: 'Один куст для дневных видов, другой для ночных.',
+  },
+  'Une voix que personne n’a reconnue.': {
+    en: 'A voice that nobody recognised.',
+    ru: 'Голос, который никто не узнал.',
+  },
   // -- stat labels ----------------------------------------------------------
   Détections: { en: 'Detections', ru: 'Записи' },
   Voix: { en: 'Voices', ru: 'Голоса' },
@@ -53,10 +79,7 @@ const EXACT: Record<string, Pair> = {
   'Confiance médiane': { en: 'Median confidence', ru: 'Медианная уверенность' },
   'La nuit': { en: 'At night', ru: 'Ночью' },
   'Heure moyenne': { en: 'Mean hour', ru: 'Средний час' },
-  Nocturnité: { en: 'Nocturnality', ru: 'Ночной образ' },
   Nocturnes: { en: 'Nocturnal', ru: 'Ночных' },
-  Ressorts: { en: 'Springs', ru: 'Пружины' },
-  Tension: { en: 'Tension', ru: 'Натяжение' },
   Groupes: { en: 'Groups', ru: 'Группы' },
   Partagées: { en: 'Shared', ru: 'Общие' },
   'Une seule fois': { en: 'Heard once', ru: 'Единожды' },
@@ -97,9 +120,6 @@ const EXACT: Record<string, Pair> = {
   // -- mode chips -----------------------------------------------------------
   Vus: { en: 'Seen', ru: 'Видели' },
   Entendus: { en: 'Heard', ru: 'Слышали' },
-  Rythme: { en: 'Rhythm', ru: 'Ритм' },
-  Guildes: { en: 'Guilds', ru: 'Гильдии' },
-  Abondance: { en: 'Abundance', ru: 'Обилие' },
   // -- the call
   'Oiseaux appelés': { en: 'Birds called', ru: 'Позвано птиц' },
   Doigt: { en: 'Finger', ru: 'Палец' },
@@ -118,9 +138,9 @@ const EXACT: Record<string, Pair> = {
     en: 'Touch the bird: another voice comes',
     ru: 'Коснитесь птицы: появится другая',
   },
-  'Passez la main dans la toile': {
-    en: 'Run a hand through the web',
-    ru: 'Проведите рукой по паутине',
+  'Touchez un oiseau de la vigne': {
+    en: 'Touch a bird on the vine',
+    ru: 'Коснитесь птицы на лозе',
   },
   'Glissez pour changer de jour': {
     en: 'Drag to change the day',
@@ -341,7 +361,16 @@ const PATTERNS: { match: RegExp; en: string; ru: string }[] = [
   { match: /^Micros, (\d+) jours$/, en: 'Microphones, $1 days', ru: 'Микрофоны, $1 дней' },
   { match: /^Pièges photo, (\d+) jours$/, en: 'Camera traps, $1 days', ru: 'Фотоловушки, $1 дней' },
   { match: /^rang (\d+) sur (\d+)$/, en: 'rank $1 of $2', ru: '$1-е место из $2' },
-  { match: /^Rythme proche de : (.+)\.$/, en: 'Keeps the hours of: $1.', ru: 'Похожий ритм: $1.' },
+  {
+    match: /^Aux mêmes heures : (.+?), (.+?), (.+?)\.$/,
+    en: 'Heard at the same hours: $1, $2, $3.',
+    ru: 'В те же часы: %1, %2, %3.',
+  },
+  {
+    match: /^Entendu une seule fois, le (.+) à (.+)\.$/,
+    en: 'Heard only once, on $1 at $2.',
+    ru: 'Услышали один раз: $1, $2.',
+  },
   {
     match: /^Le soleil se lève à (\d\d:\d\d)$/,
     en: 'The sun rises at $1',
@@ -480,6 +509,8 @@ function exact(value: string, lang: Lang): string {
       rule[lang]
         // A clause in brackets stands only if what it is about was there.
         .replace(/\[(.*?)\]/g, (_, clause: string) => (caught[1] === undefined ? '' : clause))
+        // A name with a % for its $ is in the middle of a sentence.
+        .replace(/%(\d)/g, (_, index: string) => lower(phrase(caught[Number(index)] ?? '', lang)))
         .replace(/\$(\d)|\{(.+?)\}/g, (_, index?: string, forms?: string) => {
           if (forms) return plural(count, forms.split('|'));
           const part = caught[Number(index)] ?? '';
@@ -492,6 +523,8 @@ function exact(value: string, lang: Lang): string {
   if (FRENCH.test(value)) untranslated.add(value);
   return value;
 }
+
+const lower = (name: string): string => name.charAt(0).toLowerCase() + name.slice(1);
 
 /** Letters or little words that only French would have here. */
 const FRENCH = /[àâçèêëîïôùûœ]|\b(le|la|les|des?|du|un|une|et|sur|à|en|au)\b/i;

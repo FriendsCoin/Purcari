@@ -28,9 +28,9 @@ const hex = h => {
   return known.get(h);
 };
 
-const spots = (p, s, f = 22, cut = 0.72) =>
+export const spots = (p, s, f = 22, cut = 0.72) =>
   noise3((p[0] / s) * f, (p[1] / s) * f, (p[2] / s) * f) > cut;
-const streaks = (l, p, s, f = 110, cut = 0.35) =>
+export const streaks = (l, p, s, f = 110, cut = 0.35) =>
   Math.sin(l.z * f + noise3((p[0] / s) * 9, (p[1] / s) * 9, 0) * 6) > cut;
 
 /**
@@ -86,7 +86,7 @@ function plumage(c, P) {
 }
 
 /** Colours by name, parsed once. */
-const paint = (c, P) =>
+export const paint = (c, P) =>
   plumage(
     c,
     Object.fromEntries(
@@ -96,7 +96,7 @@ const paint = (c, P) =>
 
 // ------------------------------------------------------------------ finches --
 
-const finch = (size, bill = 1, extra = {}) =>
+export const finch = (size, bill = 1, extra = {}) =>
   passerine(size, {
     bill: {
       pts: [
@@ -296,7 +296,7 @@ const hawfinch = () =>
 
 // ---------------------------------------------------- warblers, flycatchers --
 
-const slender = (size, extra = {}) =>
+export const slender = (size, extra = {}) =>
   passerine(size, {
     pitch: 0.56,
     body: [0.225, 0.142, 0.13],
@@ -331,7 +331,7 @@ const slender = (size, extra = {}) =>
   });
 
 /** A pale line over the eye and a dark one through it. */
-const brow = (h, light, dark) => {
+export const brow = (h, light, dark) => {
   if (h.u > 0.034 && h.u < 0.056 && h.f > -0.07) return hex(light);
   if (h.u > 0.008 && h.u < 0.03 && h.f > -0.085 && Math.abs(h.f - 0.046) > 0.02) return hex(dark);
   return null;
@@ -456,7 +456,7 @@ const redstart = () =>
     },
   });
 
-const nightingale = () =>
+export const nightingale = () =>
   paint(
     slender(0.165, {
       pitch: 0.52,
@@ -632,7 +632,7 @@ const yellowWagtail = () =>
 
 // ------------------------------------------------------- thrushes and oriole --
 
-const thrush = (size, extra = {}) =>
+export const thrush = (size, extra = {}) =>
   passerine(size, {
     pitch: 0.5,
     body: [0.235, 0.145, 0.132],
@@ -730,7 +730,7 @@ const goldenOriole = () =>
 
 // ----------------------------------------------------------------- swallows --
 
-const hirundine = (size, fork, extra = {}) => {
+export const hirundine = (size, fork, extra = {}) => {
   const c = passerine(size, {
     pitch: 0.46,
     body: [0.225, 0.122, 0.116],
@@ -1224,7 +1224,7 @@ const nightjar = () => {
 // ------------------------------------------------------------------ small owls --
 
 /** An owl by its numbers, in shares of its own height. */
-function strigid(o) {
+export function strigid(o) {
   const c = new Clay();
   const { s } = o;
   const q = (x, y, z = 0) => [x * s, y * s, z * s];
@@ -1429,7 +1429,7 @@ const littleOwl = () =>
 // --------------------------------------------------------------- woodpeckers --
 
 /** Clinging to a trunk, propped on its tail. */
-function pecker(s, markings, billLen = 0.1) {
+export function pecker(s, markings, billLen = 0.1) {
   const c = new Clay();
   const q = (x, h, z = 0) => [x * s, h * s, z * s];
   const flow = [-0.08, -1, 0];
@@ -1649,7 +1649,7 @@ const buzzard = () => {
 
 // ------------------------------------------------------------------- corvids --
 
-const corvid = (size, extra = {}) =>
+export const corvid = (size, extra = {}) =>
   thrush(size, {
     pitch: 0.34,
     stand: 0.46,
@@ -1808,7 +1808,7 @@ const magpie = () =>
 
 // ------------------------------------------------------- herons and their kin --
 
-const reed = (p, rand) => grain(mix(hex('8a8a4c'), hex('c2a868'), rand() * 0.7), p, rand, 20, 0.18);
+export const reed = (p, rand) => grain(mix(hex('8a8a4c'), hex('c2a868'), rand() * 0.7), p, rand, 20, 0.18);
 
 const nightHeron = () => {
   const s = 0.6;
@@ -2036,7 +2036,7 @@ const bittern = () =>
     }
   );
 
-const tall = (size, o) =>
+export const tall = (size, o) =>
   bird({
     size,
     pitch: 0.24,

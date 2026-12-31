@@ -1,4 +1,4 @@
-import { Color, MathUtils, Matrix4, Vector3, type Vector2 } from 'three';
+import { MathUtils, Matrix4, Vector3, type Vector2 } from 'three';
 import type { Ambience } from '../engine/Ambience';
 import { PALETTE } from '../engine/palette';
 import type { FrameContext, Readout } from '../engine/Scene';
@@ -22,7 +22,7 @@ import {
   wireAt,
 } from './birdClock';
 import { ChapterBase, clamp, damp } from './ChapterBase';
-import { aim, createLand, createLandUniforms, setHour, summer } from './chorusLand';
+import { aim, createLand, createLandUniforms, lend, setHour, summer } from './chorusLand';
 import { Creature } from './creature';
 
 /**
@@ -169,7 +169,6 @@ export class CircadianScene extends ChapterBase {
 
   private narrow = 0;
   private high = 2;
-  private readonly air = new Color(1, 1, 1);
   private readonly probe = new Vector3();
   private readonly wheel = new Matrix4();
   private readonly labels: NonNullable<Readout['labels']> = [];
@@ -261,7 +260,7 @@ export class CircadianScene extends ChapterBase {
     summer(this.land, hour);
     this.ambience?.follow(hour);
     this.setMoon(hour);
-    this.takeLight();
+    lend(this.land, this.uniforms.uAir.value, this.uniforms.uMist.value);
 
     const u = this.uniforms;
     // The clouds run on when the day is turned, and back when it is turned back.
@@ -428,20 +427,6 @@ export class CircadianScene extends ChapterBase {
     this.land.uWheel.value.setFromMatrix4(this.wheel);
   }
 
-  /** What the sky lends the birds: blue at night, rose at dawn, white at noon. */
-  private takeLight(): void {
-    const sun = this.land.uSunLight.value;
-    const night = this.land.uNight.value;
-    this.air
-      .setRGB(0.8 + sun.r * 0.24, 0.78 + sun.g * 0.28, 0.84 + sun.b * 0.24)
-      .lerp(NIGHT, night);
-    this.uniforms.uAir.value.copy(this.air);
-    this.uniforms.uMist.value
-      .copy(this.land.uLow.value[0])
-      .lerp(this.land.uLow.value[1], 0.5)
-      .multiplyScalar(0.5);
-  }
-
   // -------------------------------------------------------------- the birds --
 
   private perform(ctx: FrameContext): void {
@@ -502,7 +487,7 @@ export class CircadianScene extends ChapterBase {
     bird.grown = (1 + 0.72 * near * near * (3 - 2 * near)) * Math.max(0.03, Math.sqrt(shows));
     bird.light = 0.4 + 0.6 * shows;
     bird.face(this.camera, ctx.time, ctx.delta, 0.3);
-    bird.air = this.air;
+    bird.air = this.uniforms.uAir.value;
   }
 
   private voiceAt(hour: number): Voice {
@@ -605,8 +590,6 @@ const RING_STEP = 2.14;
 
 /** The stars turn about a point over the hills, not about the visitor. */
 const POLE = new Vector3(0, 0.42, -0.91).normalize();
-
-const NIGHT = new Color().setRGB(0.5, 0.58, 0.86);
 
 /** Where round a post the marks of a bird come in from. */
 const SCATTER = [

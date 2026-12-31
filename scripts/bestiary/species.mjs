@@ -10,6 +10,7 @@
  */
 import { Clay, clamp, noise3, smooth, V } from './sculpt.mjs';
 import { BIRD_POSE, BIRDS } from './birds.mjs';
+import { RARE, RARE_POSE } from './rare.mjs';
 import {
   bird,
   columbid,
@@ -1827,6 +1828,7 @@ export const POSE = {
   'Meles meles': { yaw: -0.72 },
   'Sus scrofa': { yaw: -0.5 },
   ...BIRD_POSE,
+  ...RARE_POSE,
 };
 
 /** Keyed by scientific name, which is what both surveys agree on. */
@@ -1859,4 +1861,5 @@ export const SPECIES = {
   'Somateria mollissima': eider,
   // The singers come last, so the cast before them keeps its place in the file.
   ...BIRDS,
+  ...RARE,
 };

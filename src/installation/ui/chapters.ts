@@ -36,7 +36,7 @@ export const CHAPTERS: ChapterEntry[] = [
     id: 'species',
     numeral: 'III',
     name: 'Esp\u00e8ces',
-    hint: { gesture: 'drag', text: 'Passez la main dans la toile' },
+    hint: { gesture: 'tap', text: 'Touchez un oiseau de la vigne' },
   },
   {
     id: 'flux',

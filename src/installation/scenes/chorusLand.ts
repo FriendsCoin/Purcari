@@ -2,10 +2,15 @@ import {
   BufferAttribute,
   BufferGeometry,
   Color,
+  HalfFloatType,
+  LinearFilter,
   Matrix3,
   Mesh,
+  Scene,
   ShaderMaterial,
+  Vector2,
   Vector3,
+  WebGLRenderTarget,
 } from 'three';
 import type { PerspectiveCamera } from 'three';
 import { clamp } from './ChapterBase';
@@ -124,6 +129,20 @@ export function summer(u: LandUniforms, hour: number): void {
   }
 }
 
+const NIGHT_AIR = new Color().setRGB(0.5, 0.58, 0.86);
+
+/**
+ * What the sky lends whatever stands in it: blue at night, rose at dawn, white
+ * at noon. `mist` is what the far side of a thing fades into.
+ */
+export function lend(u: LandUniforms, air: Color, mist: Color): void {
+  const sun = u.uSunLight.value;
+  air
+    .setRGB(0.8 + sun.r * 0.24, 0.78 + sun.g * 0.28, 0.84 + sun.b * 0.24)
+    .lerp(NIGHT_AIR, u.uNight.value);
+  mist.copy(u.uLow.value[0]).lerp(u.uLow.value[1], 0.5).multiplyScalar(0.5);
+}
+
 /**
  * Points the painting where the camera looks. Read off the lens itself, so one
  * that is shifted or cropped still has the land behind everything it draws.
@@ -140,14 +159,14 @@ export function aim(u: LandUniforms, camera: PerspectiveCamera): void {
   u.uHalf.value[1] = 1 / lens[5];
 }
 
-export function createLand(uniforms: LandUniforms): Mesh {
-  const geometry = new BufferGeometry();
-  geometry.setAttribute(
-    'position',
-    new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)
-  );
-  const land = new Mesh(
-    geometry,
+/**
+ * `scale` paints it on a smaller canvas and lets that out to the frame: for a
+ * chapter with something standing close to the eye, which has the land behind it
+ * a little out of focus, at a third of what every pixel of it would cost. `lit`
+ * is how much of its light it keeps there, and can be turned as it plays.
+ */
+export function createLand(uniforms: LandUniforms, scale = 1, lit = { value: 1 }): Mesh {
+  const land = wholeScreen(
     new ShaderMaterial({
       uniforms,
       vertexShader: VERTEX,
@@ -156,10 +175,69 @@ export function createLand(uniforms: LandUniforms): Mesh {
       depthWrite: false,
     })
   );
-  land.frustumCulled = false;
-  land.renderOrder = -10;
-  return land;
+  if (scale >= 1) return land;
+
+  const canvas = new WebGLRenderTarget(1, 1, {
+    type: HalfFloatType,
+    minFilter: LinearFilter,
+    magFilter: LinearFilter,
+    depthBuffer: false,
+  });
+  const studio = new Scene();
+  studio.add(land);
+  const hung = wholeScreen(
+    new ShaderMaterial({
+      uniforms: { tLand: { value: canvas.texture }, uLit: lit },
+      vertexShader: VERTEX,
+      fragmentShader: HUNG,
+      depthTest: false,
+      depthWrite: false,
+    })
+  );
+  const size = new Vector2();
+  hung.onBeforeRender = (renderer, _scene, camera) => {
+    const frame = renderer.getRenderTarget();
+    if (frame) size.set(frame.width, frame.height);
+    else renderer.getDrawingBufferSize(size);
+    canvas.setSize(
+      Math.max(1, Math.round(size.x * scale)),
+      Math.max(1, Math.round(size.y * scale))
+    );
+    renderer.setRenderTarget(canvas);
+    renderer.render(studio, camera);
+    renderer.setRenderTarget(frame);
+  };
+  hung.material.addEventListener('dispose', () => {
+    canvas.dispose();
+    land.geometry.dispose();
+    land.material.dispose();
+  });
+  return hung;
 }
+
+function wholeScreen(material: ShaderMaterial): Mesh<BufferGeometry, ShaderMaterial> {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    'position',
+    new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)
+  );
+  const mesh = new Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -10;
+  return mesh;
+}
+
+const HUNG = /* glsl */ `
+uniform sampler2D tLand;
+uniform float uLit;
+varying vec2 vScreen;
+void main(){
+  vec3 c = texture2D(tLand, vScreen * 0.5 + 0.5).rgb;
+  // Darker, and the richer for it: what stands in front is the picture.
+  c = max(vec3(0.0), mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.0 + 0.9 * max(0.0, 1.0 - uLit)));
+  gl_FragColor = vec4(c * uLit, 1.0);
+}
+`;
 
 const VERTEX = /* glsl */ `
 varying vec2 vScreen;

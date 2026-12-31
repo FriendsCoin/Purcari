@@ -74,6 +74,8 @@ export class Creature {
   private readonly shade: ShaderMaterial;
   private shown = 1;
   private gone = false;
+  private figure: Points | null = null;
+  private share = 1;
 
   constructor(scientific: string, options: CreatureOptions) {
     const found = beast(scientific);
@@ -89,13 +91,12 @@ export class Creature {
     this.reach = (long * this.scale) / 2;
     this.lift = found.flies ? this.height * 0.55 : 0;
 
-    const density = options.density ?? 1;
     this.uniforms = createUniforms(options.touch);
+    this.detail = options.density ?? 1;
     this.uniforms.uLift.value = options.lift ?? 1;
     this.uniforms.uSpan.value = Math.max(tall, long);
     this.uniforms.uFloor.value = floor;
     this.uniforms.uTall.value = tall;
-    this.uniforms.uDab.value = found.dab / Math.sqrt(density);
     this.uniforms.uScale.value = this.scale;
     this.uniforms.uHeadAt.value.fromArray(found.head);
     this.uniforms.uTailAt.value.fromArray(found.tail);
@@ -135,13 +136,11 @@ export class Creature {
     beastGeometry(scientific).then(
       shared => {
         if (this.gone) return;
-        const drawn = shared.clone();
-        const count = Math.round(found.count * density);
-        drawn.setDrawRange(0, count);
-        const figure = new Points(drawn, this.body);
+        const figure = new Points(shared.clone(), this.body);
         figure.frustumCulled = false;
         figure.renderOrder = 1;
-
+        this.figure = figure;
+        this.detail = this.share;
         inner.add(figure);
         if (options.shadow === false) return;
         const thin = shared.clone();
@@ -187,6 +186,16 @@ export class Creature {
    */
   set air(tone: Color) {
     this.uniforms.uAir.value.copy(tone);
+  }
+
+  /**
+   * Share of its marks that are drawn, 0..1; the fewer, the larger, so that they
+   * still cover it. For an animal in a crowd, until somebody looks at it.
+   */
+  set detail(share: number) {
+    this.share = share;
+    this.uniforms.uDab.value = this.beast.dab / Math.sqrt(share);
+    this.figure?.geometry.setDrawRange(0, Math.round(this.beast.count * share));
   }
 
   /** Larger than it was made, about its own feet: 1 is as it was made. */
