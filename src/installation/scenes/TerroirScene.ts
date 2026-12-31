@@ -2046,7 +2046,7 @@ ${POINT_SIZE}
 void main(){
   // The trap's whole record on a 24-hour dial around the instrument: midnight
   // away from the visitor, each passing at the minute it happened. Day passes
-  // burn gold, night passes violet-blue — the same night the actogram keeps.
+  // burn gold, night passes violet-blue — the same night Chapter VI keeps.
   vec3 pos = position;
   pos.y += sin(uTime * 1.1 + aSeed * 30.0) * 0.02;
 

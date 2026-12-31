@@ -1,5 +1,6 @@
 import {
   AddEquation,
+  BufferGeometry,
   type Camera,
   Color,
   CustomBlending,
@@ -10,9 +11,11 @@ import {
   Points,
   ShaderMaterial,
   Vector3,
+  Vector4,
   ZeroFactor,
 } from 'three';
 import { beast, type Beast, beastGeometry } from '../data/bestiary';
+import { ADDITIVE } from '../engine/blending';
 import { HASH, POINT_SIZE, TOUCH_UNIFORMS } from '../engine/glsl';
 import { color, PALETTE } from '../engine/palette';
 import { damp, type TouchUniforms } from './ChapterBase';
@@ -23,6 +26,12 @@ const MAX_SOURCES = 5;
 /** Dabs spent on the shadow. It is a blur; it does not need the whole coat. */
 const SHADOW_DABS = 1100;
 
+/** The marks of an eye come first in every animal, and there are never more. */
+const EYE_DABS = 8;
+
+/** How far a leg swings either way, in radians. */
+const SWING = 0.4;
+
 export interface CreatureOptions {
   /** How tall it stands, in scene units — or how long, if it is longer. */
   size: number;
@@ -31,10 +40,17 @@ export interface CreatureOptions {
   tint?: string;
   /** Share of the dabs to draw. The rest are made larger to cover for them. */
   density?: number;
-  /** False for an animal with no ground under it to throw a shadow on. */
-  shadow?: boolean;
+  /**
+   * False for an animal with no ground under it to throw a shadow on; a share of
+   * the marks for something thin, whose shadow they would otherwise ink in.
+   */
+  shadow?: boolean | number;
   /** How far the head goes back when it sings, -1..1. An owl bows instead. */
   lift?: number;
+  /** What its eyes throw back at a lamp in the dark: see `shine`. */
+  eyes?: Color;
+  /** True for one that goes in bounds, both hind legs together. */
+  bounds?: boolean;
 }
 
 /**
@@ -72,6 +88,11 @@ export class Creature {
   private readonly uniforms: ReturnType<typeof createUniforms>;
   private readonly body: ShaderMaterial;
   private readonly shade: ShaderMaterial;
+  private readonly glint: ShaderMaterial | null = null;
+  /** Scene units covered while one leg goes from its hindmost to its foremost. */
+  private readonly stride: number;
+  private shadow: Points | null = null;
+  private readonly shadowDabs: number;
   private shown = 1;
   private gone = false;
   private figure: Points | null = null;
@@ -92,6 +113,7 @@ export class Creature {
     this.lift = found.flies ? this.height * 0.55 : 0;
 
     this.uniforms = createUniforms(options.touch);
+    this.shadowDabs = SHADOW_DABS * (typeof options.shadow === 'number' ? options.shadow : 1);
     this.detail = options.density ?? 1;
     this.uniforms.uLift.value = options.lift ?? 1;
     this.uniforms.uSpan.value = Math.max(tall, long);
@@ -102,6 +124,16 @@ export class Creature {
     this.uniforms.uTailAt.value.fromArray(found.tail);
     this.uniforms.uTint.value.copy(color(options.tint ?? PALETTE.gold));
     this.uniforms.uSeed.value = (scientific.length * 1.37 + scientific.charCodeAt(1) * 0.61) % 6.28;
+
+    const legs = found.legs ?? [0, tall, 0, tall];
+    this.uniforms.uLegs.value.fromArray(legs);
+    this.uniforms.uBound.value = options.bounds ? 1 : 0;
+    this.stride =
+      2 *
+      Math.sin(SWING) *
+      (Math.min(legs[1], legs[3]) - floor) *
+      this.scale *
+      (options.bounds ? 2 : 1);
 
     this.body = new ShaderMaterial({
       uniforms: this.uniforms,
@@ -121,6 +153,17 @@ export class Creature {
       blendSrc: ZeroFactor,
       blendDst: OneMinusSrcAlphaFactor,
     });
+    if (options.eyes) {
+      this.uniforms.uEyes.value.copy(options.eyes);
+      this.glint = new ShaderMaterial({
+        uniforms: this.uniforms,
+        vertexShader: EYE_VERTEX,
+        fragmentShader: EYE_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+        ...ADDITIVE,
+      });
+    }
 
     // The marks sit in metres about the sculptor's own origin; the group puts
     // the animal's middle over its spot and its feet on the ground.
@@ -136,19 +179,24 @@ export class Creature {
     beastGeometry(scientific).then(
       shared => {
         if (this.gone) return;
-        const figure = new Points(shared.clone(), this.body);
+        const figure = new Points(sharing(shared), this.body);
         figure.frustumCulled = false;
         figure.renderOrder = 1;
         this.figure = figure;
-        this.detail = this.share;
         inner.add(figure);
-        if (options.shadow === false) return;
-        const thin = shared.clone();
-        thin.setDrawRange(0, SHADOW_DABS);
-        const shadow = new Points(thin, this.shade);
-        shadow.frustumCulled = false;
-        shadow.renderOrder = 1;
-        inner.add(shadow);
+        if (options.shadow !== false) {
+          this.shadow = new Points(sharing(shared), this.shade);
+          this.shadow.frustumCulled = false;
+          this.shadow.renderOrder = 1;
+          inner.add(this.shadow);
+        }
+        this.detail = this.share;
+        if (!this.glint) return;
+        const eyes = new Points(sharing(shared), this.glint);
+        eyes.geometry.setDrawRange(0, EYE_DABS);
+        eyes.frustumCulled = false;
+        eyes.renderOrder = 2;
+        inner.add(eyes);
       },
       error => console.error(error)
     );
@@ -196,6 +244,28 @@ export class Creature {
     this.share = share;
     this.uniforms.uDab.value = this.beast.dab / Math.sqrt(share);
     this.figure?.geometry.setDrawRange(0, Math.round(this.beast.count * share));
+    this.shadow?.geometry.setDrawRange(0, Math.round(this.shadowDabs * Math.max(0.12, share)));
+  }
+
+  /** 0..1: how brightly its eyes give back a light, for one made with `eyes`. */
+  set shine(value: number) {
+    this.uniforms.uShine.value = value;
+  }
+
+  /** What lies between it and the eye: a colour, and how much of it, 0..1. */
+  haze(colour: Color, amount: number): void {
+    this.uniforms.uHaze.value.set(colour.r, colour.g, colour.b, amount);
+  }
+
+  /**
+   * On foot: `advance` is the ground covered since the last frame, in scene
+   * units, backwards if negative, so that no foot ever slides; `effort` is 0 for
+   * one standing on all four and 1 for one in full stride.
+   */
+  walk(advance: number, effort: number): void {
+    const u = this.uniforms;
+    u.uStep.value = (u.uStep.value + (advance / this.stride) * Math.PI) % (Math.PI * 200);
+    u.uWalk.value = effort;
   }
 
   /** Larger than it was made, about its own feet: 1 is as it was made. */
@@ -261,12 +331,26 @@ export class Creature {
   dispose(): void {
     this.gone = true;
     this.object.traverse(child => {
-      if (child instanceof Points) child.geometry.dispose();
+      if (!(child instanceof Points)) return;
+      // Every animal of a kind is drawn from one coat. Disposing of a geometry
+      // takes its buffers with it, so the coat is handed back first.
+      for (const name of Object.keys(child.geometry.attributes))
+        child.geometry.deleteAttribute(name);
+      child.geometry.dispose();
     });
     this.body.dispose();
     this.shade.dispose();
+    this.glint?.dispose();
     this.object.removeFromParent();
   }
+}
+
+/** A geometry with its own draw range over marks that belong to the whole cast. */
+function sharing(coat: BufferGeometry): BufferGeometry {
+  const geometry = new BufferGeometry();
+  for (const [name, attribute] of Object.entries(coat.attributes))
+    geometry.setAttribute(name, attribute);
+  return geometry;
 }
 
 function walk(from: number, to: number, step: number): number {
@@ -293,6 +377,14 @@ function createUniforms(touch: TouchUniforms) {
     uAir: { value: new Color(1, 1, 1) },
     uGold: { value: color(PALETTE.gold) },
     uSource: { value: Array.from({ length: MAX_SOURCES }, () => new Vector3()) },
+    /** Where the legs swing from: x and height of the fore pair, then the hind. */
+    uLegs: { value: new Vector4() },
+    uStep: { value: 0 },
+    uWalk: { value: 0 },
+    uBound: { value: 0 },
+    uShine: { value: 0 },
+    uEyes: { value: new Color() },
+    uHaze: { value: new Vector4(0, 0, 0, 0) },
     ...touch,
   };
 }
@@ -314,6 +406,10 @@ uniform float uScale;
 uniform vec3 uHeadAt;
 uniform vec3 uTailAt;
 uniform vec3 uSource[5];
+uniform vec4 uLegs;
+uniform float uStep;
+uniform float uWalk;
+uniform float uBound;
 attribute vec3 aFlow;
 attribute vec4 aCoat;
 attribute vec4 aRig;
@@ -325,6 +421,48 @@ vec3 yawed(vec3 v, float a){
 vec3 pitched(vec3 v, float a){
   float c = cos(a), s = sin(a);
   return vec3(v.x * c - v.y * s, v.x * s + v.y * c, v.z);
+}
+
+/**
+ * The gait. A leg is a straight thing hung from the shoulder or the hip: it goes
+ * back under the animal with the foot on the ground, then folds and comes
+ * forward. Four legs a quarter of a beat apart are a walk; both pairs together,
+ * one after the other, are a bound, and the back goes over them like a wave.
+ */
+void stride(inout vec3 p, inout vec3 n, inout vec3 f){
+  if (uWalk < 0.002) return;
+  float leg = floor(aRig.w * 15.0 + 0.5);
+  float fore = step(0.5, leg) * step(leg, 1.5);
+  float hind = step(1.5, leg) * step(leg, 2.5);
+  float left = step(0.0, p.z);
+  if (fore + hind > 0.5) {
+    vec2 hinge = mix(uLegs.zw, uLegs.xy, fore);
+    float walks = uStep - fore * 1.5708 - (1.0 - left) * 3.1416;
+    float bounds = uStep - fore * 2.5 - (1.0 - left) * 0.45;
+    float beat = mix(walks, bounds, uBound);
+    // They were modelled in mid-step. Take that out before putting one in.
+    float set = 0.11 * (left * 2.0 - 1.0) * (fore * 2.0 - 1.0);
+    float swing = (sin(beat) * 0.40 - set) * uWalk;
+    float lifted = max(0.0, cos(beat)) * uWalk;
+    float down = clamp((hinge.y - p.y) / max(1e-4, hinge.y - uFloor), 0.0, 1.0);
+    vec3 at = vec3(hinge, p.z);
+    p = at + pitched(p - at, swing);
+    n = pitched(n, swing);
+    f = pitched(f, swing);
+    float shin = smoothstep(0.42, 0.85, down);
+    p.y += lifted * shin * 0.17 * (hinge.y - uFloor);
+    p.x -= lifted * smoothstep(0.35, 0.6, down) * (1.0 - shin * 0.6) * 0.10 * (hinge.y - uFloor);
+  }
+  // On two legs the head keeps its place in the air while the body goes under.
+  float two = step(abs(uLegs.x - uLegs.z), 1e-4);
+  p.x += two * aRig.y * sin(uStep * 2.0) * 0.035 * uSpan * uWalk;
+  float roll = sin(uStep * 2.0) * 0.5 + 0.5;
+  p.y += roll * 0.012 * uTall * uWalk * (1.0 - uBound);
+  float rock = uBound * uWalk * sin(uStep - 0.6) * 0.13;
+  p = pitched(p, rock);
+  n = pitched(n, rock);
+  f = pitched(f, rock);
+  p.y += uBound * uWalk * max(0.0, cos(uStep - 1.4)) * 0.16 * uTall;
 }
 
 /** Local animal space: it looks about, breathes, and swings its tail. */
@@ -350,6 +488,7 @@ void pose(float h, inout vec3 p, inout vec3 n, inout vec3 f){
   // A breath of wind across the coat.
   float gust = max(0.0, sin(dot(p, vec3(4.0, 1.5, 2.0)) / uSpan - uTime * 1.4));
   p += n * gust * gust * 0.0035 * uSpan * (0.4 + h);
+  stride(p, n, f);
 }
 
 /** How far the coat has turned to colour under this mark, and mid-lift. */
@@ -365,6 +504,7 @@ const BODY_VERTEX = /* glsl */ `
 uniform vec3 uTint;
 uniform vec3 uAir;
 uniform vec3 uGold;
+uniform vec4 uHaze;
 varying vec3 vColor;
 varying vec4 vStroke;
 varying float vGlint;
@@ -447,6 +587,7 @@ void main(){
   float glint = step(0.75, aRig.w);
   vGlint = step(0.25, aRig.w);
   vColor = mix(vColor, vec3(1.0, 0.95, 0.85) * mix(0.2, 0.75, woke), glint);
+  vColor = mix(vColor, uHaze.rgb, uHaze.a);
   vColor *= uReveal;
 
   // -- stroke --------------------------------------------------------------
@@ -485,6 +626,44 @@ void main(){
   float edge = u * u + v * v + hair * 0.34 * smoothstep(0.25, 1.0, u);
   if (mix(edge, dot(q, q), vGlint) > 1.0) discard;
   gl_FragColor = vec4(vColor * (1.0 + hair * 0.16 * (1.0 - vGlint)), 1.0);
+}
+`;
+
+/**
+ * A layer behind the retina of whatever hunts or is hunted at night sends the
+ * light back the way it came. It is seen before the animal is.
+ */
+const EYE_VERTEX = /* glsl */ `
+uniform float uShine;
+varying float vWeight;
+
+${HASH}
+${TOUCH_UNIFORMS}
+${POINT_SIZE}
+${POSE}
+
+void main(){
+  float h = hash11(dot(position, vec3(127.1, 311.7, 74.7)) * 3.1);
+  vec3 p = position, n = normal, f = aFlow;
+  pose(h, p, n, f);
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  vec3 toEye = normalize(-mv.xyz);
+  float facing = dot(normalize((modelViewMatrix * vec4(n, 0.0)).xyz), toEye);
+  vWeight = uShine * uReveal * smoothstep(0.05, 0.45, facing) * smoothstep(0.7, 1.0, uForm);
+  mv.xyz += toEye * uDab * uScale * 2.5;
+  gl_PointSize = max(pointSizeFor(uTall * uScale * 0.20, mv.z), 5.0);
+  gl_Position = projectionMatrix * mv;
+  if (aRig.w < 0.75 || vWeight < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+}
+`;
+
+const EYE_FRAGMENT = /* glsl */ `
+uniform vec3 uEyes;
+varying float vWeight;
+void main(){
+  float d = length(gl_PointCoord - 0.5) * 2.0;
+  float a = exp(-d * d * 60.0) * 1.5 + exp(-d * 6.5) * 0.35 * smoothstep(1.0, 0.6, d);
+  gl_FragColor = vec4((uEyes + vec3(0.35) * exp(-d * d * 90.0)) * a * vWeight, 1.0);
 }
 `;
 

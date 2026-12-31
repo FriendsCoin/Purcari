@@ -85,7 +85,7 @@ export const passageEvents = {
  * Sunrise and sunset for every night of the deployment, at the survey origin.
  *
  * Eighty days of trigonometry is nothing, so it runs at module load rather than
- * being baked into the JSON — which keeps the night band in step if the export
+ * being baked into the JSON — which keeps the sky of Chapter VI in step if the export
  * is ever rebuilt over a different window.
  */
 export const passageSolar: SolarDay[] = passages.days.map(day =>

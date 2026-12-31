@@ -32,7 +32,7 @@ so on screen.
 | III | **Espèces** | One old vine in the vineyard, with a shoot for each of the 121 species. On the end of every shoot stands its animal, sculpted; under it hangs a bunch with one grape for every time it was heard, 2,665 in all, gold for a voice of the day and dark for one of the night. The vine whole is the reference; parted by group, by recorder or by day and night it regrows, shoot by shoot, into as many vines standing side by side. See *The vine and its shapes*. | Tap a bird, or its grapes: the vine brings it round, the sky goes to its hour, it sings, and the three species that keep the same hours are carried to it. Drag to turn the vine; pick another shape; on phones, tilting the device leans the shoots |
 | IV | **Flux** | The seventeen days of the survey as a river of light, thinning from 347 detections on 4 August to one on the last three days. | Drag left/right to scrub the day |
 | V | **Chevauchement** | Eighteen camera-trap species and the correlation between their daily rhythms, as a ring of chords. Warm means two species are out at the same hours, cool means they avoid each other. The highlight walks the ring on its own. | Tap a species to hold it |
-| VI | **Passages** | Eighty nights as eighty rows — an actogram. Midnight at both edges, noon in the middle, and every light is one of the 367 animals that crossed a camera trap between 29 May and 16 August, at the minute it crossed. The violet field is the real night for 46.52° N, computed per day, so it narrows into the solstice and reopens through August. Half the passages fall inside it. | Drag to travel the nights, pinch to zoom, tap a passage |
+| VI | **Passages** | The road comes down from the house through the vines, and on it walks the whole camera-trap survey: 367 animals, one after another in the order the pictures were taken. Whoever reaches the camera is photographed, under the sky of that very minute. Between one date and the next goes a small moon with the face the real one had that night. | Pull the line to run the summer forward or back; tap an animal and it comes to the front, tap it again to hear it; keep only the night, the day, or its own kind |
 | VII | **La traîne** | The 121 species ranked from most heard to rarest, as a receding colonnade, with the running total climbing away behind it. Eight species make half the record; thirty-two were heard exactly once. Height is logarithmic and the chapter says so — on a linear scale the tail would be invisible. | Drag to travel the ranking, tap a filament |
 | IX | **Méthodes** | The two instruments on one axis of eighty days: the camera traps below, watching all of it for 367 passages; the microphones above, listening to the last seventeen days for 2,665 detections. Between the lists of 121 and 15 species there are exactly four in common, and they are the only threads that cross. | Tap an instrument, or a crossing thread |
 | VIII | **Livre rouge** | The protected animals of the estate, standing on the estate at night: the twelve species from both surveys that carry a status, cast in dark bronze, each in a circle whose colour is how threatened it is. Touch one and it wakes — the metal lifts off from the feet up, a quarter of its marks are flown in from the posts that recorded it, and the living animal looks round. Untouched, they wake one after another. Far out on the dark, the 44 species of the transcribed national list that neither instrument found here. | Tap an animal to wake it, drag to walk round it, tap a distant mark to read its entry |
@@ -226,7 +226,7 @@ smooth minimum — with a coat painted on by a function of where on the body a p
 is. `npm run bestiary` covers each surface with brush dabs (position, normal, the
 way the coat lies, colour, how far it turns with the head or the tail), shuffles
 them so any prefix is a coarser version of the whole, and writes
-`public/installation/bestiary.bin` (127 species, 382,642 dabs, 16 bytes each) with its index in
+`public/installation/bestiary.bin` (132 sculptures, 401,237 dabs, 16 bytes each) with its index in
 `src/installation/data/bestiary.json`. The run is seeded; it takes about two minutes, and
 `npm run bestiary -- 'Strix|Otus'` re-fires only the species that match.
 
@@ -234,6 +234,12 @@ them so any prefix is a coarser version of the whole, and writes
 one another, so an animal has a far side. They breathe, look about and move their
 tails. Sizes keep their order but not their proportion — a horse is fifteen times a
 robin, and at true scale one of the two is not on the screen.
+
+They also walk. The sculptor marks every dab of a leg as fore or hind when it bakes,
+and the index keeps the height of the shoulder and the hip; `walk(advance, effort)`
+swings each leg about its joint by the ground actually covered, so a foot that is down
+stays where it is, forwards or back. Hares and martens bound instead. Four animals that
+were sculpted on a perch or sitting have a second figure for the road, on their feet.
 
 The camera survey files the estate's dogs as *Canis lupus*. They are sculpted, and
 named, as dogs.
@@ -448,13 +454,39 @@ nocturnal with a peak at 02:00 and the pheasant 4 % nocturnal with a peak at
 14:00 — both exactly right. Shifting by Moldova's +3 would put the badger's peak
 around sunrise, back at the sett.
 
-The night band is not drawn from those timestamps but from the sun: NOAA's solar
-position equations, evaluated per day at the survey origin (`data/solar.ts`).
-It is the one part of the chapter that is not measurement, and it is what makes
-the measurement legible — 8 h 10 of dark at the solstice, 9 h 50 by mid-August.
+**The line.** `procession.ts` puts the 350 records in the order of their timestamps
+and gives each the length of road its animals need; a group walks as a group, as many
+as were counted. The eighty midnights stand between them as moons (`moonlets.ts`), and
+the phase is reckoned from the date (`data/moon.ts`). A night nobody passed is a moon
+with nobody behind it, because nothing walking past a lens is data too: by August they
+follow each other almost alone. When only a kind, the night or the day is kept, the
+others step off the road and the ranks close.
+
+**The road.** `road.ts` lays an S from the gate to the visitor's feet, and draws it once
+into a small map that the land shader reads (`chorusLand.ts`, `ROAD`): where the vines
+stop, where the verge is, where the wheels ran. The eye does not move; they do.
+
+**The hour.** The sky, the crickets and the light on the coats are those of the picture
+being taken. Sunrise and sunset are computed per day with NOAA's solar position
+equations (`data/solar.ts`), and the clock of the painted sky is stretched to fit, so
+an animal that passed ten minutes before its own sunset passes here in daylight.
+“After sunset” in this chapter counts by that same sun (55 %); the `nightShare` of the
+export, which Chapter I quotes as “at night”, counts a fixed 21:00–05:00 (53 %).
+
+**The camera.** Flash, brackets and the stamp under them are the chapter's own; the
+flash is kept to less than two a second and is a third as strong by day, when the traps
+work without one. The calls are played on a synthesiser (`engine/songs.ts`), and the
+source line says so.
+
+**An open question about the export.** 93 of the 350 records repeat another one — same
+species, same trap, same count — two hours and eleven or twelve seconds later, all of
+them between 29 May and 29 June. They look like one card read twice with two clocks.
+Nothing has been removed: every chapter still says 367. Without the repeats it would be
+257 records and 273 animals, and the order of the species would hardly change. Ask
+whoever keeps the Every1Counts export before touching it.
 
 ```
-npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (5.84 MB)
+npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (6.12 MB)
 npm run single-file # the whole piece as one page -> dist/le-choeur.html (after build, which empties dist)
 npm run passages   # camera traps  20251110_100018.csv -> passages.json (14 KB)
 ```
@@ -552,9 +584,8 @@ sideways — the overlay changes shape rather than shrinking:
   both ends, scrolled so whatever is playing is centred.
 - The masthead drops to a single line — the estate and the survey dates. The
   subtitle and the coordinates are wall-label copy.
-- The hour axis of Chapter VI keeps its labels inside the screen: a tick within
-  half a label of an edge is pinned and aligned outward, because midnight sits
-  exactly on the frame edge and a half-drawn label is not a label.
+- The road of Chapter VI is laid again for the frame: steeper and narrower on a tall
+  one, with the photographed animal above the text instead of beside it.
 - Chapter VII slides its viewpoint toward the axis of the ranking as the frame
   narrows, so a tall screen shows a corridor running away from the viewer rather
   than a row cropped through the first dozen species.
@@ -642,7 +673,10 @@ src/installation/
     vineLayout.ts                 the shapes it grows in
     speciesVine.ts                its wood, leaves, grapes and ground, in shaders
     FluxScene.ts  OverlapScene.ts
-    PassagesScene.ts              the eighty-night actogram
+    PassagesScene.ts              the procession: who is in front, what the camera does
+    procession.ts                 the 350 records and 80 midnights, in line
+    road.ts                       the road they come by, and its map for the land
+    moonlets.ts                   the small moons, the flash, the viewfinder
     TailScene.ts                  the abundance ranking
     StatusScene.ts                the four categories, with their evidence
     MethodsScene.ts               the two instruments, and the four threads that cross
@@ -654,7 +688,8 @@ src/installation/
     overlap.ts / overlap.json     the camera-trap correlation matrix
     passages.ts / passages.json   the camera-trap records, one row per passage
     status.ts / status.json       the national Red Book and what the surveys found in it
-    solar.ts                      sunrise and sunset, for the night band in VI
+    solar.ts                      sunrise and sunset of a given day
+    moon.ts                       the moon's phase on a given night
   ui/                             Readout, ChapterNav, Hint, Sparkline, Diagnostics
     i18n.ts  names.ts             English and Russian, keyed on the French
   styles/installation.css         overlay chrome (no Tailwind in this bundle)
@@ -671,7 +706,7 @@ npm run atlas      # detections   data.geojson (3.4 MB) -> atlas.json   (51 KB)
 npm run basemap    # aerial       380 map tiles         -> basemap*.jpg (3.1 MB)
 npm run terrain    # elevation    SRTM via opentopodata -> terrain.json (17 KB)
 npm run overlap -- <heatmap.png>   # chapter V matrix   -> overlap.json  (7 KB)
-npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (5.84 MB)
+npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (6.12 MB)
 npm run single-file # the whole piece as one page -> dist/le-choeur.html (after build, which empties dist)
 npm run passages   # camera traps 20251110_100018.csv    -> passages.json (14 KB)
 npm run status     # conservation  scripts/sources/*.json  -> status.json   (20 KB)

@@ -78,6 +78,8 @@ const EXACT: Record<string, Pair> = {
   Confiance: { en: 'Confidence', ru: 'Уверенность' },
   'Confiance médiane': { en: 'Median confidence', ru: 'Медианная уверенность' },
   'La nuit': { en: 'At night', ru: 'Ночью' },
+  'Le jour': { en: 'By day', ru: 'Днём' },
+  Tous: { en: 'All', ru: 'Все' },
   'Heure moyenne': { en: 'Mean hour', ru: 'Средний час' },
   Nocturnes: { en: 'Nocturnal', ru: 'Ночных' },
   Groupes: { en: 'Groups', ru: 'Группы' },
@@ -150,7 +152,14 @@ const EXACT: Record<string, Pair> = {
     en: 'Touch a species on the ring',
     ru: 'Коснитесь вида на кольце',
   },
-  'Touchez une lumière': { en: 'Touch a light', ru: 'Коснитесь огонька' },
+  'Tirez la file : l’été défile': {
+    en: 'Pull the line: the summer runs by',
+    ru: 'Потяните вереницу — лето побежит',
+  },
+  'Touchez un animal : il vient à vous': {
+    en: 'Touch an animal: it comes to you',
+    ru: 'Коснитесь зверя — он выйдет к вам',
+  },
   'Glissez le long de la traîne': { en: 'Drag along the tail', ru: 'Ведите вдоль шлейфа' },
   'Touchez un fil': { en: 'Touch a thread', ru: 'Коснитесь нити' },
   'Glissez le ciel vers une nuée': { en: 'Drag the sky to a flock', ru: 'Ведите небо к стае' },
@@ -197,6 +206,53 @@ const EXACT: Record<string, Pair> = {
     ru: 'За час голосов стало почти втрое меньше',
   },
   'Les autres voix': { en: 'The other voices', ru: 'Остальные голоса' },
+  'cris imités au synthétiseur': {
+    en: 'calls imitated on a synthesiser',
+    ru: 'голоса сыграны на синтезаторе',
+  },
+  // What is true of each animal the camera traps saw.
+  'Personne ne passe plus souvent.': {
+    en: 'Nobody comes by more often.',
+    ru: 'Никто не проходит чаще.',
+  },
+  'Surtout avant l’aube et le soir.': {
+    en: 'Mostly before dawn and in the evening.',
+    ru: 'Чаще всего перед рассветом и вечером.',
+  },
+  'Un animal du plein jour.': { en: 'An animal of broad daylight.', ru: 'Ходит средь бела дня.' },
+  'Parfois à deux.': { en: 'Sometimes two together.', ru: 'Иногда идут вдвоём.' },
+  'Une nuit de juin, ils étaient quatre.': {
+    en: 'One night in June there were four of them.',
+    ru: 'Однажды июньской ночью их было четверо.',
+  },
+  'Presque jamais avant la nuit.': {
+    en: 'Hardly ever before dark.',
+    ru: 'До темноты почти не выходит.',
+  },
+  'Surtout entre minuit et l’aube.': {
+    en: 'Mostly between midnight and dawn.',
+    ru: 'Чаще всего между полуночью и рассветом.',
+  },
+  'Un matin d’août, ils étaient trois.': {
+    en: 'One morning in August there were three of them.',
+    ru: 'Однажды августовским утром их было трое.',
+  },
+  'Toujours devant le même piège.': {
+    en: 'Always at the same trap.',
+    ru: 'Всегда у одной и той же ловушки.',
+  },
+  'Une semaine de juin, puis plus rien.': {
+    en: 'One week in June, and never again.',
+    ru: 'Одна неделя в июне — и больше ни разу.',
+  },
+  'Elle ne passe que le jour.': { en: 'Only ever by day.', ru: 'Только днём.' },
+  'Vu un seul jour.': { en: 'Seen on a single day.', ru: 'Только в один-единственный день.' },
+  'Deux matins de suite.': { en: 'Two mornings running.', ru: 'Два утра подряд.' },
+  'Deux rencontres, toutes deux la nuit.': {
+    en: 'Two encounters, both at night.',
+    ru: 'Две встречи, и обе ночью.',
+  },
+  'Passé une seule fois.': { en: 'Came by just once.', ru: 'Прошла всего один раз.' },
   'chants imités au synthétiseur': {
     en: 'songs imitated on a synthesiser',
     ru: 'песни сыграны на синтезаторе',
@@ -284,9 +340,9 @@ const BODIES: { starts: string; en: string; ru: string }[] = [
     ru: 'Восемнадцать видов делят поместье, не встречаясь. Кольцо выстроено по главной оси их ритмов: млекопитающие с одной стороны, птицы с другой, а лисица — ровно на стыке.',
   },
   {
-    starts: 'Quatre-vingts nuits',
-    en: 'Eighty nights, one per row, midnight at both edges. Every light is an animal that passed a camera trap; the violet is the real night.',
-    ru: 'Восемьдесят ночей, по одной на строку, полночь по краям. Каждый огонёк — зверь, прошедший мимо фотоловушки; фиолетовое — настоящая ночь.',
+    starts: 'Tous ceux que les pièges photo',
+    en: 'Everyone the camera traps saw go by, in the order they came. Each small moon is a midnight, with the phase it really had.',
+    ru: 'Все, кого сняли фотоловушки, — в том порядке, как они шли. Каждая маленькая луна — полночь, и фаза у неё настоящая.',
   },
   {
     starts: 'Première nuit d’enregistrement',
@@ -410,11 +466,11 @@ const PATTERNS: { match: RegExp; en: string; ru: string }[] = [
     ru: 'Те же часы: $1 (ρ $2). Никогда вместе: $3 (ρ $4).',
   },
   {
-    match:
-      /^(?:(.+), (.+), piège (\w+)(?: · (\d+) animaux)?\. )?Vu par (\d+) des (\d+) pièges, du (.+) au (.+)\.$/,
-    en: '[$1, $2, trap $3. ]Seen by $5 of $6 traps, from $7 to $8.',
-    ru: '[$1, $2, ловушка $3. ]Видели $5 из $6 ловушек, с $7 по $8.',
+    match: /^Piège (\w+) · (\d+) animaux\. (.+)$/,
+    en: 'Trap $1, $2 animals. $3',
+    ru: 'Ловушка $1, на снимке сразу $2. $3',
   },
+  { match: /^Piège (\w+)\. (.+)$/, en: 'Trap $1. $2', ru: 'Ловушка $1. $2' },
   {
     match:
       /^Les (\d+) espèces, de la plus entendue à la plus rare : les (\d+) premières font la moitié de tout, (\d+) n’ont .+$/,

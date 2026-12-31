@@ -627,6 +627,26 @@ const marten = () => {
   return c;
 };
 
+/** One coat for a hare however it holds itself. `eye` is where its eye is. */
+const hareCoat = (eye, iris) => (p, n, tag, rand) => {
+  let k = mix(hex('a87a48'), hex('6f4e30'), rand() * 0.8);
+  if (rand() < 0.16) k = hex('2c211a');
+  if (tag === 'haunch' || tag === 'hindleg') k = mix(k, hex('b78b58'), 0.45);
+  if (tag === 'foreleg') k = hex('b98850');
+  if (tag === 'neck' || (tag === 'chest' && n[0] > 0.2)) k = mix(hex('bf8147'), k, rand() * 0.5);
+  if (n[1] < -0.55 && (tag === 'chest' || tag === 'rump' || tag === 'belly')) k = hex('efe6d8');
+  if (tag === 'jaw' || (tag === 'muzzle' && n[1] < -0.35)) k = hex('eadfce');
+  if (tag === 'cheek') k = hex('c39a68');
+  if (tag === 'ear') {
+    const up = Math.hypot(p[0] - eye[0], p[1] - eye[1]);
+    k = up > 0.176 ? hex('120d0c') : n[0] > 0.15 ? hex('dcb893') : hex('8a6440');
+  }
+  if (tag === 'tail') k = n[1] > 0.45 ? hex('15100f') : hex('f4eee2');
+  if (tag === 'eye') k = Math.hypot(p[0] - eye[0], p[1] - eye[1]) > iris ? hex('d08a24') : DARK;
+  if (tag === 'nose') k = hex('4a2f28');
+  return grain(k, p, rand, 34, 0.14);
+};
+
 const hare = () => {
   // Sitting up, which is how anyone has ever seen one before it left.
   const c = new Clay();
@@ -720,22 +740,57 @@ const hare = () => {
   });
   c.headPivot = base;
   c.tailPivot = [-0.2, 0.12, 0];
-  c.paint = (p, n, tag, rand) => {
-    let k = mix(hex('a87a48'), hex('6f4e30'), rand() * 0.8);
-    if (rand() < 0.16) k = hex('2c211a');
-    if (tag === 'haunch' || tag === 'hindleg') k = mix(k, hex('b78b58'), 0.45);
-    if (tag === 'foreleg') k = hex('b98850');
-    if (tag === 'neck' || (tag === 'chest' && n[0] > 0.2)) k = mix(hex('bf8147'), k, rand() * 0.5);
-    if (n[1] < -0.55 && (tag === 'chest' || tag === 'rump')) k = hex('efe6d8');
-    if (tag === 'muzzle' && p[1] < 0.376) k = hex('eadfce');
-    if (tag === 'cheek') k = hex('c39a68');
-    if (tag === 'ear')
-      k = p[1] > 0.578 ? hex('120d0c') : n[0] > 0.15 ? hex('dcb893') : hex('8a6440');
-    if (tag === 'tail') k = n[1] > 0.45 ? hex('15100f') : hex('f4eee2');
-    if (tag === 'eye') k = Math.hypot(p[0] - e[0], p[1] - e[1]) > 0.0072 ? hex('d08a24') : DARK;
-    if (tag === 'nose') k = hex('4a2f28');
-    return grain(k, p, rand, 34, 0.14);
-  };
+  c.paint = hareCoat(e, 0.0072);
+  return c;
+};
+
+/** At a lope, which is how a camera on a path sees one: gathered, ears back. */
+const runningHare = () => {
+  const c = quadruped({
+    L: 0.46,
+    H: 0.29,
+    Hr: 0.345,
+    sag: -0.012,
+    chest: [0.142, 0.108],
+    waist: [0.15, 0.108],
+    rump: [0.2, 0.128],
+    neck: [0.062, 0.05, 0.042],
+    neckAt: 0.3,
+    k: 0.06,
+    gait: 0.05,
+    head: {
+      at: [0.262, 0.338],
+      size: 0.045,
+      drop: 0.36,
+      wide: 0.84,
+      cheek: 0.5,
+      muzzle: { len: 0.078, r0: 0.031, r1: 0.019, fall: -0.012, flat: 0.9 },
+      ear: {
+        len: 0.198,
+        r: 0.023,
+        up: 0.82,
+        sweep: 0.56,
+        spread: 0.17,
+        out: 0.4,
+        high: 0.62,
+        tip: 0.26,
+        flat: 0.36,
+        turn: 0.7,
+      },
+      eye: { r: 0.0105, f: 0.5, u: 0.24, z: 0.7 },
+    },
+    fore: [0.036, 0.021, 0.0135, 0.012, 0.014],
+    hind: [0.075, 0.048, 0.0205, 0.0145, 0.0165],
+    tail: {
+      low: 0.3,
+      pts: [
+        [-0.03, 0.012, 0],
+        [-0.055, 0.032, 0],
+      ],
+      r: [0.026, 0.032, 0.022],
+    },
+  });
+  c.paint = hareCoat(c.at(0.0225, 0.0108), 0.0072);
   return c;
 };
 
@@ -991,8 +1046,11 @@ const horse = () => {
 
 // -------------------------------------------------------------------- birds --
 
-const robin = () => {
-  const c = passerine(0.15);
+/** Takes the twig away. The feet were made to stand on something flat. */
+const ON_FOOT = { perch: null };
+
+const robin = footing => {
+  const c = passerine(0.15, footing);
   c.paint = (p, n, tag, rand) => {
     if (tag === 'perch') return wood(p, rand);
     const l = c.local(p);
@@ -1017,8 +1075,8 @@ const robin = () => {
   return c;
 };
 
-const greatTit = () => {
-  const c = passerine(0.15);
+const greatTit = footing => {
+  const c = passerine(0.15, footing);
   c.paint = (p, n, tag, rand) => {
     if (tag === 'perch') return wood(p, rand);
     const l = c.local(p);
@@ -1047,7 +1105,7 @@ const greatTit = () => {
   return c;
 };
 
-const shrike = () => {
+const shrike = footing => {
   const c = passerine(0.185, {
     pitch: 0.86,
     body: [0.215, 0.138, 0.126],
@@ -1079,6 +1137,7 @@ const shrike = () => {
       ],
       r: [0.07, 0.078, 0.018],
     },
+    ...footing,
   });
   c.paint = (p, n, tag, rand) => {
     if (tag === 'perch') return wood(p, rand);
@@ -1816,6 +1875,62 @@ const blackWoodpecker = () => {
 };
 
 /**
+ * The instrument itself: a vine stake with a camera strapped to it at the height
+ * of a fox. It is modelled looking down +x, like every animal it looks at.
+ */
+const trap = () => {
+  const c = new Clay();
+  c.chain(
+    [
+      [-0.05, 0.0, 0],
+      [-0.055, 0.5, 0.008],
+      [-0.045, 1.06, -0.006],
+    ],
+    [0.042, 0.038, 0.034],
+    { k: 0.004, tag: 'stake', flow: [0, 1, 0] }
+  );
+  const slab = (x, y, z, r, tag) => c.mass([x, y, z], r, { k: 0.018, tag, flow: [0, -1, 0] });
+  for (const y of [0.6, 0.69, 0.78])
+    for (const z of [-0.036, 0.036]) slab(0.03, y, z, [0.058, 0.07, 0.056], 'case');
+  slab(0.055, 0.845, 0, [0.075, 0.014, 0.088], 'hood');
+  c.mass([0.086, 0.7, 0], [0.022, 0.032, 0.032], { k: 0.004, tag: 'ring' });
+  c.mass([0.103, 0.7, 0], [0.013, 0.022, 0.022], { k: 0.002, tag: 'lens' });
+  c.mass([0.082, 0.795, 0], [0.012, 0.02, 0.056], { k: 0.003, tag: 'lamps' });
+  c.mass([0.083, 0.607, 0], [0.012, 0.026, 0.03], { k: 0.003, tag: 'eye' });
+  for (const y of [0.64, 0.76])
+    c.chain(
+      [
+        [0.0, y, 0.09],
+        [-0.075, y + 0.004, 0.05],
+        [-0.1, y + 0.004, 0],
+        [-0.075, y + 0.004, -0.05],
+        [0.0, y, -0.09],
+      ],
+      [0.013, 0.013, 0.013, 0.013, 0.013],
+      { k: 0.003, tag: 'strap', flow: [0, 0, 1] }
+    );
+  c.mark([0.118, 0.708, 0.009], [1, 0.1, 0.1], 0.008, GLINT, {});
+  c.headPivot = [0, 1, 0];
+  c.tailPivot = [0, 1, 0];
+  c.paint = (p, n, tag, rand) => {
+    if (tag === 'stake') return wood(p, rand);
+    let k = mix(hex('4c5436'), hex('363c28'), rand());
+    // Printed to be overlooked: bark and leaf in three greens.
+    const blot = noise3(p[0] * 26 + 3, p[1] * 17, p[2] * 26 + 9);
+    if (blot > 0.18) k = hex('6f6a48');
+    if (blot < -0.22) k = hex('20241a');
+    if (tag === 'hood') k = hex('2b3022');
+    if (tag === 'ring') k = hex('15151a');
+    if (tag === 'lens') k = n[0] > 0.8 ? hex('3a4a78') : hex('0d0d14');
+    if (tag === 'lamps') k = rand() < 0.5 ? hex('7c2a26') : hex('2a1216');
+    if (tag === 'eye') k = hex('c9c6b4');
+    if (tag === 'strap') k = hex('1c1d18');
+    return grain(k, p, rand, 40, 0.14);
+  };
+  return c;
+};
+
+/**
  * How each animal is best seen: `yaw` turns it toward the visitor from a plain
  * side view, `roll` banks it, `dabs` asks for a finer coat.
  */
@@ -1827,6 +1942,7 @@ export const POSE = {
   'Dryocopus martius': { yaw: 0.1 },
   'Meles meles': { yaw: -0.72 },
   'Sus scrofa': { yaw: -0.5 },
+  'Piège photo': { yaw: -0.9, dabs: 2600 },
   ...BIRD_POSE,
   ...RARE_POSE,
 };
@@ -1846,9 +1962,9 @@ export const SPECIES = {
   'Sus scrofa': boar,
   'Equus caballus': horse,
   'Phasianus colchicus': pheasant,
-  'Parus major': greatTit,
-  'Lanius collurio': shrike,
-  'Erithacus rubecula': robin,
+  'Parus major': () => greatTit(),
+  'Lanius collurio': () => shrike(),
+  'Erithacus rubecula': () => robin(),
   'Cygnus cygnus': swan,
   'Bubo bubo': () => owl(false),
   'Tyto alba': () => owl(true),
@@ -1862,4 +1978,11 @@ export const SPECIES = {
   // The singers come last, so the cast before them keeps its place in the file.
   ...BIRDS,
   ...RARE,
+  // For the chapter where they pass on foot: the same animals, off their perch
+  // and out of the grass, and what took their picture.
+  'Lepus europaeus · au pas': runningHare,
+  'Parus major · au sol': () => greatTit(ON_FOOT),
+  'Lanius collurio · au sol': () => shrike(ON_FOOT),
+  'Erithacus rubecula · au sol': () => robin(ON_FOOT),
+  'Piège photo': trap,
 };

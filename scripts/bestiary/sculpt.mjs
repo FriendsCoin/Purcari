@@ -417,6 +417,7 @@ export class Clay {
         rig: s.rig,
         ao: clamp(1 - ao * 0.42),
         rgb: paint(s.p, n, s.tag, rand),
+        tag: s.tag,
       };
     });
     for (const m of this.marks)

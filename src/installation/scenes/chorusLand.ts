@@ -12,7 +12,7 @@ import {
   Vector3,
   WebGLRenderTarget,
 } from 'three';
-import type { PerspectiveCamera } from 'three';
+import type { DataTexture, PerspectiveCamera } from 'three';
 import { clamp } from './ChapterBase';
 import { SKY_NOISE, skyAt, UNDER_TYPE } from './callSky';
 
@@ -164,11 +164,21 @@ export function aim(u: LandUniforms, camera: PerspectiveCamera): void {
  * chapter with something standing close to the eye, which has the land behind it
  * a little out of focus, at a third of what every pixel of it would cost. `lit`
  * is how much of its light it keeps there, and can be turned as it plays.
+ *
+ * `road` cuts a way through the vines: see `Road`, which draws the map of it.
  */
-export function createLand(uniforms: LandUniforms, scale = 1, lit = { value: 1 }): Mesh {
+export function createLand(
+  uniforms: LandUniforms,
+  scale = 1,
+  lit = { value: 1 },
+  road?: { map: DataTexture; scale: [number, number, number] }
+): Mesh {
   const land = wholeScreen(
     new ShaderMaterial({
-      uniforms,
+      uniforms: road
+        ? { ...uniforms, tRoad: { value: road.map }, uRoad: { value: road.scale } }
+        : uniforms,
+      defines: road ? { ROAD: '' } : {},
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       depthTest: false,
@@ -306,12 +316,27 @@ vec2 house(vec2 p, float soft){
   return vec2(solid, lit);
 }
 
+#ifdef ROAD
+uniform sampler2D tRoad;
+uniform float uRoad[3];
+/** x: how high a vine may stand here; y: how near the middle of the road. */
+vec2 road(vec2 ground){
+  float d = max(-ground.y, 0.2);
+  return texture2D(tRoad, vec2(ground.x / d * uRoad[0] + 0.5, (log(d) - uRoad[1]) * uRoad[2])).rg;
+}
+#endif
+
 /** Below zero inside the leaves. */
 float vine(vec3 w){
   float a = (dot(w.xz, ACROSS) + uPassed) / ROW;
   float r = dot(w.xz, ALONG);
   float row = mod(floor(a), WRAP);
   float y = (w.y + uEye) / VINE;
+#ifdef ROAD
+  float grown = road(w.xz).x;
+  if (grown < 0.42) return 1.0;
+  y /= grown;
+#endif
   float across = fract(a) - 0.5;
   float clump = ring(vec2(r * 1.7 + row * 13.0, y * 2.0 - abs(across) * 4.0 + row * 3.0 + sign(across) * 7.0 + 20.0), 512.0);
   float fine = ring(vec2(r * 5.0 + row * 5.0, y * 6.0 - abs(across) * 13.0 + 30.0), 512.0);
@@ -436,6 +461,9 @@ void main(){
     }
     vec3 w = dir * struck;
     float tall = clamp((w.y + uEye) / VINE, 0.0, 1.0);
+#ifdef ROAD
+    tall = clamp(tall / max(0.42, road(w.xz).x), 0.0, 1.0);
+#endif
     vec2 bed = vec2(dot(w.xz, ALONG), dot(w.xz, ACROSS) + uPassed);
     float face_ = tall * 7.0 - abs(fract(bed.y / ROW) - 0.5) * 16.0;
     float leaf = ring(vec2(bed.x * 5.5 + 300.0, face_ + floor(bed.y / ROW) * 9.0 + 60.0), 512.0) * 0.5
@@ -449,6 +477,35 @@ void main(){
     // Too far off to be rows: the field's own average.
     vec3 field = mix(soil, vec3(0.010, 0.026, 0.017) + warm * 0.13, 0.55);
     land = mix(land, field, smoothstep(0.28, 0.75, wide));
+#ifdef ROAD
+    // The verge is grass, let grow; the road is the pale earth of the hill,
+    // worn into two tracks, and by night it is the lightest thing on the ground.
+    vec2 way = road(flat_);
+    float tuft = ring(vec2(flat_.x * 2.6 + 200.0, flat_.y * 1.3 + 300.0), 512.0) * 0.5
+               + ring(vec2(flat_.x * 9.0 + 60.0, flat_.y * 3.2 + 90.0), 512.0) * 0.5;
+    float fine = ring(vec2(flat_.x * 23.0 + 10.0, flat_.y * 8.0 + 30.0), 512.0);
+    float seen = smoothstep(26.0, 7.0, reach);
+    tuft = mix(0.5, tuft, 0.35 + 0.65 * seen);
+    vec3 grass = vec3(0.009, 0.020, 0.012) + warm * vec3(0.60, 0.92, 0.46) * (0.05 + 0.30 * tuft * tuft);
+    grass += uSunLight * vec3(0.30, 0.40, 0.13) * tuft * tuft * (0.30 + 0.25 * uSummer);
+    grass *= 0.75 + 0.5 * mix(0.5, fine, seen);
+    // Poppies, in drifts: a few round dabs, not a pattern.
+    vec2 bed_ = flat_ * vec2(13.0, 9.0);
+    vec2 stem = floor(bed_);
+    vec2 head = fract(bed_) - 0.5 - (vec2(hash21(stem + 3.7), hash21(stem + 9.1)) - 0.5) * 0.5;
+    float bloom = step(0.80, hash21(stem + 40.0)) * smoothstep(0.24, 0.16, length(head));
+    bloom *= smoothstep(0.58, 0.68, ring(flat_ * 0.7 + 70.0, 512.0)) * smoothstep(15.0, 6.0, reach) * smoothstep(3.0, 5.2, reach);
+    grass = mix(grass, vec3(0.42, 0.035, 0.045) * (0.22 + 1.9 * dot(low, vec3(0.33)) + uSunLight.r * 0.7), bloom * 0.8);
+    land = mix(land, grass, max(smoothstep(0.98, 0.60, way.x), 0.62 * seen) * (1.0 - hit));
+    float edge_ = (1.0 - way.y) * 3.0 + (tuft - 0.5) * 0.55 * seen;
+    float track = exp(-pow((edge_ - 0.52) / 0.17, 2.0));
+    float crown = exp(-pow(edge_ / 0.22, 2.0));
+    vec3 dust = vec3(0.040, 0.034, 0.036) + low * vec3(0.35, 0.29, 0.23) + uSunLight * vec3(0.23, 0.165, 0.095) + uNight * vec3(0.030, 0.036, 0.058);
+    dust *= 0.72 + 0.42 * mix(0.5, fine, seen) + 0.16 * tuft;
+    dust *= 1.0 - 0.26 * track * seen;
+    dust = mix(dust, grass * 1.25, crown * 0.5 * seen * smoothstep(0.35, 0.7, tuft));
+    land = mix(land, dust, smoothstep(1.12, 0.80, edge_) * (1.0 - hit));
+#endif
     land = mix(land, mist * 0.55, 1.0 - exp(-max(0.0, reach - 9.0) * 0.026));
     c = mix(c, land, smoothstep(-0.002, -0.010, dir.y));
   }

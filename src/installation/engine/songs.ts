@@ -714,6 +714,39 @@ export const SONGS: Record<string, Song> = {
     n(0.42, 0.16, [440, 740, 390], { beat: 65, air: 0.4 }),
     n(1.05, 0.19, [400, 690, 350], { beat: 65, air: 0.4 })
   ),
+  'Canis aureus': song(
+    'reed',
+    n(0, 0.95, [560, 930, 1080, 1010], { air: 0.2 }),
+    n(1.0, 0.8, [780, 1180, 1240, 980], { air: 0.2 }),
+    ...run(1.95, 4, [1250, 1050], [0.13, 0.12], 0.05, 0.75, { air: 0.3 })
+  ),
+  'Sus scrofa': song(
+    'reed',
+    ...run(0, 5, [118, 96], [0.13, 0.16], 0.11, 0.95, { beat: 34, air: 0.75 }),
+    n(1.6, 0.42, [150, 210, 120], { beat: 42, air: 0.8 })
+  ),
+  'Meles meles': song(
+    'reed',
+    n(0, 1.1, [210, 250, 230, 190], { beat: 24, air: 0.6 }),
+    n(1.3, 0.5, [240, 300, 200], { beat: 28, air: 0.7 })
+  ),
+  'Capreolus capreolus': song(
+    'reed',
+    n(0, 0.24, [480, 690, 360], { beat: 75, air: 0.6 }),
+    n(0.95, 0.24, [470, 680, 350], { beat: 75, air: 0.6 }),
+    n(1.9, 0.2, [440, 620, 340], { beat: 75, air: 0.6, level: 0.7 })
+  ),
+  'Martes martes': song(
+    'reed',
+    ...run(0, 7, [1450, 1250], [0.07, 0.09], 0.06, 0.85, { beat: 90, air: 0.5 })
+  ),
+  'Felis catus': song('reed', n(0, 0.75, [480, 780, 690, 420], { air: 0.15 })),
+  'Felis silvestris': song('reed', n(0, 1.15, [310, 560, 600, 520, 290], { beat: 48, air: 0.35 })),
+  'Equus caballus': song(
+    'reed',
+    n(0, 1.5, [820, 1350, 1220, 900, 640, 420], { beat: 13, air: 0.4 }),
+    n(1.6, 0.4, [260, 210], { beat: 22, air: 0.9, level: 0.6 })
+  ),
 };
 
 /** How loud the bird is at a moment of its phrase, 0..1. Drives its throat. */

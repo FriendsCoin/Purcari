@@ -17,7 +17,8 @@
  *  13  u8      dab radius, as a share of the species' largest
  *  14  u8      low nibble: how much sky it sees; high nibble: head weight
  *  15  u8      low nibble: tail weight; high nibble: 15 marks an eye glint,
- *             8 a round mark that keeps its own colour, such as a pupil
+ *             8 a round mark that keeps its own colour, such as a pupil,
+ *             1 a foreleg, 2 a hind one
  */
 import fs from 'node:fs';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
@@ -36,6 +37,19 @@ const octahedral = n => {
     [x, y] = [(1 - Math.abs(y)) * (x < 0 ? -1 : 1), (1 - Math.abs(x)) * (y < 0 ? -1 : 1)];
   return [Math.round(clamp(x, -1, 1) * 127), Math.round(clamp(y, -1, 1) * 127)];
 };
+
+const LEG = { foreleg: 1, hindleg: 2, thigh: 2, leg: 2, foot: 2 };
+
+/**
+ * Where a pair of legs swings from: over the middle of its feet, at the top of
+ * what was painted as leg.
+ */
+function hinge(dabs, which) {
+  const leg = dabs.filter(d => LEG[d.tag] === which).sort((a, b) => b.p[1] - a.p[1]);
+  if (leg.length < 40) return null;
+  const top = leg.slice(0, Math.ceil(leg.length * 0.12));
+  return [top.reduce((sum, d) => sum + d.p[0], 0) / top.length, top[0].p[1]];
+}
 
 function fire(name) {
   const pose = { ...POSE.default, ...POSE[name] };
@@ -81,8 +95,11 @@ function fire(name) {
     out[o + 13] = Math.max(1, Math.round((d.size / big) * 255));
     out[o + 14] = Math.round(d.ao * 15) | (Math.round(clamp(d.rig[0]) * 15) << 4);
     out[o + 15] =
-      Math.round(clamp(d.rig[1]) * 15) | (d.mark ? (Math.min(...d.rgb) > 0.85 ? 240 : 128) : 0);
+      Math.round(clamp(d.rig[1]) * 15) |
+      (d.mark ? (Math.min(...d.rgb) > 0.85 ? 240 : 128) : (LEG[d.tag] ?? 0) << 4);
   });
+  const hind = hinge(dabs, 2);
+  const fore = hinge(dabs, 1);
   return {
     name,
     out,
@@ -94,6 +111,7 @@ function fire(name) {
       yaw: pose.yaw,
       head: roll(clay.headPivot).map(v => round(v)),
       tail: roll(clay.tailPivot ?? [lo[0], hi[1] / 2, 0]).map(v => round(v)),
+      ...(hind && { legs: [...(fore ?? hind), ...hind].map(v => round(v)) }),
       ...(clay.water && { water: true }),
       ...(clay.flies && { flies: true }),
     },

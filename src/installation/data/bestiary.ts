@@ -24,6 +24,8 @@ export interface Beast {
   water?: boolean;
   /** On the wing. */
   flies?: boolean;
+  /** Where its legs swing from: x and height of the fore pair, then of the hind. */
+  legs?: [number, number, number, number];
 }
 
 const file = raw as unknown as { stride: number; dabs: number; species: Record<string, Beast> };
