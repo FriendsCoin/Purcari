@@ -66,6 +66,8 @@ interface Shown {
 interface Spot {
   side: Side;
   lift: number;
+  /** The words begin at the hairline. */
+  flag?: boolean;
   /** In few words. */
   brief?: boolean;
 }
@@ -109,7 +111,7 @@ const TRY: Record<Side, Side[]> = {
 
 const options = (label: Label): Spot[] => {
   const ways: Spot[] = label.lifts
-    ? label.lifts.map(lift => ({ side: 'above', lift }))
+    ? label.lifts.map(lift => ({ side: 'above', lift, flag: label.flag }))
     : TRY[label.side ?? 'right'].slice(0, label.stay ? 1 : 3).map(side => ({ side, lift: 0 }));
   // Rather a short name than none.
   return label.more ? [...ways, ...ways.map(way => ({ ...way, brief: true }))] : ways;
@@ -120,7 +122,7 @@ const CLEAR = { side: 12, above: 4 };
 const PINNED = { side: 20, above: 18 };
 
 function place(
-  { side, lift }: Spot,
+  { side, lift, flag }: Spot,
   px: number,
   py: number,
   w: number,
@@ -130,7 +132,12 @@ function place(
   ends: readonly [number, number]
 ): Box {
   const room = pin ? PINNED : CLEAR;
-  let x = side === 'right' ? px + room.side : side === 'left' ? px - w - room.side : px - w / 2;
+  let x =
+    side === 'right'
+      ? px + room.side
+      : side === 'left'
+        ? px - w - room.side
+        : px - (flag ? 0 : w / 2);
   if (side === 'above') {
     // By the edge of the page the words draw in, as long as they are still over their point.
     const least = Math.min(px - w * 0.12, ends[0]);

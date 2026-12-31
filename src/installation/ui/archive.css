@@ -734,6 +734,17 @@
   opacity: 0.55;
 }
 
+.label--flag {
+  padding-left: 9px;
+  text-align: left;
+}
+
+/* The hairline goes on up beside the words. */
+.label--flag::after {
+  top: 3px;
+  height: calc(100% + 1px + var(--stem, 0px));
+}
+
 .label--hung::after {
   top: auto;
   bottom: calc(100% + 4px);
@@ -2233,6 +2244,17 @@
 
   .caption dl {
     display: none;
+  }
+}
+
+/* The harp grows out of the water beside these words: they end where its roots begin. */
+@media (min-width: 821px) and (orientation: landscape) {
+  .caption--tail .caption__line {
+    max-width: min(27em, max(13em, calc(50vw - 33vh - var(--left) - 16px)));
+  }
+
+  .caption--tail dl {
+    column-gap: clamp(16px, 2.1vw, 34px);
   }
 }
 

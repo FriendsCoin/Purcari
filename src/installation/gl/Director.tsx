@@ -260,6 +260,8 @@ export function Director({
     const stop = (of: Act) =>
       (of.exposure ?? 1) * (shotOf(of, size.width, size.height).exposure ?? 1);
     world.exposure = f.t < 1 ? MathUtils.lerp(stop(from.current), stop(act), t) : stop(act);
+    const thin = (of: Act) => shotOf(of, size.width, size.height).air ?? 1;
+    world.clear = f.t < 1 ? MathUtils.lerp(thin(from.current), thin(act), t) : thin(act);
     updateWorld(world);
     world.exposure *= daystop(world);
 

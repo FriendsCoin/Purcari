@@ -166,6 +166,8 @@ export interface Stand {
   height: number;
   /** How high its lower end is; on the water if not said. */
   foot?: number;
+  /** How far over its upper end it can still be touched: a leaf stands there. */
+  leaf?: number;
 }
 
 /** The singer the ray passes closest to, within reach, and how high up it passes, 0–1. */
@@ -208,7 +210,7 @@ export function stringAt(
     const y = from.y + along.y * t;
     const low = s.foot ?? 0;
     const up = Math.abs(y) - low;
-    const past = Math.max(up - s.height - 0.4, -0.4 - up, 0);
+    const past = Math.max(up - s.height - (s.leaf ?? 0.4), -0.4 - up, 0);
     const d = Math.hypot((x * along.z - z * along.x) / flat, past);
     if (d >= near) continue;
     near = d;

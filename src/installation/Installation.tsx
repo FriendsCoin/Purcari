@@ -1789,7 +1789,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         {labels.map(l => (
           <div
             key={`${act.key}-${l.id}`}
-            className={`label${l.tone ? ` label--${l.tone}` : ''}${l.side === 'centre' || l.side === 'above' || l.lifts ? ' label--center' : ''}${l.lifts ? ' label--lifted' : ''}${(l.lifts?.[0] ?? 0) < 0 ? ' label--hung' : ''}`}
+            className={`label${l.tone ? ` label--${l.tone}` : ''}${l.side === 'centre' || l.side === 'above' || l.lifts ? ' label--center' : ''}${l.lifts ? ' label--lifted' : ''}${(l.lifts?.[0] ?? 0) < 0 ? ' label--hung' : ''}${l.flag ? ' label--flag' : ''}`}
             ref={el => {
               if (el) nodes.current.set(l.id, el);
             }}
@@ -1987,7 +1987,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
 
       {left && (
         <div
-          className="caption caption--left"
+          className={`caption caption--${left.act.key} caption--left`}
           key={`left ${left.act.key}`}
           aria-hidden="true"
           onAnimationEnd={() => setLeft(null)}
@@ -2004,7 +2004,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       )}
       <main
         // At the door the words are there already.
-        className={`caption${started ? ' caption--come' : ''}`}
+        className={`caption caption--${act.key}${started ? ' caption--come' : ''}`}
         ref={caption}
         key={act.key}
       >

@@ -288,7 +288,7 @@ export function Sky({ world, gain }: { world: World; gain: React.MutableRefObjec
     if (world.stage === 'model' && (!lake || bound.value > 0))
       stand.value.set(-MODEL.x * k, -MODEL.level * k, -MODEL.z * k, k);
     else stand.value.set(0, 0, 0, 1);
-    air.value = world.air;
+    air.value = world.air * world.clear;
     u.uNight.value = lake || world.stage === 'estate' ? world.night : 0;
     // The lake brings its moon along as it rises.
     if (world.stage === 'model') u.uNight.value *= world.flood;

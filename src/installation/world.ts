@@ -199,6 +199,8 @@ export interface World {
   chart: number;
   /** Multiplies distance for the haze, so a shrinking valley keeps its air. */
   air: number;
+  /** And so does the shot, where it is taken from very far: 1, or less. */
+  clear: number;
   /** The camera goes under in a glass: height of the wine in the frame, and how opaque. */
   wine: { line: number; full: number };
   sky: Sky;
@@ -231,6 +233,7 @@ export const makeWorld = (hour: number, stage: Stage): World => {
     sunk: 0,
     chart: stage === 'chart' ? 1 : 0,
     air: 1,
+    clear: 1,
     wine: { line: DRY, full: 0 },
     sky: makeSky(),
     key: new Vector3(0, 1, 0),

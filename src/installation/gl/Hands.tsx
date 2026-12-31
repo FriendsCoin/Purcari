@@ -116,7 +116,10 @@ export function Hands(props: Props) {
     () =>
       archive.species.map(s => {
         const [x, z, foot] = tailAt(archive, s.id);
-        return { species: s.id, x, z, height: stringHeight(s), foot };
+        const height = stringHeight(s);
+        // The leaf over a string that stands is a part of it.
+        const leaf = foot > 0 ? 0.4 : 1.1 + height * 0.06;
+        return { species: s.id, x, z, height, foot, leaf };
       }),
     [archive]
   );

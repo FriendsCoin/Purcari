@@ -92,7 +92,7 @@ export function Scenery({
   const set = useMemo(() => {
     const dial = buildDial(archive);
     const spiral = buildSpiral(archive);
-    const harp = buildHarp(archive, world, controls.current.chant, swellTexture(archive));
+    const harp = buildHarp(archive, world, controls.current.chant, swellTexture(archive), fine);
     const glasses = buildGlasses(archive, world, fine);
     const singers = buildSingers(
       archive,
@@ -181,7 +181,10 @@ export function Scenery({
       const goal =
         world.stage === p.stage && (wanted || (p.acts.includes(act) && ready && dusk)) ? 1 : 0;
       if (p === set.cups && route === 'pour' && t < 1 && goal) p.level = 1;
-      p.level += (goal - p.level) * (first.current ? 1 : 1 - Math.exp(-delta * (goal ? 1.3 : 3.2)));
+      // A vine takes its time to grow.
+      const comes = p === set.row ? 0.8 : 1.3;
+      p.level +=
+        (goal - p.level) * (first.current ? 1 : 1 - Math.exp(-delta * (goal ? comes : 3.2)));
       // Marks on the valley go with it while it shrinks to the model.
       const placed = p === set.marks || p === set.lamps;
       const lent = placed && world.stage === 'model';
@@ -245,7 +248,7 @@ export function Scenery({
     set.spiral.voice(world.time - c.onset.x, c.onset.y > 0.5);
 
     const harp = set.harp.uniforms;
-    harp.uLevel.value = set.row.level;
+    harp.uLevel.value = Math.min(1, set.row.level * 1.06);
     harp.uTime.value = world.time;
     harp.uOnly.value.follow(c.species, delta);
 

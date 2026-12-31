@@ -323,13 +323,14 @@ export function Beasts({
     else {
       // Somebody walks by with it.
       const s = world.time * 0.21;
-      const low = (estate && !tall ? -0.74 : -0.3) + 0.07 * Math.sin(s * 1.7);
-      now.dir.set(tall ? 0.8 * Math.sin(s) : 0.42 + 0.52 * Math.sin(s), low, 0.5);
+      const low = (estate ? (tall ? -0.12 : -0.74) : -0.3) + 0.07 * Math.sin(s * 1.7);
+      now.dir.set(tall ? 0.62 * Math.sin(s) : 0.42 + 0.52 * Math.sin(s), low, 0.5);
     }
     now.dir.unproject(cam).sub(cam.position).normalize();
     // As far as where they sit.
     const deep = (5.4 - cam.position.z) / Math.min(now.dir.z, -0.05);
-    const reach = estate ? 3.75 : MathUtils.clamp(deep, 4, 60);
+    // On a phone they are seen against the water: the lantern goes on this side of them.
+    const reach = estate ? (tall ? 3.3 : 3.75) : MathUtils.clamp(deep, 4, 60);
     now.goal.copy(cam.position).addScaledVector(now.dir, reach);
     now.lamp.lerp(now.goal, now.lamp.y < -50 ? 1 : 1 - Math.exp(-delta * (led ? 7 : 1.2)));
     night.uLamp.value.copy(now.lamp);
@@ -337,10 +338,12 @@ export function Beasts({
       // What lights them is the house and the lantern, so they wait for its lamps.
       const dark = world.night * world.house.lamps;
       night.uBehind.value.set(-0.02, 0.12, -1).normalize();
-      night.uAbove.value.copy(world.sky.mid).multiplyScalar(world.sky.ambient * 3.8);
-      night.uBelow.value.copy(world.sky.horizon).multiplyScalar(world.sky.ambient * 0.12);
+      night.uAbove.value.copy(world.sky.mid).multiplyScalar(world.sky.ambient * (tall ? 8 : 3.8));
+      night.uBelow.value
+        .copy(world.sky.horizon)
+        .multiplyScalar(world.sky.ambient * (tall ? 1.5 : 0.12));
       night.uFire.value.setRGB(1, 0.56, 0.24).multiplyScalar(0.12 + 2.45 * dark);
-      night.uFlame.value.setRGB(1, 0.62, 0.3).multiplyScalar((led ? 2.6 : 1.6) * dark);
+      night.uFlame.value.setRGB(1, 0.62, 0.3).multiplyScalar((tall ? 5.2 : led ? 2.6 : 1.6) * dark);
     } else {
       // Behind them is all the glass, and it is warm; the moon only looks on from above.
       night.uBehind.value.copy(LAKE_MOON).setY(0).normalize();

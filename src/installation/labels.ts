@@ -61,6 +61,8 @@ export interface Label {
   /** Or: heights in pixels to float above the point (below it, if negative), best
    *  first, on a hairline. */
   lifts?: number[];
+  /** It flies from that hairline like a flag, to the right of it. */
+  flag?: boolean;
   /** Day of the survey it belongs to: unseen until the summer has got that far. */
   day?: number;
   /** Never step aside: shown there or not at all. */
@@ -448,11 +450,14 @@ function tail(a: Archive, held = -1): Label[] {
   if (held >= 0) return [pick(held, plural(a.species[held].count, 'запись', 'записи', 'записей'))];
   const alone = a.species.filter(s => s.count === 1);
   const odd = a.species.find(s => s.sci === 'Cygnus cygnus');
+  // The neck falls to the right: a name flies over it on that side, clear of the leaves.
+  const flag = (id: number, lifts: number[]): Label => ({ ...pick(id), lifts, flag: true });
   const out: Label[] = [
-    // The tallest string stands beside the column: its name goes over the crown.
+    // The tallest string is tied under the bend: its name goes over the top.
     {
       ...pick(0, plural(a.species[0].count, 'запись', 'записи', 'записей')),
-      lifts: [46, 68, 26, 14],
+      text: short(a.species[0].ru),
+      lifts: [58, 84, 40, 26],
     },
     {
       id: 'alone',
@@ -463,7 +468,7 @@ function tail(a: Archive, held = -1): Label[] {
       lifts: [92, 118, 22],
       opens: 'alone',
     },
-    pick(5),
+    flag(5, [98, 78, 44, 26]),
   ];
   if (odd)
     out.push({
@@ -471,7 +476,7 @@ function tail(a: Archive, held = -1): Label[] {
       tone: 'lost',
       lifts: [58, 92, 30],
     });
-  return [...out, pick(1), pick(2), pick(10)];
+  return [...out, flag(1, [66, 42, 30]), flag(10, [58, 78, 40]), flag(2, [86, 64, 40])];
 }
 
 function index(a: Archive): Label[] {
@@ -525,16 +530,18 @@ export function bodiesFor(a: Archive, act: ActKey): Body[] {
   }
   if (act === 'tail') {
     const [x, z] = harpTo(HARP.column);
-    const column: Body = {
+    const trunk: Body = {
       foot: [x, 0, z],
-      height: stringHeight(a.species[0]) + HARP.crown + 0.8,
-      girth: 1.6,
+      height: stringHeight(a.species[0]) + HARP.crown,
+      girth: 1.7,
     };
     return [
-      column,
+      trunk,
       ...a.species.map((s): Body => {
         const [sx, sz, foot] = tailAt(a, s.id);
-        return { foot: [sx, foot, sz], height: stringHeight(s), girth: 0.3 };
+        const tall = stringHeight(s);
+        // Over the end of a string are the neck and its leaf.
+        return { foot: [sx, foot, sz], height: tall + 1.1 + tall * 0.06, girth: 0.3 };
       }),
     ];
   }
