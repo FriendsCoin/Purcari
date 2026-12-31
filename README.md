@@ -25,7 +25,7 @@ npm run build:page       # the piece alone as a folder of files, for a web host
 ```
 
 `build:standalone` writes `dist-standalone/purcari-living-archive.html`, about
-31 MB with code, fonts, data and images inlined. It opens from `file://`
+54 MB with code, fonts, data and images inlined. It opens from `file://`
 and makes no network requests, which is what you want on a gallery machine. For
 unattended use add `?kiosk` to skip the entrance; `?q=low` or `?q=min` lowers the
 rendering quality.

@@ -12,6 +12,7 @@ import {
   Points,
   ShaderMaterial,
   Vector2,
+  type Camera,
   type WebGLRenderer,
 } from 'three';
 import { SLOTS, burning, slotAt, type Fires } from '../rareModel';
@@ -39,6 +40,8 @@ export function buildFires() {
     uView: { value: new Vector2(1600, 900) },
     /** The words stand to the left of this on the screen, −1…1. */
     uWords: { value: -0.38 },
+    /** 1 for the eye, −1 for the mirror, which sees left and right changed over. */
+    uFace: { value: 1 },
   };
   const points = new Points(
     g,
@@ -48,7 +51,7 @@ export function buildFires() {
         attribute float aWas, aNow, aFar;
         uniform float uTime, uTurn, uLevel;
         uniform vec2 uView;
-        uniform float uWords;
+        uniform float uWords, uFace;
         varying vec3 vLit;
         varying float vDice;
         void main(){
@@ -66,8 +69,8 @@ export function buildFires() {
           vLit = vec3(lit * flicker + flare * 1.4, dead, sin(t * 2.3) * 0.12);
           vec4 cam = viewMatrix * modelMatrix * vec4(position + vec3(0.0, 0.05 * sin(t * 0.9), 0.0), 1.0);
           gl_Position = projectionMatrix * cam;
-          // None burns behind the words.
-          float clear = smoothstep(uWords - 0.08, uWords + 0.14, gl_Position.x / gl_Position.w);
+          // None burns behind the words, nor does its reflection.
+          float clear = smoothstep(uWords - 0.08, uWords + 0.14, uFace * gl_Position.x / gl_Position.w);
           vLit.xy *= clear * clear;
           // Its light is not cut off by the water it stands on.
           vec4 nearer = projectionMatrix * (cam + vec4(0.0, 0.0, 3.0, 0.0));
@@ -106,15 +109,21 @@ export function buildFires() {
     })
   );
   points.frustumCulled = false;
-  points.onBeforeRender = (gl: WebGLRenderer) => {
+  let eye: Camera | null = null;
+  points.onBeforeRender = (gl: WebGLRenderer, _scene, camera) => {
     const target = gl.getRenderTarget();
     if (target) uniforms.uView.value.set(target.width, target.height);
     else gl.getDrawingBufferSize(uniforms.uView.value);
+    uniforms.uFace.value = !eye || camera === eye ? 1 : -1;
     points.material.uniformsNeedUpdate = true;
   };
   return {
     points,
     uniforms,
+    /** Whose words they keep clear of. */
+    seenBy(camera: Camera) {
+      eye = camera;
+    },
     /** Asks for another number of them. */
     show(fires: Fires | null) {
       // Whoever leafs on in a hurry finds them as far as they have come.

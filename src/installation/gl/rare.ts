@@ -298,6 +298,7 @@ export function buildRare(archive: Archive, world: World, fine: boolean) {
       const f = fires.uniforms;
       f.uTime.value = time;
       // On a tall screen the words are under the picture, not beside it.
+      fires.seenBy(camera);
       f.uWords.value = camera.aspect > 1 ? -0.38 : -9;
       f.uLevel.value = MathUtils.smoothstep(level, 0.05, 0.8);
       f.uTurn.value = Math.min(1, f.uTurn.value + delta / 3);
