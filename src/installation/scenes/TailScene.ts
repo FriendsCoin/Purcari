@@ -93,6 +93,7 @@ export class TailScene extends ChapterBase {
 
   constructor() {
     super(42);
+    this.aside = 0.06;
 
     this.interactionPlane.normal.set(0, 1, 0);
     this.interactionPlane.constant = 0;
@@ -419,15 +420,12 @@ export class TailScene extends ChapterBase {
       eyebrow: 'Chapitre VII',
       title: 'La traîne',
       body:
-        `Les ${COUNT} espèces classées de la plus entendue à la plus rare. ` +
-        `Les ${HALF_RANK} premières font la moitié des ${atlas.meta.total.toLocaleString('fr-FR')} détections ; ` +
-        `${SINGLETONS} n’ont été entendues qu’une seule fois. La hauteur est logarithmique — ` +
-        'à l’échelle linéaire, la traîne serait invisible. Touchez un filament.',
+        `Les ${COUNT} espèces, de la plus entendue à la plus rare : les ${HALF_RANK} premières font la moitié ` +
+        `de tout, ${SINGLETONS} n’ont été entendues qu’une fois. Hauteur logarithmique.`,
       stats: [
         { label: 'Espèces', value: String(COUNT) },
         { label: 'Moitié du corpus', value: `${HALF_RANK} espèces` },
         { label: 'Une seule fois', value: String(SINGLETONS) },
-        { label: 'Deux fois ou moins', value: String(SPECIES.filter(s => s.count <= 2).length) },
       ],
       accent: PALETTE.gold,
     };
@@ -447,7 +445,6 @@ export class TailScene extends ChapterBase {
       stats: [
         { label: 'Détections', value: String(species.count) },
         { label: 'Heure de pointe', value: formatHour(peak) },
-        { label: 'Nocturnité', value: `${Math.round(species.nocturnality * 100)} %` },
         { label: 'Stations', value: `${species.stations.length} / ${atlas.meta.stationCount}` },
       ],
       spark: normalisedHourly(species.hourly),
@@ -543,19 +540,26 @@ void main(){
   float presence = rankPresence(aRank);
 
   vec3 guild = uGuildColors[int(aGuild)];
-  vColor = mix(guild, mix(guild, uBone, 0.5) * 1.7, vSelected);
+  // The tall ones are bright enough already: pushed as hard as the rare ones,
+  // the first of them is a white slab with no motes left in it.
+  vColor = mix(guild, mix(guild, uBone, 0.4) * (1.7 - aShare), vSelected);
   vColor *= 0.75 + aShare * 0.9;
   vColor += vec3(0.3, 0.21, 0.09) * ripple;
 
-  float dim = mix(1.0, 0.28, uSelectStrength * (1.0 - selected));
+  float dim = mix(1.0, mix(0.28, 1.0 - aShare * 0.5, selected), uSelectStrength);
   // Bright at the foot, thinning upward: the filament reads as something
   // standing rather than as a stack of beads.
   float taper = mix(1.0, 0.35, aAlong);
   vAlpha = presence * dim * taper * flicker * (0.5 + aShare * 0.5);
 
   vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-  gl_PointSize = pointSizeFor(0.30 + aShare * 0.42 + vSelected * 0.3, mv.z);
+  gl_PointSize = pointSizeFor(0.30 + aShare * 0.42 + vSelected * 0.3 * (1.0 - aShare * 1.4), mv.z);
   gl_Position = projectionMatrix * mv;
+
+  // On a wall the columns already walked past go by behind the type.
+  float wall = smoothstep(1.2, 1.6, projectionMatrix[1][1] / projectionMatrix[0][0]);
+  float across = gl_Position.x / gl_Position.w;
+  vAlpha *= 1.0 - 0.88 * wall * (1.0 - vSelected) * smoothstep(-0.26, -0.44, across);
 }
 `;
 

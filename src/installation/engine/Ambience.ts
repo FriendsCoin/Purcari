@@ -1,8 +1,8 @@
 import { atlas, maxHourly } from '../data/atlas';
 
 /**
- * Seconds for one full day of the soundscape — the same cycle the prologue's
- * wave flies through the murmuration, so what is heard swells with what is seen.
+ * Seconds for one full day of the soundscape, wherever no chapter is showing an
+ * hour of its own. The prologue is: there the room follows the sky.
  */
 const DAY_SECONDS = 34;
 
@@ -36,6 +36,8 @@ export class Ambience {
   private muted = false;
   private readonly level = 0.14;
   private nextChime = 0;
+  /** The hour on screen, while a chapter is showing one. */
+  private shownHour: number | null = null;
   /** The engine clock as of the last update, so duck() can push the chimes. */
   private lastTime = 0;
 
@@ -120,13 +122,18 @@ export class Ambience {
     air.start();
   }
 
+  /** Keeps the room at the hour a chapter shows, or on its own clock again. */
+  follow(hour: number | null): void {
+    this.shownHour = hour;
+  }
+
   /** Once per frame, on the engine's own clock. Cheap no-op until started. */
   update(time: number): void {
     this.lastTime = time;
     const context = this.context;
     if (!context || !this.master || this.muted) return;
 
-    const hour = Math.floor(((time % DAY_SECONDS) / DAY_SECONDS) * 24) % 24;
+    const hour = Math.floor(this.shownHour ?? ((time % DAY_SECONDS) / DAY_SECONDS) * 24) % 24;
     const activity = atlas.hourly[hour] / maxHourly;
 
     // The drone opens with the day and closes overnight.

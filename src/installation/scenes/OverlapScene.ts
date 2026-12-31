@@ -64,6 +64,7 @@ export class OverlapScene extends ChapterBase {
 
   constructor() {
     super(42);
+    this.aside = 0.09;
 
     this.restSpherical.set(34, Math.PI / 2, 0);
     this.spherical.copy(this.restSpherical);

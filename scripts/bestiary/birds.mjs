@@ -2400,6 +2400,8 @@ const quail = () =>
 
 /** Turned differently from the rest of the cast. */
 const TURNED = {
+  // Three dabs for every one of the 2,665 detections it is gathered from.
+  'Ciconia ciconia volans': { dabs: 8000 },
   'Strix aluco': { yaw: -1.08 },
   'Otus scops': { yaw: -1.05 },
   'Athene noctua': { yaw: -1.08 },
@@ -2407,6 +2409,119 @@ const TURNED = {
   'Dendrocopos major': { yaw: 0.12 },
   'Leiopicus medius': { yaw: 0.12 },
   'Buteo buteo': { yaw: -0.7 },
+};
+
+/**
+ * The white stork on the wing: the bird the opening chapter gathers the whole
+ * record into. Wings flat and level, so that the shader can beat them.
+ */
+const storkInFlight = () => {
+  const c = new Clay();
+  const R = { rigA: [1, 0] };
+  const back = [-1, 0, 0];
+  c.mass([-0.02, 0, 0], [0.235, 0.088, 0.094], { k: 0.05, tag: 'body', flow: back });
+  c.mass([0.12, -0.012, 0], [0.145, 0.086, 0.09], { k: 0.05, tag: 'body', flow: back });
+  const base = [0.21, 0.016, 0];
+  const hp = [0.525, 0.07, 0];
+  c.chain(
+    [base, [0.33, 0.036, 0], [0.44, 0.056, 0], hp],
+    [0.066, 0.046, 0.036, 0.034],
+    { k: 0.04, tag: 'neck', rig: t => [t, 0], flow: back }
+  );
+  c.mass(hp, [0.056, 0.038, 0.034], { ...R, k: 0.02, tag: 'head', flow: back });
+  c.chain(
+    [
+      [0.565, 0.068, 0],
+      [0.66, 0.058, 0],
+      [0.775, 0.042, 0],
+    ],
+    [0.0195, 0.014, 0.0045],
+    { ...R, k: 0.01, tag: 'bill', flow: [1, -0.1, 0] }
+  );
+  c.mark([0.546, 0.08, 0.031], [0.25, 0.25, 0.95], 0.0105, DARK, { rig: [1, 0], mirror: true });
+  c.mark([0.549, 0.084, 0.0335], [0.3, 0.45, 0.85], 0.0042, GLINT, { rig: [1, 0], mirror: true });
+
+  // Red legs carried straight out behind, past the tail.
+  c.chain(
+    [
+      [-0.16, -0.045, 0.034],
+      [-0.4, -0.05, 0.036],
+      [-0.64, -0.066, 0.036],
+    ],
+    [0.034, 0.0135, 0.011],
+    { mirror: true, k: 0.02, tag: 'leg', flow: back, rig: t => [0, t * 0.5] }
+  );
+  for (const a of [-0.16, 0, 0.16])
+    c.limb(
+      [-0.64, -0.066, 0.036],
+      [-0.64 - Math.cos(a) * 0.11, -0.076, 0.036 + Math.sin(a) * 0.11],
+      0.009,
+      0.005,
+      { mirror: true, k: 0.004, tag: 'leg', flow: back, rigA: [0, 0.5] }
+    );
+  for (let i = -3; i <= 3; i += 1) {
+    const a = i * 0.13;
+    c.limb(
+      [-0.2, 0.012, i * 0.012],
+      [-0.2 - Math.cos(a) * 0.17, 0.008, Math.sin(a) * 0.19],
+      0.036,
+      0.026,
+      { flat: 0.2, side: [0, 1, 0], k: 0.012, tag: 'tail', flow: back, rigA: [0, 0], rigB: [0, 1] }
+    );
+  }
+
+  const W = { mirror: true, side: [0, 1, 0], k: 0.016 };
+  const wrist = [0.17, 0.05, 0.62];
+  c.chain(
+    [[0.12, 0.045, 0.05], [0.215, 0.054, 0.33], wrist],
+    [0.07, 0.05, 0.036],
+    { ...W, flat: 0.5, tag: 'arm', flow: [-0.75, 0, 0.55] }
+  );
+  // Long secondaries: the back edge of a stork's wing is nearly straight.
+  for (let i = 0; i < 11; i += 1) {
+    const t = i / 10;
+    const z = 0.075 + t * 0.55;
+    const lead = 0.13 + 0.075 * Math.sin(t * 2.6);
+    c.limb([lead, 0.05, z], [-0.225 + t * 0.045, 0.042, z + 0.012 + t * 0.03], 0.056, 0.042, {
+      ...W,
+      flat: 0.16,
+      tag: 'secondary',
+      flow: [-1, 0, 0.06],
+    });
+  }
+  // The hand: eight primaries, the outer ones spread like fingers.
+  for (let i = 0; i < 8; i += 1) {
+    const a = -1.36 + i * 0.212;
+    const long = [0.35, 0.385, 0.42, 0.45, 0.47, 0.475, 0.45, 0.385][i];
+    const at = [wrist[0] - 0.012 * (7 - i), 0.05, wrist[2] + 0.004 * i];
+    c.limb(
+      at,
+      [at[0] + Math.sin(a) * long, 0.052 + i * 0.003, at[2] + Math.cos(a) * long],
+      0.034,
+      0.0185,
+      { ...W, k: 0.006, flat: 0.17, tag: 'primary', flow: V.norm([Math.sin(a), 0, Math.cos(a)]) }
+    );
+  }
+
+  c.headPivot = base;
+  c.tailPivot = [-0.2, 0.01, 0];
+  c.flies = true;
+  const white = hex('f8f4ec');
+  const ink = hex('17171d');
+  c.paint = (p, n, tag, rand) => {
+    let k = white;
+    if ((tag === 'leg' && p[0] < -0.24) || tag === 'bill') k = mix(hex('d63a1e'), hex('b32415'), rand() * 0.7);
+    else if (tag === 'primary') k = mix(ink, hex('343846'), rand() * 0.45);
+    else if (tag === 'secondary') {
+      // White coverts over black quills, with a scalloped edge between the two.
+      const edge = 0.005 + 0.016 * Math.sin(Math.abs(p[2]) * 74) + (rand() - 0.5) * 0.014;
+      k = p[0] < edge ? mix(ink, hex('343846'), rand() * 0.45) : white;
+      if (p[0] > edge && rand() < 0.1) k = hex('e3dccf');
+    } else if (tag === 'arm' && Math.abs(p[2]) > 0.56) k = mix(ink, hex('343846'), rand() * 0.45);
+    else if (rand() < 0.1) k = hex('e6dfd2');
+    return grain(k, p, rand, 26, 0.09);
+  };
+  return c;
 };
 
 export const BIRDS = {
@@ -2455,6 +2570,8 @@ export const BIRDS = {
   'Garrulus glandarius': jay,
   'Pica pica': magpie,
   'Ciconia ciconia': whiteStork,
+  // Not a species of its own: the same bird, in the air.
+  'Ciconia ciconia volans': storkInFlight,
 };
 
 /** Small in the file, because there are many of them; still whole up close. */

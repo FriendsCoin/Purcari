@@ -66,6 +66,8 @@ export class Engine {
 
   /** Rolling average frame cost in ms, used by the quality governor. */
   private frameCost = 16.7;
+  /** What the last frame cost to draw, in ms. */
+  private lastCost = 16;
   private quality = 1;
   private qualityCooldown = 0;
 
@@ -110,7 +112,11 @@ export class Engine {
   register(chapter: Chapter): void {
     this.chapters.set(chapter.id, chapter);
     chapter.setAmbience?.(this.ambience);
-    chapter.setNavigator?.(id => this.goTo(id));
+    // Only the chapter on screen may send the visitor on. One that is fading out
+    // still runs, and would otherwise overrule what they have just picked.
+    chapter.setNavigator?.(id => {
+      if (this.active === chapter) this.goTo(id);
+    });
     chapter.resize(this.width, this.height);
   }
 
@@ -251,6 +257,10 @@ export class Engine {
     // that can least afford to be drawing two chapters at once.
     const wallDelta = Math.min(Math.max(rawDelta, 1e-4), 1);
 
+    // Before anything is drawn: resizing a canvas empties it, so a change of
+    // resolution made after the picture would send a blank frame to the panel.
+    this.governQuality(delta, this.lastCost);
+
     this.time += delta;
     this.chapterElapsed += delta;
     this.fade = Math.min(1, this.fade + delta * 0.55);
@@ -325,7 +335,7 @@ export class Engine {
 
     this.ambience.update(this.time);
     this.options.onReadout?.(chapter.readout(), chapter.id);
-    this.governQuality(delta, performance.now() - now);
+    this.lastCost = performance.now() - now;
   };
 
   dispose(): void {

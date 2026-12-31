@@ -201,6 +201,7 @@ export class SpeciesScene extends ChapterBase {
 
   constructor() {
     super(44);
+    this.aside = 0.2;
 
     this.restSpherical.set(46, Math.PI * 0.5, 0);
     this.spherical.copy(this.restSpherical);
@@ -330,9 +331,8 @@ export class SpeciesScene extends ChapterBase {
         id: 'rythme',
         label: 'Rythme',
         body:
-          'L’étalon : chaque nœud à l’heure moyenne de son chant, le rayon donné par l’abondance, ' +
-          'et un ressort vers les espèces qui partagent son rythme. Les ressorts sont calibrés sur ' +
-          'cette figure — c’est la forme au repos. Rangez les mêmes espèces autrement et ils tirent.',
+          'Chaque nœud se tient à l’heure où l’espèce chante ; un fil le relie à celles qui partagent ' +
+          'son rythme. Rangez-les autrement : les fils tirent.',
         stat: { label: 'Nocturnes', value: String(nocturnal) },
         anchors: this.compose(reference, spread),
       },
@@ -340,9 +340,8 @@ export class SpeciesScene extends ChapterBase {
         id: 'guildes',
         label: 'Guildes',
         body:
-          `Les mêmes 121 espèces en ${guilds} îles, une par groupe, et chaque île est la même horloge ` +
-          'en miniature. Les ressorts, eux, n’ont pas bougé : ceux qui doivent maintenant traverser le ' +
-          'vide s’allument en or. C’est ce que ce classement coûte au rythme.',
+          `Les mêmes espèces en ${guilds} îles, une par groupe. L’or montre les fils tendus ` +
+          'd’une île à l’autre.',
         stat: { label: 'Groupes', value: String(guilds) },
         anchors: this.compose(this.guildPlan(), spread),
       },
@@ -350,9 +349,8 @@ export class SpeciesScene extends ChapterBase {
         id: 'stations',
         label: 'Stations',
         body:
-          `Une île par enregistreur, dans l’ordre nord-sud du domaine. ${local} espèces n’ont été ` +
-          `entendues qu’à un seul poste et restent sur leur île ; ${shared} circulent entre plusieurs ` +
-          'et se rassemblent au centre. L’or, ici, ce sont les rythmes partagés d’un poste à l’autre.',
+          `Une île par enregistreur. ${local} espèces n’ont été entendues qu’à un seul poste ; ` +
+          `${shared} circulent et se rassemblent au centre.`,
         stat: { label: 'Partagées', value: `${shared} / ${atlas.species.length}` },
         anchors: this.compose(this.stationPlan(), spread),
       },
@@ -360,9 +358,8 @@ export class SpeciesScene extends ChapterBase {
         id: 'abondance',
         label: 'Abondance',
         body:
-          `Le classement pur : la plus entendue au centre, la traîne vers le bord. ${half} espèces font ` +
-          `la moitié du relevé, ${once} n’ont été entendues qu’une seule fois. L’or est partout — ` +
-          'le rang ne dit rien du rythme.',
+          `La plus entendue au centre, les rares au bord. ${half} espèces font la moitié du relevé ; ` +
+          `${once} n’ont été entendues qu’une fois.`,
         stat: { label: 'Une seule fois', value: String(once) },
         anchors: this.compose(this.abundancePlan(), spread),
       },

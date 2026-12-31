@@ -1,9 +1,11 @@
-import type { ChapterId } from '../engine/Scene';
+import type { ChapterId, Gesture } from '../engine/Scene';
 
 export interface ChapterEntry {
   id: ChapterId;
   numeral: string;
   name: string;
+  /** What a hand does there first. A scene can say otherwise in its readout. */
+  hint: { gesture: Gesture; text: string };
 }
 
 /**
@@ -12,15 +14,70 @@ export interface ChapterEntry {
  * to wait out.
  */
 export const CHAPTERS: ChapterEntry[] = [
-  { id: 'chorus', numeral: '\u2014', name: 'Le ch\u0153ur' },
-  { id: 'terroir', numeral: 'I', name: 'Terroir' },
-  { id: 'circadian', numeral: 'II', name: 'Circadien' },
-  { id: 'species', numeral: 'III', name: 'Esp\u00e8ces' },
-  { id: 'flux', numeral: 'IV', name: 'Flux' },
-  { id: 'overlap', numeral: 'V', name: 'Chevauchement' },
-  { id: 'passages', numeral: 'VI', name: 'Passages' },
-  { id: 'tail', numeral: 'VII', name: 'La traîne' },
-  { id: 'status', numeral: 'VIII', name: 'Livre rouge' },
-  { id: 'methods', numeral: 'IX', name: 'Méthodes' },
-  { id: 'call', numeral: 'X', name: 'L’appel' },
+  {
+    id: 'chorus',
+    numeral: '\u2014',
+    name: 'Le ch\u0153ur',
+    hint: { gesture: 'tap', text: 'Touchez : la nuée se pose sur la carte' },
+  },
+  {
+    id: 'terroir',
+    numeral: 'I',
+    name: 'Terroir',
+    hint: { gesture: 'tap', text: 'Touchez un cercle' },
+  },
+  {
+    id: 'circadian',
+    numeral: 'II',
+    name: 'Circadien',
+    hint: { gesture: 'drag', text: 'Faites tourner le cadran' },
+  },
+  {
+    id: 'species',
+    numeral: 'III',
+    name: 'Esp\u00e8ces',
+    hint: { gesture: 'drag', text: 'Passez la main dans la toile' },
+  },
+  {
+    id: 'flux',
+    numeral: 'IV',
+    name: 'Flux',
+    hint: { gesture: 'drag', text: 'Glissez pour changer de jour' },
+  },
+  {
+    id: 'overlap',
+    numeral: 'V',
+    name: 'Chevauchement',
+    hint: { gesture: 'tap', text: 'Touchez une espèce de l’anneau' },
+  },
+  {
+    id: 'passages',
+    numeral: 'VI',
+    name: 'Passages',
+    hint: { gesture: 'tap', text: 'Touchez une lumière' },
+  },
+  {
+    id: 'tail',
+    numeral: 'VII',
+    name: 'La traîne',
+    hint: { gesture: 'drag', text: 'Glissez le long de la traîne' },
+  },
+  {
+    id: 'status',
+    numeral: 'VIII',
+    name: 'Livre rouge',
+    hint: { gesture: 'tap', text: 'Touchez un animal' },
+  },
+  {
+    id: 'methods',
+    numeral: 'IX',
+    name: 'Méthodes',
+    hint: { gesture: 'tap', text: 'Touchez un fil' },
+  },
+  {
+    id: 'call',
+    numeral: 'X',
+    name: 'L’appel',
+    hint: { gesture: 'drag', text: 'Glissez le ciel vers une nuée' },
+  },
 ];

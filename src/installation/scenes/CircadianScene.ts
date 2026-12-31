@@ -46,32 +46,6 @@ const SUN = solarDay(MID_DATE, atlas.meta.origin.lat, atlas.meta.origin.lon);
 const SUNRISE_HOUR = SUN.sunrise / 60;
 const SUNSET_HOUR = SUN.sunset / 60;
 
-/**
- * How much of the record is sung before the sun is up, counted against each
- * detection's own sunrise rather than an average one.
- *
- * It comes out at just under a quarter, and it is the fact this chapter exists
- * to show: the two loudest hours of the survey, 04:00 and 05:00, are both over
- * before the sun clears the horizon at 05:49.
- */
-const DARK = (() => {
-  const sunrise: number[] = atlas.days.map(
-    day => solarDay(day.date, atlas.meta.origin.lat, atlas.meta.origin.lon).sunrise
-  );
-  const sunset: number[] = atlas.days.map(
-    day => solarDay(day.date, atlas.meta.origin.lat, atlas.meta.origin.lon).sunset
-  );
-  let before = 0;
-  let after = 0;
-  for (let i = 0; i < points.count; i += 1) {
-    const minute = points.minute[i];
-    const day = points.day[i];
-    if (minute < sunrise[day]) before += 1;
-    else if (minute > sunset[day]) after += 1;
-  }
-  return { before, after, total: points.count };
-})();
-
 /** Dominant guild of each hour — the night belongs to herons and owls. */
 const HOUR_GUILD = (() => {
   const tally = Array.from({ length: 24 }, () => new Map<string, number>());
@@ -153,6 +127,7 @@ export class CircadianScene extends ChapterBase {
 
   constructor() {
     super(42);
+    this.aside = 0.1;
 
     // The crown stands on the ground plane, so that is where fingers land.
     this.interactionPlane.normal.set(0, 1, 0);
@@ -561,7 +536,9 @@ export class CircadianScene extends ChapterBase {
         ? `Le soleil se lève à ${formatClock(SUN.sunrise)}`
         : `Le soleil se couche à ${formatClock(SUN.sunset)}`
       : dark
-        ? 'Avant le lever du soleil'
+        ? hour < 12
+          ? 'Avant le lever du soleil'
+          : 'Après le coucher du soleil'
         : 'En plein jour';
 
     return {
@@ -574,10 +551,6 @@ export class CircadianScene extends ChapterBase {
       stats: [
         { label: 'Détections', value: String(count) },
         { label: 'Part du total', value: `${((count / atlas.meta.total) * 100).toFixed(1)} %` },
-        {
-          label: 'Avant le lever',
-          value: `${Math.round((DARK.before / DARK.total) * 100)} % du corpus`,
-        },
         { label: 'Lever · coucher', value: `${formatClock(SUN.sunrise)} · ${formatClock(SUN.sunset)}` },
       ],
       spark: atlas.hourly.map(v => v / maxHourly),

@@ -158,7 +158,7 @@ const HOURS: [number, [number, number, number], [number, number, number]][] = [
   [24, [0.006, 0.01, 0.036], [0.022, 0.034, 0.085]],
 ];
 
-function skyAt(hour: number, high: Color, low: Color): void {
+export function skyAt(hour: number, high: Color, low: Color): void {
   let i = 0;
   while (i < HOURS.length - 2 && HOURS[i + 1][0] <= hour) i += 1;
   const [from, highA, lowA] = HOURS[i];
@@ -259,6 +259,23 @@ void main(){
 }
 `;
 
+/** Shared with the opening chapter, which is painted with the same brush. */
+export const SKY_NOISE = /* glsl */ `
+float hash21(vec2 p){
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+/** Noise that closes on itself after \`period\` cells: the horizon has no seam. */
+float ring(vec2 p, float period){
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float x0 = mod(i.x, period), x1 = mod(i.x + 1.0, period);
+  return mix(mix(hash21(vec2(x0, i.y)), hash21(vec2(x1, i.y)), f.x),
+             mix(hash21(vec2(x0, i.y + 1.0)), hash21(vec2(x1, i.y + 1.0)), f.x), f.y);
+}
+`;
+
 const DOME_FRAGMENT = /* glsl */ `
 uniform float uTime;
 uniform float uReveal;
@@ -276,20 +293,7 @@ varying vec3 vScreen;
 ${UNDER_TYPE}
 const float TAU = 6.2831853;
 
-float hash21(vec2 p){
-  vec3 q = fract(vec3(p.xyx) * 0.1031);
-  q += dot(q, q.yzx + 33.33);
-  return fract((q.x + q.y) * q.z);
-}
-/** Noise that closes on itself after \`period\` cells: the horizon has no seam. */
-float ring(vec2 p, float period){
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  float x0 = mod(i.x, period), x1 = mod(i.x + 1.0, period);
-  return mix(mix(hash21(vec2(x0, i.y)), hash21(vec2(x1, i.y)), f.x),
-             mix(hash21(vec2(x0, i.y + 1.0)), hash21(vec2(x1, i.y + 1.0)), f.x), f.y);
-}
-
+${SKY_NOISE}
 void main(){
   vec3 dir = normalize(vDir);
   float turn = atan(dir.x, -dir.z) / TAU + 0.5;

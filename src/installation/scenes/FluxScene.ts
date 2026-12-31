@@ -53,6 +53,7 @@ export class FluxScene extends ChapterBase {
 
   constructor() {
     super(42);
+    this.aside = 0.13;
 
     this.restSpherical.set(46, Math.PI / 2, 0);
     this.spherical.copy(this.restSpherical);
@@ -249,7 +250,7 @@ export class FluxScene extends ChapterBase {
 
   private frameCamera(ctx: FrameContext): void {
     const halfV = MathUtils.degToRad(this.camera.fov) / 2;
-    const halfH = Math.atan(Math.tan(halfV) * ctx.aspect);
+    const halfH = Math.atan(Math.tan(halfV) * ctx.aspect * this.room(0.68));
     // Framed on the width of the record; on a portrait panel that means backing
     // off far enough that the whole seventeen days still fit.
     const distance = (SPAN * 0.62) / Math.tan(halfH) + 4;

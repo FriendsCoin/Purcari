@@ -26,7 +26,7 @@ so on screen.
 
 | | Chapter | What it shows | Touch |
 |---|---|---|---|
-| — | **Le chœur** | Attract state. All 2,665 detections held in a ring whose azimuth is time of day, with a wave of light sweeping it in clock order. Because the dawn chorus is almost a third of the record, the wave arrives as a visible swell every half minute and goes quiet overnight. | Drag to turn, tap to push the cloud |
+| — | **Le chœur** | Attract state, and the way in: one day over the vineyard, in forty-seven seconds. All 2,665 detections are asleep in the rows as points of light; as the hour of each comes round it lifts out of the leaves, the lights run together into a flock, and the flock closes into a white stork — the bird of Moldovan wine, and one of the 121 species heard here. At dusk it comes apart again. The birds of the hour sing, one after another. | Tap, and the flock comes down onto the map; drag to look round |
 | I | **Terroir** | The estate from above, and the way into everything else. Every mark is a circle. Eight stand where an instrument stood: touching one falls to the ground there and calls up every animal its camera saw, sculpted, at the size of the company; where a microphone shared the post, *Entendus* turns the clearing into its listening post. Seven more are the other chapters, hung round the château; one touch goes through. Six of the eight posts are down the valley, off the opening view, and wait along the lower edge with an arrow. | Tap a circle; tap an animal to walk up to it, tap the ground to climb back; drag to pan, pinch to zoom |
 | II | **Circadien** | A crown of twenty-four blades standing on the day itself. Each blade is an hour, its height the detections in it, and inside it every one of those detections is a mote placed by its own minute and coloured by guild. The ground is the real day for 46.52° N — gold from sunrise at 05:49 to sunset at 20:24, violet either side. The two tallest blades in the ring stand entirely on the violet. | Drag sideways to walk round it, up/down to fall from clock to skyline, pinch to close in, tap an hour to hold it |
 | III | **Espèces** | 121 species as a living spring web, Verlet-integrated every frame, anchored where the clock puts them and sprung to the species that share their rhythm. That figure is the reference — and the same web can be re-sorted live into guilds, into one island per recorder, or into the bare abundance ranking, with the links untouched, so what each arrangement costs shows up as tension. See *The web and its configurations*. | Pick a configuration; drag through it and the wake travels the links; tap to pluck it and select a species; on phones, tilting the device pours gravity through the web |
@@ -37,6 +37,26 @@ so on screen.
 | IX | **Méthodes** | The two instruments on one axis of eighty days: the camera traps below, watching all of it for 367 passages; the microphones above, listening to the last seventeen days for 2,665 detections. Between the lists of 121 and 15 species there are exactly four in common, and they are the only threads that cross. | Tap an instrument, or a crossing thread |
 | VIII | **Livre rouge** | The protected animals of the estate, standing on the estate at night: the twelve species from both surveys that carry a status, cast in dark bronze, each in a circle whose colour is how threatened it is. Touch one and it wakes — the metal lifts off from the feet up, a quarter of its marks are flown in from the posts that recorded it, and the living animal looks round. Untouched, they wake one after another. Far out on the dark, the 44 species of the transcribed national list that neither instrument found here. | Tap an animal to wake it, drag to walk round it, tap a distant mark to read its entry |
 | X | **L’appel** | A whole day hung round the visitor: turning is time, with dawn one way, dusk another and midnight behind, over the vines and hills of the estate. Fifty-nine birds wait at their own hours as flocks of sparks. Hold the sight on one and the flock closes into the bird itself, sculpted and in its colours; its detections settle round it as a twenty-four-hour dial, one dot each; and it **sings its own song**, on a synthesiser, with the score drawn in light underneath as it goes. Every bird called is counted. Untouched, the chapter walks through the day from one bird to the next. | Aim by turning the phone (tap *Capteur* to allow the sensor), or drag the sky; tap a flock to go to it, tap the bird to hear it again |
+
+### The opening
+
+`ChorusScene.ts` holds the day and the flock, `chorusLand.ts` everything under
+it. The land is one full-screen triangle: sky, sun, moon and clouds share their
+colours and noise with chapter X (`callSky.ts`), and the vines are ray-marched
+rows, so there is no geometry to load before the first picture.
+
+- `CLOCK` is the day as seconds against hours. Dawn and dusk are given the time;
+  noon and midnight are hurried through. `hourAt` runs a monotone curve through
+  it, so the hour never goes backwards and the day joins on to the next.
+- Every detection is one spark and three brush marks of the bird. They wake in
+  the order of their hour, counted from four in the morning, and a spark
+  brightens at its own minute and when its species is the one singing.
+- A touch starts `uFall`, and 1.7 s later the scene asks for the map. The engine
+  only honours that from the chapter on screen: one that is fading out still
+  runs, and must not overrule a chapter picked in the meantime.
+- **The château is imagined.** A long house with a tower on the ridge stands for
+  the real one, which nothing in the survey data describes. Redraw `house()` from
+  a photograph when there is one.
 
 ### The call: where it points and what it plays
 
@@ -193,16 +213,17 @@ left — and the lines of light run to the exact posts.
 
 ### The bestiary
 
-Seventy animals: everything the camera traps photographed, everything either
-survey found with a conservation status, and the birds that sing in chapter X.
+Seventy-one sculptures: everything the camera traps photographed, everything either
+survey found with a conservation status, the birds that sing in chapter X, and the
+white stork of the opening, in flight.
 They are modelled in code, in
 `scripts/bestiary/species.mjs` and `birds.mjs`, as clay — tapering limbs and masses blended with a
 smooth minimum — with a coat painted on by a function of where on the body a point
 is. `npm run bestiary` covers each surface with brush dabs (position, normal, the
 way the coat lies, colour, how far it turns with the head or the tail), shuffles
 them so any prefix is a coarser version of the whole, and writes
-`public/installation/bestiary.bin` (70 species, 245,484 dabs, 16 bytes each) with its index in
-`src/installation/data/bestiary.json`. The run is seeded; it takes about a minute, and
+`public/installation/bestiary.bin` (71 species, 253,492 dabs, 16 bytes each) with its index in
+`src/installation/data/bestiary.json`. The run is seeded; it takes about two minutes, and
 `npm run bestiary -- 'Strix|Otus'` re-fires only the species that match.
 
 `scenes/creature.ts` draws them: opaque strokes, lit in the vertex shader, hiding
@@ -411,7 +432,7 @@ It is the one part of the chapter that is not measurement, and it is what makes
 the measurement legible — 8 h 10 of dark at the solstice, 9 h 50 by mid-August.
 
 ```
-npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (3.75 MB)
+npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (3.87 MB)
 npm run single-file # the whole piece as one page -> dist/le-choeur.html (after build, which empties dist)
 npm run passages   # camera traps  20251110_100018.csv -> passages.json (14 KB)
 ```
@@ -464,6 +485,37 @@ Designed for a wall panel with no cursor, no keyboard and no scroll:
   all disabled. The first touch requests fullscreen if the kiosk shell has not
   already done it.
 
+- What a hand can do in a chapter is shown, not written about: a dot that taps,
+  drags or turns, and a few words (`ui/Hint.tsx`). It comes 1.6 s after a chapter
+  opens if nobody has touched it, and again after 12 s alone. The defaults are in
+  `ui/chapters.ts`; a scene overrides its own through `Readout.hint`, and `null`
+  means there is nothing to say.
+
+### Languages
+
+French is the language the scenes are written in; English and Russian are put on
+at the display boundary, in `ui/i18n.ts`, keyed on the French — whole strings,
+patterns for the ones with figures in them, and `ui/names.ts` for the animals.
+Dates, decimals and Russian plurals are handled there too, so **a sentence changed
+in a scene has to be changed there as well**. Anything that slips through is
+collected in the exported `untranslated` set.
+
+The first visit takes the browser's language, English if it is none of the three;
+a choice made by hand is remembered on the device.
+
+### Type, and the picture beside it
+
+The root size follows the panel (`max(16px, min(1.25vw, 2.22vh), …)`) and every
+label is in rem, so nothing is under 11 px at 1280 × 720, and a 4K wall is the
+same page three times as large.
+
+The picture stands clear of the type through the lens, not the scene:
+`ChapterBase.aside` shifts it right on a wide panel (`filmOffset`), and on a tall
+one it is drawn smaller and higher (`setViewOffset`). Both live in the projection,
+so picking, labels and point sizes agree with what is seen. Chapters that fill the
+frame — the opening, the map, the call — set `yields = false` and look after
+themselves.
+
 ### On a phone
 
 The piece is made for a panel, but it is also the only way most people will ever
@@ -510,8 +562,9 @@ Three synthesised layers, no samples, nothing fetched: a low drone whose
 brightness follows the hour; a breath of filtered noise for the room tone of a
 summer night; and sparse chimes on a warm pentatonic whose density and register
 follow the survey's own hourly histogram — dense through the dawn chorus, a
-note a minute overnight. The sound's 34-second day is the same cycle the wave
-flies through the murmuration, so what is heard swells with what is seen.
+note a minute overnight. In the opening it is handed the hour on screen
+(`ambience.follow`), so what is heard swells with what is seen, and single birds
+of that hour sing over it.
 
 Browsers only grant audio from a user gesture, so the piece is silent until the
 first touch — which is also correct for a panel that boots unattended. The
@@ -560,7 +613,9 @@ src/installation/
     palette.ts                    colours and ecological guilds
   scenes/
     ChapterBase.ts                camera rig + touch uniform plumbing
-    ChorusScene.ts  TerroirScene.ts  CircadianScene.ts
+    ChorusScene.ts                the opening: a day, and the flock that is a stork
+    chorusLand.ts                 its sky, vines and house, in one shader
+    TerroirScene.ts  CircadianScene.ts
     SpeciesScene.ts FluxScene.ts  OverlapScene.ts
     PassagesScene.ts              the eighty-night actogram
     TailScene.ts                  the abundance ranking
@@ -574,7 +629,8 @@ src/installation/
     passages.ts / passages.json   the camera-trap records, one row per passage
     status.ts / status.json       the national Red Book and what the surveys found in it
     solar.ts                      sunrise and sunset, for the night band in VI
-  ui/                             Readout, ChapterNav, Sparkline, Diagnostics
+  ui/                             Readout, ChapterNav, Hint, Sparkline, Diagnostics
+    i18n.ts  names.ts             English and Russian, keyed on the French
   styles/installation.css         overlay chrome (no Tailwind in this bundle)
 ```
 
@@ -589,7 +645,7 @@ npm run atlas      # detections   data.geojson (3.4 MB) -> atlas.json   (51 KB)
 npm run basemap    # aerial       380 map tiles         -> basemap*.jpg (3.1 MB)
 npm run terrain    # elevation    SRTM via opentopodata -> terrain.json (17 KB)
 npm run overlap -- <heatmap.png>   # chapter V matrix   -> overlap.json  (7 KB)
-npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (3.75 MB)
+npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (3.87 MB)
 npm run single-file # the whole piece as one page -> dist/le-choeur.html (after build, which empties dist)
 npm run passages   # camera traps 20251110_100018.csv    -> passages.json (14 KB)
 npm run status     # conservation  scripts/sources/*.json  -> status.json   (20 KB)
@@ -671,6 +727,8 @@ template literal.
 The frame loop clamps deltas, pauses on `visibilitychange`, and runs a quality
 governor that trades render scale (down to 0.55x) for frame rate when the rolling
 frame cost climbs — far less visible on slow camera moves than dropped frames.
+The change is made *before* a frame is drawn: resizing a canvas empties it, and
+done afterwards every step sent one black frame to the panel.
 The kiosk bundle is ~37 KB gzipped on top of Three.js.
 
 ---

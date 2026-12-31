@@ -251,6 +251,7 @@ export class TerroirScene extends ChapterBase {
 
   constructor() {
     super(34);
+    this.yields = false;
 
     this.interactionPlane.normal.set(0, 1, 0);
     this.interactionPlane.constant = 0;
@@ -1284,10 +1285,11 @@ export class TerroirScene extends ChapterBase {
   private updatePins(delta: number): void {
     const narrow = this.frame.x / this.frame.y < 0.9;
     const margin = narrow ? 0.1 : 0.05;
-    const left = narrow ? 0.09 : 0.37;
-    const right = narrow ? 0.91 : 0.76;
-    const top = narrow ? 0.13 : 0.08;
-    const bottom = narrow ? 0.63 : 0.845;
+    // A tall panel has its title where a phone has its lower edge.
+    const left = this.standing ? 0.33 : narrow ? 0.09 : 0.37;
+    const right = this.standing ? 0.95 : narrow ? 0.91 : 0.76;
+    const top = this.standing ? 0.165 : narrow ? 0.13 : 0.08;
+    const bottom = this.standing ? 0.565 : narrow ? 0.63 : 0.78;
     const row: Place[] = [];
     const wanted = this.places.map(place => {
       this.probe.copy(place.site).project(this.camera);
@@ -1427,6 +1429,7 @@ export class TerroirScene extends ChapterBase {
       eyebrow: 'Piège photo',
       title: camera.code,
       body: 'Touchez un animal.',
+      hint: { gesture: 'tap', text: 'Touchez un animal' },
       modes: this.instruments('seen'),
       stats: [
         { label: 'Passages', value: String(camera.total) },
@@ -1444,6 +1447,7 @@ export class TerroirScene extends ChapterBase {
     return {
       eyebrow: `${cast.species.kind === 'bird' ? 'Oiseau' : 'Mammifère'} · ${cast.species.scientific}`,
       title: cast.species.fr,
+      hint: null,
       stats: [
         { label: 'Ici', value: String(cast.here) },
         { label: 'Partout', value: String(cast.species.count) },
@@ -1459,7 +1463,7 @@ export class TerroirScene extends ChapterBase {
   /** Shown for the second it takes to fall through a gate. */
   private gateReadout(index: number): Readout {
     const chapter = CHAPTERS.find(c => c.id === this.gates[index].id);
-    return { eyebrow: 'Sur le domaine', title: chapter?.name, accent: PALETTE.bone };
+    return { eyebrow: 'Sur le domaine', title: chapter?.name, hint: null, accent: PALETTE.bone };
   }
 
   private overviewReadout(): Readout {
@@ -1473,7 +1477,9 @@ export class TerroirScene extends ChapterBase {
         { label: 'Espèces', value: String(atlas.meta.speciesCount) },
       ],
       accent: PALETTE.gold,
-      source: `${atlas.meta.total.toLocaleString('fr-FR')} détections · Every1Counts & BirdNET · imagerie ${basemap.attribution}`,
+      // Nothing on the map is coloured by guild.
+      legend: [],
+      source: `Every1Counts & BirdNET · imagerie ${basemap.attribution}`,
     };
   }
 
@@ -1525,6 +1531,7 @@ export class TerroirScene extends ChapterBase {
       title: `${station.total.toLocaleString('fr-FR')} détections`,
       modes: this.instruments('heard'),
       body: 'Chaque filament est une voix entendue ici, dressée à l’heure où elle chante. Touchez-en un.',
+      hint: { gesture: 'tap', text: 'Touchez un filament' },
       stats: [
         { label: 'Espèces', value: String(station.species) },
         { label: 'Heure de pointe', value: `${String(peak).padStart(2, '0')}:00` },

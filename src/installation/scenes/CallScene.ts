@@ -180,6 +180,7 @@ export class CallScene extends ChapterBase {
 
   constructor() {
     super(62);
+    this.yields = false;
     this.camera.position.set(0, 0, 0);
 
     const singers = SINGERS.flatMap(([name, scientific]) => {
@@ -916,6 +917,12 @@ export class CallScene extends ChapterBase {
       title: 'L’appel',
       body: `Tout autour, une journée entière. Visez une nuée : l’oiseau se rassemble et chante. ${how}`,
       modes: this.modes(),
+      // A turning body never touches the glass, so the first bird puts it away.
+      hint: this.sensor
+        ? this.met.size > 0
+          ? null
+          : { gesture: 'turn', text: 'Tournez sur vous-même' }
+        : undefined,
       stats: [this.count()],
       accent: PALETTE.gold,
     };

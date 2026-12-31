@@ -116,6 +116,11 @@ export class Pointer {
     this.idleTime = 0;
   };
 
+  /** A hand on the overlay is a hand on the piece: somebody is there. */
+  wake(): void {
+    this.idleTime = 0;
+  }
+
   /** Reads and clears the accumulated wheel input. */
   consumeWheel(): number {
     const value = this.wheel;

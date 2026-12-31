@@ -31,6 +31,17 @@ export function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
 }
 
+/** The widest screen that gets the phone's layout, as in the stylesheet. */
+const PHONE = 620;
+
+/** On a tall panel: how much smaller the picture is, and how far down its middle. */
+const STANDING = { scale: 1.25, centre: 0.36 };
+
+/** 0 on anything upright, 1 on a panel wide enough to carry type beside the picture. */
+function wall(aspect: number): number {
+  return clamp((aspect - 1.2) / 0.4, 0, 1);
+}
+
 /**
  * Shared scaffolding: a spherical camera rig with drag, inertia and an idle
  * drift, plus the touch uniform plumbing every chapter needs.
@@ -63,6 +74,21 @@ export abstract class ChapterBase implements Chapter {
   /** Set true by chapters that want the rig to stop recentring (e.g. after a focus). */
   protected recentres = true;
 
+  /**
+   * On a wall the left third is type and the right edge is the chapter list. How
+   * far right of centre the picture stands for that, in halves of the frame.
+   */
+  protected aside = 0;
+
+  /**
+   * On a tall panel the type and the chapter list take the lower half. Whether
+   * the picture draws up above them; one that fills the frame stays as it is.
+   */
+  protected yields = true;
+
+  /** A tall panel, as against a phone, which has a layout of its own. */
+  protected standing = false;
+
   private readonly cameraPosition = new Vector3();
   private readonly lookTarget = new Vector3();
   protected readonly desiredTarget = new Vector3();
@@ -84,7 +110,29 @@ export abstract class ChapterBase implements Chapter {
 
   resize(width: number, height: number): void {
     this.camera.aspect = width / Math.max(1, height);
+    this.standing = this.camera.aspect < 8 / 9 && width > PHONE;
+    // A shifted lens rather than a turned head: the picture keeps its own
+    // perspective, and everything projected or picked through it still agrees.
+    const half = Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect;
+    this.camera.filmOffset = -this.aside * wall(this.camera.aspect) * half * this.camera.filmGauge;
+    if (this.yields) {
+      if (this.standing)
+        this.camera.setViewOffset(
+          width,
+          height,
+          (-width * (STANDING.scale - 1)) / 2,
+          height * (0.5 - STANDING.centre * STANDING.scale),
+          width * STANDING.scale,
+          height * STANDING.scale
+        );
+      else if (this.camera.view?.enabled) this.camera.clearViewOffset();
+    }
     this.camera.updateProjectionMatrix();
+  }
+
+  /** The share of the frame's width a picture should fit in: all of a phone's. */
+  protected room(share: number): number {
+    return 1 + (share - 1) * wall(this.camera.aspect);
   }
 
   /** Feeds live touch and ripple state into the shared uniform block. */

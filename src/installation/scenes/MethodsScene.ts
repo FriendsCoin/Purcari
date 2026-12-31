@@ -95,6 +95,7 @@ export class MethodsScene extends ChapterBase {
 
   constructor() {
     super(42);
+    this.aside = 0.14;
 
     this.interactionPlane.normal.set(0, 0, 1);
     this.interactionPlane.constant = 0;
@@ -433,7 +434,7 @@ export class MethodsScene extends ChapterBase {
 
     const landed = 1 - Math.pow(1 - this.flight, 3);
     const halfV = MathUtils.degToRad(this.camera.fov) / 2;
-    const halfH = Math.atan(Math.tan(halfV) * ctx.aspect);
+    const halfH = Math.atan(Math.tan(halfV) * ctx.aspect * this.room(0.54));
     // Framed on the width when there is width to spare, on the height when the
     // panel is tall — the axis is the thing that must never be cropped.
     const distance =
@@ -497,8 +498,8 @@ export class MethodsScene extends ChapterBase {
     return {
       period: `${formatPassageDate(passages.meta.start, true)} — ${formatPassageDate(passages.meta.end, true)} 2025`,
       legend: [
-        { label: 'Micros · 17 jours', color: PALETTE.gold },
-        { label: 'Pièges photo · 80 jours', color: PALETTE.wine },
+        { label: 'Micros, 17 jours', color: PALETTE.gold },
+        { label: 'Pièges photo, 80 jours', color: PALETTE.wine },
         { label: 'Les deux', color: PALETTE.bone },
       ],
       source: 'Every1Counts · BirdNET · 8 pièges photo, 5 enregistreurs',
@@ -511,16 +512,12 @@ export class MethodsScene extends ChapterBase {
       eyebrow: 'Chapitre IX',
       title: 'Méthodes',
       body:
-        `Deux instruments, un été. En bas les pièges photo : quatre-vingts jours de guet, ` +
-        `${passages.meta.total} passages. En haut les micros : dix-sept jours d’écoute, ` +
-        `${atlas.meta.total.toLocaleString('fr-FR')} détections. ` +
-        `Ensemble ils trouvent ${atlas.meta.speciesCount + passages.meta.speciesCount} espèces — ` +
-        `et n’en partagent que ${SHARED.length}. Ce sont les seuls fils qui traversent.`,
+        'Deux instruments, un été. En bas les pièges photo, en haut les micros : chacun trouve ce que ' +
+        'l’autre ne peut pas. Seuls ces fils traversent.',
       stats: [
         { label: 'Espèces entendues', value: String(atlas.meta.speciesCount) },
         { label: 'Espèces vues', value: String(passages.meta.speciesCount) },
         { label: 'En commun', value: String(SHARED.length) },
-        { label: 'Jours de relevé', value: `${DAYS} / ${atlas.days.length}` },
       ],
       accent: PALETTE.bone,
     };
@@ -533,15 +530,13 @@ export class MethodsScene extends ChapterBase {
       eyebrow: 'Instrument · cinq enregistreurs',
       title: 'Écouter',
       body:
-        `Du ${formatDay(atlas.days[0].date)} au ${formatDay(atlas.days[atlas.days.length - 1].date)}, ` +
-        `cinq micros sur le domaine, et un modèle — BirdNET — qui nomme ce qu’ils captent. ` +
+        `Cinq micros sur le domaine, et un modèle — BirdNET — qui nomme ce qu’ils captent. ` +
         `Il entend tout ce qui chante, de la caille au butor, et absolument rien de ce qui marche sans bruit : ` +
         `pas un blaireau, pas un renard.`,
       stats: [
         { label: 'Détections', value: atlas.meta.total.toLocaleString('fr-FR') },
         { label: 'Espèces', value: String(atlas.meta.speciesCount) },
         { label: 'Meilleur jour', value: `${best.count} · ${formatDay(best.date)}` },
-        { label: 'La nuit', value: `${Math.round(atlas.meta.nightShare * 100)} %` },
       ],
       spark: atlas.days.map(d => d.count / Math.max(...atlas.days.map(x => x.count))),
       accent: PALETTE.gold,
@@ -555,15 +550,13 @@ export class MethodsScene extends ChapterBase {
       eyebrow: 'Instrument · huit pièges photo',
       title: 'Voir',
       body:
-        `Du ${formatPassageDate(passages.meta.start, true)} au ${formatPassageDate(passages.meta.end, true)}, ` +
-        `huit boîtiers à hauteur de museau, déclenchés par le mouvement, relevés à l’œil. ` +
+        `Huit boîtiers à hauteur de museau, déclenchés par le mouvement, relevés à l’œil. ` +
         `Ils voient le renard, le chacal, le sanglier, le chat forestier — et ne verront jamais ` +
-        `les quatre-vingt-dix passereaux qui passent au-dessus.`,
+        `les passereaux qui passent au-dessus.`,
       stats: [
         { label: 'Passages', value: String(passages.meta.total) },
         { label: 'Espèces', value: String(passages.meta.speciesCount) },
         { label: 'Meilleur jour', value: `${best.count} · ${formatPassageDate(best.date)}` },
-        { label: 'La nuit', value: `${Math.round(passages.meta.nightShare * 100)} %` },
       ],
       spark: passages.days.map(d => d.count / Math.max(...passages.days.map(x => x.count))),
       accent: PALETTE.wine,
@@ -578,8 +571,7 @@ export class MethodsScene extends ChapterBase {
       title: entry.fr,
       body:
         `Une des ${SHARED.length} espèces que les deux instruments ont trouvées. ` +
-        `${entry.heard} fois au micro, ${entry.seen} fois devant l’objectif : ` +
-        `le même animal, compté deux fois par deux méthodes qui ne se ressemblent en rien.`,
+        `${entry.heard} fois au micro, ${entry.seen} fois devant l’objectif.`,
       stats: [
         { label: 'Entendue', value: String(entry.heard) },
         { label: 'Vue', value: String(entry.seen) },

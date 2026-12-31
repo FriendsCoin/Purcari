@@ -16,9 +16,11 @@ import { TerroirScene } from './scenes/TerroirScene';
 import { takeReturn } from './engine/motion';
 import { atlas } from './data/atlas';
 import { ChapterNav } from './ui/ChapterNav';
+import { CHAPTERS } from './ui/chapters';
 import { Diagnostics } from './ui/Diagnostics';
+import { Hint } from './ui/Hint';
 import { Readout } from './ui/Readout';
-import { translateReadout, ui, word, type Lang } from './ui/i18n';
+import { initialLang, rememberLang, translateReadout, ui, word, type Lang } from './ui/i18n';
 
 /** Taps in the top-left corner needed to open the commissioning panel. */
 const SERVICE_TAPS = 4;
@@ -34,7 +36,18 @@ const SERVICE_WINDOW = 2500;
  */
 const COMPACT_QUERY = '(max-width: 620px), (max-height: 480px)';
 
+/** Seconds a new chapter is left to speak for itself before its hint comes up. */
+const HINT_AFTER = 1.6;
+/** Seconds without a hand on the glass before the hint is offered again. */
+const HINT_AGAIN = 12;
+
 const EMPTY_READOUT: ReadoutData = { eyebrow: '', title: '' };
+
+/** The key to the colours wherever a chapter does not bring one of its own. */
+const GUILD_LEGEND = GUILD_ORDER.filter(id => id !== 'unknown').map(id => ({
+  label: guildLabel(id),
+  color: GUILD_COLORS[id],
+}));
 
 /**
  * The installation shell.
@@ -50,8 +63,8 @@ export function Installation(): JSX.Element {
   const scalebarRef = useRef<HTMLDivElement>(null);
   const axisRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
-  const langRef = useRef<Lang>('fr');
-  const hintRef = useRef<HTMLParagraphElement>(null);
+  const langRef = useRef<Lang>('en');
+  const hintRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<Engine | null>(null);
   const lastReadout = useRef<ReadoutData>(EMPTY_READOUT);
 
@@ -61,7 +74,7 @@ export function Installation(): JSX.Element {
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [engine, setEngine] = useState<Engine | null>(null);
   const compact = useCompactLayout();
-  const [lang, setLang] = useState<Lang>('fr');
+  const [lang, setLang] = useState<Lang>(initialLang);
   const [sheetOpen, setSheetOpen] = useState(false);
 
   const serviceTaps = useRef<number[]>([]);
@@ -118,11 +131,27 @@ export function Installation(): JSX.Element {
     // The idle hint is driven off the pointer's own idle clock rather than a
     // React timer, so it cannot drift out of sync with the attract behaviour.
     let raf = 0;
+    let shownChapter = instance.activeChapter;
+    let since = performance.now();
+    let lastTouch = since;
+    let lastIdle = 0;
     const pollIdle = (): void => {
       const hint = hintRef.current;
+      if (instance.activeChapter !== shownChapter) {
+        shownChapter = instance.activeChapter;
+        since = performance.now();
+      }
       if (hint) {
-        const idle = instance.pointer.idleTime > 8;
-        hint.classList.toggle('hint--visible', idle);
+        const now = performance.now();
+        // Any hand sends the pointer's clock back to nothing. Only that is taken
+        // from it: on a slow machine it runs behind the one on the wall.
+        const idle = instance.pointer.idleTime;
+        if (idle < lastIdle) lastTouch = now;
+        lastIdle = idle;
+        // Untouched since the chapter opened, or left alone for a while.
+        const untouched = now - since > HINT_AFTER * 1000 && lastTouch < since + 500;
+        const alone = now - lastTouch > HINT_AGAIN * 1000;
+        hint.classList.toggle('hint--visible', untouched || alone);
       }
       raf = requestAnimationFrame(pollIdle);
     };
@@ -171,6 +200,8 @@ export function Installation(): JSX.Element {
     // A mouse earns the sound by pressing and a finger by letting go: phones
     // refuse it to one that is still on the glass.
     const arm = (event: Event): void => {
+      // Walking the chapter list is not idling, though it never touches the canvas.
+      engineRef.current?.pointer.wake();
       if (
         event instanceof PointerEvent &&
         event.type === 'pointerdown' &&
@@ -184,7 +215,28 @@ export function Installation(): JSX.Element {
     return () => gestures.forEach(name => window.removeEventListener(name, arm));
   }, []);
 
-  const shown = translateReadout(readout, lang);
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
+  const handleLang = useCallback((next: Lang) => {
+    rememberLang(next);
+    setLang(next);
+  }, []);
+
+  const own = CHAPTERS.find(c => c.id === chapter)?.hint;
+  const shown = translateReadout(
+    {
+      ...readout,
+      hint: readout.hint === undefined ? own : readout.hint,
+      period: readout.period ?? '31 juillet — 16 août 2025',
+      source:
+        readout.source ??
+        `${atlas.meta.total.toLocaleString('fr-FR')} détections · Every1Counts & BirdNET`,
+      legend: readout.legend ?? GUILD_LEGEND,
+    },
+    lang
+  );
   // Read by the frame callback, which was made once and cannot see new state.
   langRef.current = lang;
 
@@ -218,7 +270,7 @@ export function Installation(): JSX.Element {
                   key={code}
                   type="button"
                   className={code === lang ? 'langs__pick langs__pick--active' : 'langs__pick'}
-                  onPointerDown={() => setLang(code)}
+                  onPointerDown={() => handleLang(code)}
                 >
                   {code.toUpperCase()}
                 </button>
@@ -226,7 +278,7 @@ export function Installation(): JSX.Element {
             </div>
           </div>
           <div className="masthead__meta">
-            <div>{shown.period ?? word('31 juillet — 16 août 2025', lang)}</div>
+            <div>{shown.period}</div>
             <div className="masthead__coords">46.52° N · 29.87° E</div>
             {/* Drawn at its true length: a scale bar whose rule does not match
                 its label is decoration, not a scale bar. Filled in per frame. */}
@@ -261,34 +313,20 @@ export function Installation(): JSX.Element {
 
         <footer className="footer">
           <div className="footer__legend">
-            {(
-              shown.legend ??
-              translateReadout(
-                {
-                  legend: GUILD_ORDER.filter(id => id !== 'unknown').map(id => ({
-                    label: guildLabel(id),
-                    color: GUILD_COLORS[id],
-                  })),
-                },
-                lang
-              ).legend!
-            ).map(entry => (
+            {shown.legend?.map(entry => (
               <span className="legend__item" key={entry.label} style={{ color: entry.color }}>
                 <span className="legend__swatch" aria-hidden="true" />
                 <span>{entry.label}</span>
               </span>
             ))}
           </div>
-          <div>
-            {shown.source ??
-              `${atlas.meta.total.toLocaleString('fr-FR')} détections · Every1Counts & BirdNET`}
-          </div>
+          <div className="footer__source">{shown.source}</div>
         </footer>
       </div>
 
-      <p ref={hintRef} className="hint">
-        {ui('hint', lang)}
-      </p>
+      <div ref={hintRef} className="hint" aria-hidden="true">
+        {shown.hint && <Hint gesture={shown.hint.gesture} text={shown.hint.text} />}
+      </div>
 
       <div ref={markerRef} className="marker" aria-hidden="true">
         <span className="marker__ring" />
@@ -342,15 +380,33 @@ function updateLabels(
     label.className = 'label';
     element.appendChild(label);
   }
+  const placed: { x: number; y: number; half: number; height: number }[] = [];
   for (let i = 0; i < element.childElementCount; i += 1) {
     const node = element.children[i] as HTMLElement;
     const label = labels[i];
     node.classList.toggle('label--shown', Boolean(label));
     if (!label) continue;
     const text = word(label.text, lang);
-    if (node.textContent !== text) node.textContent = text;
     node.classList.toggle('label--strong', label.strong);
-    node.style.transform = `translate(${label.x * frame.width}px, ${label.y * frame.height}px) translateX(-50%)`;
+    // Reading a size back is a forced layout, so it is read once per name.
+    const key = `${text}|${label.strong}|${frame.width}|${frame.height}`;
+    if (node.dataset.key !== key) {
+      node.textContent = text;
+      node.dataset.key = key;
+      node.dataset.half = String(node.offsetWidth / 2);
+      node.dataset.height = String(node.offsetHeight);
+    }
+    const half = Number(node.dataset.half);
+    const height = Number(node.dataset.height);
+    // Whole inside the frame, and a step below any name already written there.
+    const x = Math.min(Math.max(label.x * frame.width, half + 6), frame.width - half - 6);
+    let y = label.y * frame.height;
+    for (const other of placed) {
+      if (Math.abs(other.x - x) < other.half + half + 6 && Math.abs(other.y - y) < height * 0.9)
+        y = other.y + height * 0.95;
+    }
+    placed.push({ x, y, half, height });
+    node.style.transform = `translate(${x}px, ${y}px) translateX(-50%)`;
   }
 }
 
@@ -392,10 +448,10 @@ function updateAxis(
     // and it is legible, which a half-drawn label is not.
     const x = tick.x * frame.width;
     if (x < half) {
-      node.style.transform = 'translateX(0px)';
+      node.style.transform = 'translateX(4px)';
       node.style.textAlign = 'left';
     } else if (x > frame.width - half) {
-      node.style.transform = `translateX(${frame.width - half * 2}px)`;
+      node.style.transform = `translateX(${frame.width - half * 2 - 4}px)`;
       node.style.textAlign = 'right';
     } else {
       node.style.transform = `translateX(${x - half}px)`;

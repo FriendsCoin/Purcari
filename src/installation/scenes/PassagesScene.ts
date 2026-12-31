@@ -98,6 +98,7 @@ export class PassagesScene extends ChapterBase {
 
   constructor() {
     super(40);
+    this.aside = 0.11;
 
     this.interactionPlane.normal.set(0, 0, 1);
     this.interactionPlane.constant = 0;
@@ -425,7 +426,8 @@ export class PassagesScene extends ChapterBase {
     // wall whose first night is under the date line has lost its first night.
     const byHeight = ((this.rows * ROW_HEIGHT) / 2 / Math.tan(halfFov)) * 1.12;
     const byWidth = (WALL_WIDTH / 2 / (Math.tan(halfFov) * ctx.aspect)) * 1.06;
-    const distance = Math.max(byHeight, byWidth);
+    // On a tall panel the axis and the hint stand over it, and the type under.
+    const distance = Math.max(byHeight, byWidth) * (this.standing ? 1.48 : 1);
 
     const y = PassagesScene.yForDay(this.centre);
     // A whisper of parallax toward the last touch, the same as the other
@@ -499,21 +501,16 @@ export class PassagesScene extends ChapterBase {
   }
 
   private overviewReadout(): Readout {
-    const solsticeNight = Math.min(...passageSolar.map(s => s.nightHours));
-    const lastNight = passageSolar[passageSolar.length - 1].nightHours;
     return {
       ...this.chapterFrame(),
       eyebrow: 'Chapitre VI',
       title: 'Passages',
       body:
-        'Quatre-vingts nuits, une par ligne, minuit aux deux bords et midi au centre. ' +
-        'Chaque lumière est un animal passé devant un piège photo. La nappe violette est la nuit réelle, ' +
-        `du coucher au lever du soleil : ${solsticeNight.toFixed(1)} h au solstice, ` +
-        `${lastNight.toFixed(1)} h à la mi-août. Touchez un passage.`,
+        'Quatre-vingts nuits, une par ligne, minuit aux deux bords. Chaque lumière est un animal ' +
+        'passé devant un piège photo ; le violet, la nuit réelle.',
       stats: [
         { label: 'Passages', value: String(passages.meta.total) },
-        { label: 'Espèces', value: `${passages.meta.wildSpeciesCount} sauvages / ${passages.meta.speciesCount}` },
-        { label: 'Nuits sans rien', value: String(passages.meta.dayCount - passages.meta.activeDays) },
+        { label: 'Esp. sauvages', value: `${passages.meta.wildSpeciesCount} / ${passages.meta.speciesCount}` },
         { label: 'Après le coucher', value: `${Math.round(passages.meta.nightShare * 100)} %` },
       ],
       spark: normalise(passages.hourly),
@@ -523,7 +520,6 @@ export class PassagesScene extends ChapterBase {
 
   private selectionReadout(selection: Selection): Readout {
     const taxon = passages.species[selection.species];
-    const peak = taxon.hourly.indexOf(Math.max(...taxon.hourly));
 
     const body: string[] = [];
     if (selection.event >= 0) {
@@ -548,7 +544,6 @@ export class PassagesScene extends ChapterBase {
       stats: [
         { label: 'Passages', value: String(taxon.count) },
         { label: 'Après le coucher', value: `${Math.round(taxon.nightShare * 100)} %` },
-        { label: 'Heure de pointe', value: `${String(peak).padStart(2, '0')}:00` },
         { label: 'Pièges', value: `${taxon.cameras.length} / ${passages.meta.cameraCount}` },
       ],
       spark: normalise(taxon.hourly),

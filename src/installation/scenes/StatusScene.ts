@@ -567,7 +567,7 @@ export class StatusScene extends ChapterBase {
         label: TIER_LABELS[tier],
         color: TIER_COLORS[tier],
       })),
-      source: `Cartea Roșie a Republicii Moldova · Liste rouge UICN · Every1Counts & BirdNET · imagerie ${basemap.attribution}`,
+      source: `Livre rouge de Moldavie · UICN · Every1Counts & BirdNET · imagerie ${basemap.attribution}`,
     };
   }
 
@@ -579,19 +579,14 @@ export class StatusScene extends ChapterBase {
       title: 'Livre rouge',
       body: 'Douze animaux protégés, trouvés sur ce domaine. Touchez-en un : il se réveille, fait de ses propres traces.',
       stats: [
-        { label: 'Espèces protégées ici', value: String(this.residents.length) },
+        { label: 'Protégés ici', value: String(this.residents.length) },
         { label: 'Du livre national', value: `${national.found} / ${national.listed}` },
-        {
-          label: 'Postes concernés',
-          value: String(new Set(this.residents.flatMap(r => r.posts.map(p => p.code))).size),
-        },
-        { label: 'Domaine', value: `${CHATEAU.founded}` },
       ],
       accent: PALETTE.gold,
     };
   }
 
-  /** Whose list it is on and how badly, then who it is, then four numbers. */
+  /** Whose list it is on and how badly, then who it is, then three numbers. */
   private residentReadout(index: number): Readout {
     const { species, posts } = this.residents[index];
     return {
@@ -606,7 +601,6 @@ export class StatusScene extends ChapterBase {
         },
         { label: species.survey === 'camera' ? 'Pièges' : 'Postes', value: String(posts.length) },
         { label: 'Distance au château', value: `${Math.round(this.distanceToChateau(index))} m` },
-        { label: 'La nuit', value: `${Math.round(species.nocturnality * 100)} %` },
       ],
       accent: TIER_COLORS[species.tier],
     };

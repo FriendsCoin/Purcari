@@ -16,6 +16,9 @@ export type ChapterId =
   | 'methods'
   | 'call';
 
+/** What a hand does with a chapter. The overlay draws each one moving. */
+export type Gesture = 'tap' | 'drag' | 'turn';
+
 /** What the WebGL layer wants the DOM overlay to display right now. */
 export interface Readout {
   /** Small letterspaced label above the title. */
@@ -42,6 +45,11 @@ export interface Readout {
    */
   period?: string;
   source?: string;
+  /**
+   * The one thing to do here, shown on arrival and to a hand that hesitates.
+   * Left out, the chapter's own from `ui/chapters.ts`; null, nothing at all.
+   */
+  hint?: { gesture: Gesture; text: string } | null;
   /** Replaces the guild legend when a chapter colours by something else. */
   legend?: { label: string; color: string }[];
   /**
