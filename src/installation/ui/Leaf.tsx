@@ -54,7 +54,7 @@ export function Leaf({
         }}
       />
       <section
-        className="leaf"
+        className={`leaf${s?.pale ? ' is-pale' : ''}`}
         aria-live="polite"
         aria-hidden={!story}
         onPointerMove={e => onHand({ x: e.clientX, y: e.clientY })}

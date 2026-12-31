@@ -13,22 +13,28 @@ import {
   layoutEstate,
   layoutIndex,
   layoutLand,
+  layoutMap,
   layoutSeason,
   layoutStations,
   layoutTail,
+  layoutRed,
   type Layout,
   type LayoutContext,
 } from './layouts';
+import { redOf } from './red';
 import type { Stage } from './world';
+import { EARSHOT, ZONES } from './zones';
 
 export type ActKey =
   | 'estate'
   | 'land'
+  | 'map'
   | 'stations'
   | 'dial'
   | 'season'
   | 'choir'
   | 'tail'
+  | 'red'
   | 'index';
 
 export interface Shot {
@@ -93,6 +99,12 @@ function drop(a: Archive) {
     .sort((x, y) => x - y);
   return Math.round((land.terrain.max - (water[water.length >> 1] ?? 0)) / 10) * 10;
 }
+/** How much of the map lies within hearing of a station, in words. */
+function audible(a: Archive) {
+  const { width, depth } = a.projection.extent;
+  const heard = a.stations.length * Math.PI * a.projection.metresToUnits(EARSHOT) ** 2;
+  return `${((heard / (width * depth)) * 100).toFixed(1).replace('.', ',')} %`;
+}
 const peak = (series: number[]) =>
   `${String(series.indexOf(Math.max(...series))).padStart(2, '0')}:00`;
 
@@ -143,6 +155,28 @@ export const ACTS: Act[] = [
     drift: 0,
     skyGain: 1,
     build: layoutLand,
+  },
+  {
+    key: 'map',
+    title: 'Карта',
+    line: () =>
+      'Та же земля по зонам, и у каждой свой камень. Кольцо — сто метров вокруг станции, дальше микрофон птиц почти не слышит.',
+    figures: a => [
+      [String(ZONES.length), 'зон'],
+      [audible(a), 'карты слышно'],
+      [String(redOf(a).length), 'видов под охраной'],
+    ],
+    hour: 20.7,
+    stage: 'chart',
+    shot: { eye: [-42, 170, 140], at: [0, -5, 4], fov: 30 },
+    tall: { eye: [-20, 214, 92], at: [0, 0, 6], fov: 30 },
+    shift: [0.16, 0.035],
+    sway: 0.05,
+    reach: [1.1, 0.45],
+    creature: 0,
+    drift: 0.02,
+    skyGain: 0.8,
+    build: layoutMap,
   },
   {
     key: 'stations',
@@ -267,6 +301,32 @@ export const ACTS: Act[] = [
     drift: 0.04,
     skyGain: 1,
     build: layoutTail,
+  },
+  {
+    key: 'red',
+    title: 'Красная книга',
+    line: a =>
+      `Здесь записали ${plural(redOf(a).length, 'вид', 'вида', 'видов')} из охранных списков Молдовы, Европы и мира. Листайте: каждый встаёт со своей страницы. Искры вокруг книги — его записи по часам.`,
+    figures: a => {
+      const all = redOf(a);
+      return [
+        [String(all.filter(e => e.md).length), 'в Красной книге Молдовы'],
+        [String(all.filter(e => e.cat === 'CR').length), 'на грани исчезновения'],
+        [String(all.filter(e => !e.sure).length), 'нужно подтвердить'],
+      ];
+    },
+    hour: 3.7,
+    stage: 'lake',
+    shot: { eye: [0, 25, 50], at: [0, 9.2, -1], fov: 36 },
+    // Upright there is room for one page: the one the picture stands on.
+    tall: { eye: [9, 25, 47], at: [8.8, 9, -1], fov: 40 },
+    shift: [0.15, 0.02],
+    sway: 0.035,
+    reach: [0.3, 0.16],
+    creature: 0,
+    drift: 0.45,
+    skyGain: 1,
+    build: layoutRed,
   },
   {
     key: 'index',

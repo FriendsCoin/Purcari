@@ -468,6 +468,8 @@ const payload = {
     roads: previous.roads ?? [],
     places: previous.places ?? [],
   }),
+  // What lies between the parcels is cut from another source: scripts/bake/cover.py.
+  cover: previous.cover ?? [],
 };
 
 /** The château is the anchor of act I, so surface it explicitly. */

@@ -13,6 +13,7 @@ import {
   DIAL,
   flocks,
   HARP,
+  heapOf,
   harpTo,
   heardOf,
   hourAngle,
@@ -28,10 +29,14 @@ import {
   singerHeight,
   stringHeight,
   stringPeg,
+  SWARM,
   tailAt,
 } from './layouts';
+import { BOOK, SEAL, fromBook, onPicture, pageRise } from './bookModel';
 import { GLASS, levelOf } from './glassModel';
 import { traceOf } from './held';
+import { redOf } from './red';
+import { PLINTH, ZONES, heartOf } from './zones';
 
 export type Side = 'right' | 'left' | 'above' | 'centre';
 
@@ -46,6 +51,8 @@ export interface Label {
   id: string;
   at: [number, number, number];
   text: string;
+  /** What it is called where nothing is written by it: for the keyboard and the reader. */
+  spoken?: string;
   note?: string;
   /** The rest of the note, where the page is wide enough for it. */
   more?: string;
@@ -148,6 +155,89 @@ function stations(a: Archive, columns: boolean): Label[] {
         opens: `station:${i}`,
       };
     });
+}
+
+/** The map: its zones by name, and the stations with whoever of the red lists they have. */
+function map(a: Archive): Label[] {
+  const p = a.projection;
+  const red = redOf(a);
+  const own = stations(a, false).map((l): Label => {
+    const i = l.station ?? 0;
+    const { lat, lng, total } = a.stations[i];
+    const [x, z] = p.project(lat, lng);
+    const few = red.filter(e => traceOf(a, e.species.id).stations[i]).length;
+    return {
+      id: l.id,
+      at: [x, p.groundAt(x, z) + 1.3 + (total ? heapOf(total).rise : 0), z],
+      text: l.id,
+      note: total ? nf.format(total) : 'пусто',
+      ...(few ? { more: `${few} под охраной` } : {}),
+      tone: a.stations[i].status === 'lost' && !total ? 'lost' : undefined,
+      lifts: [8, 34],
+      station: i,
+      opens: l.opens,
+    };
+  });
+  const zones = ZONES.flatMap((z, i): Label[] => {
+    const at = heartOf(a, i);
+    return at
+      ? [
+          {
+            id: `zone${i}`,
+            at: [at[0], p.groundAt(...at) + 0.8, at[1]],
+            text: z.name,
+            tone: 'place',
+            side: 'above',
+            opens: `zone:${i}`,
+          },
+        ]
+      : [];
+  });
+  // The bar let into the southern side of the table.
+  const { width, depth } = p.extent;
+  const bar: Label = {
+    id: 'km',
+    at: [-width / 2 + 3 + p.metresToUnits(1000) / 2, 3.3 - PLINTH, depth / 2 + 0.1],
+    text: '1 км',
+    tone: 'quiet',
+    side: 'centre',
+  };
+  return [...own.slice(0, 5), ...zones, ...own.slice(5), bar];
+}
+
+/** Three things to ask of the book: who is on the page, what the seal says, what glows round it. */
+function red(a: Archive, page: number, tall: boolean): Label[] {
+  const all = redOf(a);
+  const { species } = all[page] ?? all[0];
+  const spark = (18.5 / 24) * Math.PI * 2;
+  const seal = SEAL.s - SEAL.r * 1.25;
+  const pins: Label[] = [
+    {
+      id: 'picture',
+      at: onPicture(species.sci, 0.9, 0.1) ?? [BOOK.middle, BOOK.y + 4, BOOK.z],
+      text: 'Кто это',
+      opens: `species:${species.id}`,
+    },
+    {
+      id: 'seal',
+      at: fromBook([-seal, pageRise(seal) + 0.2, SEAL.z + SEAL.r * 0.9]),
+      text: '',
+      spoken: 'Печать',
+      opens: 'seal',
+    },
+    {
+      id: 'sparks',
+      at: [
+        Math.sin(spark) * SWARM.from,
+        SWARM.y + 1.2 * Math.sin(spark * 3 + 1),
+        SWARM.z - Math.cos(spark) * SWARM.from * SWARM.flat,
+      ],
+      text: 'Искры',
+      opens: 'sparks',
+    },
+  ];
+  // On a phone held upright they are all behind the book or under the words.
+  return tall ? pins.slice(0, 2) : pins;
 }
 
 /** Three things to ask at the château: the house, the birds over it, the eyes by it. */
@@ -455,7 +545,8 @@ export function bodiesFor(a: Archive, act: ActKey): Body[] {
 }
 
 /** The names of a scene; with a species in hand the stations say how much of it they have. */
-export function labelsFor(a: Archive, act: ActKey, held = -1, tall = false): Label[] {
+export function labelsFor(a: Archive, act: ActKey, held = -1, tall = false, page = 0): Label[] {
+  if (act === 'red') return red(a, page, tall);
   const all = namesFor(a, act, held, tall);
   if (held < 0) return all;
   const { stations: own } = traceOf(a, held);
@@ -480,6 +571,8 @@ function namesFor(a: Archive, act: ActKey, held: number, tall: boolean): Label[]
       return estate(a);
     case 'land':
       return [...places(a), ...stations(a, false)];
+    case 'map':
+      return map(a);
     case 'stations':
       return [...stations(a, true), ...places(a)];
     case 'dial':

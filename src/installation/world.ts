@@ -166,16 +166,23 @@ export function skyAt(hour: number, out: Sky = makeSky()): Sky {
 
 /**
  * `model` is the valley again, cut out round and set on a stand among the stars;
- * `lake` is the still water every chart of the piece is reflected in.
+ * `lake` is the still water every chart of the piece is reflected in; `chart` is the valley
+ * a third time, in stone, as a map of its zones.
  */
-export type Stage = 'estate' | 'valley' | 'model' | 'lake';
+export type Stage = 'estate' | 'valley' | 'chart' | 'model' | 'lake';
 
 /**
  * Which compass bearing lies straight ahead (−z) on each stage. The château is
  * filmed looking west across its pond, so the sun goes down behind it; the
  * valley keeps north up.
  */
-const AHEAD: Record<Stage, number> = { estate: 268 * RAD, valley: 0, model: 0, lake: 60 * RAD };
+const AHEAD: Record<Stage, number> = {
+  estate: 268 * RAD,
+  valley: 0,
+  chart: 0,
+  model: 0,
+  lake: 60 * RAD,
+};
 
 export interface World {
   hour: number;
@@ -188,6 +195,8 @@ export interface World {
   flood: number;
   /** How far the model has gone down into that lake, scene units. */
   sunk: number;
+  /** How far the stone map has taken the place of the living valley, 0–1. */
+  chart: number;
   /** Multiplies distance for the haze, so a shrinking valley keeps its air. */
   air: number;
   /** The camera goes under in a glass: height of the wine in the frame, and how opaque. */
@@ -216,10 +225,11 @@ export const makeWorld = (hour: number, stage: Stage): World => {
   const w: World = {
     hour,
     stage,
-    aloft: stage === 'model' ? 1 : 0,
+    aloft: stage === 'model' || stage === 'chart' ? 1 : 0,
     disc: MODEL.radius,
     flood: 0,
     sunk: 0,
+    chart: stage === 'chart' ? 1 : 0,
     air: 1,
     wine: { line: DRY, full: 0 },
     sky: makeSky(),

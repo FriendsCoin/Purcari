@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Vector3, type PerspectiveCamera, type Vector4 } from 'three';
 import type { Act } from '../acts';
+import { bookUnder } from '../bookModel';
 import type { Archive } from '../data';
 import {
   cellar,
@@ -20,6 +21,7 @@ import {
   tailAt,
   type Layout,
 } from '../layouts';
+import { redOf } from '../red';
 import { flick, tick } from '../ui/gesture';
 import { LAKE_MOON, type World } from '../world';
 import type { Handle } from './Director';
@@ -33,6 +35,7 @@ import {
   dialAt,
   flockAt,
   glassAt,
+  groundUnder,
   lanternAt,
   onRing,
   petalOn,
@@ -42,6 +45,10 @@ import {
   type Stand,
 } from './touch';
 import { whereabouts } from './whereabouts';
+import { EARSHOT, planOf, zoneAt } from '../zones';
+
+/** Where a touch belongs to the place and never to a grain that happens to be over it. */
+const PLACED = new Set<string>(['map', 'red']);
 
 export interface Hover {
   index: number;
@@ -69,6 +76,8 @@ interface Props {
   onKnock: (glass: number) => void;
   /** A stroke up (1) or down (-1) the screen. */
   onFlick: (way: -1 | 1) => void;
+  /** A page of the Red Book is to be turned: on (1) or back (-1). */
+  onLeaf: (way: -1 | 1) => void;
   /** The needle is set down on the record at this moment of the summer, in days. */
   onNeedle: (at: number) => void;
   /** The needle is taken in the hand and carried there; null when it is let go. */
@@ -112,6 +121,19 @@ export function Hands(props: Props) {
     [archive]
   );
   const over = useMemo(() => flocks(archive), [archive]);
+  /** What of the map is under a point of the canvas: a station, or a zone of the ground. */
+  const chart = useRef((px: number, py: number) => ({ px, py, station: -1, zone: -1 }));
+  chart.current = (px, py) => {
+    const p = archive.projection;
+    const at = groundUnder(sight(px, py), p.groundAt, planOf(archive).half);
+    if (!at) return { px, py, station: -1, zone: -1 };
+    const ear = p.metresToUnits(EARSHOT);
+    const station = archive.stations.findIndex(s => {
+      const [x, z] = p.project(s.lat, s.lng);
+      return Math.hypot(x - at[0], z - at[1]) < ear;
+    });
+    return { px, py, station, zone: zoneAt(archive, ...at) };
+  };
   const ray = useRef<Ray>({ from: new Vector3(), along: new Vector3() }).current;
   const latest = useRef(props);
   latest.current = props;
@@ -365,9 +387,9 @@ export function Hands(props: Props) {
               )
             : -1;
         // On the record of the summer a touch belongs to the needle, not to a grain: the
-        // grooves lie closer together than a grain is wide.
+        // grooves lie closer together than a grain is wide. On the map it is the place's.
         const hit =
-          lamp >= 0 || petal >= 0 || now.act.key === 'season'
+          lamp >= 0 || petal >= 0 || now.act.key === 'season' || PLACED.has(now.act.key)
             ? -1
             : find.current(p.x, p.y, mouse ? fine : fine + 16);
         if (hit >= 0) opens = `record:${hit}`;
@@ -378,6 +400,17 @@ export function Hands(props: Props) {
             now.onFlock(flock);
             opens ??= `station:${flock}`;
           }
+        }
+        if (now.act.key === 'map') {
+          const { station, zone } = chart.current(p.x, p.y);
+          if (station >= 0) opens = `station:${station}`;
+          else if (zone >= 0) opens = `zone:${zone}`;
+        }
+        if (now.act.key === 'red') {
+          const e = redOf(archive)[controls.current.page];
+          const part = e && bookUnder(see.current(p.x, p.y), e.sci);
+          if (part === 'picture') opens = `species:${e.species.id}`;
+          else if (part) now.onLeaf(part === 'next' ? 1 : -1);
         }
         if (now.act.key === 'index') {
           const glass = glassAt(see.current(p.x, p.y), places);
@@ -425,6 +458,12 @@ export function Hands(props: Props) {
         const p = local(e);
         const way = flick(p.x - down.x, p.y - down.y, e.timeStamp - down.since);
         if (way && e.pointerType !== 'mouse') latest.current.onFlick(way);
+        else if (latest.current.act.key === 'red') {
+          // Drawn to the left the page goes over to the left.
+          const across = p.x - down.x;
+          if (Math.abs(across) > 44 && Math.abs(across) > 1.5 * Math.abs(p.y - down.y))
+            latest.current.onLeaf(across < 0 ? 1 : -1);
+        }
       }
       down = null;
       latest.current.onTouch();
@@ -574,6 +613,13 @@ export function Hands(props: Props) {
       );
       if (off < 24) under = 'grab';
     }
+    if (free && act.key === 'red') {
+      const e = redOf(archive)[controls.current.page];
+      if (e && bookUnder(sight(p.x, p.y), e.sci)) under = 'pointer';
+    }
+    const place = free && act.key === 'map' ? chart.current(p.x, p.y) : null;
+    controls.current.zoneOver = place && place.station < 0 ? place.zone : -1;
+    if (place && (place.station >= 0 || place.zone >= 0)) under = 'pointer';
     controls.current.dayPoint = day;
     controls.current.lamp = lamp;
     controls.current.petal = petal;

@@ -6,6 +6,7 @@
 import type { ActKey } from './acts';
 import { formatDate, nf, plural, type Archive } from './data';
 import { choirSeats } from './layouts';
+import { redNoteOf, warning } from './red';
 
 export interface Trace {
   species: number;
@@ -122,6 +123,10 @@ export function heldLine(archive: Archive, t: Trace, act: ActKey): string {
       }. Остальные птицы отступили в тень.`;
     case 'land':
       return `Записан на ${plural(t.places, 'станции', 'станциях', 'станциях')} из ${all}; больше всего у ${station} — ${nf.format(t.stations[t.top])}.`;
+    case 'map':
+      return t.places === 1
+        ? `Кольцо горит у одной станции — ${station}: больше вид нигде не записан.`
+        : `Кольца горят там, где вид записан: ${plural(t.places, 'станция', 'станции', 'станций')} из ${all}, чаще всего ${station}.`;
     case 'stations':
       return `Горят фонари тех дней, когда вид записан: ${plural(t.dayCount, 'день', 'дня', 'дней')} на ${plural(t.places, 'станции', 'станциях', 'станциях')}.`;
     case 'dial':
@@ -140,6 +145,12 @@ export function heldLine(archive: Archive, t: Trace, act: ActKey): string {
         : 'В хоре его нет: вид только снимали, голоса не записано.';
     case 'tail':
       return `На арфе звучит одна его струна: ${records(t.total)} — её высота.`;
+    case 'red': {
+      const e = redNoteOf(archive, t.species);
+      return e
+        ? `${warning(e)} ${e.tell}`
+        : 'В охранных списках Молдовы, Европы и мира этого вида нет: ему пока ничто не грозит.';
+    }
     case 'index':
       return `В бокалах светится его слой: вид есть на ${plural(t.places, 'станции', 'станциях', 'станциях')} из ${all}.`;
     default:

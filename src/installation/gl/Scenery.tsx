@@ -23,6 +23,7 @@ import { INK } from '../theme';
 import type { Stage, World } from '../world';
 import type { FieldControls } from './ParticleField';
 import type { Flight } from './Director';
+import { buildCodex } from './codex';
 import { buildDial } from './dial';
 import { buildGlasses } from './glass';
 import { STANDS } from './routes';
@@ -114,6 +115,8 @@ export function Scenery({
     const row = piece(harp.group, 'lake', 'tail');
     const cups = piece(glasses.group, 'lake', 'index');
     const choir = piece(singers.group, 'lake', 'choir');
+    const codex = buildCodex(archive, world, fine);
+    const book = piece(codex.group, 'lake', 'red');
     // One species in hand is the same choice for everything that stands in the scenes.
     const only = new Choice();
     for (const u of [strung.uniforms, spiral.uniforms, glasses.uniforms]) u.uOnly.value = only;
@@ -121,7 +124,7 @@ export function Scenery({
       only,
       /** The species whose days, hours and layers these pieces are marked with. */
       marked: { species: -1, flower: -1 },
-      pieces: [marks, lamps, round, thread, watch, choir, row, cups],
+      pieces: [marks, lamps, round, thread, watch, choir, row, book, cups],
       eyes,
       watch,
       choir,
@@ -130,6 +133,8 @@ export function Scenery({
       lamps,
       row,
       harp,
+      codex,
+      book,
       marks,
       round,
       thread,
@@ -154,6 +159,7 @@ export function Scenery({
       set.spiral.dispose();
       set.glasses.dispose();
       set.singers.dispose();
+      set.codex.dispose();
     },
     [set]
   );
@@ -239,6 +245,8 @@ export function Scenery({
     harp.uLevel.value = set.row.level;
     harp.uTime.value = world.time;
     harp.uOnly.value.follow(c.species, delta);
+
+    if (set.book.group.visible) set.codex.step(delta, c.page, set.book.level);
 
     const choir = set.singers.uniforms;
     choir.uLevel.value = set.choir.level;

@@ -67,7 +67,7 @@ const STAND: Record<string, Stand> = {
   dove: s(26, 0.1, 0.1, 1.55, 1.95, undefined, 0.24),
   raptor: s(56, 0.12, 0.05, 1.5, 1.9, 'hook', 0.5),
   owl: s(68, 0.09, 0, 1.55, 1.6, 'hook', 0.5),
-  heron: s(36, 0.34, 0.4, 1.15, 2.1, undefined, 0.13),
+  heron: s(36, 0.42, 0.42, 1.42, 2.05, undefined, 0.13),
   crane: s(16, 0.42, 0.42, 1.55, 2.1, undefined, 0.14),
   goose: s(8, 0.13, 0.36, 1.5, 2.1, 'flat', 0.3),
   duck: s(4, 0.07, 0.13, 1.5, 2.1, 'flat', 0.3),
@@ -83,6 +83,20 @@ const STAND: Record<string, Stand> = {
   cuckoo: s(14, 0.06, 0.05, 1.7, 2.2, undefined, 0.26),
   hoopoe: s(28, 0.1, 0.09, 1.55, 1.95, 'down', 0.09),
 };
+/** Where one of a family stands in a way of its own. */
+const OWN_STAND: Record<string, Partial<Stand>> = {
+  // Squat, and in a thick loose collar.
+  'Botaurus stellaris': { tilt: 34, leg: 0.2, neck: 0.26, plump: 1.45 },
+  'Nycticorax nycticorax': { tilt: 40, leg: 0.2, neck: 0.12, plump: 1.5 },
+  // On stilts, with a bill as fine as an awl.
+  'Recurvirostra avosetta': { leg: 0.36, neck: 0.2, thick: 0.05 },
+  'Numenius arquata': { leg: 0.27, neck: 0.17, thick: 0.055 },
+  // Half a goose, but a duck's neck.
+  'Tadorna ferruginea': { neck: 0.17 },
+};
+const COLLARED = new Set(['Botaurus stellaris', 'Nycticorax nycticorax']);
+/** Known from afar by the colour of the whole head; close to, only a cap or a nape has it. */
+const CAPPED = new Set(['Dryocopus martius', 'Dendrocoptes medius', 'Recurvirostra avosetta']);
 
 /** What only some of them wear, laid over the common colours. */
 type Trim = (
@@ -332,6 +346,35 @@ const TRIM: Record<string, Trim[]> = {
       ),
     (p, o, h) => over(o, RED, face(p) * step(0.75, 0.95, (p.y - h.y) / h.r)),
   ],
+  // A cap, and a black line down each side of a rusty neck.
+  'Ardea purpurea': [
+    cap(BLACK),
+    (p, o) => over(o, BLACK, p.of[PART.neck] * step(0.78, 0.92, Math.abs(p.nz))),
+  ],
+  // Streaked down the front like the reeds it stands among.
+  'Botaurus stellaris': [
+    cap(BLACK),
+    (p, o, h) =>
+      over(
+        o,
+        ink('#5a3315'),
+        (p.of[PART.neck] + p.of[PART.breast] * 0.8) *
+          0.75 *
+          step(0.35, 0.8, Math.sin((p.z * 11) / h.r + mottle(p.x * 40, p.y * 26, p.z * 40) * 2)) *
+          step(0.5, 0.1, p.back)
+      ),
+  ],
+  // Gold behind the white heart of the face, finely peppered.
+  'Tyto alba': [
+    (p, o, h) => {
+      const behind =
+        face(p) * step(0.46, 0.28, (p.x - h.x) / h.r) + p.of[PART.neck] * step(0, 0.4, p.back);
+      over(o, ink('#d79a4c'), behind);
+      const n = mottle((p.x * 9) / h.r, (p.y * 9) / h.r, (p.z * 9) / h.r);
+      over(o, ink('#8d8378'), behind * 0.55 * step(0.1, 0.6, n));
+      over(o, BLACK, 0.6 * step(0.72, 0.86, n) * (behind + p.of[PART.breast] * 0.7));
+    },
+  ],
   'Ardea cinerea': [
     (p, o) => over(o, WHITE, face(p) + p.of[PART.neck] * 0.7),
     (p, o, h) =>
@@ -403,6 +446,7 @@ const TRIM: Record<string, Trim[]> = {
   'Dendrocoptes medius': [cheek(WHITE), moustache, cap(RED)],
   'Dryobates minor': [cheek(WHITE), moustache, cap(RED)],
   'Dryocopus martius': [cap(RED)],
+  'Recurvirostra avosetta': [cap(BLACK), nape(BLACK)],
   'Hieraaetus pennatus': [],
 };
 const EYES: Record<string, string> = {
@@ -432,6 +476,12 @@ const RINGS: Record<string, string> = {
   'Upupa epops': '#caa27a',
 };
 
+const BILLS: Record<string, string> = {
+  'Tyto alba': '#d8cbb6',
+  'Ardea purpurea': '#c79a45',
+  'Botaurus stellaris': '#a9a45c',
+};
+
 export interface Fowl {
   look: Look;
   family: string;
@@ -450,7 +500,7 @@ export interface Fowl {
 export function fowl(species: Pick<Species, 'sci'>, flying: boolean): Fowl {
   const look = closeLook(species);
   const family = buildOf(species);
-  const st = STAND[family] ?? STAND.songbird;
+  const st = { ...(STAND[family] ?? STAND.songbird), ...OWN_STAND[species.sci] };
   const b = look.build;
   const half = look.span / 200;
   const g = b.girth * half * st.plump;
@@ -458,7 +508,7 @@ export function fowl(species: Pick<Species, 'sci'>, flying: boolean): Fowl {
   const headR =
     b.head *
     half *
-    (family === 'owl' ? 1.12 : family === 'crane' || family === 'heron' ? 1.12 : 1.08);
+    (family === 'owl' ? 1.12 : family === 'crane' ? 1 : family === 'heron' ? 0.84 : 1.08);
   const tilt = flying ? 0.06 : (st.tilt * Math.PI) / 180;
   const leg = st.leg * half;
   const height = flying ? 0 : leg + g * (0.86 + 0.25 * Math.sin(tilt));
@@ -472,10 +522,14 @@ export function fowl(species: Pick<Species, 'sci'>, flying: boolean): Fowl {
 
   const reach = (flying ? Math.min(b.neck, 0.5) : st.neck) * half;
   const throat = on(long * 0.62, g * 0.16);
+  /** A bare long neck, thin as a wrist. */
+  const slim = !flying && (family === 'heron' || family === 'crane') && !COLLARED.has(species.sci);
   // A long neck goes up in an S; a short one is only where the head goes on.
   const crook: P3 = flying
     ? on(long * 0.62 + reach * 0.5, g * 0.12)
-    : [throat[0] + reach * (family === 'heron' ? 0.06 : 0.16), throat[1] + reach * 0.5, 0];
+    : [throat[0] + reach * (slim ? 0.02 : 0.16), throat[1] + reach * (slim ? 0.6 : 0.5), 0];
+  /** The lower turn of it, forward over the breast. */
+  const bend: P3 = [throat[0] + reach * 0.15, throat[1] + reach * 0.2, 0];
   const nape: P3 = flying
     ? on(long * 0.62 + reach + headR * 0.75, g * 0.18)
     : [
@@ -511,6 +565,7 @@ export function fowl(species: Pick<Species, 'sci'>, flying: boolean): Fowl {
     { name: 'jaw', parent: 2, at: head },
   ];
   const soft = g * 0.32;
+  const collar = COLLARED.has(species.sci) && !flying ? 0.7 : 0.42;
   const fluff = g * 0.07;
   const lie: P3 = [-cos, -sin, 0];
   const down: P3 = [-0.3, -1, 0];
@@ -535,26 +590,48 @@ export function fowl(species: Pick<Species, 'sci'>, flying: boolean): Fowl {
       hair: fluff,
       lie,
     },
-    {
-      bone: 1,
-      a: throat,
-      b: crook,
-      ra: Math.max(headR * 0.82, reach > headR * 2 ? g * 0.42 : g * 0.6),
-      rb: Math.max(headR * 0.62, reach > headR * 3 ? g * 0.2 : headR * 0.85),
-      part: PART.neck,
-      hair: fluff,
-      lie: down,
-    },
-    {
-      bone: 1,
-      a: crook,
-      b: head,
-      ra: Math.max(headR * 0.62, reach > headR * 3 ? g * 0.2 : headR * 0.85),
-      rb: headR * 0.74,
-      part: PART.neck,
-      hair: fluff * 0.8,
-      lie: down,
-    },
+    ...(slim
+      ? (
+          [
+            [throat, bend, g * 0.5, headR * 0.78],
+            [bend, crook, headR * 0.78, headR * 0.56],
+            [crook, head, headR * 0.56, headR * 0.62],
+          ] as Array<[P3, P3, number, number]>
+        ).map(
+          ([a, b, ra, rb]): Piece => ({
+            bone: 1,
+            a,
+            b,
+            ra,
+            rb,
+            part: PART.neck,
+            hair: fluff * 0.4,
+            lie: down,
+            soft: headR * 0.5,
+          })
+        )
+      : ([
+          {
+            bone: 1,
+            a: throat,
+            b: crook,
+            ra: Math.max(headR * 0.82, reach > headR * 2 ? g * collar : g * 0.6),
+            rb: Math.max(headR * 0.62, reach > headR * 3 ? g * collar * 0.7 : headR * 0.85),
+            part: PART.neck,
+            hair: fluff,
+            lie: down,
+          },
+          {
+            bone: 1,
+            a: crook,
+            b: head,
+            ra: Math.max(headR * 0.62, reach > headR * 3 ? g * collar * 0.7 : headR * 0.85),
+            rb: headR * 0.74,
+            part: PART.neck,
+            hair: fluff * 0.8,
+            lie: down,
+          },
+        ] as Piece[])),
     {
       bone: 2,
       a: head,
@@ -704,11 +781,8 @@ export function fowl(species: Pick<Species, 'sci'>, flying: boolean): Fowl {
   const [above, below, tipInk] = [look.above, look.below, look.tip].map(ink);
   const horny =
     marks.bill ??
-    (species.sci === 'Tyto alba'
-      ? '#d8cbb6'
-      : family === 'raptor' || family === 'owl'
-        ? '#3b3632'
-        : '#3d3834');
+    BILLS[species.sci] ??
+    (family === 'raptor' || family === 'owl' ? '#3b3632' : '#3d3834');
   const shins: Record<string, string> = {
     raptor: '#d8a83a',
     owl: '#c9b48e',
@@ -721,8 +795,10 @@ export function fowl(species: Pick<Species, 'sci'>, flying: boolean): Fowl {
   };
   const legs = marks.bill ?? shins[family] ?? '#6b564a';
   const bl =
-    Math.max(b.bill * half * 1.3, headR * 0.72) *
-    (family === 'swallow' || family === 'martin' || family === 'nightjar' ? 0.7 : 1);
+    Math.max(
+      b.bill * half * (species.sci === 'Ciconia ciconia' ? 1.75 : 1.3),
+      headR * (family === 'owl' ? 0.5 : 0.72)
+    ) * (family === 'swallow' || family === 'martin' || family === 'nightjar' ? 0.7 : 1);
   const thick = bl * (st.thick ?? 0.24);
   const root: P3 = [head[0] + headR * (family === 'owl' ? 1.0 : 1.02), head[1] - headR * 0.22, 0];
   const drop =
@@ -880,7 +956,7 @@ export function fowl(species: Pick<Species, 'sci'>, flying: boolean): Fowl {
         mark.breast,
         (p.of[PART.breast] + p.of[PART.neck] * 0.8) * step(0.25, -0.15, back) * step(0.05, 0.4, u)
       );
-    if (mark.head)
+    if (mark.head && !CAPPED.has(species.sci))
       over(
         o,
         mark.head,
@@ -911,7 +987,7 @@ export function fowl(species: Pick<Species, 'sci'>, flying: boolean): Fowl {
     if (mark.stripes || family === 'owl' || family === 'nightjar') {
       const hue = mark.stripes ?? BONE;
       const n = mottle((p.x * 2.6) / headR, (p.y * 2.6) / headR, (p.z * 2.6) / headR);
-      const bars = Math.sin((u * long * 5.4) / headR + n * 2.2);
+      const bars = Math.sin((u * long * (family === 'heron' ? 11 : 5.4)) / headR + n * 2.2);
       over(
         o,
         family === 'hoopoe' ? hue : BLACK,
@@ -927,7 +1003,7 @@ export function fowl(species: Pick<Species, 'sci'>, flying: boolean): Fowl {
       const front = step(0.3, 0.6, (p.x - h.x) / h.r);
       // Rings round the eyes, a dark brim, and pale brows that meet over the bill.
       over(o, BLACK, 0.22 * dish * step(0.2, 0.8, Math.sin(q * 34)) * step(0.62, 0.5, q));
-      over(o, BLACK, 0.62 * front * step(0.09, 0, Math.abs(q - 0.6)) * (barn ? 0.5 : 1));
+      over(o, barn ? ink('#7a4a22') : BLACK, 0.62 * front * step(0.09, 0, Math.abs(q - 0.6)));
       over(
         o,
         WHITE,

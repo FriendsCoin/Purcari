@@ -17,6 +17,7 @@ import {
 } from './data';
 import { GLASS } from './glassModel';
 import { cellar, choirSeats, singerHeight, stringHeight, tailAt } from './layouts';
+import { CATEGORY, leftOf, redNoteOf, redOf, warning, type Category } from './red';
 import { INK, hourColor } from './theme';
 
 export type P3 = [number, number, number];
@@ -55,12 +56,15 @@ export interface Story {
   photos?: true;
   /** Its words go to the left of it where they can: on the right they would lie on the picture. */
   left?: boolean;
+  /** They may lie on a pale page, and need a deeper dusk under them. */
+  pale?: true;
 }
 
 const tones = {
   ember: hexTone(INK.ember),
   lamp: hexTone('#ffc46b'),
   river: hexTone('#8fd0e8'),
+  wax: hexTone('#d8402f'),
 };
 function hexTone(hex: string): P3 {
   const c = hourColor(0).clone().set(hex);
@@ -127,14 +131,14 @@ const names = (a: Archive, own: Map<number, number>, n: number) =>
 
 const DOUBT =
   'В августе этой птицы здесь быть не должно. Скорее всего, ошиблась программа распознавания.';
-const RARE: Record<string, string> = {
-  VU: 'Уязвимый вид по списку МСОП.',
-  NT: 'Близок к уязвимому положению по списку МСОП.',
+const FEW = 'Этих записей мало: находку нужно подтвердить.';
+const aside = (a: Archive, s: Species) => {
+  const red = redNoteOf(a, s.id);
+  return {
+    ...(s.doubtful ? { doubt: DOUBT } : {}),
+    ...(red ? { rare: red.sure ? warning(red) : `${warning(red)} ${FEW}` } : {}),
+  };
 };
-const aside = (s: Species) => ({
-  ...(s.doubtful ? { doubt: DOUBT } : {}),
-  ...(s.iucn && RARE[s.iucn] ? { rare: RARE[s.iucn] } : {}),
-});
 
 function ofSpecies(a: Archive, id: number, key: string): Story {
   const s = a.species[id];
@@ -160,7 +164,7 @@ function ofSpecies(a: Archive, id: number, key: string): Story {
     beams: dayOf(t.heard, t.seen),
     hours: true,
     species: id,
-    ...aside(s),
+    ...aside(a, s),
   };
 }
 
@@ -254,7 +258,40 @@ const summerOf = (a: Archive, pick: 'audio' | 'camera'): Beam[] => {
 };
 
 /** The one-off stories of each scene, by the point they hang on. */
+/** Longest for those there are fewest of; for the rest their category has to do. */
+const GRAVE: Record<Category, number> = { CR: 1, EN: 0.8, VU: 0.55, NT: 0.34 };
+
 const TOLD: Record<string, (a: Archive, key: string) => Story> = {
+  seal: (a, key) => {
+    const red = redOf(a);
+    const how = (cat: Category) => red.filter(e => e.cat === cat).length;
+    return {
+      key,
+      name: 'Печать',
+      also: 'Насколько всё серьёзно',
+      left: true,
+      pale: true,
+      tell: `CR — на грани исчезновения: ${kinds(how('CR'))}. EN — под угрозой: ${how('EN')}. VU — уязвимый: ${how('VU')}. NT — близок к уязвимому: ${how('NT')}.`,
+      beams: red.map(e => ({
+        size: GRAVE[e.cat],
+        tone: tones.wax,
+        says: `${e.species.ru}: ${CATEGORY[e.cat]}${e.left ? `, ${leftOf(e)}` : ''}`,
+      })),
+    };
+  },
+  sparks: (a, key) => {
+    const own = new Set(redOf(a).map(e => e.species.id));
+    const t = tally(a, i => own.has(a.sp[i]));
+    return {
+      key,
+      name: 'Искры',
+      left: true,
+      pale: true,
+      tell: `Каждая искра — запись вида из этой книги, всего ${nf.format(sum(t.heard) + sum(t.seen))}. Они кружат по часам суток: полночь за книгой, полдень перед ней.`,
+      beams: dayOf(t.heard, t.seen),
+      hours: true,
+    };
+  },
   house: (a, key) => ({
     key,
     name: 'Château Purcari',

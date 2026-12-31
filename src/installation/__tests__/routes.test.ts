@@ -34,6 +34,8 @@ describe('passages', () => {
   it('give neighbours a shot of their own, and the way back its reverse', () => {
     expect(between('land', 'stations')).toBe('round');
     expect(between('stations', 'land')).toBe('round');
+    expect(between('land', 'map')).toBe('inlay');
+    expect(between('map', 'stations')).toBe('outlay');
     expect(between('choir', 'tail')).toBe('orbit');
     expect(between('stations', 'dial')).toBe('shrink');
     expect(between('dial', 'stations')).toBe('unfurl');
@@ -57,6 +59,12 @@ describe('passages', () => {
   const all: Array<[Route, string, string]> = [
     ['round', 'land', 'stations'],
     ['round', 'stations', 'land'],
+    ['inlay', 'land', 'map'],
+    ['outlay', 'map', 'land'],
+    ['inlay', 'stations', 'map'],
+    ['outlay', 'map', 'stations'],
+    ['sky', 'map', 'choir'],
+    ['sky', 'season', 'map'],
     ['orbit', 'choir', 'tail'],
     ['sky', 'estate', 'choir'],
     ['shrink', 'stations', 'dial'],
@@ -78,7 +86,11 @@ describe('passages', () => {
       expect(ground.disc).toBeCloseTo(MODEL.radius);
       expect(ground.sunk).toBeCloseTo(0);
       expect(ground.flood).toBeCloseTo(0);
+    } else if (act(to).stage === 'chart') {
+      expect(ground.aloft).toBeCloseTo(1);
+      expect(ground.chart).toBeCloseTo(1);
     } else if (route !== 'unfurl') expect(ground.aloft).toBeCloseTo(0);
+    if (act(to).stage !== 'chart') expect(ground.chart).toBeCloseTo(0);
   });
 
   it.each(all)('%s is one unbroken shot on each side of its cut', (route, from, to) => {
@@ -133,7 +145,7 @@ describe('passages', () => {
     ['sky', 'estate'],
   ])('%s takes the ground over as it finds it', (route, to) => {
     const w = makeWorld(12, 'model');
-    const was = { aloft: 0.1, disc: 104, flood: 0, sunk: 0, air: 7 };
+    const was = { aloft: 0.1, disc: 104, flood: 0, sunk: 0, chart: 0, air: 7 };
     stageFor(w, route, 0, was, to);
     let last = readGround(w);
     expect(last.disc).toBeCloseTo(was.disc);

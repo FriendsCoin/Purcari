@@ -135,7 +135,7 @@ export function Director({
     if (flight.current.route === 'shrink') {
       // Same picture, other stage: from here on the valley is the model.
       toModel(startPose.current);
-      left.current = { aloft: 0, disc: ALL, flood: 0, sunk: 0, air: 1 / MODEL.scale };
+      left.current = { ...groundOf('valley'), disc: ALL, air: 1 / MODEL.scale };
     }
     handle.current.yaw = 0;
     handle.current.pitch = 0;

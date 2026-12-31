@@ -644,6 +644,37 @@ export class Soundscape {
     }, 5200);
   }
 
+  /** A heavy page goes over: it is lifted, sweeps through the air and lies down. */
+  leaf(way: number) {
+    const t = this.ctx.currentTime + 0.36;
+    const p = this.ctx.createStereoPanner();
+    p.pan.setValueAtTime(0.4 * way, t);
+    p.pan.linearRampToValueAtTime(-0.4 * way, t + 1);
+    p.connect(this.dry);
+    for (const [hz, wide, from, long, level] of [
+      [3400, 0.7, 0, 0.3, 0.035],
+      [1500, 0.5, 0.12, 0.8, 0.05],
+      [2600, 0.9, 0.86, 0.34, 0.06],
+    ]) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const band = this.ctx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.frequency.setValueAtTime(hz, t + from);
+      band.frequency.linearRampToValueAtTime(hz * 0.7, t + from + long);
+      band.Q.value = wide;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0, t + from);
+      g.gain.linearRampToValueAtTime(level, t + from + long * 0.35);
+      g.gain.exponentialRampToValueAtTime(0.0002, t + from + long);
+      src.connect(band).connect(g).connect(p);
+      src.start(t + from, from);
+      src.stop(t + from + long + 0.05);
+    }
+    globalThis.setTimeout(() => p.disconnect(), 3000);
+  }
+
   /** Has these ready before they are called on, one after another so nothing stutters. */
   async rehearse(all: Species[]) {
     for (const s of all) await this.bank.take(s.sci);

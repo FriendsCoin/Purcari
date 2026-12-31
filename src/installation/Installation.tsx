@@ -21,7 +21,7 @@ import './ui/archive.css';
 import { ACTS, upright, type Act, type ActKey } from './acts';
 import { door } from './arrive';
 import { Soundscape } from './audio';
-import { clock, formatDate, plural, type Archive, type Species } from './data';
+import { clock, formatDate, nf, plural, type Archive, type Species } from './data';
 import {
   SECTIONS,
   cellar,
@@ -78,9 +78,14 @@ import { storyOf, type Story } from './stories';
 import { makePins } from './gl/pins';
 import { Hotspots } from './gl/Hotspots';
 import { useArchive } from './useArchive';
+import { redNoteOf, redOf, warning, type RedEntry } from './red';
+import { ZONES, planOf } from './zones';
+import { Chart } from './gl/Chart';
 import threshold from './ui/threshold.html?raw';
 
 const ACT_SECONDS = 22;
+/** The show gives a page of the Red Book this long. */
+const LEAF_SECONDS = 7.2;
 /** When in that time a point of the scene is open. */
 const SHOWS = [7, 18];
 /** Quiet time before the show takes over again; longer with something open. */
@@ -184,6 +189,26 @@ function Unveil({ onDrawn }: { onDrawn: () => void }) {
   return null;
 }
 
+/** What the map says of one of its zones. */
+function zoneLine(archive: Archive, zone: number) {
+  const { stations } = planOf(archive).facts[zone];
+  const names = stations.map(s => archive.stations[s]).filter(s => s.total);
+  const [first] = names;
+  return `${ZONES[zone].tell} ${
+    names.length === 1
+      ? `Рядом одна станция, ${first.id}.`
+      : `Рядом ${plural(names.length, 'станция', 'станции', 'станций')}, больше всего записей у ${first.id}.`
+  }`;
+}
+function zoneFigures(archive: Archive, zone: number): Array<[string, string]> {
+  const { area, species, red } = planOf(archive).facts[zone];
+  return [
+    [`${nf.format(Math.round(area))} га`, 'на карте'],
+    [String(species), 'видов рядом'],
+    [String(red.length), 'под охраной'],
+  ];
+}
+
 /** What a scene says for itself. */
 function Words({
   act,
@@ -195,6 +220,10 @@ function Words({
   onLet,
   onStep,
   onMoon,
+  zone = -1,
+  onZone,
+  leaf,
+  onLeaf,
 }: {
   act: Act;
   archive: Archive;
@@ -206,6 +235,14 @@ function Words({
   onLet?: () => void;
   /** To the species before or after it in the book of records. */
   onStep?: (by: number) => void;
+  /** The zone of the map that is asked about: the scene then speaks of it alone. */
+  zone?: number;
+  /** Asks about a zone, or no longer. */
+  onZone?: (zone: number) => void;
+  /** The page the Red Book is open at, and whether the words here are all there is to read. */
+  leaf?: { entry: RedEntry; alone: boolean };
+  /** Turns it: on (1) or back (-1). */
+  onLeaf?: (way: -1 | 1) => void;
   /** The moon in the hand: the scene then speaks of the nights it stood like that. */
   lunar?: MoonStory | null;
   /** A step on round its phases, or back; null lets it go. */
@@ -213,6 +250,8 @@ function Words({
 }) {
   const Title = leaving ? 'p' : 'h1';
   const mine = trace && !enter && !lunar ? archive.species[trace.species] : null;
+  const page = act.key === 'red' && leaf && !enter && !mine ? leaf : null;
+  const asked = act.key === 'map' && zone >= 0 && !mine ? zone : -1;
   // Taken while the scene stands, its name comes at once, not in step with the scene's words.
   const [came] = useState(() => mine !== null);
   return (
@@ -280,13 +319,66 @@ function Words({
           </button>
         </p>
       )}
+      {page && (
+        <p className="caption__held caption__page">
+          {page.alone && (
+            <span>
+              {page.entry.species.ru} <em>{page.entry.sci}</em>
+            </span>
+          )}
+          <span className="caption__turn">
+            <button
+              type="button"
+              onClick={() => onLeaf?.(-1)}
+              disabled={leaving}
+              aria-label="Предыдущая страница"
+              title="Предыдущая страница  [ "
+            >
+              ‹
+            </button>
+            <small>
+              {page.entry.n + 1} из {redOf(archive).length}
+            </small>
+            <button
+              type="button"
+              onClick={() => onLeaf?.(1)}
+              disabled={leaving}
+              aria-label="Следующая страница"
+              title="Следующая страница  ] "
+            >
+              ›
+            </button>
+          </span>
+          {!page.alone && <span className="caption__said">{page.entry.species.ru}</span>}
+        </p>
+      )}
       <p className="caption__line" aria-live={lunar ? 'polite' : undefined}>
         {lunar && !enter
           ? lunar.line
           : mine && trace
             ? heldLine(archive, trace, act.key)
-            : act.line(archive)}
+            : asked >= 0
+              ? zoneLine(archive, asked)
+              : page?.alone
+                ? `${warning(page.entry)} ${page.entry.tell}`
+                : act.line(archive)}
       </p>
+      {act.key === 'map' && !enter && (
+        <p className="caption__zones">
+          {ZONES.map((z, i) => (
+            <button
+              key={z.key}
+              type="button"
+              aria-pressed={zone === i}
+              disabled={leaving}
+              style={{ '--stone': z.tone } as React.CSSProperties}
+              onClick={() => onZone?.(i)}
+            >
+              {z.name}
+            </button>
+          ))}
+        </p>
+      )}
       {enter ? (
         <div className="caption__enter">
           <button type="button" className="primary" onClick={() => enter(true)} disabled={leaving}>
@@ -303,7 +395,11 @@ function Words({
             ? lunar.figures
             : mine && trace
               ? heldFigures(archive, trace)
-              : act.figures(archive)
+              : asked >= 0
+                ? zoneFigures(archive, asked)
+                : page?.alone
+                  ? heldFigures(archive, traceOf(archive, page.entry.species.id))
+                  : act.figures(archive)
           ).map(([n, what], i) => (
             <div key={lunar ? i : what}>
               <dt>{n}</dt>
@@ -402,6 +498,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const [held, setHeld] = useState(-1);
   /** The moon of «Лето» taken in the hand: its phase to a thirty-second of the round, or null. */
   const [moon, setMoon] = useState<number | null>(null);
+  /** The zone of the map that is asked about, or -1. */
+  const [zone, setZone] = useState(-1);
+  /** The page the Red Book is open at. */
+  const [page, setPage] = useState(0);
   const [filters, setFilters] = useState<Filters>({ kind: -1, window: [0, 1440] });
   const act = ACTS[index];
   const lunar = useMemo(() => (moon === null ? null : moonStory(archive, moon)), [archive, moon]);
@@ -429,8 +529,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   }, [index, context, built]);
   // At the door there is nothing to press but the door.
   const labels = useMemo(
-    () => (started ? labelsFor(archive, act.key, held, tall) : []),
-    [archive, act.key, started, held, tall]
+    () => (started ? labelsFor(archive, act.key, held, tall, page) : []),
+    [archive, act.key, started, held, tall, page]
   );
   const story = useMemo(() => (open ? storyOf(archive, open) : null), [archive, open]);
   /** What the archive holds of the species in hand. */
@@ -524,6 +624,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     petalScale: new Float32Array(24).fill(1),
     petals: [...archive.hourly.audio],
     pose: poseOf(tall),
+    zone: -1,
+    zoneOver: -1,
+    ears: archive.stations.map(() => 1),
+    page: 0,
     flock: -1,
     startled: [],
     clap: -Infinity,
@@ -540,8 +644,21 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   c.drift = calm ? act.drift * 0.3 : act.drift;
   // An open singer, string or station stands out from the rest for as long as it is open.
   const alone = story?.record === undefined ? story : null;
-  c.species = held >= 0 ? held : (alone?.species ?? -1);
+  // In the Red Book the species in hand has its page, if it has one there at all.
+  const red = redOf(archive);
+  const entry = red.find(e => e.species.id === held) ?? red[page];
+  c.page = entry.n;
+  /** Whom the scene speaks of while nobody points at anyone else. */
+  const spoken = held >= 0 ? held : act.key === 'red' ? entry.species.id : -1;
+  c.species = held >= 0 ? held : (alone?.species ?? spoken);
   c.station = act.key === 'index' ? -1 : (alone?.station ?? -1);
+  c.zone = act.key === 'map' && held < 0 ? zone : -1;
+  c.ears = useMemo(() => {
+    const near = zone >= 0 ? planOf(archive).facts[zone].stations : null;
+    return archive.stations.map((s, i) =>
+      trace ? (trace.stations[i] ? 1 : 0) : near ? (near.includes(i) ? 1 : 0.15) : s.total ? 1 : 0.4
+    );
+  }, [archive, zone, trace]);
 
   /** The page's state as the loops and listeners see it. */
   const live = useRef({
@@ -556,6 +673,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     sound,
     studied,
     paged,
+    page: entry.n,
+    spoken,
   });
   live.current = {
     ledger,
@@ -569,6 +688,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     sound,
     studied,
     paged,
+    page: entry.n,
+    spoken,
   };
 
   // ------------------------------------------------------------------ sound
@@ -667,6 +788,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const cameFrom = useRef<string | null>(null);
   /** The show has opened a point by itself, and will shut it. */
   const guided = useRef(false);
+  /** Pages of the Red Book the show has turned in this visit to it. */
+  const leafed = useRef(0);
   const summer = useRef(-1);
   /** Asked for from the ledger it goes day by day, to be read. */
   const reread = useRef(false);
@@ -846,6 +969,36 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     [archive, chant]
   );
 
+  /** Turns the Red Book over by a page, and whoever is on it answers. */
+  const leafOver = useCallback(
+    (way: -1 | 1) => {
+      const next = (live.current.page + way + red.length) % red.length;
+      setOpen(null);
+      setHeld(-1);
+      setPage(next);
+      scape.current?.leaf(way);
+      const { species } = red[next];
+      if (species.voice !== 'none')
+        globalThis.setTimeout(() => {
+          const s = live.current;
+          if (s.page === next && ACTS[s.index].key === 'red') chant(species.id);
+        }, 2100);
+    },
+    [chant, red]
+  );
+
+  /** Opens the Red Book at a page, from wherever one is. */
+  const showLeaf = useCallback(
+    (n: number) => {
+      setOpen(null);
+      setHeld(-1);
+      setLedger(false);
+      setPage(n);
+      go(ACTS.findIndex(a => a.key === 'red'));
+    },
+    [go]
+  );
+
   /** When a visitor last led the choir or the harp; for a while after, neither leads itself. */
   const conducted = useRef(-Infinity);
   const conduct = useCallback(
@@ -937,6 +1090,15 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     (key: string | null) => {
       guided.current = false;
       cameFrom.current = null;
+      // A zone answers in the words of the scene itself; asked again, it lies down.
+      if (key?.startsWith('zone:')) {
+        const next = Number(key.slice(5));
+        pins.current.seen.add(key);
+        setOpen(null);
+        setHeld(-1);
+        setZone(was => (was === next ? -1 : next));
+        return;
+      }
       if (key === null || key === live.current.open) {
         setOpen(null);
         return;
@@ -976,6 +1138,11 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     [touch]
   );
 
+  // A zone is asked about on the map alone.
+  useEffect(() => {
+    if (act.key !== 'map') setZone(-1);
+  }, [act.key]);
+
   // The moon is taken in «Лето» alone, and is let go on the way out of it.
   useEffect(() => {
     if (act.key === 'season') return;
@@ -989,6 +1156,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     setNotes(false);
     setOpen(null);
     setHeld(-1);
+    setZone(-1);
     moonLive.current = null;
     setMoon(null);
     setFilters({ kind: -1, window: [0, 1440] });
@@ -1007,7 +1175,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       if (s.notes && !['escape', '?', '/', 's', 'ы'].includes(key)) return;
       if (key === 'arrowright' || key === 'pagedown') go(s.index + 1);
       else if (key === 'arrowleft' || key === 'pageup') go(s.index - 1);
-      else if (/^[1-8]$/.test(key)) go(Number(key) - 1);
+      else if (/^\d$/.test(key)) go(key === '0' ? 9 : Number(key) - 1);
       else if (key === ' ' && !onButton) setAuto(a => !a);
       else if (key === 'd' || key === 'в') {
         setOpen(null);
@@ -1018,9 +1186,11 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           return !on;
         });
       else if ((key === 'p' || key === 'з') && ACTS[s.index].key === 'season') playSummer();
-      else if (key === '[' || key === 'х') stepHeld(-1);
-      else if (key === ']' || key === 'ъ') stepHeld(1);
-      else if (key === '?' || key === '/') setNotes(v => !v);
+      else if (['[', 'х', ']', 'ъ'].includes(key)) {
+        const by = key === '[' || key === 'х' ? -1 : 1;
+        if (ACTS[s.index].key === 'red' && s.held < 0) leafOver(by);
+        else stepHeld(by);
+      } else if (key === '?' || key === '/') setNotes(v => !v);
       else if (key === 'escape') {
         if (s.notes) setNotes(false);
         else if (s.open !== null) setOpen(null);
@@ -1055,7 +1225,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       globalThis.removeEventListener('pointerdown', onAny);
       globalThis.removeEventListener('pointermove', onAny);
     };
-  }, [go, playSummer, reset, stepHeld, toggleSound, touch]);
+  }, [go, leafOver, playSummer, reset, stepHeld, toggleSound, touch]);
 
   const spot = useRef(new Vector3()).current;
   /** The hand of the day and the thread of the summer, once a frame. */
@@ -1193,6 +1363,12 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       }
       if (guided.current && (dwell.current > SHOWS[1] || (!running && quiet > IDLE))) setOpen(null);
       if (s.open === null && dwell.current > SHOWS[1]) guided.current = false;
+      // The book is leafed through while it is shown.
+      if (running && arrived && key === 'red' && s.held < 0) {
+        const due = Math.floor(dwell.current / LEAF_SECONDS);
+        if (due > leafed.current && dwell.current < ACT_SECONDS - 3) leafOver(1);
+        leafed.current = due;
+      } else leafed.current = 0;
       if (dwell.current > ACT_SECONDS) {
         reset();
         go(s.index + 1);
@@ -1266,6 +1442,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         const { station, day, records } = lanterns(archive)[ctl.lamp];
         readout = `${archive.stations[station].id} · ${formatDate(archive, day)} · ${plural(records.length, 'запись', 'записи', 'записей')}`;
       }
+      if (key === 'map' && ctl.zoneOver >= 0 && ctl.zoneOver !== ctl.zone) {
+        const { area } = planOf(archive).facts[ctl.zoneOver];
+        readout = `${ZONES[ctl.zoneOver].name} · ${nf.format(Math.round(area))} га`;
+      }
       if (key === 'land' && ctl.flock >= 0) {
         const { id, total } = archive.stations[ctl.flock];
         readout = `${id} · ${plural(total, 'запись', 'записи', 'записей')}`;
@@ -1293,7 +1473,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       // At the place itself the birds of this very hour are heard.
       due -= dt;
       if (due <= 0 && arrived) {
-        if (key === 'estate' || key === 'land' || key === 'stations') {
+        if (['estate', 'land', 'map', 'stations'].includes(key)) {
           const h = Math.floor(world.hour);
           const rate = 0.35 + (archive.hourly.audio[h] / Math.max(...archive.hourly.audio)) * 2.8;
           due = (0.5 + Math.random()) / rate;
@@ -1326,7 +1506,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     };
     const id = globalThis.setInterval(tick, 90);
     return () => globalThis.clearInterval(id);
-  }, [archive, byMinute, chant, flush, go, openAt, passes, reset, sing, world]);
+  }, [archive, byMinute, chant, flush, go, leafOver, openAt, passes, reset, sing, world]);
 
   // On a narrow screen the scenes do not fit in one row: the present one is brought to the middle.
   const score = useRef<HTMLElement>(null);
@@ -1413,6 +1593,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         focus,
         show,
         hold: setHeld,
+        leafOver,
+        setPage,
         needle,
         setNeedle,
         playSummer,
@@ -1420,10 +1602,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         phaseAt: (at: number) => phaseAt(archive, at),
       },
     });
-  }, [archive, go, begin, openAt, playSummer, setNeedle, takeMoon, world]);
+  }, [archive, go, leafOver, begin, openAt, playSummer, setNeedle, takeMoon, world]);
 
   const peek = useCallback((what: { species?: number; station?: number } | null) => {
-    controls.current.species = what?.species ?? live.current.held;
+    controls.current.species = what?.species ?? live.current.spoken;
     controls.current.station = what?.station ?? -1;
   }, []);
 
@@ -1489,6 +1671,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           detail={quality.detail}
           soft={quality.samples > 0}
         />
+        <Chart archive={archive} world={world} controls={controls} />
         <Lake
           world={world}
           act={act.key}
@@ -1575,6 +1758,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           onHover={h => tip.current(h)}
           pins={pins}
           onOpen={openAt}
+          onLeaf={leafOver}
         />
         <Rehearsal flight={flight} show={show} samples={quality.samples} />
         <Study
@@ -1694,6 +1878,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           key={studied.key}
           story={studied}
           species={archive.species[studied.species]}
+          entry={redNoteOf(archive, studied.species)}
           near={neighbours(archive, studied.species)}
           show={show}
           held={held === studied.species}
@@ -1717,6 +1902,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           onShots={() => {
             openAt('eyes');
             cameFrom.current = archive.species[studied.species ?? 0].sci;
+          }}
+          onBook={() => {
+            const at = redNoteOf(archive, studied.species ?? -1);
+            if (at) showLeaf(at.n);
           }}
           onStep={by =>
             openAt(`species:${neighbours(archive, studied.species ?? 0)[by > 0 ? 1 : 0].id}`)
@@ -1755,7 +1944,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
                 }}
                 onClick={() => openAt(l.opens ?? null)}
               >
-                {l.text}
+                {l.text || l.spoken}
               </button>
             </li>
           ) : null
@@ -1803,6 +1992,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
             archive={archive}
             enter={left.started ? undefined : begin}
             trace={trace}
+            leaf={{ entry, alone: tall }}
             leaving
           />
         </div>
@@ -1821,6 +2011,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           lunar={lunar}
           onLet={() => setHeld(-1)}
           onStep={stepHeld}
+          zone={zone}
+          onZone={i => openAt(`zone:${i}`)}
+          leaf={{ entry, alone: tall }}
+          onLeaf={leafOver}
           onMoon={by =>
             takeMoon(by === null ? null : (moon ?? Math.round(world.phase * 16) / 16) + by / 16)
           }

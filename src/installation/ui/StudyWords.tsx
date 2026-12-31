@@ -12,6 +12,8 @@ import { toldOf } from '../study/roles';
 import type { Species } from '../data';
 import { pictureOf } from '../shotFiles';
 import { shotOf, stampOf } from '../shots';
+import type { RedEntry } from '../red';
+import { Seal } from './Seal';
 import { ShotView } from './ShotView';
 
 const FRAMES = ['Кто это', 'Что делает', 'Чем помочь'] as const;
@@ -24,6 +26,7 @@ const PICTURE = { width: 336, height: 210 };
 export function StudyWords({
   story,
   species,
+  entry,
   near,
   show,
   held,
@@ -36,11 +39,14 @@ export function StudyWords({
   onTap,
   onNotes,
   onShots,
+  onBook,
   onStep,
   onClose,
 }: {
   story: Story;
   species: Species;
+  /** Its page in the Red Book, if it has one. */
+  entry: RedEntry | null;
   /** The ones before and after it in the book of records. */
   near: [Species, Species];
   show: React.MutableRefObject<Show>;
@@ -59,6 +65,8 @@ export function StudyWords({
   onNotes: () => void;
   /** On to all the photographs, from the one of this species. */
   onShots: () => void;
+  /** To that page. */
+  onBook: () => void;
   onStep: (by: -1 | 1) => void;
   onClose: () => void;
 }) {
@@ -227,7 +235,10 @@ export function StudyWords({
 
       <div className="study__words" ref={words}>
         <header>
-          <h2>{species.ru}</h2>
+          <h2>
+            {species.ru}
+            {entry && <Seal entry={entry} />}
+          </h2>
           <p className="study__sci">{species.sci}</p>
         </header>
         <div className="study__frame" aria-live="polite">
@@ -262,6 +273,11 @@ export function StudyWords({
           <button type="button" aria-pressed={held} onClick={onHold}>
             {held ? 'Отпустить вид' : 'Взять вид с собой'}
           </button>
+          {entry && (
+            <button type="button" onClick={onBook}>
+              В Красную книгу
+            </button>
+          )}
           <button type="button" className="is-quiet" onClick={frame === 3 ? onShots : onNotes}>
             {frame === 3 ? 'Все снимки' : 'Откуда это'}
           </button>

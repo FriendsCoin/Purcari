@@ -11,6 +11,7 @@ import { Color } from 'three';
 import type { Archive, Species } from './data';
 import { ESTATE_SCALE, estateGround } from './estateModel';
 import { lookOf, spread } from './plumage';
+import { redOf } from './red';
 import { reliefOf } from './relief';
 import { GLASS, innerRadius, levelOf } from './glassModel';
 import type { Guide } from './flock';
@@ -377,6 +378,39 @@ export function layoutStations(ctx: LayoutContext): Layout {
       if (ctx.archive.src[i] === 1) out.size[i] = 0.3;
     });
   }
+  return out;
+}
+
+// ----------------------------------------------------------------------- map
+
+/** A hill of grains on the map: how far it spreads and how high it is for so many records. */
+export const heapOf = (records: number) => {
+  const share = Math.sqrt(records / 1086);
+  return { reach: 1.95 * share, rise: 0.4 + 6.6 * share };
+};
+
+/** Every record where its station stands: photographs in the middle, then voices by hour. */
+export function layoutMap(ctx: LayoutContext): Layout {
+  const { archive: a } = ctx;
+  const out = start(ctx, 0.42);
+  const rnd = mulberry32(400);
+  const own: number[][] = a.stations.map(() => []);
+  for (let i = 0; i < a.count; i += 1) own[a.st[i]].push(i);
+  own.forEach((list, station) => {
+    const { lat, lng } = a.stations[station];
+    const [x, z] = a.projection.project(lat, lng);
+    const { reach, rise } = heapOf(list.length);
+    list
+      .sort((p, q) => a.src[q] - a.src[p] || a.minute[p] - a.minute[q])
+      .forEach((i, k) => {
+        const r = Math.sqrt((k + 0.5) / list.length);
+        const t = k * 2.39996;
+        const [px, pz] = [x + Math.cos(t) * r * reach, z + Math.sin(t) * r * reach];
+        const y = a.projection.groundAt(px, pz) + 0.62 + rise * (1 - r) ** 1.25;
+        put(out, i, px, y + rnd() * 0.05, pz);
+        if (a.src[i] === 1) out.size[i] = 0.55;
+      });
+  });
   return out;
 }
 
@@ -869,6 +903,49 @@ export function layoutTail(ctx: LayoutContext): Layout {
     if (s.doubtful) doubt.toArray(out.color, i * 3);
     // A single record is one grain; make it a visible one, and a bead where it hangs.
     if (s.count < 6) out.size[i] = foot > 0 ? 0.8 : 0.6;
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ red book
+
+/** The ring of fireflies round the book: its middle, and how wide it is. */
+export const SWARM = { y: 5.4, z: -1, from: 24.5, flat: 0.86 };
+
+/**
+ * Every record of a protected species is a spark in a ring about the book, at the hour it
+ * was made: midnight behind the book, noon before it. All the others lie far out on the
+ * water, too faint to count.
+ */
+export function layoutRed(ctx: LayoutContext): Layout {
+  const { archive } = ctx;
+  const out = start(ctx, 0.3);
+  const own = new Set(redOf(archive).map(e => e.species.id));
+  const rnd = mulberry32(2015);
+  const lit = new Color(INK.amber);
+  const c = new Color();
+  for (let i = 0; i < archive.count; i += 1) {
+    const s = archive.species[archive.sp[i]];
+    const a = (archive.minute[i] / 1440) * TAU;
+    if (!own.has(s.id)) {
+      const r = 58 + 26 * Math.sqrt(rnd());
+      put(out, i, Math.sin(a) * r, 0.25, SWARM.z - Math.cos(a) * r);
+      out.size[i] = 0.12;
+      c.fromArray(out.color, i * 3)
+        .multiplyScalar(0.22)
+        .toArray(out.color, i * 3);
+      continue;
+    }
+    // Where many are heard at once the ring is thick.
+    const off = gauss(rnd) * 1.5;
+    const r = SWARM.from + 3 * rnd() ** 2 + Math.abs(off) * 0.8;
+    const y = SWARM.y + off * 1.2 + 1.2 * Math.sin(a * 3 + 1);
+    put(out, i, Math.sin(a) * r, Math.max(0.8, y), SWARM.z - Math.cos(a) * r * SWARM.flat);
+    c.fromArray(out.color, i * 3)
+      .lerp(lit, 0.55)
+      .toArray(out.color, i * 3);
+    // One record is one spark, and is not to be lost among a thousand.
+    out.size[i] = s.count < 4 ? 0.85 : s.count < 60 ? 0.5 : 0.32;
   }
   return out;
 }

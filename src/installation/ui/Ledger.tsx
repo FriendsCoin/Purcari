@@ -7,6 +7,8 @@ import { useMemo, useState } from 'react';
 import type { Act } from '../acts';
 import { clock, dateOf, nf, plural, skyOf, type Archive, type Species } from '../data';
 import { SITE_RU, cellar } from '../layouts';
+import { CATEGORY, redOf, type RedEntry } from '../red';
+import { Seal } from './Seal';
 
 export interface Filters {
   kind: number;
@@ -153,24 +155,35 @@ function SpeciesTable({
   onPeek,
   onHold,
   held,
-}: Pick<Props, 'archive' | 'onPeek' | 'onHold' | 'held'>) {
+  first,
+}: Pick<Props, 'archive' | 'onPeek' | 'onHold' | 'held'> & {
+  /** Opened at the Red Book it lists the protected ones first of all. */
+  first: boolean;
+}) {
   const [query, setQuery] = useState('');
+  const [guarded, setGuarded] = useState(first);
+  const red = useMemo(() => new Map(redOf(archive).map(e => [e.species.id, e])), [archive]);
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return archive.species.filter(
+    // In the order of the Red Book, when it is the Red Book that is asked for.
+    const from = guarded ? redOf(archive).map(e => e.species) : archive.species;
+    return from.filter(
       s => !q || s.ru.toLowerCase().includes(q) || s.sci.toLowerCase().includes(q)
     );
-  }, [archive, query]);
-  const mark = (s: Species) =>
-    s.doubtful
-      ? 'под сомнением'
-      : s.iucn === 'VU'
-        ? 'уязвимый'
-        : s.iucn === 'NT'
-          ? 'близок к уязвимому'
-          : '';
+  }, [archive, query, guarded]);
+  const mark = (s: Species) => {
+    const entry = red.get(s.id);
+    if (s.doubtful) return <b className="is-doubt">под сомнением</b>;
+    return entry ? <b className="is-rare">{CATEGORY[entry.cat]}</b> : null;
+  };
+  const whole = archive.meta.species;
   return (
     <>
+      <h3>
+        {list.length < whole
+          ? `${list.length} из ${plural(whole, 'вида', 'видов', 'видов')}`
+          : plural(whole, 'вид', 'вида', 'видов')}
+      </h3>
       <input
         className="search"
         type="search"
@@ -179,6 +192,14 @@ function SpeciesTable({
         onChange={e => setQuery(e.target.value)}
         aria-label="Найти вид"
       />
+      <button
+        type="button"
+        className="guarded"
+        aria-pressed={guarded}
+        onClick={() => setGuarded(v => !v)}
+      >
+        Только под охраной: {red.size}
+      </button>
       <ul className="species">
         {list.map(s => (
           <li key={s.id}>
@@ -193,9 +214,10 @@ function SpeciesTable({
             >
               <span>
                 {s.ru}
+                {red.has(s.id) && <Seal entry={red.get(s.id) as RedEntry} />}
                 <small>
                   <em>{s.sci}</em>
-                  {mark(s) && <b className={s.doubtful ? 'is-doubt' : 'is-rare'}>{mark(s)}</b>}
+                  {mark(s)}
                 </small>
               </span>
               <span className="n">{nf.format(s.count)}</span>
@@ -359,9 +381,7 @@ export function Ledger(props: Props) {
         )}
       </section>
       <section>
-        {(act.key === 'estate' || act.key === 'land' || act.key === 'stations') && (
-          <StationTable {...props} />
-        )}
+        {['estate', 'land', 'map', 'stations'].includes(act.key) && <StationTable {...props} />}
         {act.key === 'season' && <Days {...props} />}
         {act.key === 'index' && (
           <>
@@ -370,10 +390,9 @@ export function Ledger(props: Props) {
             <Sites archive={archive} />
           </>
         )}
-        {(act.key === 'choir' || act.key === 'tail' || act.key === 'dial') && (
+        {['choir', 'tail', 'dial', 'red'].includes(act.key) && (
           <>
-            <h3>{plural(archive.meta.species, 'вид', 'вида', 'видов')}</h3>
-            <SpeciesTable {...props} />
+            <SpeciesTable key={act.key} {...props} first={act.key === 'red'} />
           </>
         )}
       </section>

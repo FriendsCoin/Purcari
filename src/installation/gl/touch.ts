@@ -27,6 +27,25 @@ export interface Ray {
   along: Vector3;
 }
 
+/** Where the ray comes down on the ground of the map, or null if it passes it by. */
+export function groundUnder(
+  { from, along }: Ray,
+  groundAt: (x: number, z: number) => number,
+  [hx, hz]: [number, number]
+): [x: number, z: number] | null {
+  if (along.y >= -0.02) return null;
+  const HIGH = 24;
+  const STEP = 0.4;
+  const t0 = Math.max(0, (HIGH - from.y) / along.y);
+  const t1 = (-3 - from.y) / along.y;
+  for (let t = t0; t < t1; t += STEP) {
+    const [x, z] = [from.x + along.x * t, from.z + along.z * t];
+    if (Math.abs(x) > hx || Math.abs(z) > hz) continue;
+    if (from.y + along.y * t <= groundAt(x, z) + 0.3) return [x, z];
+  }
+  return null;
+}
+
 /** Minute of the day under the ray, and how far from the middle of the dial it is. */
 export function dialAt({ from, along }: Ray): { minute: number; radius: number } | null {
   const t = -from.y / along.y;
