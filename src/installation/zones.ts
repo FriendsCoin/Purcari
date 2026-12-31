@@ -19,7 +19,7 @@ export interface Zone {
   name: string;
   /** What it is a zone of, in one sentence. */
   tell: string;
-  /** Its stone, for the page; the map has the same one in relief. */
+  /** Its colour, for the page: what it is made of on the map, as it looks under the lamp. */
   tone: string;
 }
 
@@ -29,37 +29,37 @@ export const ZONES: Zone[] = [
     key: 'vines',
     name: 'Виноградники',
     tell: 'Лозы на склонах вокруг усадьбы, участок за участком, и несколько садов.',
-    tone: '#8d5a9c',
+    tone: '#a8294a',
   },
   {
     key: 'fields',
     name: 'Поля',
     tell: 'Пашня на плато и в пойме Днестра: самая большая зона карты.',
-    tone: '#c79445',
+    tone: '#d9ab62',
   },
   {
     key: 'steppe',
     name: 'Степь и луга',
     tell: 'Нераспаханные склоны, межи и пойменные луга: трава, шиповник, тёрн.',
-    tone: '#a3ab6d',
+    tone: '#b9b58c',
   },
   {
     key: 'wood',
     name: 'Лес и посадки',
     tell: 'Лесистая балка между виноградниками, лесополосы и пойменный лес.',
-    tone: '#2f8a68',
+    tone: '#5f8a48',
   },
   {
     key: 'water',
     name: 'Вода',
     tell: 'Днестр, пруды, ручьи и канавы.',
-    tone: '#3f6fc4',
+    tone: '#5c83d2',
   },
   {
     key: 'homes',
     name: 'Усадьба и село',
     tell: 'Винодельня и Пуркары: дома, дворы и сады при них.',
-    tone: '#e6dac3',
+    tone: '#e39a72',
   },
 ];
 

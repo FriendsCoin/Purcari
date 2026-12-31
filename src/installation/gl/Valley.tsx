@@ -1059,7 +1059,7 @@ export function Valley({
       set.cut.wall.visible = world.disc < EDGE;
     } else {
       set.root.position.set(0, 0, 0);
-      // Whole, unless the stone map is taking its place from the edges in.
+      // Whole, unless the scale model is taking its place from the edges in.
       set.disc.value.z = world.chart > 0 ? valleyLeft(world) : 1e9;
       set.cut.wall.visible = false;
     }

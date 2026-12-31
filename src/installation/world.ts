@@ -167,7 +167,7 @@ export function skyAt(hour: number, out: Sky = makeSky()): Sky {
 /**
  * `model` is the valley again, cut out round and set on a stand among the stars;
  * `lake` is the still water every chart of the piece is reflected in; `chart` is the valley
- * a third time, in stone, as a map of its zones.
+ * a third time, as a scale model of its zones.
  */
 export type Stage = 'estate' | 'valley' | 'chart' | 'model' | 'lake';
 
@@ -195,7 +195,7 @@ export interface World {
   flood: number;
   /** How far the model has gone down into that lake, scene units. */
   sunk: number;
-  /** How far the stone map has taken the place of the living valley, 0–1. */
+  /** How far the scale model has taken the place of the living valley, 0–1. */
   chart: number;
   /** Multiplies distance for the haze, so a shrinking valley keeps its air. */
   air: number;

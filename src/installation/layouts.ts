@@ -514,6 +514,9 @@ export function layoutDial(ctx: LayoutContext): Layout {
 export const SEASON = { inner: 6, outer: 37, hub: 34.7, tilt: 1.36, dish: 3.4, swell: 5 };
 export const seasonRadius = (archive: Archive, day: number) =>
   SEASON.inner + (day / archive.meta.days) * (SEASON.outer - SEASON.inner);
+/** How much nearer the record can be seen while it has only been wound to `day`, 0–1. */
+export const seasonNearer = (archive: Archive, day: number) =>
+  Math.max(0, Math.min(0.5, 0.65 * (1 - seasonRadius(archive, day) / SEASON.outer)));
 const TIP = { c: Math.cos(SEASON.tilt), s: Math.sin(SEASON.tilt) };
 /** The dish itself, before it is tipped: its height at a distance from the axis. */
 export const seasonDish = (r: number) => SEASON.dish * (r / SEASON.outer) ** 2;

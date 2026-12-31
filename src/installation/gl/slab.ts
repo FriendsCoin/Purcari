@@ -1,7 +1,7 @@
 /**
- * The estate as a table of inlaid stone: the relief in dark basalt, and every parcel set
- * into it as a tile of its zone's own stone. The geometry is
- * plain triangles on the terrain model; the stones are made in the shader.
+ * The ground of the map: the relief on its table, and every parcel laid on it as a piece of
+ * its own, with a narrow joint round it. The geometry is plain triangles on the terrain
+ * model; what each zone is made of is the shader's business.
  */
 
 import { BufferAttribute, BufferGeometry, ShapeUtils, Vector2 } from 'three';
@@ -12,16 +12,17 @@ type P2 = [number, number];
 
 /** What a piece of the map is, for the shader. */
 export const PART = { top: 0, side: 1, rim: 2, house: 3 } as const;
-/** How high each zone's tiles stand out of the basalt, in the order of `ZONES`. */
-const RAISED = [0.42, 0.24, 0.3, 0.52, 0.12, 0.2];
+/** How high each zone's pieces stand out of the table, in the order of `ZONES`. */
+const RAISED = [0.27, 0.25, 0.26, 0.24, 0.14, 0.28];
+export const raisedAt = (zone: number) => RAISED[zone];
 /** A stream runs over whatever it crosses. */
-const OVER = 0.58;
+const OVER = 0.3;
 /** Square units from which a tile is laid from one end to the other, not at once. */
-const WIDE = 14;
+export const WIDE = 14;
 const EDGE = 1.3;
 /** Room for the wire round a tile, and how much of that room it takes seen close by. */
 const RIM = 0.6;
-export const WIRE = 0.18;
+export const WIRE = 0.1;
 
 class Heap {
   position: number[] = [];
@@ -69,7 +70,7 @@ function finer(ring: P2[], most: number): P2[] {
 }
 
 /** Way of the long side of a parcel, which is the way its rows run. */
-function alongOf({ rings: [ring], x, z }: Parcel): P2 {
+export function alongOf({ rings: [ring], x, z }: Parcel): P2 {
   let xx = 0;
   let zz = 0;
   let xz = 0;
@@ -188,6 +189,46 @@ function layTile(h: Heap, parcel: Parcel, seed: number, ground: Ground) {
   }
 }
 
+/** A plain house: four walls and a roof with its ridge along the longer side. */
+function layGabled(
+  h: Heap,
+  { x, z }: Parcel,
+  ring: P2[],
+  foot: number,
+  high: number,
+  spot: number[]
+) {
+  const edges = ring.map(([ax, az], i) => {
+    const [bx, bz] = ring[(i + 1) % ring.length];
+    return [bx - ax, bz - az, Math.hypot(bx - ax, bz - az)];
+  });
+  const [ex, ez, long] = edges.reduce((a, b) => (b[2] > a[2] ? b : a));
+  const [ux, uz] = [ex / long, ez / long];
+  const half = [0, 0];
+  for (const [px, pz] of ring) {
+    half[0] = Math.max(half[0], Math.abs((px - x) * ux + (pz - z) * uz));
+    half[1] = Math.max(half[1], Math.abs((pz - z) * ux - (px - x) * uz));
+  }
+  const [a, b] = half;
+  const ridge = high + Math.min(0.24, b * 0.75);
+  const at = (u: number, v: number): P2 => [x + u * ux - v * uz, z + u * uz + v * ux];
+  const face = (n: number[], list: Array<[number, number, number, number]>) => {
+    const way = [n[0] * ux - n[2] * uz, n[1], n[0] * uz + n[2] * ux];
+    const k = list.map(([u, v, y, down]) => {
+      const [px, pz] = at(u, v);
+      return h.add(px, foot + y, pz, way, spot, [1, 0, PART.house, down]);
+    });
+    for (let i = 2; i < k.length; i += 1) h.index.push(k[0], k[i - 1], k[i]);
+  };
+  const tilt = Math.hypot(ridge - high, b);
+  const [ny, nv] = [b / tilt, (ridge - high) / tilt];
+  for (const s of [1, -1]) {
+    face([0, 0, s], [[-a, s * b, high, 0], [-a, s * b, -0.4, 1.6], [a, s * b, -0.4, 1.6], [a, s * b, high, 0]]); // prettier-ignore
+    face([s, 0, 0], [[s * a, -b, high, 0], [s * a, -b, -0.4, 1.6], [s * a, b, -0.4, 1.6], [s * a, b, high, 0], [s * a, 0, ridge, -0.4]]); // prettier-ignore
+    face([0, ny, s * nv], [[-a, s * b, high, 0], [a, s * b, high, 0], [a, 0, ridge, 0], [-a, 0, ridge, 0]]); // prettier-ignore
+  }
+}
+
 /** A house, larger than life, or the village would be a grey patch. */
 function layHouse(h: Heap, parcel: Parcel, seed: number, ground: Ground) {
   const grown = 1.45;
@@ -195,8 +236,13 @@ function layHouse(h: Heap, parcel: Parcel, seed: number, ground: Ground) {
     ([x, z]): P2 => [parcel.x + (x - parcel.x) * grown, parcel.z + (z - parcel.z) * grown]
   );
   const foot = ground(parcel.x, parcel.z) + RAISED[parcel.zone];
-  const high = 0.3 + Math.min(0.75, Math.sqrt(parcel.area) * 0.9) + seed * 0.12;
+  const big = Math.sqrt(parcel.area);
+  const high = 0.2 + Math.min(0.42, big * 0.4) + seed * 0.05;
   const spot = [parcel.x, parcel.z, seed, parcel.zone];
+  if (ring.length < 6 && big < 0.9) {
+    layGabled(h, parcel, ring, foot, high, spot);
+    return;
+  }
   const top = ring.map(([x, z]) =>
     h.add(x, foot + high, z, [0, 1, 0], spot, [1, 0, PART.house, 0])
   );
@@ -208,9 +254,9 @@ function layHouse(h: Heap, parcel: Parcel, seed: number, ground: Ground) {
     const out = [(bz - z) / long, 0, -(bx - x) / long];
     const k = [
       h.add(x, foot + high, z, out, spot, [1, 0, PART.house, 0]),
-      h.add(x, foot - 0.4, z, out, spot, [1, 0, PART.house, 1]),
+      h.add(x, foot - 0.4, z, out, spot, [1, 0, PART.house, 1.6]),
       h.add(bx, foot + high, bz, out, spot, [1, 0, PART.house, 0]),
-      h.add(bx, foot - 0.4, bz, out, spot, [1, 0, PART.house, 1]),
+      h.add(bx, foot - 0.4, bz, out, spot, [1, 0, PART.house, 1.6]),
     ];
     h.index.push(k[0], k[2], k[1], k[1], k[2], k[3]);
   });

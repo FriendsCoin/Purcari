@@ -8,7 +8,7 @@
  *   make the same picture, so the stage changes on the first frame, unseen, and
  *   the camera simply backs away until the edge of the world comes into view.
  * - `inlay`: the living valley draws in toward the château, and where it has been the
- *   stone map is left lying.
+ *   scale model is left lying.
  * - `flood`: a lake rises round the model and the model goes down into it.
  * - `wine`: the camera goes under in the nearest glass and comes up in the pond.
  * - `sky`: any other jump. It looks up until only sky is left and the flock with
@@ -82,10 +82,10 @@ const BARE: Ground = { aloft: 0, disc: MODEL.radius, flood: 0, sunk: 0, chart: 0
 const VALLEY: Ground = { ...BARE, disc: ALL, air: 1 / K };
 const STAND: Ground = { ...BARE, aloft: 1 };
 const LAKE: Ground = { ...BARE, flood: 1, sunk: DEEP };
-const STONE: Ground = { ...BARE, aloft: 1, chart: 1 };
+const DESK: Ground = { ...BARE, aloft: 1, chart: 1 };
 
 export const groundOf = (stage: Stage): Ground =>
-  stage === 'model' ? STAND : stage === 'chart' ? STONE : BARE;
+  stage === 'model' ? STAND : stage === 'chart' ? DESK : BARE;
 /** How far round the château the living valley still reaches while the map takes its place. */
 export const valleyLeft = (w: World) => ALL * (1 - w.chart);
 export const readGround = (w: World): Ground => ({

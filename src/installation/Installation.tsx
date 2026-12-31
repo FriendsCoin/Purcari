@@ -31,6 +31,7 @@ import {
   lanterns,
   makeContext,
   poseOf,
+  seasonNearer,
   singerHeight,
   stringHeight,
   stringPeg,
@@ -543,6 +544,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const show = useRef(makeShow());
   const focus = useRef<Focus>({ at: new Vector3(), weight: 0 });
   const toward = useRef<Focus>({ at: new Vector3(), weight: 0 });
+  const nearer = useRef(0);
   const leaf = useRef(makeLeaf());
   const bodies = useMemo(() => bodiesFor(archive, act.key), [archive, act.key]);
 
@@ -1252,6 +1254,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         ctl.dayCursor = wound * archive.meta.days;
         if (summer.current > 1.06) summer.current = -1;
       } else ctl.dayCursor = -1;
+      // Read once more, the record is watched from where one stands.
+      const small =
+        ctl.dayCursor >= 0 && !reread.current ? seasonNearer(archive, ctl.dayCursor) : 0;
+      nearer.current += (small - nearer.current) * (1 - Math.exp(-delta * 1.6));
       // On the lake a species in hand has a place of its own: its singer, its string.
       const mine = live.current.held;
       const seat = mine >= 0 && key === 'choir' ? seats.get(mine) : undefined;
@@ -1608,7 +1614,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
 
   return (
     <div
-      className={`piece${showing ? ' is-showing' : ''}${ledger ? ' has-ledger' : ''}${started ? '' : ' is-closed'}${drawn ? ' is-drawn' : ''}${story ? ' is-telling' : ''}${paged ? ' is-studying' : ''}${act.hour > 5 && act.hour < 19 ? ' is-morning' : ''}`}
+      className={`piece${showing ? ' is-showing' : ''}${ledger ? ' has-ledger' : ''}${started ? '' : ' is-closed'}${drawn ? ' is-drawn' : ''}${story ? ' is-telling' : ''}${paged ? ' is-studying' : ''}${act.hour > 5 && act.hour < 19 ? ' is-morning' : ''}${act.stage === 'chart' ? ' is-chart' : ''}`}
     >
       <Canvas
         dpr={[1, quality.dpr]}
@@ -1638,6 +1644,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           bowl={bowl}
           focus={focus}
           toward={toward}
+          nearer={nearer}
           hourOverride={hourOverride}
           calm={calm}
         />
@@ -1668,7 +1675,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           detail={quality.detail}
           soft={quality.samples > 0}
         />
-        <Chart archive={archive} world={world} controls={controls} />
+        <Chart archive={archive} world={world} controls={controls} fine={quality.samples > 2} />
         <Lake
           world={world}
           act={act.key}

@@ -180,6 +180,10 @@ export class Grove {
           #else
             float a = step(0.42, t.a);
           #endif
+          vec2 q = abs(vPlot) / uHalf;
+          float beyondIt = max(q.x, q.y);
+          // Whoever stands on the country beyond goes with it.
+          if (beyondIt > 1.0) a *= mix(1.0, smoothstep(0.0, 0.6, uFar), uBound);
           if (a < 0.02) discard;
           vec3 m = texture2D(uNormal, vUv).xyz * 2.0 - 1.0;
           vec3 n = normalize(vRight * m.x + vUp * m.y + vOut * m.z);
@@ -202,8 +206,7 @@ export class Grove {
             c = mix(dusky(c), litAir(look), aerial(at, (cameraPosition - uStand.xyz) / uStand.w, d * uAir));
           } else c = mix(c, haze(look), smoothstep(uFogRange.x, uFogRange.y, d * uAir) * uFogRange.z);
           // The model ends here; its trees dissolve with the ground they stand on.
-          vec2 q = abs(vPlot) / uHalf;
-          float edge = smoothstep(0.74, 0.985, max(q.x, q.y)) * uBound * (1.0 - uFar);
+          float edge = smoothstep(0.74, 0.985, beyondIt) * uBound * (1.0 - uFar);
           if (edge > 0.0) c = mix(c, mist(look), edge);
           gl_FragColor = vec4(c, a);
         }`,

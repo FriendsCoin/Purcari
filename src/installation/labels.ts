@@ -156,21 +156,18 @@ function stations(a: Archive, columns: boolean): Label[] {
     });
 }
 
-/** The map: its zones by name, and the stations with whoever of the red lists they have. */
+/** The map: its zones by name, and the stations with what they have. */
 function map(a: Archive): Label[] {
   const p = a.projection;
-  const red = redOf(a);
   const own = stations(a, false).map((l): Label => {
     const i = l.station ?? 0;
     const { lat, lng, total } = a.stations[i];
     const [x, z] = p.project(lat, lng);
-    const few = red.filter(e => traceOf(a, e.species.id).stations[i]).length;
     return {
       id: l.id,
       at: [x, p.groundAt(x, z) + 1.3 + (total ? heapOf(total).rise : 0), z],
       text: l.id,
       note: total ? nf.format(total) : 'пусто',
-      ...(few ? { more: `${few} под охраной` } : {}),
       tone: a.stations[i].status === 'lost' && !total ? 'lost' : undefined,
       lifts: [8, 34],
       station: i,

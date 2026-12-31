@@ -1,6 +1,7 @@
 import payload from '../../../public/installation.json';
 import landscape from '../../../public/landscape.json';
 import { widen, type Landscape, type Payload } from '../data';
+import { KIND, sowBeads } from '../gl/beads';
 import { layTiles } from '../gl/slab';
 import { labelsFor } from '../labels';
 import { heapOf, layoutMap, makeContext } from '../layouts';
@@ -66,6 +67,27 @@ describe('the map', () => {
     expect(stops).toBe(plan.parcels.length);
     expect(loads).toBeGreaterThan(4);
     expect(corners).toBeGreaterThan(50_000);
+  });
+
+  it('plants every ball on ground of its own zone', () => {
+    const planted = (fine: boolean) => {
+      for (const load of sowBeads(archive, fine)) if (load) return load.attributes;
+      throw new Error('nothing was planted');
+    };
+    const { position, aBead, aSpot } = planted(true);
+    const vines = ZONES.findIndex(z => z.key === 'vines');
+    let strays = 0;
+    let looked = 0;
+    for (let i = 0; i < position.count; i += 37) {
+      const zone = Math.floor(aSpot.getW(i));
+      expect(aBead.getY(i) === KIND.vine).toBe(zone === vines);
+      looked += 1;
+      if (zoneAt(archive, position.getX(i), position.getZ(i)) !== zone) strays += 1;
+    }
+    expect(looked).toBeGreaterThan(500);
+    // A crown may lean over the joint, no more.
+    expect(strays / looked).toBeLessThan(0.02);
+    expect(planted(false).position.count).toBeLessThan(position.count * 0.75);
   });
 
   it('heaps the records of a station the higher the more there are', () => {

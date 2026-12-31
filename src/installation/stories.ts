@@ -196,12 +196,13 @@ const fate = (s: Station) =>
 function ofStation(a: Archive, id: number, key: string): Story {
   const s = a.stations[id];
   const t = tally(a, i => a.st[i] === id);
+  const few = redOf(a).filter(e => t.own.has(e.species.id)).length;
   return {
     key,
     name: `Станция ${s.id}`,
     also: `${s.alt} м над морем${fate(s)}`,
     tell: s.total
-      ? `${both(s.audio, s.camera)}, ${kinds(s.richness)}. Чаще всех ${names(a, t.own, 2)}.`
+      ? `${both(s.audio, s.camera)}, ${kinds(s.richness)}${few ? `, ${few} под охраной` : ''}. Чаще всех ${names(a, t.own, 2)}.`
       : 'Отсюда не пришло ни одной записи.',
     beams: s.total ? dayOf(t.heard, t.seen) : [],
     hours: s.total > 0,

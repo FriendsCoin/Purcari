@@ -669,6 +669,15 @@
   color: inherit;
 }
 
+/* Over the lit model the words need a night of their own. */
+.is-chart .label {
+  text-shadow:
+    0 0 20px rgb(14 10 22 / 85%),
+    0 0 9px rgb(14 10 22 / 100%),
+    0 0 4px rgb(14 10 22 / 95%),
+    0 1px 2px rgb(14 10 22 / 90%);
+}
+
 /* A breath of dusk behind the words, for the morning sky. */
 .label::before {
   content: '';
