@@ -509,6 +509,18 @@ const EXACT: Record<string, Pair> = {
   },
   // -- the cellar ------------------------------------------------------------
   'Les huit': { en: 'The eight', ru: 'Восьмёрка' },
+  'Les verres': { en: 'The glasses', ru: 'Бокалы' },
+  'Huit verres': { en: 'Eight glasses', ru: 'Восемь бокалов' },
+  'Plus on entend un oiseau, plus son verre est plein. Passez le doigt sur les bords.': {
+    en: 'The more a bird is heard, the fuller its glass. Run a finger along the rims.',
+    ru: 'Чем чаще слышна птица, тем полнее её бокал. Проведите пальцем по краям.',
+  },
+  'Glissez le doigt sur les verres': {
+    en: 'Slide a finger over the glasses',
+    ru: 'Проведите пальцем по бокалам',
+  },
+  'Chante plus tôt': { en: 'Sings earlier', ru: 'Поёт раньше' },
+  'Chante plus tard': { en: 'Sings later', ru: 'Поёт позже' },
   'À l’aveugle': { en: 'Blind tasting', ru: 'Вслепую' },
   'La moitié des voix': { en: 'Half of all voices', ru: 'Половина всех голосов' },
   'Les trois quarts': { en: 'Three quarters', ru: 'Три четверти' },
@@ -537,9 +549,9 @@ const EXACT: Record<string, Pair> = {
   'Confiance BirdNET': { en: 'BirdNET confidence', ru: 'Уверенность BirdNET' },
   'Dégustation à l’aveugle': { en: 'Blind tasting', ru: 'Слепая дегустация' },
   'Qui chante ?': { en: 'Who is singing?', ru: 'Кто поёт?' },
-  'Trois ombres, une seule voix. Touchez celle que vous entendez.': {
-    en: 'Three shadows, one voice. Touch the one you hear.',
-    ru: 'Три тени, один голос. Коснитесь того, кого слышите.',
+  'Trois ombres dans le vin, une seule voix. Touchez celle que vous entendez.': {
+    en: 'Three shadows in the wine, one voice. Touch the one you hear.',
+    ru: 'Три тени в вине, один голос. Коснитесь того, кого слышите.',
   },
   'Bien entendu ! Touchez pour la suivante.': {
     en: 'Well heard! Touch for the next one.',

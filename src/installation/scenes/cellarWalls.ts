@@ -197,17 +197,16 @@ export function createCellarUniforms(cellar: Cellar, glow: Glow, outlook: Outloo
     uTime: { value: 0 },
     uReveal: { value: 0 },
     uNarrow: { value: 0 },
+    /** How much higher than on a phone the type begins, where the screen is tall. */
+    uLift: { value: 0 },
     tGlow: { value: glow.map },
     uSpan: { value: glow.span },
     /** Where the visitor stands, and how bright the lantern is they carry. */
     uAt: { value: new Vector3(0, 1.9, 0) },
     uCarried: { value: 0.5 },
-    /** The candles on the stands before the gate. */
+    /** The candles on the board before the gate, and how brightly each burns. */
     uStands: {
-      value: cellar.stands.map(at => {
-        const foot = standCandle(at);
-        return new Vector4(foot.x, foot.y + FLAME - 0.1, foot.z, 0);
-      }),
+      value: boardCandles(cellar).map(at => new Vector4(at.x, at.y + FLAME - 0.1, at.z, 0)),
     },
     /** Through the middle of the frame, and straight ahead: a shifted lens tells them apart. */
     uAhead: { value: new Vector3(0, 0, -1) },
@@ -225,9 +224,11 @@ export function createCellarUniforms(cellar: Cellar, glow: Glow, outlook: Outloo
   };
 }
 
-/** The top of a stand, and the foot of the candle beside whoever is on it. */
-export const TABLE = LONG * STANDS.scale - 0.03;
-export const standCandle = (at: Vector3): Vector3 => new Vector3(at.x - 0.2, TABLE, at.z + 0.15);
+/** The top of the board on the three stands. */
+export const TABLE = LONG * STANDS.scale + 0.05;
+/** The candles on it, as it is laid for nobody: one for whoever comes, and one at either end. */
+export const boardCandles = ({ stands: [middle] }: Cellar): Vector3[] =>
+  [-0.85, -2.08, 2.08].map(x => new Vector3(x, TABLE, middle.z + 0.1));
 
 export type CellarUniforms = ReturnType<typeof createCellarUniforms>;
 
@@ -292,6 +293,8 @@ const float CANDLE = ${n(VAULT.step + FLAME)};
 const float CX = ${n(VAULT.ledge + 0.2)};
 const float CR = 5.95;
 const float FOOT = ${n(WIDE * STANDS.scale * 0.5)};
+const float STAND = ${n(cellar.stands[0].z)};
+const float APART = ${n(STANDS.apart)};
 `;
 
 /** The light of the place, for anything that stands in it. Needs `plan`. */
@@ -362,6 +365,7 @@ const FRAGMENT = /* glsl */ `
 uniform float uTime;
 uniform float uReveal;
 uniform float uNarrow;
+uniform float uLift;
 uniform vec3 uAhead;
 uniform vec3 uSight;
 uniform vec3 uRight;
@@ -621,8 +625,10 @@ vec3 paint(vec3 o, vec3 d, Hit h){
       float strip = smoothstep(0.045 + h.t * uGrain, 0.03, off);
       c = mix(c, vec3(1.0, 0.70, 0.28) * (light * 0.75 + 0.05), strip * 0.9);
     }
-    // The feet of the three stands.
-    for (int i = 0; i < 3; i++) c *= 0.35 + 0.65 * smoothstep(FOOT * 0.8, FOOT * 1.9, distance(p.xz, uStands[i].xz + vec2(0.20, -0.15)));
+    // The feet of the three stands, and the board over them.
+    for (int i = 0; i < 3; i++) c *= 0.35 + 0.65 * smoothstep(FOOT * 0.8, FOOT * 1.9, distance(p.xz, vec2(float(i - 1) * APART, STAND)));
+    vec2 under = max(abs(p.xz - vec2(0.0, STAND + 0.25)) - vec2(2.1, 0.35), 0.0);
+    c *= 0.55 + 0.45 * smoothstep(0.0, 0.7, length(under));
   }
   return c;
 }
@@ -670,7 +676,7 @@ void main(){
   if (h.kind != OUTSIDE) c = mix(c, smoke, 1.0 - exp(-reach * 0.011));
   c += uOutTone * 0.34 * exp(-off * 0.62) * smoothstep(0.4, 1.0, min(h.t + 2.0, to) / max(to, 1.0)) * (h.kind == OUTSIDE ? 0.25 : 1.0);
 
-  c *= underType(vScreen, uNarrow);
+  c *= underType(vScreen - vec2(0.0, uLift), uNarrow);
   gl_FragColor = vec4(c * uReveal, 1.0);
 }
 `;

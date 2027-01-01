@@ -1,6 +1,7 @@
 import { Color, Euler, MathUtils, Scene, Vector3, type Vector2 } from 'three';
 import { atlas, formatDay, maxDaily, PICTURES, tally, VOICES } from '../data/atlas';
 import { beast } from '../data/bestiary';
+import { CAST } from '../data/cast';
 import { formatClock } from '../data/solar';
 import type { Ambience } from '../engine/Ambience';
 import { PALETTE } from '../engine/palette';
@@ -18,6 +19,9 @@ import { River } from './river';
 
 /** The boat of the day the chapter opens on, in turn. Full ones: that is what it is about. */
 const OPENINGS = [1, 4, 7, 10];
+
+/** Kinds that came by on any of the days, without the animal nobody could name. */
+const NAMED = CAST.filter(({ scientific }) => scientific !== null).length;
 
 /** Units of river to a metre of boat. */
 const SCALE = 1.2;
@@ -774,7 +778,7 @@ export class FluxScene extends ChapterBase {
       body: 'Dix-sept jours, dix-sept barques. À bord, tous ceux qu’on a entendus ou photographiés ce jour-là ; au flanc, une lanterne par poste.',
       stats: [
         { label: 'Voix', value: VOICES },
-        { label: 'Espèces', value: String(atlas.meta.speciesCount) },
+        { label: 'Espèces', value: String(NAMED) },
         { label: 'Jours', value: String(this.boats.length) },
       ],
       spark: this.boats.map(b => b.voices / maxDaily),

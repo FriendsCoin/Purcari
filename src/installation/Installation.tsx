@@ -314,7 +314,8 @@ export function Installation(): JSX.Element {
               </span>
             ))}
           </div>
-          <div className="footer__source">{shown.source}</div>
+          {/* A line that has to break breaks after a dot, and never begins with one. */}
+          <div className="footer__source">{shown.source?.replace(/ · /g, '\u00a0· ')}</div>
         </footer>
       </div>
 
@@ -444,10 +445,12 @@ function updateLabels(
     let y = label.y * frame.height;
     let hidden = false;
     for (const other of placed) {
-      if (Math.abs(other.x - x) >= other.half + half + 6 || Math.abs(other.y - y) >= height * 0.9)
+      // The upper of the two says how far down the lower has to be: one set large is higher.
+      const need = y < other.y ? height : other.height;
+      if (Math.abs(other.x - x) >= other.half + half + 6 || Math.abs(other.y - y) >= need * 0.9)
         continue;
       if (label.shy) hidden = true;
-      else y = other.y + height * 0.95;
+      else y = other.y + other.height * 0.95;
     }
     if (label.shy)
       hidden ||= type.some(

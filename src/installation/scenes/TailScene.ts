@@ -22,6 +22,7 @@ import {
 import { createMotes, Star, TALL, Voices, Ware } from './cellarware';
 import { ChapterBase, clamp, damp } from './ChapterBase';
 import { Creature } from './creature';
+import { Glasses, levelOf, row, type Setting, THREE, wineOf } from './glassware';
 import { type Round, Tasting } from './tasting';
 
 /** Seconds after the last touch before the cellar shows itself round again. */
@@ -35,21 +36,36 @@ const RIDE = 19;
 const LIGHTING = 15;
 /** What time it is outside when nobody has been asked for. */
 const OUTSIDE = 5.35;
-/** How many fill half of the cellar. */
+/** How many fill half of the cellar, and have a glass each. */
 const HALF = 8;
 /** Past this a creature is a mark in the dark, and is not drawn. */
 const SIGHT = 34;
-/** How much larger one is on the stand than on its ledge. */
+/** How much larger one is on the board than on its ledge. */
 const SERVED = 1.3;
+/** How tall the glasses are: to play on, to guess from, and to drink from. */
+const TALLEST = { eight: 0.88, blind: 1.3, once: 0.62 };
+/** And whoever sits on the rim of one, or stands in it. */
+const ABOVE = { eight: 0.46, blind: 0.6 };
+const WITHIN = 0.4;
+/** How long a finger rests on a glass before its bird answers, in seconds. */
+const PATIENCE = 0.3;
+/** Seconds it is silent before it answers again, the finger still there. */
+const BREATH = 1.1;
+/** When the bottle of one heard once is set down, opened, leant over, and empty. */
+const POURED = { down: 1.35, open: 1.55, lean: 1.85, runs: 2.4, stops: 3.5, back: 4.1 };
 
-/** With nobody there: a walk in, a cask, the hall, one of the twenty-nine. */
-type Step = 'walk' | 'cask' | 'hall' | 'single';
+/** With nobody there: a walk in, a cask, the glasses, the hall, one of the twenty-nine. */
+type Step = 'walk' | 'cask' | 'glasses' | 'hall' | 'single';
 const PROGRAMME: [step: Step, seconds: number][] = [
   ['walk', 9],
   ['cask', 9],
-  ['hall', 7],
-  ['single', 11],
+  ['glasses', 15],
+  ['hall', 6],
+  ['single', 13],
 ];
+/** What the glasses play by themselves, and how long a note of it is. */
+const TUNE = [0, 2, 4, 5, 7, 5, 4, 2, 1, 3, 5, 6, 7, 4, 2, 0];
+const BEAT = 0.66;
 /** Of the twenty-nine, those the programme calls, in turn. */
 const CALLED = [
   'Tadorna ferruginea',
@@ -58,11 +74,15 @@ const CALLED = [
   'Ardea purpurea',
 ];
 
+/** On its own ledge; on the board; on the rim of a glass, or in the wine. */
+type Where = 'home' | 'board' | 'rim' | 'well';
+
 interface Guest {
   place: Place;
   creature: Creature | null;
-  /** 0 on its own ledge; 1 to 3, on that stand. */
-  seat: number;
+  where: Where;
+  /** Which glass, for one that has one. */
+  cup: number;
   /** Share of its marks drawn, as last set. */
   share: number;
 }
@@ -89,8 +109,13 @@ interface Pose {
  *
  * Touch a cask and its voices come out of it, a spark for each, and hang over the
  * animal at the hour each was heard. Touch one of the twenty-nine: it comes to the
- * stand by the gate, its bottle is opened, and its one voice goes out, over the
- * vineyard, at the minute it was heard.
+ * board by the gate, its bottle is poured into a glass, and its one voice goes up
+ * out of the wine and over the vineyard, at the minute it was heard.
+ *
+ * The eight who fill half of the cellar have a glass each there, filled by the same
+ * measure, and glasses filled by measure are an instrument: a finger round the rim,
+ * and the wine shakes, the glass sounds, and the bird on it answers. In the blind
+ * tasting there are three, and the birds are shadows in the wine.
  */
 export class TailScene extends ChapterBase {
   readonly id = 'tail' as const;
@@ -110,6 +135,7 @@ export class TailScene extends ChapterBase {
   private readonly ware: Ware;
   private readonly voices: Voices;
   private readonly star: Star;
+  private readonly glasses: Glasses;
   private readonly guests: Guest[];
   private readonly tasting: Tasting;
 
@@ -128,27 +154,49 @@ export class TailScene extends ChapterBase {
   /** Seconds since it was asked for. */
   private asked = 0;
   private opened = false;
-  private eight = false;
+  /** Its voice is out of the glass. */
+  private risen = false;
+  /** The eight glasses are out, and whose bird was asked for last. */
+  private playing = false;
+  private soloist: number | null = null;
+  /** Which glass each finger is on, and for how long it has been. */
+  private readonly fingers = new Map<number, { cup: number; since: number; rest: number }>();
+  private note = -1;
   private round: Round | null = null;
   private answer: number | null = null;
+  /** When the one to be guessed sings again, in seconds since the glasses came. */
+  private encore = 0;
   private readonly score = { right: 0, of: 0 };
   private touched = false;
   private called = false;
   /** Whether one of the twenty-nine has been opened by a hand. */
   private opening = false;
+  private played = false;
   private step = 0;
   private lap = 0;
   private rested = 0;
   private since = 0;
   private outer = 1;
+  /** How far the camera still has to go. */
+  private distance = 0;
+  /** How much room a name takes, and what has been measured already. */
+  private measure = (text: string, _strong: boolean): [number, number] => [text.length * 9.4, 16];
+  private readonly widths = new Map<string, number>();
+  /** Of the candles on the board: how much of each is there, and how tall it is. */
+  private readonly ways = [0, 1, 2].map(() => ({ up: 1, tall: 1 }));
 
   private narrow = 0;
   private foot = -0.24;
   private ambience: Ambience | null = null;
   private readonly sound = new CellarSound(() => this.ambience);
-  private hush: (() => void)[] = [];
-  private song: { score: Song; from: number; by: number } | null = null;
+  /** Who is singing, since when, and how to have them stop. */
+  private readonly songs = new Map<number, { score: Song; from: number; stop: () => void }>();
   private nextDrip = 3;
+
+  /** Across the board: where the glass, the bottle and the candle of one heard once go. */
+  private readonly served = { glass: 0.55, bottle: 0.93, candle: -0.85 };
+  private readonly flame = new Vector3();
+  private readonly rest = new Vector3();
 
   private readonly probe = new Vector3();
   private readonly spot = new Vector3();
@@ -169,12 +217,14 @@ export class TailScene extends ChapterBase {
     this.ware = new Ware(cellar, this.uniforms, this.touch.uHalfHeight);
     this.voices = new Voices(this.uniforms, this.touch.uHalfHeight);
     this.star = new Star(this.uniforms, this.touch.uHalfHeight);
+    this.glasses = new Glasses(cellar, this.uniforms, this.touch.uHalfHeight);
     this.tasting = new Tasting(cellar.places);
     this.sky.set(3.0, 5.3, cellar.gate - 10);
     this.guests = cellar.places.map(place => ({
       place,
       creature: place.scientific ? this.model(place, place.scientific) : null,
-      seat: 0,
+      where: 'home',
+      cup: 0,
       share: 1,
     }));
     this.scene.add(
@@ -182,7 +232,8 @@ export class TailScene extends ChapterBase {
       this.ware.object,
       createMotes(this.uniforms, cellar, this.touch.uHalfHeight),
       this.voices.object,
-      this.star.object
+      this.star.object,
+      this.glasses.object
     );
     this.cachedReadout = this.wayReadout();
   }
@@ -215,10 +266,13 @@ export class TailScene extends ChapterBase {
     this.chosen = null;
     this.round = null;
     this.answer = null;
-    this.eight = false;
+    this.playing = false;
+    this.soloist = null;
+    this.fingers.clear();
     this.touched = false;
     this.called = false;
     this.opening = false;
+    this.played = false;
     this.step = 0;
     this.lap = 0;
     this.rested = 0;
@@ -230,9 +284,11 @@ export class TailScene extends ChapterBase {
     this.ware.carry(null, this.spot, 0);
     for (const candle of this.ware.candles) candle.lit = 0;
     for (const guest of this.guests) {
-      guest.seat = 0;
+      guest.where = 'home';
       guest.creature?.cut(1, 0);
     }
+    this.one(null);
+    this.glasses.cut();
     this.readoutKey = '';
     // Whoever was being looked at somewhere else is gone to at once.
     const sought = this.guests.find(guest => guest.place.name === speciesSelection.name);
@@ -259,6 +315,8 @@ export class TailScene extends ChapterBase {
     this.frame(ctx);
     this.burn(ctx);
     this.serve(ctx);
+    this.play(ctx);
+    this.glasses.update(ctx.delta);
     this.stand(ctx);
     this.write(ctx);
     this.refreshReadout();
@@ -268,7 +326,7 @@ export class TailScene extends ChapterBase {
 
   setMode(id: string): void {
     this.handled();
-    const { round, eight } = this;
+    const { round, playing } = this;
     const inHall = this.hall;
     const alone = this.chosen === null;
     this.release();
@@ -278,13 +336,9 @@ export class TailScene extends ChapterBase {
       return;
     }
     this.leave();
-    if (id === 'eight' && !eight) {
-      this.eight = true;
-      this.wanted = this.door;
-      this.bearing = 0;
-      this.sound.pluck(2);
-    } else if (id === 'once') {
-      const back = inHall && !round && alone;
+    if (id === 'eight' && !playing) this.bring();
+    else if (id === 'once') {
+      const back = inHall && !round && !playing && alone;
       this.wanted = back ? this.door : this.end;
       this.bearing = 0;
     }
@@ -308,6 +362,11 @@ export class TailScene extends ChapterBase {
     return this.wanted < this.cellar.arch;
   }
 
+  /** Whether one is standing before the glasses, and is not to be walked about. */
+  private get seated(): boolean {
+    return this.round !== null || this.playing;
+  }
+
   private direct(ctx: FrameContext): void {
     const { delta, pointer } = ctx;
     this.since += delta;
@@ -321,13 +380,13 @@ export class TailScene extends ChapterBase {
     if (pulling) {
       this.handled();
       if (this.chosen !== null && this.pulled > 0.2) this.release();
-      if (this.chosen === null && !this.round) {
+      if (this.chosen === null && !this.seated) {
         this.wanted += drag.y * 13;
         this.bearing -= drag.x * MathUtils.lerp(1.1, 0.8, this.narrow);
       }
     }
     const wheel = pointer.consumeWheel();
-    if (wheel !== 0 && this.chosen === null && !this.round) {
+    if (wheel !== 0 && this.chosen === null && !this.seated) {
       this.handled();
       this.wanted -= wheel * 2.4;
     }
@@ -339,7 +398,7 @@ export class TailScene extends ChapterBase {
       this.hall &&
       this.touched &&
       this.chosen === null &&
-      !this.round &&
+      !this.seated &&
       this.rested > 3.5
     ) {
       // Left alone in the hall, one looks about.
@@ -350,10 +409,10 @@ export class TailScene extends ChapterBase {
       if (this.rested > LINGER + (this.round ? 25 : 0)) {
         this.release();
         this.leave();
-        this.eight = false;
         this.touched = false;
         this.called = false;
         this.opening = false;
+        this.played = false;
         this.step = 0;
         this.rested = 0;
         this.wanted = this.door;
@@ -380,11 +439,13 @@ export class TailScene extends ChapterBase {
     this.rested = 0;
     const [next] = PROGRAMME[this.step];
     this.release();
+    this.leave();
     this.bearing = 0;
     if (next === 'walk') {
       this.wanted = this.door;
       this.lap += 1;
     } else if (next === 'cask') this.call(this.lap % HALF);
+    else if (next === 'glasses') this.bring();
     else if (next === 'hall') this.wanted = this.end;
     else {
       const name = CALLED[this.lap % CALLED.length];
@@ -416,34 +477,47 @@ export class TailScene extends ChapterBase {
       y: 1.9,
       z: this.walked,
       heading: this.toward(this.turned, aside, base),
-      pitch: -Math.atan((above - 0.05) * base),
+      // On a tall panel the title stands higher, and would stand in the nearest candle.
+      pitch: -Math.atan((above - 0.05) * base) - (this.standing ? 0.045 : 0),
       half: base,
     };
-    // Coming out under the dome, one looks up a little.
+    // Coming out under the dome, one looks up a little; on a tall panel down, or the
+    // candles of the ledge would stand behind the title.
     const inside = clamp((cellar.arch + 2 - this.walked) / 5, 0, 1);
-    goal.pitch += inside * 0.05;
+    goal.pitch += inside * (this.standing ? -0.035 : 0.05);
 
     if (this.chosen !== null && !this.round) this.closeUp(goal, base, aside, above);
-    else if (this.round) {
+    else if (this.playing) {
+      // All eight of them, between the type and the chapters.
       const [middle] = cellar.stands;
-      const wide = MathUtils.lerp(3.9, 3.35, narrow);
+      const across = base * camera.aspect * MathUtils.lerp(0.455, 0.965, narrow);
+      const d = Math.max(4.4, 1.86 / across);
+      const at = MathUtils.lerp(0.09, this.standing ? 0.34 : 0.2, narrow);
+      goal.z = middle.z + d;
+      goal.y = 1.98;
+      goal.heading = this.toward(0, MathUtils.lerp(0.125, 0, narrow), base);
+      goal.pitch = Math.atan((1.76 - goal.y) / d) - Math.atan(at * base);
+    } else if (this.round) {
+      const [middle] = cellar.stands;
+      const wide = MathUtils.lerp(3.9, 3.3, narrow);
       const d = Math.max(
         4.9,
         wide / 2 / (base * camera.aspect * MathUtils.lerp(0.56, 0.95, narrow))
       );
       goal.z = middle.z + d;
-      goal.y = 1.75;
+      goal.y = 1.95;
       goal.heading = this.toward(0, aside * 0.75, base);
-      goal.pitch = Math.atan((1.62 - goal.y) / d) - Math.atan(above * base);
+      goal.pitch = Math.atan((1.86 - goal.y) / d) - Math.atan(above * base);
     }
 
     // The last of the way is eased; a long one is ridden along the vault.
     const far = Math.abs(goal.z - pose.z);
+    this.distance = far;
     const rate = this.posed ? 2.3 : 1e4;
     this.posed = true;
     pose.x = damp(pose.x, far > 9 ? 0 : goal.x, rate, ctx.delta);
     pose.y = damp(pose.y, goal.y, rate, ctx.delta);
-    if (this.chosen === null && !this.round && far < 3)
+    if (this.chosen === null && !this.seated && far < 3)
       pose.z = damp(pose.z, goal.z, rate * 5, ctx.delta);
     else {
       const go = clamp((goal.z - pose.z) * rate, -RIDE, RIDE);
@@ -454,7 +528,7 @@ export class TailScene extends ChapterBase {
     pose.pitch = damp(pose.pitch, goal.pitch, rate, ctx.delta);
     pose.half = damp(pose.half, goal.half, rate, ctx.delta);
     // Let go, one walks on from where one has been taken.
-    if (this.chosen !== null || this.round) this.walked = pose.z;
+    if (this.chosen !== null || this.seated) this.walked = pose.z;
 
     const { centroid } = ctx.pointer;
     const sway = Math.min(1, Math.abs(this.pace) / 4) * 0.02;
@@ -482,19 +556,24 @@ export class TailScene extends ChapterBase {
     const across = base * camera.aspect * MathUtils.lerp(0.5, 0.92, narrow);
     if (place.kind === 'single') {
       const [stand] = this.cellar.stands;
-      const size = place.size * this.larger(guest);
-      // From the top of the stand to the head of it, clear of the type above and below.
-      const clear = MathUtils.lerp(0.72, this.standing ? 0.4 : 0.54, narrow);
-      const d = Math.max(3.1, (size + 0.35) / (2 * base * clear), (size * 0.62) / across);
+      const { bottle, candle } = this.served;
+      const size = Math.max(0.75, place.size * this.larger(guest));
+      // From the board to the head of it, clear of the type above and below; and from
+      // the candle to the bottle, clear of it on either side.
+      const clear = MathUtils.lerp(0.72, this.standing ? 0.4 : 0.5, narrow);
+      const half = (bottle - candle) / 2 + 0.12;
+      const room = base * camera.aspect * MathUtils.lerp(0.405, 0.95, narrow);
+      const d = Math.max(3.1, (size + 0.35) / (2 * base * clear), half / room);
       const at = MathUtils.lerp(0.055, this.standing ? 0.4 : 0.3, narrow);
       goal.z = stand.z + d;
-      goal.y = 1.5;
-      goal.heading = this.toward(0, aside, base);
+      goal.y = 1.62;
+      goal.heading = this.toward(Math.atan((bottle + candle) / 2 / d), aside * 1.15, base);
       goal.pitch = Math.atan((TABLE + size * 0.5 - goal.y) / d) - Math.atan(at * base);
       return;
     }
     const side = Math.sign(place.stand.x);
-    const top = place.stand.y + place.size * 0.5 + this.outer;
+    // With room over the highest of them for the hour.
+    const top = place.stand.y + place.size * 0.5 + this.outer + 0.24;
     const middle = (top + VAULT.step) / 2;
     const d = Math.max(
       2.5,
@@ -523,13 +602,14 @@ export class TailScene extends ChapterBase {
       const reached = candle.at.z > front ? 1 : 0;
       let high = 1;
       if (i >= places.length) {
-        const stand = i - places.length;
+        // Of the three on the board, the first is for whoever is called there alone.
+        const alone = i === places.length;
         high = 0.85;
-        if (round) high = this.answer === null ? 0 : 1.15;
-        else if (single) high = stand === 0 ? 1.25 : 0.12;
-      } else if (round) high = 0.1;
+        if (this.seated) high = alone ? 0 : !round ? 0.9 : this.answer === null ? 0.5 : 1.1;
+        else if (single) high = alone ? 1.25 : 0.3;
+      } else if (round) high = 0.16;
+      else if (this.playing) high = 0.34;
       else if (chosen !== null) high = i === chosen && !single ? 1.35 : single ? 0.26 : 0.3;
-      else if (this.eight) high = i < HALF ? 1.3 : 0.12;
       const flicker =
         0.94 +
         0.06 * Math.sin(ctx.time * (5 + (i % 7) * 0.6) + i * 2.4) * Math.sin(ctx.time * 2.3 + i);
@@ -541,8 +621,27 @@ export class TailScene extends ChapterBase {
       );
     });
     this.glow.write(candles.slice(0, places.length));
+    const first = places.length;
+    const [{ z }] = cellar.stands;
     uniforms.uStands.value.forEach((stand, i) => {
-      stand.w = candles[places.length + i].lit;
+      const { at, lit } = candles[first + i];
+      const way = this.ways[i];
+      const side = i === 1 ? -1 : 1;
+      // Before the eight, two stumps low down between the stems; between the three, one
+      // on either side of the middle; and for one called alone, nothing but its own.
+      const x = i === 0 ? this.served.candle : side * (round ? 0.59 : this.playing ? 0.91 : 2.08);
+      const off = i === 0 ? 0.1 : round ? -0.24 : this.playing ? 0.34 : 0.1;
+      const tall = this.playing ? 0.34 : 1;
+      const wanted = i === 0 ? !this.seated : this.seated || chosen === null;
+      // One that has far to go is put out, and lit again where it belongs.
+      const there = Math.abs(at.x - x) < 0.5 && Math.abs(at.z - z - off) < 0.1;
+      way.up = damp(way.up, wanted && there ? 1 : 0, 7, ctx.delta);
+      if (!there && way.up < 0.03) {
+        this.flame.set(x, TABLE, z + off);
+        way.tall = tall;
+      } else this.flame.copy(at).setX(there ? damp(at.x, x, 5, ctx.delta) : at.x);
+      this.ware.stand(first + i, this.flame, way.up, way.tall);
+      stand.set(at.x, at.y + FLAME * way.tall - 0.08, at.z, lit * way.up);
     });
     this.ware.update();
 
@@ -550,9 +649,10 @@ export class TailScene extends ChapterBase {
     uniforms.uReveal.value = reveal;
     uniforms.uTime.value = ctx.time;
     uniforms.uNarrow.value = this.narrow;
+    uniforms.uLift.value = this.standing ? 0.22 : 0;
     uniforms.uCarried.value = damp(
       uniforms.uCarried.value,
-      round && this.answer === null ? 0.05 : chosen !== null ? 0.62 : 0.5,
+      round && this.answer === null ? 0.3 : chosen !== null ? 0.62 : 0.5,
       2,
       ctx.delta
     );
@@ -565,42 +665,192 @@ export class TailScene extends ChapterBase {
 
   /** What happens to whoever has been asked for, one thing after the other. */
   private serve(ctx: FrameContext): void {
-    const { chosen, cellar } = this;
+    const { chosen, cellar, glasses, served } = this;
+    const { down, open, lean, runs, stops, back } = POURED;
+    glasses.pour(null);
     if (chosen === null || this.round) return;
     const { place } = this.guests[chosen];
     if (place.kind !== 'single') return;
-    const [stand] = cellar.stands;
-    // The bottle comes over, and is set down beside the bird.
-    const t = clamp((this.asked - 0.25) / 1.35, 0, 1);
-    const s = t * t * (3 - 2 * t);
-    this.spot.copy(place.at).lerp(this.probe.set(stand.x + 0.21, TABLE, stand.z + 0.16), s);
+    const t = this.asked;
+    const [{ z }] = cellar.stands;
+    // The bottle comes over, and is set down on the far side of the glass.
+    const s = smooth((t - 0.2) / (down - 0.2));
+    this.rest.set(served.bottle, TABLE, z + 0.08);
+    this.spot.copy(place.at).lerp(this.rest, s);
     this.spot.y += Math.sin(Math.PI * s) * 1.1;
-    const open = this.asked - 2.1;
-    this.ware.carry(chosen, this.spot, open);
-    if (open <= 0 || this.opened) return;
+    // Opened, it leans over until its mouth is above the wine, and comes back up.
+    const over = smooth((t - lean) / (runs - lean)) * (1 - smooth((t - stops) / (back - stops)));
+    const tilt = over * 1.74;
+    const mouth = glasses.rim(0, this.lamp);
+    mouth.x += 0.035;
+    mouth.y += 0.1;
+    if (over > 0)
+      this.spot.lerp(
+        this.probe.set(mouth.x + Math.sin(1.74) * TALL, mouth.y - Math.cos(1.74) * TALL, mouth.z),
+        over
+      );
+    this.ware.carry(chosen, this.spot, t - open, tilt, this.rest);
+    if (t > runs && t < stops + 0.1) {
+      const { wine } = glasses.cups[0];
+      glasses.pour(mouth, wine);
+      glasses.fill(0, clamp((t - runs) / (stops - runs), 0, 1) * 0.52, true);
+    }
+    if (t <= open || this.opened) {
+      if (t < stops || this.risen) return;
+      this.risen = true;
+      glasses.ask(0, 1);
+      this.sound.ring(5);
+      this.star.fly(glasses.face(0, this.spot), this.sky);
+      if (ctx.delta >= 0) this.voice(chosen, 0.35, 0.9);
+      return;
+    }
     this.opened = true;
     this.sound.cork();
-    this.sound.pluck(7, 0.25, 0.05);
-    this.sound.pluck(9, 0.9, 0.04);
-    this.spot.y += TALL + 0.05;
-    this.star.fly(this.spot, this.sky);
-    if (ctx.delta >= 0) this.voice(chosen, 0.5, 0.9);
+    this.sound.pourOut(runs - open, stops - runs);
+  }
+
+  // ------------------------------------------------------------- the glasses --
+
+  /** The board laid for one: a glass, and room for a bottle and whoever is called. */
+  private one(guest: Guest | null): void {
+    const { served, narrow } = this;
+    const reach = guest?.creature ? guest.creature.reach * this.larger(guest) : 0.4;
+    const close = MathUtils.lerp(0.84, 0.78, narrow);
+    served.glass = Math.max(0.3, reach * close) + 0.25;
+    served.bottle = served.glass + 0.34;
+    served.candle = -Math.max(0.32, reach * close) - 0.2;
+    const hour = guest?.place.once?.hour ?? OUTSIDE;
+    this.glasses.lay([
+      { x: served.glass, z: 0.08, high: TALLEST.once, level: 0, wine: wineOf(lateness(hour)) },
+    ]);
+  }
+
+  /** The eight glasses, and on the rim of each the bird that filled it. */
+  private bring(): void {
+    this.playing = true;
+    this.soloist = null;
+    this.fingers.clear();
+    this.note = -1;
+    this.asked = 0;
+    this.pace = 0;
+    this.wanted = this.end;
+    this.bearing = 0;
+    this.outlook.turn(19.75);
+    const { guests, narrow } = this;
+    const eight = guests.slice(0, HALF).map(({ place }) => place);
+    const most = eight[0].count;
+    // The darker the wine, the later in the day its bird is heard: of these eight,
+    // from the one who stops soonest to the one who goes on longest.
+    const late = eight.map(({ hourly }) => mean(hourly));
+    const order = [...late].sort((a, b) => a - b);
+    const high = MathUtils.lerp(TALLEST.eight, 1, narrow);
+    const places = row(high, 0.455, MathUtils.lerp(0.07, 0.15, narrow));
+    this.glasses.lay(
+      eight.map(
+        (place, i): Setting => ({
+          ...places[i],
+          high,
+          level: levelOf(place.count / most),
+          wine: wineOf(order.indexOf(late[i]) / (HALF - 1)),
+        })
+      )
+    );
+    eight.forEach((_, i) => this.move(guests[i], 'rim', i));
+    this.sound.clink(0.3);
+  }
+
+  /** Fingers on the rims, or with nobody there the tune. */
+  private play(ctx: FrameContext): void {
+    const { glasses, camera, fingers, round } = this;
+    if (round) {
+      // All three of them shake alike until somebody has said which it is.
+      const song = this.songs.get(round.singer);
+      const loud = song ? loudness(song.score, (performance.now() - song.from) / 1000) : 0;
+      round.guests.forEach((index, cup) => {
+        const sounds = this.answer === null || index === round.singer;
+        glasses.ask(cup, sounds ? clamp(loud * 0.7, 0, 0.8) : 0);
+      });
+      if (this.answer === null && this.asked > this.encore) this.again(round);
+      return;
+    }
+    if (!this.playing) {
+      if (this.risen && this.asked > POURED.stops + 1.6) glasses.ask(0, 0);
+      return;
+    }
+
+    const held = new Array<number>(HALF).fill(0);
+    for (const touch of ctx.pointer.touches.values()) {
+      const cup = touch.down ? glasses.hit(touch.ndc, camera, ABOVE.eight) : null;
+      const was = fingers.get(touch.id);
+      if (cup === null) {
+        fingers.delete(touch.id);
+        continue;
+      }
+      this.handled();
+      this.played = true;
+      held[cup] = Math.max(held[cup], 0.62 + Math.min(0.38, touch.delta.length() * 9));
+      if (was?.cup !== cup) {
+        fingers.set(touch.id, { cup, since: 0, rest: 0 });
+        this.sound.ring(cup);
+        continue;
+      }
+      const before = was.since;
+      was.since += ctx.delta;
+      if (before < PATIENCE && was.since >= PATIENCE) this.solo(cup);
+      // For as long as the glass is made to ring its bird answers, with a breath between.
+      was.rest = this.songs.has(cup) ? 0 : was.rest + ctx.delta;
+      if (was.since > PATIENCE && was.rest > BREATH) this.voice(cup, 0, 0.75, false);
+    }
+
+    if (!this.touched && this.asked > 3.2) {
+      const t = (this.asked - 3.2) / BEAT;
+      const note = Math.floor(t);
+      const cup = TUNE[note % TUNE.length];
+      if (t - note < 0.8) held[cup] = 0.85;
+      if (note !== this.note) {
+        this.note = note;
+        this.sound.ring(cup);
+        if (note % 4 === 0) this.solo(cup);
+      }
+    }
+    held.forEach((value, i) => {
+      // While its bird sings, the glass goes on by itself.
+      const song = this.songs.get(i);
+      const since = song ? (performance.now() - song.from) / 1000 : -1;
+      const own = song && since > 0 ? 0.3 + 0.4 * loudness(song.score, since) : 0;
+      glasses.ask(i, Math.max(value, own));
+      this.sound.rub(i, value);
+    });
+  }
+
+  /** The bird on a glass answers it. */
+  private solo(cup: number): void {
+    this.soloist = cup;
+    speciesSelection.set(this.guests[cup].place.name);
+    if (!this.songs.has(cup)) this.voice(cup, 0.15, 0.75, false);
+  }
+
+  /** The one to be guessed, once more. */
+  private again({ singer }: Round): void {
+    this.voice(singer, 0.1, 1);
+    this.encore = this.asked + (this.songs.get(singer)?.score.length ?? 3) + 5;
   }
 
   // -------------------------------------------------------------- the animals --
 
-  private seatOf(guest: Guest, out: Vector3): Vector3 {
-    if (guest.seat === 0) return out.copy(guest.place.stand);
-    const stand = this.cellar.stands[guest.seat - 1];
-    return out.set(stand.x + (this.round ? 0 : -0.02), TABLE, stand.z - 0.04);
+  private seatOf({ where, cup, place }: Guest, out: Vector3): Vector3 {
+    if (where === 'home') return out.copy(place.stand);
+    if (where === 'rim') return this.glasses.rim(cup, out);
+    if (where === 'well') return this.glasses.well(cup, out);
+    return out.set(0, TABLE, this.cellar.stands[0].z - 0.04);
   }
 
-  /** On the stand one is brought closer; and three to be guessed are all of a size. */
-  private larger(guest: Guest): number {
-    if (guest.seat === 0) return 1;
-    return this.round
-      ? Math.min(1.15, 0.98 / guest.place.size)
-      : Math.min(SERVED, 1.8 / guest.place.size);
+  /** On the board one is brought closer; on a glass they are all of a size. */
+  private larger({ where, place }: Guest): number {
+    if (where === 'home') return 1;
+    if (where === 'board') return Math.min(SERVED, 1.8 / place.size);
+    if (where === 'well') return WITHIN / place.size;
+    return (this.round ? ABOVE.blind : ABOVE.eight) / place.size;
   }
 
   private stand(ctx: FrameContext): void {
@@ -613,10 +863,7 @@ export class TailScene extends ChapterBase {
 
     this.guests.forEach((guest, i) => {
       const { creature, place } = guest;
-      this.ware.flare(
-        i,
-        chosen === i ? clamp(this.asked * 2, 0, 1) * 0.55 : this.eight && i < HALF ? 0.3 : 0
-      );
+      this.ware.flare(i, chosen === i ? clamp(this.asked * 2, 0, 1) : chosen !== null ? -0.85 : 0);
       if (!creature) return;
       this.seatOf(guest, this.spot);
       const ahead = eye.z - this.spot.z;
@@ -632,7 +879,10 @@ export class TailScene extends ChapterBase {
         return;
       }
 
-      const asked = chosen === i || guest.seat > 0;
+      const { where } = guest;
+      const asked = chosen === i || where !== 'home';
+      // In the wine it is a shadow, until somebody has said whose.
+      const hidden = where === 'well' && !(this.answer === i && !this.right);
       const grown = this.larger(guest);
       creature.grown = grown;
       const far = this.spot.distanceTo(eye);
@@ -644,8 +894,8 @@ export class TailScene extends ChapterBase {
       }
 
       // -- the light on it: its own candle, the one in the hand, and the gate --
-      const candle = guest.seat > 0 ? candles[cellar.places.length + guest.seat - 1] : candles[i];
-      const lit = Math.min(1.35, candle.lit);
+      const candle = where === 'home' ? candles[i] : candles[cellar.places.length];
+      const lit = where === 'rim' ? 0.72 : where === 'well' ? 0.5 : Math.min(1.35, candle.lit);
       const hand = uniforms.uCarried.value / (2.6 + far * far * 0.2);
       this.air.setRGB(
         0.1 + lit * 1.04 + hand * 1.4,
@@ -656,15 +906,23 @@ export class TailScene extends ChapterBase {
       this.air.r += tone.r * gate * 0.7;
       this.air.g += tone.g * gate * 0.7;
       this.air.b += tone.b * gate * 0.7;
-      if (round && this.answer === null) this.air.multiplyScalar(guest.seat > 0 ? 0.16 : 1);
+      if (where === 'rim') {
+        const sings = this.glasses.cups[guest.cup].sings;
+        this.air.r += sings * 0.42;
+        this.air.g += sings * 0.27;
+        this.air.b += sings * 0.1;
+        if (round) this.air.multiplyScalar(1.1);
+      }
+      if (hidden) this.air.setRGB(0.05, 0.014, 0.012);
       this.probe
         .copy(this.spot)
         .setY(this.spot.y + place.size * 0.55)
         .project(camera);
-      creature.light = Math.max(
-        0.1,
-        besideType(this.probe.x, this.probe.y, this.narrow, this.foot)
-      );
+      // The glasses stand clear of the type already.
+      creature.light =
+        this.seated && where !== 'home'
+          ? 1
+          : Math.max(0.1, besideType(this.probe.x, this.probe.y, this.narrow, this.foot));
       creature.air = this.air;
       creature.haze(this.mist, 1 - Math.exp(-far * 0.011));
       this.lamp
@@ -677,21 +935,17 @@ export class TailScene extends ChapterBase {
       this.lamp.y += 0.25;
       creature.lamp = this.lamp;
 
-      creature.wake =
-        round && this.answer === null
-          ? 0
-          : lit > 0.24 && ahead < 21 && (chosen === null || asked || lit > 0.5)
-            ? 1
-            : 0;
-      if (chosen === i || guest.seat > 0) creature.face(camera, ctx.time, ctx.delta * 2, 0.3);
+      const near = lit > 0.24 && ahead < 21 && (chosen === null || asked || lit > 0.5);
+      creature.wake = !hidden && (where !== 'home' || near) ? 1 : 0;
+      if (asked) creature.face(camera, ctx.time, ctx.delta * 2, 0.3);
       else creature.face(camera, ctx.time, ctx.delta, 0.34);
 
-      creature.voice =
-        this.song?.by === i
-          ? loudness(this.song.score, (now - this.song.from) / 1000 - 0.04)
-          : asked && !round
-            ? 0
-            : Math.max(0, Math.sin(ctx.time * 0.8 + i * 2.3) - 0.86) * 2.6;
+      const song = this.songs.get(i);
+      creature.voice = song
+        ? loudness(song.score, (now - song.from) / 1000 - 0.04) * (hidden ? 0 : 1)
+        : asked
+          ? 0
+          : Math.max(0, Math.sin(ctx.time * 0.8 + i * 2.3) - 0.86) * 2.6;
       creature.update(ctx.time, ctx.delta, reveal);
       creature.object.position.set(this.spot.x, this.spot.y - place.drop * grown, this.spot.z);
     });
@@ -701,14 +955,28 @@ export class TailScene extends ChapterBase {
 
   private tap(ndc: Vector2): void {
     this.handled();
-    const hit = this.under(ndc);
     if (this.round) {
+      const cup = this.glasses.hit(ndc, this.camera, ABOVE.blind);
       if (this.answer !== null) this.deal(false);
-      else if (hit !== null && this.guests[hit].seat > 0) this.settle(hit);
+      else if (cup !== null) this.settle(this.round.guests[cup]);
       return;
     }
+    if (this.playing) {
+      // One touch on a glass is enough for its bird; beside them, one leaves them be,
+      // unless one is still on the way there and has only missed.
+      const cup = this.glasses.hit(ndc, this.camera, ABOVE.eight);
+      if (cup === null) {
+        if (this.distance < 0.6) this.leave();
+      } else {
+        if (!this.fingers.size) this.sound.ring(cup);
+        this.played = true;
+        this.glasses.strike(cup);
+        this.solo(cup);
+      }
+      return;
+    }
+    const hit = this.under(ndc);
     if (hit !== null && hit !== this.chosen) {
-      this.eight = false;
       this.call(hit);
     } else if (this.chosen !== null) this.release();
     else if (this.hall) {
@@ -719,7 +987,6 @@ export class TailScene extends ChapterBase {
         this.bearing = 0;
       }
     } else {
-      this.eight = false;
       this.wanted -= 8.5;
       if (this.wanted < this.cellar.arch + 4) this.wanted = this.end;
     }
@@ -739,7 +1006,7 @@ export class TailScene extends ChapterBase {
       if (ahead > 24 || (ahead < 0.3 && eye.z > this.cellar.arch)) return;
       if (this.spot.z < this.cellar.arch && eye.z > this.cellar.arch + 3) return;
       let off = creature ? creature.hit(ndc.x, ndc.y, camera) : Infinity;
-      if (guest.seat === 0) {
+      if (guest.where === 'home') {
         const wide = place.kind === 'cask' ? place.scale * (LONG + WIDE) * 0.27 : 0.3;
         this.probe.copy(place.at);
         this.probe.y += place.kind === 'cask' ? (place.scale * WIDE) / 2 : TALL / 2;
@@ -768,6 +1035,7 @@ export class TailScene extends ChapterBase {
     this.chosen = index;
     this.asked = 0;
     this.opened = false;
+    this.risen = false;
     const guest = this.guests[index];
     const { place } = guest;
     if (place.scientific) speciesSelection.set(place.name);
@@ -776,8 +1044,9 @@ export class TailScene extends ChapterBase {
       this.wanted = this.end;
       this.bearing = 0;
       if (place.once) this.outlook.turn(place.once.hour);
-      this.move(guest, 1);
-      this.sound.clink(1.55);
+      this.move(guest, 'board');
+      this.one(guest);
+      this.sound.clink(POURED.down);
       return;
     }
     this.wanted = clamp(place.stand.z + 4, this.end, this.door);
@@ -805,17 +1074,19 @@ export class TailScene extends ChapterBase {
     this.voice(index, 0.7, 0.85);
   }
 
-  /** To a stand, or home again: the marks of it cross the hall. */
-  private move(guest: Guest, seat: number): void {
+  /** To the board, or home again: the marks of it cross the hall. */
+  private move(guest: Guest, where: Where, cup = 0): void {
     const { creature } = guest;
-    if (!creature || guest.seat === seat) return;
-    const from = this.seatOf(guest, new Vector3()).setY(
-      guest.place.stand.y + guest.place.size * 0.4
-    );
-    guest.seat = seat;
+    if (!creature || (guest.where === where && guest.cup === cup)) return;
+    const from = this.seatOf(guest, new Vector3());
+    if (guest.where !== 'well') from.y += guest.place.size * this.larger(guest) * 0.4;
+    guest.where = where;
+    guest.cup = cup;
     const there = Math.abs(from.z - this.pose.z) < 20;
-    creature.setSources([there ? from : new Vector3(0, 0.4, this.cellar.hall + 1)]);
-    creature.cut(0, seat > 0 && !this.round ? 1 : 0);
+    // Whoever comes to a glass comes up out of it.
+    const out = where === 'rim' || where === 'well' ? this.glasses.well(cup, new Vector3()) : null;
+    creature.setSources([there ? from : (out ?? new Vector3(0, 0.4, this.cellar.hall + 1))]);
+    creature.cut(0, where === 'board' || where === 'rim' ? 1 : 0);
     creature.form = 1;
   }
 
@@ -828,7 +1099,8 @@ export class TailScene extends ChapterBase {
     if (guest.place.kind === 'single') {
       this.ware.carry(null, this.spot, 0);
       this.outlook.turn(OUTSIDE);
-      this.move(guest, 0);
+      this.move(guest, 'home');
+      this.one(null);
     }
     this.walked = this.pose.z;
     this.wanted = this.pose.z;
@@ -838,7 +1110,6 @@ export class TailScene extends ChapterBase {
 
   private deal(first: boolean): void {
     if (first) this.score.right = this.score.of = 0;
-    this.eight = false;
     this.empty();
     const round = this.tasting.deal();
     this.round = round;
@@ -846,97 +1117,146 @@ export class TailScene extends ChapterBase {
     this.asked = 0;
     this.wanted = this.end;
     this.outlook.turn(19.75);
-    round.guests.forEach((index, seat) => this.move(this.guests[index], seat + 1));
+    this.glasses.lay(
+      THREE.map((at, i) => ({
+        ...at,
+        high: TALLEST.blind,
+        level: 0.7,
+        wine: wineOf([0.16, 0.74, 0.5][i]),
+      }))
+    );
+    round.guests.forEach((index, cup) => this.move(this.guests[index], 'well', cup));
     this.sound.clink(0.4);
-    this.voice(round.singer, 1.7, 1);
+    const wait = first ? 1.9 : 1.2;
+    this.voice(round.singer, wait, 1);
+    this.encore = wait + (SONGS[this.guests[round.singer].place.scientific ?? '']?.length ?? 3) + 5;
+  }
+
+  private get right(): boolean {
+    return this.round !== null && this.answer === this.round.singer;
   }
 
   private settle(index: number): void {
-    const { round } = this;
+    const { round, glasses } = this;
     if (!round || this.answer !== null) return;
     this.answer = index;
     this.asked = 0;
     this.score.of += 1;
-    const right = index === round.singer;
+    const { right } = this;
     if (right) this.score.right += 1;
     speciesSelection.set(this.guests[round.singer].place.name);
     (right ? [5, 7, 9] : [3, 1]).forEach((note, i) => this.sound.pluck(note, i * 0.13, 0.07));
-    const seat = this.guests[round.singer].seat - 1;
-    const stand = this.cellar.stands[seat];
-    // Every voice of the one that sang, over its head.
+    // The one that sang comes up out of the wine and sits on the rim; a glass that was
+    // touched for nothing runs empty, and there its bird stands.
+    const cup = round.guests.indexOf(round.singer);
+    this.move(this.guests[round.singer], 'rim', cup);
+    if (!right) glasses.fill(round.guests.indexOf(index), 0);
     const { place } = this.guests[round.singer];
+    const over = glasses.rim(cup, this.spot);
     this.voices.rise(
-      this.probe.set(stand.x, TABLE, stand.z),
-      this.spot.set(stand.x, TABLE + place.size * 0.42, stand.z),
+      glasses.face(cup, this.probe),
+      over.setY(over.y + ABOVE.blind * 0.45),
       this.lamp.set(1, 0, 0),
-      Math.min(0.62, place.size * 0.5 + 0.1),
+      0.46,
       place.hourly.map(count => Math.ceil(count / 4))
     );
-    if (!right) this.voice(round.singer, 0.5, 0.8);
+    if (right) this.sound.ring(7);
+    else this.voice(round.singer, 0.5, 0.8);
   }
 
-  /** Off the stands, all three. */
+  /** Nobody on the glasses, and nobody in them. */
   private empty(): void {
     this.silence();
     this.voices.release();
-    for (const guest of this.guests) if (guest.seat > 0) this.move(guest, 0);
+    for (const guest of this.guests)
+      if (guest.where === 'rim' || guest.where === 'well') this.move(guest, 'home');
+    this.playing = false;
+    this.soloist = null;
+    this.fingers.clear();
   }
 
   private leave(): void {
-    this.eight = false;
-    if (!this.round) return;
+    if (!this.seated) return;
     this.empty();
     this.round = null;
     this.answer = null;
+    this.one(null);
     this.outlook.turn(OUTSIDE);
     this.walked = this.pose.z;
+    this.wanted = this.end;
   }
 
   // --------------------------------------------------------------- the sound --
 
-  private voice(index: number, after: number, level: number): void {
+  /** `alone`, whoever was singing stops for it. */
+  private voice(index: number, after: number, level: number, alone = true): void {
     const score = SONGS[this.guests[index].place.scientific ?? ''];
     if (!score) return;
-    this.silence();
-    this.song = { score, from: performance.now() + after * 1000, by: index };
+    if (alone) this.silence();
+    const from = performance.now() + after * 1000;
     const room = this.sound.room();
-    if (!room) return;
+    let hush: (() => void) | null = null;
     const wait = window.setTimeout(() => {
+      if (!room) return;
       const gain = room.context.createGain();
       gain.gain.value = level;
       gain.connect(room.into);
-      this.hush.push(sing(room.context, gain, score));
+      hush = sing(room.context, gain, score);
     }, after * 1000);
-    this.hush.push(() => window.clearTimeout(wait));
-    this.ambience?.duck(after + score.length + 0.8, 0.3);
+    const over = window.setTimeout(
+      () => this.songs.delete(index),
+      (after + score.length + 0.4) * 1000
+    );
+    const stop = (): void => {
+      window.clearTimeout(wait);
+      window.clearTimeout(over);
+      hush?.();
+    };
+    this.songs.get(index)?.stop();
+    this.songs.set(index, { score, from, stop });
+    if (room) this.ambience?.duck(after + score.length + 0.8, 0.3);
   }
 
   private silence(): void {
-    for (const stop of this.hush) stop();
-    this.hush = [];
-    this.song = null;
+    for (const { stop } of this.songs.values()) stop();
+    this.songs.clear();
+    this.sound.still();
   }
 
   // --------------------------------------------------------------- the words --
+
+  /** Asked several times a second, so a change of language is seen here too. */
+  keepClear(_: unknown, measure: (text: string, strong: boolean) => [number, number]): void {
+    this.measure = measure;
+    this.widths.clear();
+  }
+
+  /** Pixels a name takes, in the language it will be read in. */
+  private wide(text: string, strong: boolean): number {
+    const key = `${strong}${text}`;
+    const known = this.widths.get(key) ?? this.measure(text, strong)[0];
+    this.widths.set(key, known);
+    return known;
+  }
 
   private write(ctx: FrameContext): void {
     this.labels.length = 0;
     if (this.uniforms.uReveal.value < 0.7) return;
     const { camera, chosen, round, cellar } = this;
-    const put = (at: Vector3, text: string, strong: boolean): boolean => {
+    const put = (at: Vector3, text: string, strong: boolean, clear = true): boolean => {
       this.probe.copy(at).project(camera);
       if (this.probe.z > 1) return false;
-      if (besideType(this.probe.x, this.probe.y, this.narrow, this.foot) < 0.5) return false;
+      if (clear && besideType(this.probe.x, this.probe.y, this.narrow, this.foot) < 0.5)
+        return false;
       const x = (this.probe.x + 1) / 2;
       const y = (1 - this.probe.y) / 2;
       // The date hangs lower where the screen is narrow.
       const top = MathUtils.lerp(0.03, 0.09, this.narrow);
       if (x < 0.02 || x > 0.98 || y < top || y > 0.97) return false;
-      // Capitals set wide: half of one is about this many pixels.
-      const half = text.length * 4.7 + 8;
+      const half = this.wide(text, strong) / 2 + 8;
       const near = this.labels.some(
         other =>
-          Math.abs(other.x - x) * ctx.width < half + other.text.length * 4.7 &&
+          Math.abs(other.x - x) * ctx.width < half + this.wide(other.text, other.strong) / 2 &&
           Math.abs(other.y - y) * ctx.height < 22
       );
       if (!near) this.labels.push({ text, x, y, strong });
@@ -949,21 +1269,38 @@ export class TailScene extends ChapterBase {
       return this.spot;
     };
 
+    const edge = cellar.stands[0].z + 0.47;
     if (round) {
-      // All three or it would be no game: the middle one hangs lower, to leave them room.
-      if (this.asked > 1.2 || this.answer !== null)
-        for (const index of round.guests) {
-          const guest = this.guests[index];
-          const lower = guest.seat === 1 ? 0.2 : 0;
-          this.seatOf(guest, this.probe).setY(TABLE - 0.2 - lower).z += 0.34;
-          this.probe.project(camera);
-          this.labels.push({
-            text: guest.place.name,
-            x: (this.probe.x + 1) / 2,
-            y: (1 - this.probe.y) / 2,
-            strong: this.answer !== null && index === round.singer,
-          });
-        }
+      if (this.asked < 1.2 && this.answer === null) return;
+      // All three or it would be no game. Where two do not fit on a line, the overlay
+      // sets the second a step lower.
+      const [left, right] = this.narrow > 0.5 ? [0, 1] : [0.33, 0.785];
+      for (const cup of [1, 0, 2]) {
+        const text = this.guests[round.guests[cup]].place.name;
+        const strong = this.answer !== null && round.guests[cup] === round.singer;
+        // A long name is moved in from the type on either side.
+        const half = this.wide(text, strong) / 2 / ctx.width;
+        this.probe.set(THREE[cup].x, TABLE - 0.2, edge).project(camera);
+        const x = clamp((this.probe.x + 1) / 2, left + half, right - half);
+        this.labels.push({ text, x, y: (1 - this.probe.y) / 2, strong });
+      }
+      return;
+    }
+    if (this.playing) {
+      if (this.asked < 1.6) return;
+      // Under each glass how many voices are in it, and over it who is singing: whoever
+      // was touched last first, the others where there is room beside that name.
+      this.glasses.cups.forEach(({ x, sings }, cup) => {
+        const { count } = this.guests[cup].place;
+        put(this.probe.set(x, TABLE - 0.17, edge).clone(), String(count), sings > 0.3, false);
+      });
+      const singing = [...this.songs.keys()].filter(cup => cup < this.glasses.cups.length);
+      singing.sort((a, b) => Number(b === this.soloist) - Number(a === this.soloist));
+      for (const cup of singing) {
+        const over = this.glasses.rim(cup, this.spot);
+        const { name } = this.guests[cup].place;
+        put(over.setY(over.y + ABOVE.eight + 0.14), name, cup === this.soloist, false);
+      }
       return;
     }
     if (chosen !== null) {
@@ -971,14 +1308,11 @@ export class TailScene extends ChapterBase {
       const { place } = guest;
       if (this.asked < 1.1) return;
       if (place.once) {
-        // Beside its bottle, the minute it was filled.
-        const [stand] = this.cellar.stands;
-        if (this.asked > 2.4)
-          put(
-            this.probe.set(stand.x + 0.6, TABLE + TALL * 0.5, stand.z + 0.16),
-            clock(place.once.hour),
-            true
-          );
+        // Over the glass, the minute it was filled.
+        if (this.asked > POURED.stops + 0.5) {
+          const over = this.glasses.rim(0, this.spot);
+          put(over.setY(over.y + 0.2).clone(), clock(place.once.hour), true);
+        }
         return;
       }
       // The hours round the half round.
@@ -1023,19 +1357,20 @@ export class TailScene extends ChapterBase {
   }
 
   private refreshReadout(): void {
-    const key = `${this.zone}-${this.chosen}-${this.round?.singer}-${this.answer}-${this.eight}-${this.called}-${this.opening}-${this.score.of}-${this.narrow > 0.5}`;
+    const key = `${this.zone}-${this.chosen}-${this.round?.singer}-${this.answer}-${this.playing}-${this.soloist}-${this.played}-${this.called}-${this.opening}-${this.score.of}-${this.narrow > 0.5}`;
     if (key === this.readoutKey) return;
     this.readoutKey = key;
     this.cachedReadout = this.round
       ? this.blindReadout(this.round)
-      : this.chosen !== null
-        ? this.placeReadout(this.guests[this.chosen].place)
-        : this.wayReadout();
+      : this.playing
+        ? this.glassReadout()
+        : this.chosen !== null
+          ? this.placeReadout(this.guests[this.chosen].place)
+          : this.wayReadout();
   }
 
   /** How many of the brass strips are behind, and past the last of them the hall. */
   private get zone(): number {
-    if (this.eight) return 1;
     // Where one is going and not every stretch on the way: a ride is one title.
     if (this.wanted < this.cellar.arch + 3) return 4;
     return this.cellar.marks.filter(mark => this.wanted < mark.z + 1.5).length;
@@ -1048,11 +1383,11 @@ export class TailScene extends ChapterBase {
       labels: this.labels,
       accent: PALETTE.gold,
       modes: [
-        { id: 'eight', label: 'Les huit', active: this.eight },
+        { id: 'eight', label: 'Les verres', active: this.playing },
         {
           id: 'once',
           label: 'Une seule fois',
-          active: !this.round && (this.zone === 4 || (this.chosen ?? 0) >= FIRST_SINGLE),
+          active: !this.seated && (this.zone === 4 || (this.chosen ?? 0) >= FIRST_SINGLE),
         },
         { id: 'blind', label: 'À l’aveugle', active: this.round !== null },
       ],
@@ -1062,6 +1397,8 @@ export class TailScene extends ChapterBase {
 
   /** What there is to do next, for a hand that has done nothing yet, or one thing. */
   private get hint(): Readout['hint'] {
+    if (this.playing)
+      return this.played ? null : { gesture: 'drag', text: 'Glissez le doigt sur les verres' };
     if (this.chosen !== null || this.round) return null;
     if (this.zone === 4) {
       if (this.opening) return null;
@@ -1118,6 +1455,36 @@ export class TailScene extends ChapterBase {
     };
   }
 
+  /** The eight glasses, or whoever of them was asked last. */
+  private glassReadout(): Readout {
+    const legend = [
+      { label: 'Chante plus tôt', color: '#e6c868' },
+      { label: 'Chante plus tard', color: '#a3202f' },
+    ];
+    if (this.soloist === null)
+      return {
+        ...this.chapterFrame(),
+        eyebrow: 'Chapitre VII',
+        title: 'Huit verres',
+        body: 'Plus on entend un oiseau, plus son verre est plein. Passez le doigt sur les bords.',
+        legend,
+      };
+    const { place } = this.guests[this.soloist];
+    const peak = place.hourly.indexOf(Math.max(...place.hourly));
+    return {
+      ...this.chapterFrame(),
+      eyebrow: place.scientific ?? undefined,
+      title: place.name,
+      slim: true,
+      stats: [
+        { label: 'Voix', value: String(place.count) },
+        { label: 'Rang', value: `${place.index + 1} / ${this.cellar.places.length}` },
+        { label: 'Heure de pointe', value: formatHour(peak) },
+      ],
+      legend,
+    };
+  }
+
   private blindReadout(round: Round): Readout {
     const { answer, score } = this;
     const singer = this.guests[round.singer].place.name;
@@ -1128,7 +1495,7 @@ export class TailScene extends ChapterBase {
       title: answer === null ? 'Qui chante ?' : singer,
       body:
         answer === null
-          ? 'Trois ombres, une seule voix. Touchez celle que vous entendez.'
+          ? 'Trois ombres dans le vin, une seule voix. Touchez celle que vous entendez.'
           : right
             ? 'Bien entendu ! Touchez pour la suivante.'
             : 'Raté cette fois. Touchez pour la suivante.',
@@ -1159,6 +1526,19 @@ const SHARES: Record<number, string> = {
   0.75: 'Les trois quarts',
   0.9: 'Neuf voix sur dix',
 };
+
+const smooth = (t: number): number => {
+  const s = clamp(t, 0, 1);
+  return s * s * (3 - 2 * s);
+};
+
+/** The hour its voices balance on. */
+const mean = (hourly: number[]): number =>
+  hourly.reduce((sum, count, hour) => sum + count * (hour + 0.5), 0) /
+  hourly.reduce((sum, count) => sum + count, 0);
+
+/** How dark the wine of an hour is: palest at first light, darkest in the night. */
+const lateness = (hour: number): number => (hour < 3.5 ? 1 : clamp((hour - 4.5) / 17, 0, 1));
 
 /** 3.07 is four minutes past three. */
 function clock(hour: number): string {

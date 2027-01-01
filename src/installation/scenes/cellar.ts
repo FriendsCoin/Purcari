@@ -41,7 +41,7 @@ export const HALL = { r: 8, ledge: 5.7, spring: 2.3 };
 export const GATE = { half: 2.4, spring: 2.1 };
 /** The front door, behind the visitor. */
 export const FRONT = 9;
-/** The stands before the gate: how far off the middle of the hall, and how far apart. */
+/** The casks before the gate, with a board over them: how far off the middle, and apart. */
 export const STANDS = { out: 3.1, apart: 1.18, scale: 0.56 };
 
 /** Turn of a cask on its ledge, toward whoever comes in, in radians. */
@@ -215,9 +215,7 @@ export function layCellar(): Cellar {
     hall,
     arch,
     gate: hall - HALL.r,
-    stands: [0, -1, 1].map(
-      i => new Vector3(i * STANDS.apart, 0, hall - STANDS.out - Math.abs(i) * 0.12)
-    ),
+    stands: [0, -1, 1].map(i => new Vector3(i * STANDS.apart, 0, hall - STANDS.out)),
     marks,
   };
 }

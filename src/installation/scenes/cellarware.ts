@@ -25,7 +25,7 @@ import { ADDITIVE } from '../engine/blending';
 import { POINT_SIZE } from '../engine/glsl';
 import { UNDER_TYPE } from './callSky';
 import { type Cellar, LONG, STANDS, VAULT, WIDE } from './cellar';
-import { type Candle, type CellarUniforms, FLAME, LIGHT, plan, standCandle } from './cellarWalls';
+import { boardCandles, type Candle, type CellarUniforms, FLAME, LIGHT, plan } from './cellarWalls';
 
 /**
  * What stands in the cellar: casks, bottles and candles.
@@ -44,6 +44,7 @@ const HEAD = 0.56;
 export const TALL = 0.6;
 
 const Y = new Vector3(0, 1, 0);
+const Z = new Vector3(0, 0, 1);
 
 /** How wide a cask is this far from its bung. */
 const belly = (x: number): number => HEAD + 0.02 + (WIDE / 2 - HEAD - 0.02) * (1 - (x / HALF) ** 2);
@@ -56,13 +57,16 @@ export class Ware {
   private readonly cork: InstancedMesh;
   private readonly flames: InstancedMesh;
   private readonly lit: InstancedBufferAttribute;
+  private readonly wax: InstancedMesh;
   private readonly shades: InstancedMesh;
   private readonly glow: InstancedBufferAttribute;
   private readonly home = new Map<number, Matrix4>();
   private readonly first = new Map<number, number>();
   private readonly matrix = new Matrix4();
   private readonly spin = new Quaternion();
+  private readonly lean = new Quaternion();
   private readonly size = new Vector3();
+  private readonly tips: number[] = [];
 
   constructor(
     private readonly cellar: Cellar,
@@ -151,12 +155,12 @@ export class Ware {
       );
     this.cork.instanceMatrix.setUsage(DynamicDrawUsage);
 
-    // -- candles: one for whoever there is, and one on each table ---------------
+    // -- candles: one for whoever there is, and three on the board --------------
     this.candles = [
       ...places.map(place => ({ at: place.candle.clone(), lit: 0 })),
-      ...stands.map(at => ({ at: standCandle(at), lit: 0 })),
+      ...boardCandles(cellar).map(at => ({ at, lit: 0 })),
     ];
-    const wax = new InstancedMesh(waxGeometry(), lit(WAX), this.candles.length);
+    this.wax = new InstancedMesh(waxGeometry(), lit(WAX), this.candles.length);
     const own = new Float32Array(this.candles.length * 4);
     const seeds = new Float32Array(this.candles.length);
     this.flames = new InstancedMesh(
@@ -176,13 +180,13 @@ export class Ware {
       seeds[i] = seed;
       const high = FLAME - 0.06 - seed * 0.12;
       own.set([high, seed, 0, 0], i * 4);
-      wax.setMatrixAt(i, this.matrix.compose(at, this.spin.identity(), this.size.set(1, high, 1)));
-      this.flames.setMatrixAt(i, this.matrix.makeTranslation(at.x, at.y + high, at.z));
+      this.tips.push(high);
+      this.stand(i, at, 1);
     });
-    wax.geometry.setAttribute('aOwn', new InstancedBufferAttribute(own, 4));
+    this.wax.geometry.setAttribute('aOwn', new InstancedBufferAttribute(own, 4));
     this.lit = new InstancedBufferAttribute(new Float32Array(this.candles.length), 1);
     this.lit.setUsage(DynamicDrawUsage);
-    wax.geometry.setAttribute('aGlow', this.lit);
+    this.wax.geometry.setAttribute('aGlow', this.lit);
     this.flames.geometry.setAttribute('aLit', this.lit);
     this.flames.geometry.setAttribute('aSeed', new InstancedBufferAttribute(seeds, 1));
 
@@ -221,7 +225,7 @@ export class Ware {
       )
     );
 
-    [this.shades, casks, this.bottles, this.cork, wax, this.flames].forEach((mesh, i) => {
+    [this.shades, casks, this.bottles, this.cork, this.wax, this.flames].forEach((mesh, i) => {
       mesh.frustumCulled = false;
       mesh.renderOrder = i === 0 ? 0 : mesh === this.flames ? 4 : 1;
       this.object.add(mesh);
@@ -233,23 +237,42 @@ export class Ware {
     return this.matrix.compose(at, turn, this.size.setScalar(scale));
   }
 
-  /** How brightly the cask of one of them stands out, 0..1. */
+  /** Puts a candle somewhere else: `up` is how much of it there is, 0..1, and `tall`
+   *  its height, of what it was poured as. */
+  stand(index: number, at: Vector3, up: number, tall = 1): void {
+    const high = this.tips[index] * tall;
+    this.candles[index].at.copy(at);
+    this.wax.setMatrixAt(
+      index,
+      this.matrix.compose(at, this.spin.identity(), this.size.set(up, high * up, up))
+    );
+    this.flames.setMatrixAt(index, this.matrix.makeTranslation(at.x, at.y + high * up, at.z));
+    this.wax.instanceMatrix.needsUpdate = true;
+    this.flames.instanceMatrix.needsUpdate = true;
+  }
+
+  /** How the number on a cask stands out: 1 for one asked for, -1 to have it gone. */
   flare(index: number, value: number): void {
     const place = this.cellar.places[index];
     if (place.kind === 'cask') this.glow.setX(this.first.get(index) ?? 0, value);
   }
 
   /**
-   * The bottle of somebody heard a single time, on its way to a table or on it:
-   * `at` is where, `open` is how long ago the cork went, in seconds, if it has.
+   * The bottle of somebody heard a single time, on its way to the board or on it:
+   * `at` is where its foot is and `tilt` how far it leans to the left, in radians;
+   * `open` is how long ago the cork went, in seconds, if it has, and it went at `from`.
    */
-  carry(index: number | null, at: Vector3, open: number): void {
+  carry(index: number | null, at: Vector3, open: number, tilt = 0, from = at): void {
     const gone = index === null ? undefined : this.first.get(index);
     for (const [n, stands] of this.home)
       this.bottles.setMatrixAt(n, n === gone ? this.put(at, this.spin.identity(), 0) : stands);
     this.bottles.setMatrixAt(
       0,
-      this.put(at, this.spin.setFromAxisAngle(Y, -0.25), index === null ? 0 : 1)
+      this.put(
+        at,
+        this.spin.setFromAxisAngle(Z, tilt).multiply(this.lean.setFromAxisAngle(Y, -0.25)),
+        index === null ? 0 : 1
+      )
     );
     this.bottles.instanceMatrix.needsUpdate = true;
     const t = Math.max(0, open);
@@ -257,7 +280,7 @@ export class Ware {
     this.cork.setMatrixAt(
       0,
       this.matrix.compose(
-        new Vector3(at.x + t * 0.75, at.y + TALL + 0.03 + t * 3.6 - t * t * 4.4, at.z + t * 0.5),
+        new Vector3(from.x + t * 0.75, from.y + TALL + 0.03 + t * 3.6 - t * t * 4.4, from.z + t * 0.5),
         this.spin.setFromEuler(new Euler(t * 14, 0, t * 9)),
         this.size.setScalar(flying || (index !== null && open <= 0) ? 1 : 0)
       )
@@ -332,7 +355,7 @@ function waxGeometry(): BufferGeometry {
 const CELL = 160;
 const ACROSS = 8;
 
-/** The number of voices in it, burnt into the head of every cask, and the year. */
+/** The number of voices in it, chalked on the head of every cask, and the year. */
 function paintBrands(counts: number[]): CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = CELL * ACROSS;
@@ -389,10 +412,11 @@ void main(){
 }
 `;
 
-const COMMON = /* glsl */ `
+export const COMMON = /* glsl */ `
 uniform float uTime;
 uniform float uReveal;
 uniform float uNarrow;
+uniform float uLift;
 varying vec3 vAt;
 varying vec3 vNormal;
 varying vec3 vLocal;
@@ -421,7 +445,7 @@ float seen(vec3 n, vec3 flame, float tight){
 vec4 finish(vec3 c){
   float far = distance(uAt, vAt);
   c = mix(c, vec3(0.050, 0.024, 0.016), 1.0 - exp(-far * 0.011));
-  return vec4(c * underType(vScreen, uNarrow) * uReveal, 1.0);
+  return vec4(c * underType(vScreen - vec2(0.0, uLift), uNarrow) * uReveal, 1.0);
 }
 `;
 
@@ -437,8 +461,9 @@ void main(){
   float blur = fwidth(p.x) + fwidth(p.y) + fwidth(p.z);
   vec3 c;
   float gloss = 0.10;
+  float chalk = 0.0;
   if (head) {
-    // Planks set side by side, and the number burnt into them.
+    // Planks set side by side, and the number chalked on them.
     vec2 q = vec2(-p.z, p.y);
     float plank = q.x / 0.155 + 0.5 + hash21(vec2(seed, 1.0)) * 0.4;
     float id = floor(plank);
@@ -452,10 +477,12 @@ void main(){
       vec2 uv = q / 0.80 + 0.5;
       if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) {
         vec2 cell = vec2(mod(vOwn.x, ${ACROSS}.0), ${ACROSS - 1}.0 - floor(vOwn.x / ${ACROSS}.0));
-        float burnt = texture2D(uBrands, (cell + uv) / ${ACROSS}.0).r;
-        c = mix(c, vec3(0.050, 0.020, 0.010), burnt * 0.94);
-        // Asked for, it glows as it did under the iron.
-        c += vec3(1.6, 0.34, 0.05) * burnt * vGlow;
+        // Chalk, and the wood shows through it here and there.
+        chalk = texture2D(uBrands, (cell + uv) / ${ACROSS}.0).r * (1.0 + min(0.0, vGlow));
+        chalk *= 0.80 + 0.20 * smoothstep(0.30, 0.55, grain);
+        // And none of it under the type: a number there would be read with the words.
+        chalk *= smoothstep(0.55, 0.95, underType(vScreen - vec2(0.0, uLift), uNarrow));
+        c = mix(c, vec3(0.95, 0.88, 0.74), chalk * 0.95);
       }
     }
   } else {
@@ -490,6 +517,8 @@ void main(){
   float under = smoothstep(vOwn.z - 0.02, vOwn.z + 0.42 * vOwn.w, vAt.y);
   light *= mix(0.18, 1.0, head ? sqrt(under) : under);
   c = c * light + light * seen(n, flame, head ? 14.0 : 34.0) * gloss * 0.55;
+  // It can be read where there is hardly any light, and asked for it warms.
+  c += vec3(0.30, 0.215, 0.125) * chalk * (1.0 + 0.9 * max(0.0, vGlow));
   gl_FragColor = finish(c);
 }
 `;
@@ -596,6 +625,7 @@ const FLAME_FRAGMENT = /* glsl */ `
 uniform float uTime;
 uniform float uReveal;
 uniform float uNarrow;
+uniform float uLift;
 varying vec2 vQ;
 varying float vLit;
 varying float vSeed;
@@ -612,7 +642,7 @@ void main(){
   c = mix(c, vec3(0.10, 0.16, 0.55), body * smoothstep(0.16, 0.0, t) * 0.8);
   float d = length(vec2(vQ.x, vQ.y - 0.08)) / max(1.0, vWide * 0.55);
   c += vec3(1.0, 0.42, 0.12) * (exp(-d * 13.0) * 0.30 + exp(-d * 5.0) * 0.045) * smoothstep(0.60, 0.36, d);
-  gl_FragColor = vec4(c * vLit * uReveal * underType(vScreen, uNarrow), 1.0);
+  gl_FragColor = vec4(c * vLit * uReveal * underType(vScreen - vec2(0.0, uLift), uNarrow), 1.0);
 }
 `;
 
@@ -636,7 +666,7 @@ void main(){
 // ----------------------------------------------------------------- the voices --
 
 /** A mark as large as it would be from here. */
-const SIZED = /* glsl */ `
+export const SIZED = /* glsl */ `
 uniform float uHalfHeight;
 ${POINT_SIZE}
 `;
@@ -772,7 +802,7 @@ void main(){
 }
 `;
 
-const VOICE_FRAGMENT = /* glsl */ `
+export const VOICE_FRAGMENT = /* glsl */ `
 uniform float uReveal;
 varying float vWeight;
 void main(){
