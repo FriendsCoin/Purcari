@@ -118,6 +118,32 @@ the result contradicts itself.
   commonest bird would hide the rest: the figure beside it is the count. Leaves, tendrils and dew
   measure nothing. The sun rises where it rose on 4 August.
 
+### The film
+
+A layer of its own, off until «Плёнка» in the header (or `F`, or `?film` in the address) is asked
+for; without it every scene is what it was. A strip of 35 mm film then hangs through all ten, each
+frame on it a clip of two or three seconds from the same camera traps, all of them moving at once.
+It is cut anew for every scene: by the calendar over the château, from far to near in the valley,
+camera by camera over the map, the dark half of it in _Станции_, by the hour in _Сутки_, where it
+also turns the day, and so on; the caption says how.
+
+- **What it is.** 81 clips, 18 August 2025 to 28 July 2026. They begin two days after the archive
+  ends and count towards none of its figures. Hour, date and temperature are the camera's stamp,
+  its clock left as it was. Clips with people in them were left out, and so were three in which the
+  animal could not be made out.
+- **What is added.** The pictures are flat. The depth one looks into by leaning to the side, and
+  the torch that lights a night frame, rest on a depth map computed by
+  [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small)
+  (Apache 2.0) and packed beside the picture in the same clip. The end of a clip is dissolved into
+  its beginning to let it run round.
+- **How it travels.** `assets/film/sheet*` holds all 81 small, as one moving sheet, loaded when the
+  film is first asked for; a clip in full (`assets/film/clips`) comes when it nears the gate.
+  `build:standalone` is one file and leaves the film out.
+
+`film/clips.ts` is the log of the clips, `film/cuts.ts` cuts them, `film/paths.ts` hangs the strip
+in each scene, `film/reel.ts` runs it, `gl/strip.ts` and `gl/Film.tsx` draw it, `gl/Pull.tsx` is the
+hand on it, `gl/gate.ts` and `ui/FrameView.tsx` the frame one has gone into.
+
 ### The place
 
 `npm run landscape` bakes `public/landscape.json` and the satellite image. It is
@@ -144,8 +170,8 @@ does the same, coarser, for the twenty kilometres around it.
   (2015), [European Red List of Birds](https://www.birdlife.org/wp-content/uploads/2022/05/BirdLife-European-Red-List-of-Birds-2021.pdf.pdf)
   (BirdLife International, 2021), [IUCN Red List](https://www.iucnredlist.org), and trends since
   1980 from [PECBMS](https://pecbms.info/trends-and-indicators/species-trends/)
-- Photographs in `assets/shots`: camera traps of Every1Counts, August 2025 to July 2026. The
-  rights stay with their owners; the licence of the code does not cover them
+- Photographs in `assets/shots` and clips in `assets/film`: camera traps of Every1Counts, August
+  2025 to July 2026. The rights stay with their owners; the licence of the code does not cover them
 
 Keep these credits wherever the piece is shown; they are in its «О работе» panel.
 The château is modelled from photographs and is a likeness, not a survey. It stands
@@ -235,6 +261,11 @@ picked by eye from the sonograms; names in `<work>/skip.json` are passed over.
 | Point at a berry             | Read that species at that station in «Мера» and find it in the other bunches; click to open it, click a bunch for the station |
 | Swipe up or down             | Next scene, the one before; on a touch screen                                                                                 |
 | Tip the phone                | Look round, and the bunches in «Мера» swing                                                                                   |
+| `F`, «Плёнка»                | The film on or off                                                                                                            |
+| Drag the film, wheel over it | Pull it; `[` `]` and `‹` `›` go a frame on or back                                                                            |
+| Click a frame, `Enter`       | Go into it: it fills the window                                                                                               |
+| In a frame: move the pointer | Lean to the side and look past what stands in front; at night the pointer is a torch                                          |
+| In a frame: drag sideways    | Wind time forward and back; space stops it, `,` and `.` go by single pictures, `←` `→` or the wheel to the next clip          |
 | `D`                          | Ledger: tables, filters by kind and hour, species search, «Только под охраной»                                                |
 | `S`                          | Sound                                                                                                                         |
 | Space                        | Autoplay on or off; it resumes after 14 s without input                                                                       |

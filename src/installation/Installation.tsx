@@ -18,8 +18,14 @@ import '@fontsource/old-standard-tt/cyrillic-400-italic.css';
 import '@fontsource/old-standard-tt/latin-400-italic.css';
 import './ui/golos.css';
 import './ui/archive.css';
+import './ui/film.css';
 import { ACTS, upright, type Act } from './acts';
 import { lanternsOf } from './aloft';
+import { CUTS, frameBy, framesOf, minuteAt, only } from './film/cuts';
+import { HAS_FILM } from './film/files';
+import { CLIPS, someone } from './film/clips';
+import { LEADER, nearestTurn, step as stepReel } from './film/reel';
+import { makeFilm, makeInside } from './film/state';
 import { door } from './arrive';
 import { Soundscape } from './audio';
 import { clock, formatDate, nf, plural, type Archive, type Species } from './data';
@@ -52,6 +58,7 @@ import { call } from './gl/calls';
 import { sendForHouse } from './gl/baked';
 import { Beasts, type Herding } from './gl/Beasts';
 import { Estate } from './gl/Estate';
+import { Film } from './gl/Film';
 import { CHANTS } from './gl/harp';
 import { drop, makeRipples } from './gl/ripples';
 import { Hands, type Hover } from './gl/Hands';
@@ -61,6 +68,7 @@ import { Labels, type Insets, type LabelNodes, type Plate } from './gl/Labels';
 import { Lights } from './gl/Lights';
 import { ParticleField, type FieldControls } from './gl/ParticleField';
 import { PostFX } from './gl/PostFX';
+import { Pull } from './gl/Pull';
 import { Metronome } from './gl/pace';
 import { Rehearsal } from './gl/Rehearsal';
 import { Scenery } from './gl/Scenery';
@@ -71,6 +79,8 @@ import { Tilt } from './ui/gesture';
 import { Ledger, type Filters } from './ui/Ledger';
 import { Notes } from './ui/Notes';
 import { Album } from './ui/Album';
+import { FilmWords } from './ui/FilmWords';
+import { FrameView } from './ui/FrameView';
 import { Leaf } from './ui/Leaf';
 import { makeLeaf } from './ui/leafNodes';
 import { StudyWords } from './ui/StudyWords';
@@ -513,14 +523,20 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   /** The page the Red Book is open at. */
   const [page, setPage] = useState(0);
   const [filters, setFilters] = useState<Filters>({ kind: -1, window: [0, 1440] });
+  /** The film of the camera traps is in the scenes. */
+  const [film, setFilm] = useState(() => HAS_FILM && query.has('film'));
+  const rolling = film && started;
+  /** The clip in its gate, and the one that has been entered, or null. */
+  const [inGate, setInGate] = useState<{ clip: number; of: number[] }>({ clip: -1, of: [] });
+  const [entered, setEntered] = useState<number | null>(null);
   const act = ACTS[index];
   const lunar = useMemo(() => (moon === null ? null : moonStory(archive, moon)), [archive, moon]);
   // The words of the scene before stay on the page while they fade.
-  const [told, setTold] = useState({ act, started });
+  const [told, setTold] = useState({ act, started, rolling });
   const [left, setLeft] = useState<typeof told | null>(null);
-  if (told.act !== act) {
+  if (told.act !== act || (told.started && told.rolling !== rolling)) {
     setLeft(calm ? null : told);
-    setTold({ act, started });
+    setTold({ act, started, rolling });
   }
 
   // Held upright, some things have to stand differently to be seen at all.
@@ -539,8 +555,9 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   }, [index, context, built]);
   // At the door there is nothing to press but the door.
   const labels = useMemo(
-    () => (started ? labelsFor(archive, act.key, held, tall, page) : []),
-    [archive, act.key, started, held, tall, page]
+    // And while the film goes through a scene, the frames on it are its points.
+    () => (started && !rolling ? labelsFor(archive, act.key, held, tall, page) : []),
+    [archive, act.key, started, rolling, held, tall, page]
   );
   const story = useMemo(() => (open ? storyOf(archive, open) : null), [archive, open]);
   /** What the archive holds of the species in hand. */
@@ -550,8 +567,24 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const studied = story?.species === undefined ? null : story;
   /** The photographs of the camera traps, behind the eyes in the grass. */
   const album = story?.photos ? story : null;
-  /** One or the other has the whole window. */
-  const paged = !!(studied ?? album);
+  /** One or the other has the whole window, or a frame of the film has. */
+  const paged = !!(studied ?? album) || entered !== null;
+  /** What is on the film in this scene: its cut, or of that the species in hand alone. */
+  const cut = CUTS[act.key];
+  const inHand = held >= 0 ? archive.species[held] : null;
+  const filmed = inHand !== null && framesOf(inHand.sci).length > 0;
+  const frames = useMemo(
+    () => (inHand && filmed ? only(cut, inHand.sci) : cut.frames),
+    [cut, inHand, filmed]
+  );
+  // Until it has been wound over to this cut, the first of it is on its way to the gate.
+  const gateClip = inGate.of === frames ? inGate.clip : frames[0];
+  const gateSpecies = useMemo(() => {
+    const { sci } = someone(CLIPS[gateClip].who);
+    return sci ? archive.species.findIndex(s => s.sci === sci) : -1;
+  }, [archive, gateClip]);
+  const reel = useRef(makeFilm(frames));
+  reel.current.on = rolling;
   pins.current.open = album ? null : (story?.key ?? null);
   const show = useRef(makeShow());
   const focus = useRef<Focus>({ at: new Vector3(), weight: 0 });
@@ -659,7 +692,15 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const entry = red.find(e => e.species.id === held) ?? red[page];
   c.page = entry.n;
   /** Whom the scene speaks of while nobody points at anyone else. */
-  const spoken = held >= 0 ? held : act.key === 'red' ? entry.species.id : -1;
+  const spoken =
+    held >= 0
+      ? held
+      : act.key === 'red'
+        ? entry.species.id
+        : // Whoever is in the gate of the film is found in the scene as well.
+          rolling && ['tail', 'choir', 'index'].includes(act.key)
+          ? gateSpecies
+          : -1;
   c.species = held >= 0 ? held : (alone?.species ?? spoken);
   c.station = act.key === 'index' ? -1 : (alone?.station ?? -1);
   c.zone = act.key === 'map' && held < 0 ? zone : -1;
@@ -683,6 +724,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     sound,
     studied,
     paged,
+    rolling,
+    frames,
+    gateClip,
+    entered,
     page: entry.n,
     spoken,
   });
@@ -698,6 +743,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     sound,
     studied,
     paged,
+    rolling,
+    frames,
+    gateClip,
+    entered,
     page: entry.n,
     spoken,
   };
@@ -800,6 +849,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const guided = useRef(false);
   /** Pages of the Red Book the show has turned in this visit to it. */
   const leafed = useRef(0);
+  /** And frames of the film it has pulled through while it stood in one. */
+  const framed = useRef(0);
   const summer = useRef(-1);
   /** Asked for from the ledger it goes day by day, to be read. */
   const reread = useRef(false);
@@ -814,9 +865,95 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     dwell.current = 0;
   }, []);
 
+  // -------------------------------------------------------------- the film
+  const pullAway = useRef({ heard: 0 });
+  useEffect(() => {
+    const f = reel.current;
+    f.tell = clip => setInGate({ clip, of: live.current.frames });
+    // Heard by the claws it runs over; wound over they come too fast to be told apart.
+    f.tick = speed => {
+      const now = performance.now();
+      if (now - pullAway.current.heard < 75) return;
+      pullAway.current.heard = now;
+      const quick = Math.min(1, Math.abs(speed) / 20);
+      scape.current?.sprocket(Math.sign(speed) * 0.25, 0.55 - 0.3 * quick);
+    };
+  }, []);
+  /** Into a frame: it comes off the film and takes the window. */
+  const enterFrame = useCallback((clip: number) => {
+    if (clip === LEADER) return;
+    const f = reel.current;
+    f.inside = makeInside(clip);
+    f.over = null;
+    f.reel.goal = nearestTurn(f.reel.at, f.frames.indexOf(clip), f.frames.length);
+    f.touched = performance.now();
+    guided.current = false;
+    tip.current(null);
+    setOpen(null);
+    setLedger(false);
+    setEntered(clip);
+    scape.current?.shutter(0, 0.7);
+  }, []);
+  /** And out of it: it goes back to its place. */
+  const leaveFrame = useCallback(() => {
+    const f = reel.current;
+    if (f.inside) f.inside.out = true;
+    f.touched = performance.now();
+    setEntered(null);
+  }, []);
+  /** On by a frame, whether one is looked at from outside or from inside. */
+  const stepFrame = useCallback((by: -1 | 1) => {
+    const f = reel.current;
+    const { frames: all } = live.current;
+    f.touched = performance.now();
+    if (!f.inside || f.inside.out) {
+      stepReel(f.reel, by);
+      return;
+    }
+    const i = f.inside;
+    const next = all[(all.indexOf(i.clip) + by + all.length) % all.length];
+    if (next === i.clip) return;
+    Object.assign(i, {
+      was: i.clip,
+      clip: next,
+      way: by,
+      pulled: 0,
+      since: 0,
+      pan: 0,
+      torch: null,
+    });
+    f.reel.held = false;
+    f.reel.goal = nearestTurn(f.reel.at, f.frames.indexOf(next), f.frames.length);
+    setEntered(next);
+  }, []);
+  const toggleFilm = useCallback(
+    (on?: boolean) => {
+      if (!HAS_FILM) return;
+      touched.current = performance.now();
+      dwell.current = 0;
+      leaveFrame();
+      setOpen(null);
+      tip.current(null);
+      setZone(-1);
+      moonLive.current = null;
+      setMoon(null);
+      setFilm(v => on ?? !v);
+    },
+    [leaveFrame]
+  );
+  /** On to the film, with nobody on it but this species, or with everyone for −1. */
+  const watch = useCallback(
+    (id: number) => {
+      toggleFilm(true);
+      setHeld(id);
+    },
+    [toggleFilm]
+  );
+
   const go = useCallback(
     (next: number) => {
       const to = (next + ACTS.length) % ACTS.length;
+      leaveFrame();
       setIndex(from => {
         if (from === to) return from;
         const f = flight.current;
@@ -832,7 +969,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       setOpen(null);
       tip.current(null);
     },
-    [calm, world]
+    [calm, leaveFrame, world]
   );
 
   const begin = useCallback(
@@ -1131,7 +1268,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     },
     [archive, chant, flush, sing, world]
   );
-  const shut = useCallback(() => setOpen(null), []);
+  const shut = useCallback(() => {
+    setOpen(null);
+    leaveFrame();
+  }, [leaveFrame]);
   const isGuided = useCallback(() => guided.current, []);
   const singStory = useCallback(
     (s: Story) => {
@@ -1157,6 +1297,13 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     if (act.key !== 'map') setZone(-1);
   }, [act.key]);
 
+  // The animal of the Red Book that is in the gate of the film comes to the glade itself.
+  useEffect(() => {
+    if (!rolling || act.key !== 'red' || held >= 0) return;
+    const at = red.findIndex(e => e.species.id === gateSpecies);
+    if (at >= 0) setPage(at);
+  }, [rolling, act.key, held, red, gateSpecies]);
+
   // The moon is taken in «Лето» alone, and is let go on the way out of it.
   useEffect(() => {
     if (act.key === 'season') return;
@@ -1175,7 +1322,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     setMoon(null);
     setFilters({ kind: -1, window: [0, 1440] });
     liftNeedle();
-  }, [liftNeedle]);
+    leaveFrame();
+  }, [leaveFrame, liftNeedle]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1202,9 +1350,12 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       else if ((key === 'p' || key === 'з') && ACTS[s.index].key === 'season') playSummer();
       else if (['[', 'х', ']', 'ъ'].includes(key)) {
         const by = key === '[' || key === 'х' ? -1 : 1;
-        if (ACTS[s.index].key === 'red' && s.held < 0) leafOver(by);
+        if (s.rolling) stepFrame(by);
+        else if (ACTS[s.index].key === 'red' && s.held < 0) leafOver(by);
         else stepHeld(by);
-      } else if (key === '?' || key === '/') setNotes(v => !v);
+      } else if (key === 'f' || key === 'а') toggleFilm();
+      else if (key === 'enter' && s.rolling && !onButton) enterFrame(s.gateClip);
+      else if (key === '?' || key === '/') setNotes(v => !v);
       else if (key === 'escape') {
         if (s.notes) setNotes(false);
         else if (s.open !== null) setOpen(null);
@@ -1239,7 +1390,18 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       globalThis.removeEventListener('pointerdown', onAny);
       globalThis.removeEventListener('pointermove', onAny);
     };
-  }, [go, leafOver, playSummer, reset, stepHeld, toggleSound, touch]);
+  }, [
+    enterFrame,
+    go,
+    leafOver,
+    playSummer,
+    reset,
+    stepFrame,
+    stepHeld,
+    toggleFilm,
+    toggleSound,
+    touch,
+  ]);
 
   const spot = useRef(new Vector3()).current;
   /** The hand of the day and the thread of the summer, once a frame. */
@@ -1252,8 +1414,23 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       // On the way there the clock belongs to the flight: two hands on it at once would
       // send the sun round for another day.
       if (key === 'dial' && flight.current.t > 0.5 && progress.current > 0.8) {
+        const f = reel.current;
+        if (live.current.rolling) {
+          // With the film in it, it is that hour of the day which is in the gate; and the
+          // day turned by its ring turns the film.
+          if (turned.current !== null && !f.reel.over)
+            f.reel.goal = nearestTurn(
+              f.reel.at,
+              frameBy(turned.current, f.frames),
+              f.frames.length
+            );
+          const to = turned.current ?? minuteAt(f.reel.at, f.frames);
+          const gap = ((((to - hand.current) % 1440) + 2160) % 1440) - 720;
+          hand.current = (hand.current + gap * (1 - Math.exp(-delta * 7)) + 1440) % 1440;
+        }
         // Held, it goes where it is taken; let go, it carries on from there.
-        hand.current = turned.current ?? (hand.current + (delta / SWEEP_SECONDS) * 1440) % 1440;
+        else
+          hand.current = turned.current ?? (hand.current + (delta / SWEEP_SECONDS) * 1440) % 1440;
         ctl.sweep = hand.current;
         hourOverride.current = hand.current / 60;
       } else {
@@ -1359,7 +1536,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         dwell.current = 0;
       }
       // Show.
-      const busy = s.ledger || s.notes || (s.open !== null && !guided.current);
+      const busy =
+        s.ledger || s.notes || ((s.open !== null || s.entered !== null) && !guided.current);
       const quiet = (now - touched.current) / 1000;
       const running =
         s.started && s.auto && quiet > (busy ? IDLE_READING : IDLE) && !document.hidden;
@@ -1367,10 +1545,25 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       if (running && busy) reset();
       // Its own stage takes as long as it takes, and shuts by itself.
       if (running && arrived && !s.studied) dwell.current += dt;
+      // With the film in it, it is a frame of that which opens, and is pulled on by another.
+      if (running && arrived && s.rolling) {
+        const due = dwell.current > SHOWS[0] && dwell.current < SHOWS[1];
+        if (due && s.entered === null && !guided.current) {
+          enterFrame(s.gateClip);
+          guided.current = true;
+          framed.current = 0;
+        } else if (due && guided.current && dwell.current > SHOWS[0] + 5.5 && !framed.current) {
+          stepFrame(1);
+          framed.current = 1;
+        }
+      }
+      if (s.entered !== null && guided.current && (dwell.current > SHOWS[1] || !running))
+        leaveFrame();
       // Left alone, a scene opens one of its points itself, for whoever is passing by.
       if (
         running &&
         arrived &&
+        !s.rolling &&
         s.open === null &&
         dwell.current > SHOWS[0] &&
         dwell.current < SHOWS[1]
@@ -1382,9 +1575,9 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         }
       }
       if (guided.current && (dwell.current > SHOWS[1] || (!running && quiet > IDLE))) setOpen(null);
-      if (s.open === null && dwell.current > SHOWS[1]) guided.current = false;
+      if (s.open === null && s.entered === null && dwell.current > SHOWS[1]) guided.current = false;
       // One animal gives way to another while the book is shown.
-      if (running && arrived && key === 'red' && s.held < 0) {
+      if (running && arrived && key === 'red' && s.held < 0 && !s.rolling) {
         const due = Math.floor(dwell.current / BEAST_SECONDS);
         if (due > leafed.current && dwell.current < ACT_SECONDS - 3) leafOver(1);
         leafed.current = due;
@@ -1492,6 +1685,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           if (quiet > 4) flush(own[Math.floor(Math.random() * own.length)].station, 0.55);
         }
       } else startle.current = 1.6;
+      // Under the hand is the film, not what hangs behind it.
+      if (key !== 'dial' && reel.current.over !== null) readout = '';
+      // Nor does the day under the needle date what is on the film, unless a hand leads it there.
+      if (key === 'season' && reel.current.on && !carried.current && ctl.dayPoint < 0) readout = '';
       if (reading.current && reading.current.textContent !== readout)
         reading.current.textContent = readout;
 
@@ -1531,7 +1728,22 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     };
     const id = globalThis.setInterval(tick, 90);
     return () => globalThis.clearInterval(id);
-  }, [archive, byMinute, chant, flush, go, leafOver, openAt, passes, reset, sing, world]);
+  }, [
+    archive,
+    byMinute,
+    chant,
+    enterFrame,
+    flush,
+    go,
+    leafOver,
+    leaveFrame,
+    openAt,
+    passes,
+    reset,
+    sing,
+    stepFrame,
+    world,
+  ]);
 
   // On a narrow screen the scenes do not fit in one row: the present one is brought to the middle.
   const score = useRef<HTMLElement>(null);
@@ -1625,10 +1837,29 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         setNeedle,
         playSummer,
         takeMoon,
+        reel,
+        toggleFilm,
+        enterFrame,
+        leaveFrame,
+        stepFrame,
         phaseAt: (at: number) => phaseAt(archive, at),
       },
     });
-  }, [archive, go, leafOver, begin, openAt, playSummer, setNeedle, takeMoon, world]);
+  }, [
+    archive,
+    go,
+    leafOver,
+    begin,
+    openAt,
+    playSummer,
+    setNeedle,
+    takeMoon,
+    toggleFilm,
+    enterFrame,
+    leaveFrame,
+    stepFrame,
+    world,
+  ]);
 
   const peek = useCallback((what: { species?: number; station?: number } | null) => {
     controls.current.species = what?.species ?? live.current.spoken;
@@ -1637,7 +1868,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
 
   return (
     <div
-      className={`piece${showing ? ' is-showing' : ''}${ledger ? ' has-ledger' : ''}${started ? '' : ' is-closed'}${drawn ? ' is-drawn' : ''}${story ? ' is-telling' : ''}${paged ? ' is-studying' : ''}${act.hour > 5 && act.hour < 19 ? ' is-morning' : ''}${act.stage === 'chart' ? ' is-chart' : ''}`}
+      className={`piece${showing ? ' is-showing' : ''}${ledger ? ' has-ledger' : ''}${started ? '' : ' is-closed'}${drawn ? ' is-drawn' : ''}${story ? ' is-telling' : ''}${paged ? ' is-studying' : ''}${rolling ? ' has-film' : ''}${entered !== null ? ' is-framed' : ''}${act.hour > 5 && act.hour < 19 ? ' is-morning' : ''}${act.stage === 'chart' ? ' is-chart' : ''}`}
     >
       <Canvas
         dpr={[1, quality.dpr]}
@@ -1727,6 +1958,28 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           progress={progress}
           calm={calm}
         />
+        <Film
+          act={act}
+          world={world}
+          flight={flight}
+          film={reel}
+          show={show}
+          frames={frames}
+          small={quality.dpr === 2 || quality.samples === 0}
+          calm={calm}
+          tilt={tilt}
+        />
+        {/* Before the hands on the scene: what has come down on the film is not theirs. */}
+        <Pull
+          film={reel}
+          progress={progress}
+          onEnter={hit => {
+            touch();
+            enterFrame(hit.clip);
+          }}
+          onTouch={touch}
+          onFlick={turnPage}
+        />
         <Labels
           labels={labels}
           bodies={bodies}
@@ -1783,10 +2036,11 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           onPetal={callHour}
           onFlock={flush}
           onConduct={conduct}
-          onHover={h => tip.current(h)}
+          // Under the film the scene plays, but opens nothing.
+          onHover={h => tip.current(rolling ? null : h)}
           pins={pins}
-          onOpen={openAt}
-          onLeaf={leafOver}
+          onOpen={rolling ? () => undefined : openAt}
+          onLeaf={rolling ? stepFrame : leafOver}
         />
         <Rehearsal flight={flight} show={show} samples={quality.samples} />
         <Study
@@ -1831,7 +2085,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       <div className="needle-tag" ref={said} aria-hidden="true">
         <span />
       </div>
-      {act.key === 'season' && started && (
+      {act.key === 'season' && started && !rolling && (
         <div className={`moon${moon === null ? '' : ' is-held'}`} ref={moonNode}>
           <button
             type="button"
@@ -1931,6 +2185,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
             openAt('eyes');
             cameFrom.current = archive.species[studied.species ?? 0].sci;
           }}
+          onFilm={() => watch(studied.species ?? -1)}
           onBook={() => {
             const at = redNoteOf(archive, studied.species ?? -1);
             if (at) showLeaf(at.n);
@@ -1953,7 +2208,32 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
             touch();
           }}
           onSpecies={id => openAt(`species:${id}`)}
+          onFilm={watch}
           onNotes={() => setNotes(true)}
+        />
+      )}
+      {entered !== null && (
+        <FrameView
+          clip={entered}
+          place={frames.indexOf(entered)}
+          of={frames.length}
+          species={archive.species.find(s => s.sci === someone(CLIPS[entered].who).sci) ?? null}
+          film={reel}
+          calm={calm}
+          covered={notes}
+          onStep={by => {
+            guided.current = false;
+            stepFrame(by);
+          }}
+          onSpecies={id => {
+            toggleFilm(false);
+            openAt(`species:${id}`);
+          }}
+          onTouch={() => {
+            guided.current = false;
+            touch();
+          }}
+          onClose={leaveFrame}
         />
       )}
       {/* The same points for the keyboard and for a reader of the page. */}
@@ -1986,9 +2266,14 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
             <button type="button" aria-pressed={sound} onClick={() => toggleSound(!sound)}>
               {sound ? 'Звук включён' : 'Включить звук'}
             </button>
+            {HAS_FILM && !paged && (
+              <button type="button" aria-pressed={film} onClick={() => toggleFilm()}>
+                Плёнка
+              </button>
+            )}
             {!paged && (
               <button type="button" aria-pressed={ledger} onClick={() => setLedger(v => !v)}>
-                Книга записей
+                Книга <span className="top__more">записей</span>
               </button>
             )}
             <button type="button" onClick={() => setNotes(true)}>
@@ -2011,43 +2296,68 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       {left && (
         <div
           className={`caption caption--${left.act.key} caption--left`}
-          key={`left ${left.act.key}`}
+          key={`left ${left.act.key} ${left.rolling}`}
           aria-hidden="true"
           onAnimationEnd={() => setLeft(null)}
         >
-          <Words
-            act={left.act}
-            archive={archive}
-            enter={left.started ? undefined : begin}
-            trace={trace}
-            leaf={entry}
-            leaving
-          />
+          {left.rolling ? (
+            <FilmWords
+              cut={CUTS[left.act.key]}
+              frames={CUTS[left.act.key].frames}
+              clip={inGate.clip < 0 ? CUTS[left.act.key].frames[0] : inGate.clip}
+              leaving
+            />
+          ) : (
+            <Words
+              act={left.act}
+              archive={archive}
+              enter={left.started ? undefined : begin}
+              trace={trace}
+              leaf={entry}
+              leaving
+            />
+          )}
         </div>
       )}
       <main
         // At the door the words are there already.
         className={`caption caption--${act.key}${started ? ' caption--come' : ''}`}
         ref={caption}
-        key={act.key}
+        key={`${act.key} ${rolling}`}
       >
-        <Words
-          act={act}
-          archive={archive}
-          enter={started ? undefined : begin}
-          trace={trace}
-          lunar={lunar}
-          onLet={() => setHeld(-1)}
-          onStep={stepHeld}
-          zone={zone}
-          onZone={i => openAt(`zone:${i}`)}
-          leaf={entry}
-          onLeaf={leafOver}
-          onMoon={by =>
-            takeMoon(by === null ? null : (moon ?? Math.round(world.phase * 16) / 16) + by / 16)
-          }
-        />
-        {started && act.key === 'season' && (
+        {rolling ? (
+          <FilmWords
+            cut={cut}
+            frames={frames}
+            clip={gateClip}
+            held={inHand}
+            missing={!filmed}
+            onLet={() => setHeld(-1)}
+            onStep={by => {
+              touch();
+              stepFrame(by);
+            }}
+            onEnter={() => enterFrame(gateClip)}
+          />
+        ) : (
+          <Words
+            act={act}
+            archive={archive}
+            enter={started ? undefined : begin}
+            trace={trace}
+            lunar={lunar}
+            onLet={() => setHeld(-1)}
+            onStep={stepHeld}
+            zone={zone}
+            onZone={i => openAt(`zone:${i}`)}
+            leaf={entry}
+            onLeaf={leafOver}
+            onMoon={by =>
+              takeMoon(by === null ? null : (moon ?? Math.round(world.phase * 16) / 16) + by / 16)
+            }
+          />
+        )}
+        {started && !rolling && act.key === 'season' && (
           <p className="caption__play">
             <button type="button" className="act-button" onClick={playSummer}>
               {playing ? 'Пауза' : 'Играть лето'}

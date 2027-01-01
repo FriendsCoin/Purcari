@@ -4,7 +4,10 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import type { Species } from '../data';
+import { plural, type Species } from '../data';
+import { CLIPS } from '../film/clips';
+import { framesOf } from '../film/cuts';
+import { HAS_FILM } from '../film/files';
 import { pictureOf } from '../shotFiles';
 import { SHOTS, stampOf } from '../shots';
 import type { Story } from '../stories';
@@ -21,6 +24,7 @@ export function Album({
   covered,
   onTouch,
   onSpecies,
+  onFilm,
   onNotes,
 }: {
   story: Story;
@@ -32,6 +36,8 @@ export function Album({
   covered: boolean;
   onTouch: () => void;
   onSpecies: (id: number) => void;
+  /** On to the film: with this species alone, or all of it for −1. */
+  onFilm: (id: number) => void;
   onNotes: () => void;
 }) {
   const [{ at, was }, setPlace] = useState(() => {
@@ -47,6 +53,7 @@ export function Album({
   const press = useRef<{ x: number; y: number; at: number } | null>(null);
   const shot = SHOTS[at];
   const page = species.find(s => s.sci === shot.sci);
+  const clips = shot.sci ? framesOf(shot.sci).length : 0;
   const round = (i: number) => (i + SHOTS.length) % SHOTS.length;
 
   const lead = (to: number) => setPlace(p => (p.at === to ? p : { at: to, was: p.at }));
@@ -144,6 +151,11 @@ export function Album({
           {page && (
             <button type="button" onClick={() => onSpecies(page.id)}>
               Открыть вид
+            </button>
+          )}
+          {HAS_FILM && (
+            <button type="button" onClick={() => onFilm(clips && page ? page.id : -1)}>
+              На плёнке: {plural(clips && page ? clips : CLIPS.length, 'клип', 'клипа', 'клипов')}
             </button>
           )}
           <button type="button" className="is-quiet" onClick={onNotes}>

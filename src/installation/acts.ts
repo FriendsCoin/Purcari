@@ -49,10 +49,40 @@ export interface Shot {
   air?: number;
 }
 
+const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
+
 /** A phone held upright, and anything else as narrow. */
 export const upright = (width: number, height: number) => width < height * 0.85;
 export const shotOf = (act: Act, width: number, height: number) =>
   (upright(width, height) && act.tall) || act.shot;
+
+/** Where the camera of an act stands in a window of this size before anyone has moved it. */
+export interface Framing {
+  /** From the subject to the eye. */
+  away: [number, number, number];
+  at: [number, number, number];
+  fov: number;
+  /** The subject off the middle: right, up, shares of the frame. */
+  shift: [number, number];
+}
+export function framingOf(act: Act, width: number, height: number): Framing {
+  const { eye, at, fov } = shotOf(act, width, height);
+  const aspect = width / height;
+  const portrait = clamp(1.25 - aspect, 0, 0.8);
+  const back = 1 + portrait * 0.55;
+  // Beside the caption on a wide screen, above it on a tall one.
+  const wide = clamp((aspect - 1) / 0.5, 0, 1);
+  const lying = act.low ? wide * clamp((520 - height) / 100, 0, 1) : 0;
+  return {
+    at,
+    away: [(eye[0] - at[0]) * back, (eye[1] - at[1]) * back, (eye[2] - at[2]) * back],
+    fov: fov + portrait * 12,
+    shift: [
+      act.shift[0] * wide + (act.low?.[0] ?? 0) * lying,
+      0.17 + (act.shift[1] - 0.17) * wide + (act.low?.[1] ?? 0) * lying,
+    ],
+  };
+}
 
 export interface Act {
   key: ActKey;

@@ -710,6 +710,16 @@ export class Soundscape {
     at.leave(when + PATCHES.none({ ctx: this.ctx, out: at.level, noise: this.noise }, when, 1));
   }
 
+  /** A frame of film going by a claw: a dry tick, and quieter the faster they come. */
+  sprocket(pan = 0, near = 0.4, when = this.ctx.currentTime) {
+    if (this.busy >= 14) return;
+    const at = this.stand(pan, near, (0.3 + near * 0.7) * QUIET.none);
+    const rig = { ctx: this.ctx, out: at.level, noise: this.noise };
+    breath(rig, when, 0.014, 3900, 1.6, 0.13);
+    breath(rig, when + 0.012, 0.03, 820, 2.2, 0.1);
+    at.leave(when + 0.08);
+  }
+
   /** Sings one record. `pan` −1…1, `near` 0…1. */
   sing(species: Species, pan = 0, near = 0.7, when = this.ctx.currentTime) {
     const phrase = this.bank.take(species.sci);
