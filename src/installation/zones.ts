@@ -67,6 +67,8 @@ export const zoneIndex = (key: ZoneKey) => ZONES.findIndex(z => z.key === key);
 
 /** Metres a station is taken to hear. */
 export const EARSHOT = 100;
+/** As many stations as the map has room for in its shaders. */
+export const STATIONS = 10;
 /** Down from the lowest ground of the map to the foot of its table, scene units. */
 export const PLINTH = 5.4;
 /** Width a stream is drawn at, metres: wider than it is, to be seen. */

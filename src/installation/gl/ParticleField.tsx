@@ -106,6 +106,8 @@ export interface FieldControls {
   zoneOver: number;
   /** For each station of the map: how much of what is asked about it has, 0–1. */
   ears: number[];
+  /** How far each station's tube is lifted with the ground it stands on, scene units. */
+  raised: number[];
   /** Page of the Red Book that is wanted. */
   page: number;
   /** Station whose flock a visitor is pointing at, or -1. */
@@ -297,6 +299,8 @@ export function ParticleField({
         uSwell: { value: swellTexture(archive) },
         uWine: { value: controls.current.wine },
         uPoured: { value: 0 },
+        uBeads: { value: 0 },
+        uRaised: { value: controls.current.raised },
         uDayPoint: { value: new Choice() },
         uMoonHeld: { value: new Vector4(LAKE_PHASE, 0, SAME, fullAt(archive)) },
         uSpin: { value: 0 },
@@ -542,6 +546,11 @@ export function ParticleField({
     gaze.z += (here - gaze.z) * ease(2.2);
     u.uAspect.value = size.width / size.height;
     u.uPoured.value = c.poured;
+    // Over the map the last of them lands as a bead and not as a light.
+    const solid = layout.beads && f.t > 0.9 ? 1 : 0;
+    u.uBeads.value += (solid - u.uBeads.value) * ease(solid ? 5 : 9);
+    if (Math.abs(solid - u.uBeads.value) < 0.01) u.uBeads.value = solid;
+    field.points.material.depthWrite = u.uBeads.value > 0.5;
   });
 
   return (

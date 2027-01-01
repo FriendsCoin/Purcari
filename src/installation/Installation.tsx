@@ -611,6 +611,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     spin: 0,
     wine: archive.stations.map(() => new Vector4()),
     poured: 0,
+    raised: archive.stations.map(() => 0),
     glass: -1,
     knock: -1,
     swing: 0,

@@ -31,6 +31,8 @@ export interface Layout {
   axis?: Float32Array;
   /** Where the birds of this act are bound, if they fly by themselves. */
   guide?: Guide;
+  /** Here a record is a thing that the sun falls on, and not a light. */
+  beads?: boolean;
   /** Where a record is by now, if it never stays in one place. */
   aloft?: (record: number, time: number) => readonly number[];
 }
@@ -329,35 +331,62 @@ export function layoutStations(ctx: LayoutContext): Layout {
 
 // ----------------------------------------------------------------------- map
 
-/** A hill of grains on the map: how far it spreads and how high it is for so many records. */
-export const heapOf = (records: number) => {
-  const share = Math.sqrt(records / 1086);
-  return { reach: 1.95 * share, rise: 0.4 + 6.6 * share };
+/**
+ * At every station of the map stands a glass tube, and a record is a bead in it. The tubes
+ * are all alike, so that how high one is filled is how much there was.
+ */
+export const VIAL = {
+  /** Radius of a bead, and of the glass that holds them. */
+  bead: 0.135,
+  glass: 1.03,
+  /** Height of the foot, and of the whole. */
+  foot: 0.34,
+  tall: 7.5,
 };
+/** A layer of beads: one in the middle and three rings about it. */
+const RINGS = [1, 6, 12, 18].map((n, ring) => ({ n, out: [0, 0.27, 0.54, 0.785][ring] }));
+const LAYER = RINGS.reduce((sum, r) => sum + r.n, 0);
+/** One layer lies in the hollows of the one below. */
+const PITCH = VIAL.bead * 2 * 0.816;
 
-/** Every record where its station stands: photographs in the middle, then voices by hour. */
+/** How high so many records stand in a tube. */
+export const filledBy = (records: number) =>
+  records ? VIAL.bead * 2 + ((records - 1) / LAYER) * PITCH : 0;
+
+/** Every record in the tube of its station, by the hour: midnight lies at the bottom. */
 export function layoutMap(ctx: LayoutContext): Layout {
   const { archive: a } = ctx;
-  const out = start(ctx, 0.42);
+  const out = start(ctx, VIAL.bead * 2);
   const rnd = mulberry32(400);
   const own: number[][] = a.stations.map(() => []);
   for (let i = 0; i < a.count; i += 1) own[a.st[i]].push(i);
+  const places = RINGS.flatMap(({ n, out: r }) =>
+    Array.from({ length: n }, (_, k) => [r, (k / n) * TAU] as const)
+  );
   own.forEach((list, station) => {
     const { lat, lng } = a.stations[station];
     const [x, z] = a.projection.project(lat, lng);
-    const { reach, rise } = heapOf(list.length);
+    const floor = a.projection.groundAt(x, z) + VIAL.foot + VIAL.bead;
     list
-      .sort((p, q) => a.src[q] - a.src[p] || a.minute[p] - a.minute[q])
+      .sort((p, q) => a.minute[p] - a.minute[q])
       .forEach((i, k) => {
-        const r = Math.sqrt((k + 0.5) / list.length);
-        const t = k * 2.39996;
-        const [px, pz] = [x + Math.cos(t) * r * reach, z + Math.sin(t) * r * reach];
-        const y = a.projection.groundAt(px, pz) + 0.62 + rise * (1 - r) ** 1.25;
-        put(out, i, px, y + rnd() * 0.05, pz);
-        if (a.src[i] === 1) out.size[i] = 0.55;
+        const layer = Math.floor(k / LAYER);
+        // The last ones, too few for a layer, lie wherever they have rolled.
+        const last = (layer + 1) * LAYER > list.length;
+        const at = k % LAYER;
+        const [r, turn] = places[last ? (at * 17 + 5) % LAYER : at];
+        const t = turn + layer * 2.39996 + (rnd() - 0.5) * 0.12;
+        const wide = r + (rnd() - 0.5) * 0.02;
+        put(
+          out,
+          i,
+          x + Math.cos(t) * wide,
+          floor + (layer + (rnd() - 0.5) * 0.3) * PITCH,
+          z + Math.sin(t) * wide
+        );
       });
   });
-  return out;
+  return { ...out, beads: true };
 }
 
 // ---------------------------------------------------------------------- time

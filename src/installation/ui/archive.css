@@ -703,6 +703,18 @@
   opacity: 0.85;
 }
 
+/* High over the valley the sky is brighter than any word: there they are written in ink. */
+.is-morning .label--ink {
+  color: #3a1a10;
+  text-shadow:
+    0 0 10px rgb(255 232 200 / 80%),
+    0 0 3px rgb(255 232 200 / 85%);
+}
+
+.is-morning .label--ink::before {
+  opacity: 0;
+}
+
 .label small {
   display: block;
   margin-top: 2px;

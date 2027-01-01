@@ -4,7 +4,7 @@ import { widen, type Landscape, type Payload } from '../data';
 import { KIND, sowBeads } from '../gl/beads';
 import { layTiles } from '../gl/slab';
 import { labelsFor } from '../labels';
-import { heapOf, layoutMap, makeContext } from '../layouts';
+import { filledBy, VIAL, layoutMap, makeContext } from '../layouts';
 import { redOf } from '../red';
 import { EARSHOT, ZONES, heartOf, planOf, within, zoneAt } from '../zones';
 
@@ -90,20 +90,25 @@ describe('the map', () => {
     expect(planted(false).position.count).toBeLessThan(position.count * 0.75);
   });
 
-  it('heaps the records of a station the higher the more there are', () => {
+  it('fills the tube of a station the higher the more records there are', () => {
     const totals = archive.stations
       .map(s => s.total)
       .filter(Boolean)
       .sort((a, b) => a - b);
     totals.slice(1).forEach((n, i) => {
-      if (n > totals[i]) expect(heapOf(n).rise).toBeGreaterThan(heapOf(totals[i]).rise);
+      if (n > totals[i]) expect(filledBy(n)).toBeGreaterThan(filledBy(totals[i]));
     });
+    expect(VIAL.foot + filledBy(totals[totals.length - 1])).toBeLessThan(VIAL.tall);
     const { position } = layoutMap(makeContext(archive));
     for (let i = 0; i < archive.count; i += 1) {
       const s = archive.stations[archive.st[i]];
       const [x, z] = archive.projection.project(s.lat, s.lng);
       const off = Math.hypot(position[i * 3] - x, position[i * 3 + 2] - z);
-      expect(off).toBeLessThan(heapOf(s.total).reach + 0.01);
+      // It is in the glass, and no higher than so many would lie.
+      expect(off + VIAL.bead).toBeLessThan(VIAL.glass);
+      const high = position[i * 3 + 1] - archive.projection.groundAt(x, z) - VIAL.foot;
+      expect(high).toBeGreaterThan(0);
+      expect(high + VIAL.bead).toBeLessThan(filledBy(s.total) + VIAL.bead);
     }
   });
 

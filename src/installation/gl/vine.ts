@@ -171,7 +171,7 @@ function sweep(
 }
 
 /** A vine leaf by its edge: how far it reaches at an angle from the midrib. */
-function leafEdge(angle: number): number {
+export function leafEdge(angle: number): number {
   const a = Math.abs(angle);
   const lobes: Array<[at: number, long: number, wide: number]> = [
     [0, 1, 0.42],

@@ -8,6 +8,7 @@ import {
   pose,
   readGround,
   routeOf,
+  skyOver,
   stageFor,
   toModel,
   toValley,
@@ -114,6 +115,33 @@ describe('passages', () => {
     }
     expect(now.eye.distanceTo(b.eye)).toBeLessThan(1e-3);
     expect(w.wine.full).toBe(0);
+  });
+
+  // The table of the map has no sky over it, and the way there goes by the sky.
+  it.each([
+    ['estate', 'map'],
+    ['map', 'estate'],
+    ['season', 'map'],
+    ['map', 'choir'],
+  ])('never leaves the lens in the dark between %s and %s', (from, to) => {
+    expect(between(from, to)).toBe('sky');
+    const [a, b] = [shot(from), shot(to)];
+    const w = makeWorld(12, act(from).stage);
+    const was = { ...readGround(w), ...groundOf(act(from).stage) };
+    const now = pose();
+    const ahead = new Vector3();
+    let last = -1;
+    for (let i = 0; i <= 400; i += 1) {
+      stageFor(w, 'sky', i / 400, was, act(to).stage);
+      fly(now, 'sky', i / 400, a, b, new Vector3(), w);
+      const up = ahead.subVectors(now.look, now.eye).normalize().y;
+      const sky = skyOver(w.chart, up);
+      if (up >= 0) expect(sky).toBe(1);
+      // It comes and goes with the lens, not at a stroke.
+      if (last >= 0) expect(Math.abs(sky - last)).toBeLessThan(0.15);
+      last = sky;
+    }
+    expect(last).toBe(to === 'map' ? 0 : 1);
   });
 
   it('walks round the valley the way the sun goes, keeping its distance', () => {

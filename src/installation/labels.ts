@@ -13,7 +13,7 @@ import {
   DIAL,
   flocks,
   HARP,
-  heapOf,
+  VIAL,
   harpTo,
   heardOf,
   hourAngle,
@@ -54,7 +54,7 @@ export interface Label {
   note?: string;
   /** The rest of the note, where the page is wide enough for it. */
   more?: string;
-  tone?: 'place' | 'lost' | 'quiet';
+  tone?: 'place' | 'lost' | 'quiet' | 'ink';
   /** Where the words prefer to stand; they step aside if that spot is taken. */
   side?: Side;
   /** Instead, or after that spot: heights in pixels to float above the point (below it,
@@ -148,7 +148,14 @@ function stations(a: Archive, columns: boolean): Label[] {
         text: s.id,
         note: s.total ? `${nf.format(s.total)} зап.` : 'пусто',
         ...(columns && fate ? { more: fate } : {}),
-        tone: columns && s.status === 'lost' ? ('lost' as const) : undefined,
+        // By day the great flocks stand before the mist, where only dark words can be read.
+        tone: columns
+          ? s.status === 'lost'
+            ? ('lost' as const)
+            : undefined
+          : s.total > 50
+            ? ('ink' as const)
+            : undefined,
         // Two flocks that meet put one name over the other.
         // Over a station are its lanterns: the words go down into the dark under it, or
         // stand aside where another station is there.
@@ -163,6 +170,9 @@ function stations(a: Archive, columns: boolean): Label[] {
     });
 }
 
+/** Tubes on the map with others close by: on which side there is room for the words. */
+const CROWDED: Record<string, Side> = { CT42: 'left', CT44: 'left', CT43: 'right' };
+
 /** The map: its zones by name, and the stations with what they have. */
 function map(a: Archive): Label[] {
   const p = a.projection;
@@ -172,10 +182,11 @@ function map(a: Archive): Label[] {
     const [x, z] = p.project(lat, lng);
     return {
       id: l.id,
-      at: [x, p.groundAt(x, z) + 1.3 + (total ? heapOf(total).rise : 0), z],
+      at: [x, p.groundAt(x, z) + VIAL.tall + 1.3, z],
       text: l.id,
       note: total ? nf.format(total) : 'пусто',
       tone: a.stations[i].status === 'lost' && !total ? 'lost' : undefined,
+      side: CROWDED[l.id],
       lifts: [8, 34],
       station: i,
       opens: l.opens,

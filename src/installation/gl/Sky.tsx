@@ -22,6 +22,7 @@ import { litOf } from '../moon';
 import { SEEN_MOON, moonlight, type World } from '../world';
 import { HAZE, MIST, air, bound, drift, hazeUniforms, stand } from './haze';
 import { loadPicture } from './picture';
+import { skyOver } from './routes';
 
 const RADIUS = 700;
 const ESTATE_MOON = new Vector3(0.1, 0.27, -0.95).normalize();
@@ -33,7 +34,13 @@ const WHEEL = new Quaternion().setFromUnitVectors(
   POLE,
   new Vector3(0.825, 0.56, -0.062).normalize()
 );
+/** Behind the model of the day it runs across the upper corner, over the words. */
+const ASKEW = new Quaternion().setFromUnitVectors(
+  POLE,
+  new Vector3(0.433, -0.879, 0.2).normalize()
+);
 const turned = new Quaternion();
+const ahead = new Vector3();
 const matrix = new Matrix4();
 
 /**
@@ -171,7 +178,8 @@ function buildDome(world: World) {
           // Straight up there is no air in the way, and it is seen as it is: a river of
           // light, warm in the middle, split by the dark of its own dust. With no moon up it
           // is seen so all the way down to the mist.
-          float clear = smoothstep(mix(0.42, 0.0, uLow), mix(0.9, 0.2, uLow), d.y) * uStars * (1.0 - uAloft);
+          // Among the stars there is no horizon for it to go down to.
+          float clear = mix(smoothstep(mix(0.42, 0.0, uLow), mix(0.9, 0.2, uLow), d.y), 0.68, uAloft) * uStars;
           if (clear > 0.01) {
             float bend = lane + (noise(e * 2.6 + 5.0) - 0.5) * 0.16;
             float glow = exp(-bend * bend * 15.0), core = exp(-bend * bend * 75.0);
@@ -335,6 +343,8 @@ export function Sky({ world, gain }: { world: World; gain: React.MutableRefObjec
     if (world.stage === 'model' && (!lake || bound.value > 0))
       stand.value.set(-MODEL.x * k, -MODEL.level * k, -MODEL.z * k, k);
     else stand.value.set(0, 0, 0, 1);
+    const sky = skyOver(world.chart, camera.getWorldDirection(ahead).y);
+    dome.visible = stars.visible = sky > 0;
     air.value = world.air * world.clear;
     u.uNight.value = lake || world.stage === 'estate' ? world.night : 0;
     // The lake brings its moon along as it rises.
@@ -350,7 +360,10 @@ export function Sky({ world, gain }: { world: World; gain: React.MutableRefObjec
     if (lake) u.uNight.value *= 1 - 0.55 * MathUtils.smoothstep(world.sky.elevation, -10, -5);
     u.uStars.value = Math.max(world.night, world.aloft * 0.8);
     // The stars wheel as the moon goes down, and without it the Milky Way reaches the water.
-    stars.quaternion.identity().slerp(WHEEL, 1 - world.up);
+    stars.quaternion
+      .identity()
+      .slerp(WHEEL, 1 - world.up)
+      .slerp(ASKEW, world.aloft);
     u.uTurn.value.setFromMatrix4(
       matrix.makeRotationFromQuaternion(turned.copy(stars.quaternion).invert())
     );
@@ -358,12 +371,12 @@ export function Sky({ world, gain }: { world: World; gain: React.MutableRefObjec
     u.uLow.value = lake
       ? Math.max(0, 1 - moonlight(world)) * MathUtils.smoothstep(-world.sky.elevation, 9, 14)
       : 0;
-    u.uGain.value = gain.current;
+    u.uGain.value = gain.current * sky;
     u.uTime.value = world.time;
     drift.value = world.time;
     const s = (stars.material as ShaderMaterial).uniforms;
     // Round the model of the day they are out at every hour: it hangs among them.
-    s.uNight.value = Math.max(world.night, world.aloft * 1.15) * (0.4 + 0.6 * gain.current);
+    s.uNight.value = Math.max(world.night, world.aloft * 1.15) * (0.4 + 0.6 * gain.current) * sky;
     // With the moon down to a sliver there are more of them.
     if (lake) s.uNight.value *= 1 + 0.55 * Math.max(0, 1 - moonlight(world));
     s.uLow.value = u.uLow.value;

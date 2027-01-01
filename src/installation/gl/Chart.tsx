@@ -27,15 +27,18 @@ import photoUrl from '../assets/valley.jpg';
 import { door, insist } from '../arrive';
 import type { Archive } from '../data';
 import { MODEL } from '../layouts';
-import { EARSHOT, PLINTH, ZONES } from '../zones';
+import { EARSHOT, PLINTH, STATIONS, ZONES } from '../zones';
 import { INK } from '../theme';
 import type { World } from '../world';
 import type { FieldControls } from './ParticleField';
 import { sowBeads } from './beads';
-import { STATIONS, beadMaterial, deskMaterial, groundMaterial, heightMaterials } from './ground';
+import { beadMaterial, groundMaterial, heightMaterials } from './ground';
 import { buildRelief } from './relief';
 import { buildBase, layTiles } from './slab';
 import { valleyLeft } from './routes';
+import { tableMaterial } from './table';
+import { RAISED, buildVials } from './vials';
+import { SUNWARD, drawWindow } from './window';
 
 /** Width a road is drawn at, metres, by what it is. */
 const ROAD: Record<string, number> = { primary: 26, secondary: 24, tertiary: 20, residential: 13 };
@@ -88,7 +91,7 @@ export function Chart({
   const set = useMemo(() => {
     const p = archive.projection;
     const half = new Vector3(p.extent.width / 2, p.extent.depth / 2, PLINTH);
-    const key = new Vector3(-0.8, 0.46, 0.12).normalize();
+    const key = SUNWARD;
     const photo = new Texture();
     const uniforms = {
       uTime: { value: 0 },
@@ -107,6 +110,8 @@ export function Chart({
       uRoads: { value: drawRoads(archive, fine ? 2048 : 1024) },
       uLight: { value: null as Texture | null },
       uKnown: { value: 0 },
+      /** The sun through the window, as it falls on the table. */
+      uPanes: { value: drawWindow(fine ? 1024 : 512, [key.x, key.z]) },
       /** The lamp in the visitor's hand: where, and how bright. */
       uHand: { value: new Vector4(0, 6, 0, 0) },
       /** Pixels to a unit at a distance of one. */
@@ -119,6 +124,16 @@ export function Chart({
           return new Vector4(x, z, s.status === 'active' ? 0 : s.status === 'moved' ? 1 : 2, 0);
         }),
       },
+      /** Where the tubes of the stations stand and how much of each is there, and how high it is filled. */
+      uStands: {
+        value: Array.from({ length: STATIONS }, (_, i) => {
+          const s = archive.stations[i];
+          if (!s) return new Vector4(0, 0, 0, 0);
+          const [x, z] = p.project(s.lat, s.lng);
+          return new Vector4(x, p.groundAt(x, z), z, 0);
+        }),
+      },
+      uFull: { value: Array.from({ length: STATIONS }, () => 0) },
       /** How much of the desk under the map there is. */
       uDesk: { value: 0 },
       uLost: { value: new Color(INK.doubt) },
@@ -127,17 +142,21 @@ export function Chart({
     const width = fine ? 1536 : 896;
     const wear = { ground: groundMaterial(uniforms), beads: beadMaterial(uniforms) };
     const desk = new Mesh(
-      new PlaneGeometry(700, 700).rotateX(-Math.PI / 2),
-      deskMaterial(uniforms)
+      new PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2),
+      tableMaterial(uniforms)
     );
     desk.position.y = -PLINTH - 0.02;
     desk.renderOrder = -50;
+    const vials = buildVials(archive, uniforms);
+    vials.full.forEach((full, i) => {
+      uniforms.uFull.value[i] = full;
+    });
     const plain = heightMaterials(uniforms, width);
     const relief = buildRelief(half, key, width, photo);
     uniforms.uLight.value = relief.light;
     const group = new Group();
     group.userData.lit = false;
-    group.add(desk);
+    group.add(desk, vials.mesh);
     const lay = (geometry: BufferGeometry) => {
       for (const [material, into] of [
         [wear.ground, group],
@@ -179,7 +198,19 @@ export function Chart({
       return !laid;
     };
     group.visible = false;
-    return { group, uniforms, desk, wear, plain, relief, photo, build, seen: false, lit: false };
+    return {
+      group,
+      uniforms,
+      desk,
+      vials,
+      wear,
+      plain,
+      relief,
+      photo,
+      build,
+      seen: false,
+      lit: false,
+    };
   }, [archive, fine]);
 
   useEffect(() => {
@@ -222,9 +253,11 @@ export function Chart({
         m.beads.dispose();
       }
       set.desk.material.dispose();
+      set.vials.mesh.material.dispose();
       set.relief.dispose();
       set.photo.dispose();
       set.uniforms.uRoads.value.dispose();
+      set.uniforms.uPanes.value.dispose();
     },
     [set]
   );
@@ -275,6 +308,11 @@ export function Chart({
       const goal = c.ears[i] ?? (s.total ? 1 : 0);
       const at = u.uStations.value[i];
       at.w += (goal - at.w) * ease;
+      // A tube is set down when the ground under it has come into its place.
+      const stand = u.uStands.value[i];
+      const clear = Math.hypot(stand.x - u.uLeft.value.x, stand.z - u.uLeft.value.y) - left;
+      stand.w = world.chart >= 1 ? 1 : u.uDesk.value * MathUtils.smoothstep(clear, 0, 9);
+      c.raised[i] = u.uLift.value[set.vials.zones[i]] * RAISED;
     });
   });
 
