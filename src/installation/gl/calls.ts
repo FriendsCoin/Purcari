@@ -1,13 +1,13 @@
 /**
- * What the stations do to the land at dusk: each string of lanterns lights the vines
- * it stands in, and a voice picked up there goes out over the rows as a ring of light.
+ * What the stations do to the land at dusk: each stream of lanterns lights the vines
+ * it rises from, and a voice picked up there goes out over the rows as a ring of light.
  * The ground and every plant on it read the same few numbers.
  */
 
 import { Vector4 } from 'three';
 import type { Archive } from '../data';
 
-/** Strings that hold a record at all, and rings under way at once. */
+/** Stations that hold a record at all, and rings under way at once. */
 export const POOLS = 8;
 export const CALLS = 8;
 const LIFE = 5;
@@ -21,7 +21,7 @@ const uniforms = {
   uCalls: { value: Array.from({ length: CALLS }, () => new Vector4(0, 0, -99, 0)) },
   /** How much of it there is: this belongs to one act. */
   uCalled: { value: 0 },
-  /** How much of the lantern light under the strings. */
+  /** How much of the lantern light over the stations. */
   uPooled: { value: 0 },
   uCallTime: { value: 0 },
 };
@@ -56,7 +56,7 @@ export const CALLED = /* glsl */ `
     for (int i = 0; i < ${POOLS}; i++) {
       vec2 to = uPools[i].xy - at;
       float w = uPools[i].w / (1.0 + dot(to, to) / (uPools[i].z * uPools[i].z));
-      // A string is a tall lamp: its middle, not its foot, is what shines.
+      // A stream is a tall lamp: its middle, not its foot, is what shines.
       way += normalize(vec3(to.x, 0.6 + uPools[i].z * 0.7, to.y)) * w;
       all += w;
     }
@@ -73,7 +73,7 @@ export const LANTERN_LIT = /* glsl */ `
   }
 `;
 
-/** A string for every station that recorded anything; taller ones light more ground. */
+/** A light for every station that recorded anything; the fuller ones reach further. */
 export function lightPools(archive: Archive) {
   const top = Math.max(...archive.stations.map(s => s.total));
   uniforms.uPools.value.forEach(p => p.set(0, 0, 1, 0));

@@ -12,6 +12,7 @@ import type { Archive, Species } from './data';
 import { ESTATE_SCALE, estateGround } from './estateModel';
 import { lookOf, spread } from './plumage';
 import { redOf } from './red';
+import { aloft } from './aloft';
 import { reliefOf } from './relief';
 import { GLASS, innerRadius, levelOf } from './glassModel';
 import type { Guide } from './flock';
@@ -30,6 +31,8 @@ export interface Layout {
   axis?: Float32Array;
   /** Where the birds of this act are bound, if they fly by themselves. */
   guide?: Guide;
+  /** Where a record is by now, if it never stays in one place. */
+  aloft?: (record: number, time: number) => readonly number[];
 }
 
 export interface LayoutContext {
@@ -309,74 +312,17 @@ export function layoutLand(ctx: LayoutContext): Layout {
   return out;
 }
 
-export const COLUMN_HEIGHT = 24;
-/** Clear ground under the first lantern. */
-export const LIFT = 0.7;
-
 /**
- * One day of one station, as a paper lantern on that station's string. Its height is
- * strictly its records; its girth only follows, so that a day with one photograph is
- * still a bead one can see.
+ * Every record where its lantern is when the piece begins. Here it is the lantern that is
+ * seen and not the grain: a grain that gets there goes out, and one that leaves lights up.
  */
-export interface Lantern {
-  station: number;
-  day: number;
-  /** Records in it, by the minute, and the height of the first and of the end. */
-  records: number[];
-  x: number;
-  z: number;
-  from: number;
-  to: number;
-  girth: number;
-}
-
-const hung = new WeakMap<Archive, Lantern[]>();
-/** Every lantern in the valley, each station's from the ground up in order of days. */
-export function lanterns(archive: Archive): Lantern[] {
-  const known = hung.get(archive);
-  if (known) return known;
-  const { projection, stations } = archive;
-  const each = COLUMN_HEIGHT / Math.max(...stations.map(s => s.total));
-  const out: Lantern[] = [];
-  stations.forEach((s, station) => {
-    const [x, z] = projection.project(s.lat, s.lng);
-    const mine = Array.from({ length: archive.count }, (_, i) => i)
-      .filter(i => archive.st[i] === station)
-      .sort((a, b) => archive.day[a] - archive.day[b] || archive.minute[a] - archive.minute[b]);
-    let y = projection.ground(s.lat, s.lng) + LIFT;
-    for (let k = 0; k < mine.length; ) {
-      const day = archive.day[mine[k]];
-      const records: number[] = [];
-      while (k < mine.length && archive.day[mine[k]] === day) records.push(mine[k++]);
-      const tall = records.length * each;
-      const girth = 0.24 + 0.72 * Math.min(1, tall / 2.2) ** 0.6;
-      // A little of its own height is left clear, so that one day is seen from the next.
-      const gap = tall * 0.07;
-      out.push({ station, day, records, x, z, from: y + gap, to: y + tall - gap, girth });
-      y += tall;
-    }
-  });
-  hung.set(archive, out);
-  return out;
-}
-/** Radius of a lantern at a share of its height: flat ends, full sides. */
-export const lanternWaist = (t: number) => 0.34 + 0.66 * Math.sin(Math.PI * t) ** 0.62;
-
-/** Every record in the lantern of its day, at the height its hour gives it. */
 export function layoutStations(ctx: LayoutContext): Layout {
-  const out = start(ctx, 0.2);
-  const rnd = mulberry32(2025);
-  out.axis = new Float32Array(ctx.archive.count * 3);
-  for (const l of lanterns(ctx.archive)) {
-    l.records.forEach((i, j) => {
-      const t = (j + 0.5) / l.records.length;
-      const a = j * 2.39996 + rnd() * 0.8;
-      // Most keep close to the paper; a few have got out.
-      const r = l.girth * lanternWaist(t) * (0.55 + 0.5 * Math.sqrt(rnd()) + 0.35 * rnd() ** 6);
-      put(out, i, l.x + Math.cos(a) * r, l.from + (l.to - l.from) * t, l.z + Math.sin(a) * r);
-      out.axis?.set([l.x, l.z, l.day % 2 ? 0.16 : -0.16], i * 3);
-      if (ctx.archive.src[i] === 1) out.size[i] = 0.3;
-    });
+  const out = start(ctx, 0);
+  const { archive } = ctx;
+  out.aloft = (i, time) => aloft(archive, i, time);
+  for (let i = 0; i < archive.count; i += 1) {
+    const [x, y, z] = aloft(archive, i, 0);
+    put(out, i, x, y, z);
   }
   return out;
 }
@@ -1046,9 +992,12 @@ export function skeinGuide(archive: Archive): Guide {
         // One arm is always longer than the other.
         const one = j > 0 && left <= (left + right) * long;
         const rank = j === 0 ? 0 : one ? (left += 1) : (right += 1);
-        const wide = (one ? 1 : -1) * rank * 1.45;
+        // The far arm is held closer in: at the same angle as the near one it would point at
+        // the viewer, and all its birds stand on top of each other.
+        const wide = rank * (one ? 1.45 : -0.72);
+        const back = rank * (one ? 1.2 : 1.7);
         school[k] = wedge;
-        own.set([start - (rank * 1.2) / AWAY.length, aside + wide, above, rank, wide], k * 5);
+        own.set([start - back / AWAY.length, aside + wide, above, rank, wide], k * 5);
       });
       wedge += 1;
     }

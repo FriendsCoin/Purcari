@@ -4,7 +4,7 @@
  * ground has no visible end.
  */
 
-import { DataTexture, Vector4, type Material, type Texture } from 'three';
+import { DataTexture, Vector2, Vector4, type Material, type Texture } from 'three';
 import type { World } from '../world';
 
 export const HAZE = /* glsl */ `
@@ -109,6 +109,9 @@ export const pool = { value: 0 };
 export const lanes = {
   map: { value: new DataTexture(new Uint8Array(4), 1, 1) as Texture },
   box: { value: new Vector4(0, 0, 0, 0) },
+  /** The same for the surveyed valley alone, drawn finer, and half its width and depth. */
+  bed: { value: new DataTexture(new Uint8Array(4), 1, 1) as Texture },
+  half: { value: new Vector2(1, 1) },
 };
 /** 1 while the country beyond the valley is there; without it the edge is mist. */
 export const beyond = { value: 0 };

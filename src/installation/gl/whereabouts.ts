@@ -16,6 +16,10 @@ export function whereabouts(
   time: number,
   v: Vector3
 ): Vector3 {
+  if (layout.aloft) {
+    const [ax, ay, az] = layout.aloft(i, time);
+    return v.set(ax, ay, az);
+  }
   const x = layout.position[i * 3];
   const y = layout.position[i * 3 + 1];
   const z = layout.position[i * 3 + 2];

@@ -852,6 +852,20 @@
     0 0 3px rgba(8, 9, 18, 0.9);
 }
 
+/* Among lanterns or birds a name needs a little dusk of its own. */
+.tip::before {
+  content: '';
+  position: absolute;
+  inset: -28px -60px;
+  z-index: -1;
+  background: radial-gradient(
+    closest-side,
+    rgb(12 10 20 / 66%) 20%,
+    rgb(12 10 20 / 40%) 55%,
+    rgb(12 10 20 / 0%)
+  );
+}
+
 .tip small {
   display: block;
   margin-top: 2px;

@@ -301,6 +301,8 @@ void main(){
   size *= 1.0 + 0.9 * vLook.z;
 
   float px = size * uScale / max(-mv.z, 0.1);
+  // A grain of no size is not a grain: its record is shown by something else here.
+  vAlpha *= smoothstep(0.0, 0.05, size);
   vShape = uCreature * smoothstep(5.0, 10.0, px) * (1.0 - mid * 0.6 * step(0.5, aSeen));
   // Real wings are drawn elsewhere; the water never shows any, only that something
   // light went over.

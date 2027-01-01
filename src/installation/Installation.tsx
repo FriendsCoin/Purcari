@@ -19,6 +19,7 @@ import '@fontsource/old-standard-tt/latin-400-italic.css';
 import './ui/golos.css';
 import './ui/archive.css';
 import { ACTS, upright, type Act, type ActKey } from './acts';
+import { lanternsOf } from './aloft';
 import { door } from './arrive';
 import { Soundscape } from './audio';
 import { clock, formatDate, nf, plural, type Archive, type Species } from './data';
@@ -28,7 +29,6 @@ import {
   choirSeats,
   flocks,
   heardOf,
-  lanterns,
   makeContext,
   poseOf,
   seasonNearer,
@@ -1028,13 +1028,19 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     [archive, world]
   );
 
-  /** A day of one station: a few of its records, from its first hour to its last. */
+  /** A lantern is heard first, and after it a few of those let go with it, as they came. */
   const playLamp = useCallback(
-    (lamp: number) => {
-      const { records } = lanterns(archive)[lamp];
-      const n = Math.min(7, records.length);
+    (record: number) => {
+      const { release, releases } = lanternsOf(archive);
+      const { records } = releases[release[record]];
+      const from = records.indexOf(record);
+      const n = Math.min(6, records.length);
       for (let k = 0; k < n; k += 1)
-        sing(records[Math.floor(((k + 0.5) / n) * records.length)], 0.8, k * 0.2);
+        sing(
+          records[(from + Math.floor((k / n) * records.length)) % records.length],
+          0.8,
+          k * 0.34
+        );
     },
     [archive, sing]
   );
@@ -1442,7 +1448,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         tag.classList.toggle('is-said', saying !== '');
       }
       if (key === 'stations' && ctl.lamp >= 0) {
-        const { station, day, records } = lanterns(archive)[ctl.lamp];
+        const { station, day, records } =
+          lanternsOf(archive).releases[lanternsOf(archive).release[ctl.lamp]];
         readout = `${archive.stations[station].id} · ${formatDate(archive, day)} · ${plural(records.length, 'запись', 'записи', 'записей')}`;
       }
       if (key === 'map' && ctl.zoneOver >= 0 && ctl.zoneOver !== ctl.zone) {
@@ -1569,6 +1576,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       __piece: {
         ...(globalThis as { __piece?: object }).__piece,
         archive,
+        acts: ACTS,
         handle,
         go,
         begin,

@@ -89,7 +89,7 @@ export interface FieldControls {
   needle: number;
   /** When the needle last let a voice out, and whether that was a photograph (1) or not. */
   onset: Vector2;
-  /** Lantern over the stations a visitor is pointing at, or -1. */
+  /** Record whose lantern a visitor is pointing at, or -1. */
   lamp: number;
   /** Hour of the petal a visitor is pointing at, or -1. */
   petal: number;
@@ -348,6 +348,7 @@ export function ParticleField({
     for (const name of names) field.geometry.getAttribute(name).needsUpdate = true;
     field.birds.changed(names);
   };
+  const was = useRef<Layout | null>(null);
   const flight = useRef({
     t: 1,
     m: 1,
@@ -364,7 +365,14 @@ export function ParticleField({
     const b = field.buffers;
     const swept = field.material.uniforms.uSweep.value as Choice;
     const whirl = field.material.uniforms.uWhirl.value;
-    // They leave from where their column has turned to.
+    // They leave from where their column has turned to, or the wind has taken them.
+    const adrift = was.current?.aloft;
+    if (adrift && flight.current.t >= 1)
+      for (let i = 0; i < n; i += 1) {
+        const [x, y, z] = adrift(i, world.time);
+        b.to.set([x, y, z], i * 3);
+      }
+    was.current = layout;
     for (let i = 0; i < n; i += 1) {
       const rate = b.axis[i * 3 + 2];
       if (rate !== 0)
@@ -410,6 +418,12 @@ export function ParticleField({
     // Between the model and the lake they keep together over the water.
     const low = route === 'flood' || route === 'drain';
     b.to.set(layout.position);
+    // And what is under way is met where it will be by then.
+    if (layout.aloft)
+      for (let i = 0; i < n; i += 1) {
+        const [x, y, z] = layout.aloft(i, world.time + seconds);
+        b.to.set([x, y, z], i * 3);
+      }
     b.colorTo.set(layout.color);
     b.sizeTo.set(layout.size);
     flock.current = layout.guide ? new Murmuration(layout.guide) : null;

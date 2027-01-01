@@ -184,7 +184,7 @@ export const ACTS: Act[] = [
     key: 'stations',
     title: 'Станции',
     line: () =>
-      'Фонарь — один день станции, его высота — записи. Четыре станции потеряны, одна перенесена.',
+      'Один фонарик — одна запись. Каждая станция отпускает их по ветру над Днестром, день за днём.',
     figures: a => {
       const best = [...a.stations].sort((x, y) => y.total - x.total)[0];
       return [
@@ -196,12 +196,12 @@ export const ACTS: Act[] = [
     // The sun is just down: the lanterns are lit, and the ground is still to be seen.
     hour: 20.75,
     stage: 'valley',
-    // From across the Dniester: the points lie in a line along the slope, so from here they
-    // are all as far off, and a taller string does mean more records.
-    shot: { eye: [94, 19, -42], at: [-3, 11, 7], fov: 31 },
-    // Upright the line fits only end on: from a long way off, or the near ones would win, and
-    // high enough for the hill not to hide the feet of those behind it.
-    tall: { eye: [-27, 75, 170], at: [-5.5, 15, 1], fov: 13.2, exposure: 1.2, air: 0.42 },
+    // From across the Dniester, over one of its bends: the stations stand along the slope in
+    // a row, every stream crosses the sky clear of the rest, and the river has them all twice.
+    shot: { eye: [64, 9.5, -46], at: [-3, 6.5, 2], fov: 45 },
+    // Upright, from further up the river: the big streams fill the sky one over the other and
+    // the bend lies under them, where the words are not.
+    tall: { eye: [33, 8, -74], at: [-2, 8, 0], fov: 42 },
     shift: [0.1, -0.03],
     sway: 0.055,
     reach: [0.8, 0.3],

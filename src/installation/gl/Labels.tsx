@@ -111,7 +111,10 @@ const TRY: Record<Side, Side[]> = {
 
 const options = (label: Label): Spot[] => {
   const ways: Spot[] = label.lifts
-    ? label.lifts.map(lift => ({ side: 'above', lift, flag: label.flag }))
+    ? [
+        ...(label.side ? [{ side: label.side, lift: 0 }] : []),
+        ...label.lifts.map(lift => ({ side: 'above' as const, lift, flag: label.flag })),
+      ]
     : TRY[label.side ?? 'right'].slice(0, label.stay ? 1 : 3).map(side => ({ side, lift: 0 }));
   // Rather a short name than none.
   return label.more ? [...ways, ...ways.map(way => ({ ...way, brief: true }))] : ways;
