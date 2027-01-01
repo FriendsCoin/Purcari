@@ -15,7 +15,8 @@ import {
   PlaneGeometry,
   ShaderMaterial,
 } from 'three';
-import { bankAt, type Place } from '../herd';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { ISLETS, bankAt, isleAt, type Place, type Sitter } from '../herd';
 import { mulberry32 } from '../layouts';
 import { NIGHT, type Night } from './pelt';
 
@@ -66,7 +67,18 @@ function ground(night: Night): Mesh<PlaneGeometry, ShaderMaterial> {
   return new Mesh(g, soil(night));
 }
 
-function blades(night: Night, many: number, worn: Place[], [left, right]: Sight) {
+/** One blade: where it stands, how tall, which way it bows, and whether it has gone to seed. */
+type Blade = [x: number, y: number, z: number, tall: number, seed: boolean];
+
+/** Grass of so many blades as `sow` has places for, `broad` times as broad as by the house. */
+function sward(
+  night: Night,
+  many: number,
+  rnd: () => number,
+  sow: () => Blade,
+  broad: number,
+  dim = 1
+): Mesh<InstancedBufferGeometry, ShaderMaterial> {
   const STEPS = 4;
   const g = new InstancedBufferGeometry();
   const along: number[] = [];
@@ -80,31 +92,18 @@ function blades(night: Night, many: number, worn: Place[], [left, right]: Sight)
   g.setAttribute('position', new BufferAttribute(new Float32Array((STEPS * 2 + 1) * 3), 3));
   g.setAttribute('aAlong', new BufferAttribute(new Float32Array(along), 2));
   g.setIndex(index);
-  const rnd = mulberry32(5309);
   const at = new Float32Array(many * 4);
   const lean = new Float32Array(many * 4);
   const tint = new Float32Array(many * 3);
   const [c, dry] = [new Color(), new Color(0.2, 0.155, 0.075)];
   for (let i = 0; i < many; i += 1) {
-    // Thicker further off, where a stretch of it is seen edge-on.
-    const z = FIELD.near + rnd() ** 0.72 * (FIELD.far - FIELD.near);
-    const x = z * (left - rnd() * (left + right));
-    // In tussocks, and trodden down where somebody has settled.
-    const tuft = 0.5 + 0.5 * Math.sin(x * 4.1 + 1.7 * Math.sin(z * 3.3)) * Math.sin(z * 5.3 + x);
-    let tall = 0.055 + 0.13 * rnd() ** 2 + 0.075 * tuft;
-    for (const w of worn) {
-      const d = Math.hypot((x - w.x) * 0.8, z - w.z);
-      tall *= 0.55 + 0.45 * Math.min(1, Math.max(0, (d - 0.12) / 0.34));
-    }
-    // A few stalks have gone to seed and stand above the rest.
-    const seed = rnd() < 0.035;
-    if (seed) tall = tall * 1.5 + 0.06;
-    at.set([x, bankAt(x, z) - 0.006, z, tall], i * 4);
+    const [x, y, z, tall, seed] = sow();
+    at.set([x, y, z, tall], i * 4);
     const a = rnd() * Math.PI * 2;
     const bow = seed ? 0.12 : 0.2 + 0.7 * rnd();
     lean.set([Math.cos(a) * bow, Math.sin(a) * bow, rnd() * 6.283, seed ? 1 : 0], i * 4);
     c.setRGB(0.045, 0.092, 0.036).lerp(dry, seed ? 0.5 + 0.5 * rnd() : rnd() ** 3 * 0.8);
-    c.toArray(tint, i * 3);
+    c.multiplyScalar(dim).toArray(tint, i * 3);
   }
   g.setAttribute('aAt', new InstancedBufferAttribute(at, 4));
   g.setAttribute('aLean', new InstancedBufferAttribute(lean, 4));
@@ -114,12 +113,12 @@ function blades(night: Night, many: number, worn: Place[], [left, right]: Sight)
     g,
     new ShaderMaterial({
       side: DoubleSide,
-      uniforms: { ...night, uTall: { value: 900 } },
+      uniforms: { ...night, uTall: { value: 900 }, uBroad: { value: broad } },
       vertexShader: /* glsl */ `
         attribute vec2 aAlong;
         attribute vec4 aAt, aLean;
         attribute vec3 aTint;
-        uniform float uTime, uTall;
+        uniform float uTime, uTall, uBroad;
         varying vec3 vW, vN, vTint;
         varying float vUp;
         void main(){
@@ -133,7 +132,7 @@ function blades(night: Night, many: number, worn: Place[], [left, right]: Sight)
           vec3 v = normalize(cameraPosition - w.xyz);
           vec3 up = normalize(mat3(modelMatrix) * way);
           vec3 side = normalize(cross(up, v));
-          float broad = mix(0.0044 * (1.0 - t * t), 0.0016 + 0.0052 * smoothstep(0.72, 0.8, t) * smoothstep(1.0, 0.9, t), aLean.w);
+          float broad = uBroad * mix(0.0044 * (1.0 - t * t), 0.0016 + 0.0052 * smoothstep(0.72, 0.8, t) * smoothstep(1.0, 0.9, t), aLean.w);
           float pixel = 2.0 * distance(cameraPosition, w.xyz) / (projectionMatrix[1][1] * uTall);
           w.xyz += side * aAlong.x * max(broad, 0.55 * pixel);
           vW = w.xyz;
@@ -158,15 +157,90 @@ function blades(night: Night, many: number, worn: Place[], [left, right]: Sight)
   );
 }
 
+/** In tussocks, a few stalks gone to seed above the rest: how tall it is at a place. */
+function growth(rnd: () => number, x: number, z: number, worn: (tall: number) => number) {
+  const tuft = 0.5 + 0.5 * Math.sin(x * 4.1 + 1.7 * Math.sin(z * 3.3)) * Math.sin(z * 5.3 + x);
+  const tall = worn(0.055 + 0.13 * rnd() ** 2 + 0.075 * tuft);
+  const seed = rnd() < 0.035;
+  return { tall: seed ? tall * 1.5 + 0.06 : tall, seed };
+}
+
 /** `many` blades of grass there are on a wide screen; a narrow one needs fewer. */
 export function buildBank(night: Night, many: number, worn: Place[], sight: Sight) {
   const root = new Group();
-  const [earth, grass] = [
-    ground(night),
-    blades(night, Math.round((many * (sight[0] + sight[1])) / 1.4), worn, sight),
-  ];
+  const [left, right] = sight;
+  const rnd = mulberry32(5309);
+  const sow = (): Blade => {
+    // Thicker further off, where a stretch of it is seen edge-on.
+    const z = FIELD.near + rnd() ** 0.72 * (FIELD.far - FIELD.near);
+    const x = z * (left - rnd() * (left + right));
+    // Trodden down where somebody has settled.
+    const { tall, seed } = growth(rnd, x, z, full =>
+      worn.reduce((t, w) => {
+        const d = Math.hypot((x - w.x) * 0.8, z - w.z);
+        return t * (0.55 + 0.45 * Math.min(1, Math.max(0, (d - 0.12) / 0.34)));
+      }, full)
+    );
+    return [x, bankAt(x, z) - 0.006, z, tall, seed];
+  };
+  const grass = sward(night, Math.round((many * (left + right)) / 1.4), rnd, sow, 1);
+  const earth = ground(night);
   earth.frustumCulled = false;
   grass.frustumCulled = false;
   root.add(earth, grass);
+  return { root, grass };
+}
+
+/** How many times larger than life everything on the reed beds is. */
+const LARGE = 3;
+
+/** The reed beds before the choir: low ground out of the water with grass on it. */
+export function buildIsles(night: Night, many: number, sitters: Sitter[]) {
+  const root = new Group();
+  const earth = mergeGeometries(
+    ISLETS.map(([x, z, r]) => {
+      const g = new PlaneGeometry(r * 6.4, r * 4.4, 72, 46);
+      g.rotateX(-Math.PI / 2);
+      g.translate(x, 0, z);
+      const p = g.getAttribute('position');
+      for (let i = 0; i < p.count; i += 1) p.setY(i, isleAt(p.getX(i), p.getZ(i)));
+      g.computeVertexNormals();
+      return g;
+    })
+  );
+  root.add(new Mesh(earth, soil(night)));
+
+  const rnd = mulberry32(6151);
+  const wide = ISLETS.map(([, , r]) => r * r);
+  const all = wide.reduce((a, b) => a + b, 0);
+  const sow = (): Blade => {
+    for (;;) {
+      let pick = rnd() * all;
+      const [bx, bz, r] =
+        ISLETS[
+          Math.max(
+            0,
+            wide.findIndex(w => (pick -= w) < 0)
+          )
+        ];
+      const x = bx + (rnd() * 2 - 1) * r * 2.3;
+      const z = bz + (rnd() * 2 - 1) * r * 1.5;
+      const y = isleAt(x, z);
+      if (y < 0.015) continue;
+      const { tall, seed } = growth(rnd, x / LARGE, z / LARGE, full =>
+        sitters.reduce((t, { at, size }) => {
+          // Short where somebody is, and shorter still in front of them.
+          const [dx, dz] = [(x - at.x) / size, (z - at.z) / size];
+          const d = Math.hypot(dx * 0.95, dz > 0 ? dz * 0.5 : dz * 2.4);
+          return t * (0.24 + 0.76 * Math.min(1, Math.max(0, (d - 0.24) / 0.3)));
+        }, full)
+      );
+      return [x, y - 0.02, z, tall * LARGE, seed && tall > 0.09];
+    }
+  };
+  // Farther from any lamp than the grass by the house.
+  const grass = sward(night, many, rnd, sow, LARGE, 0.42);
+  grass.frustumCulled = false;
+  root.add(grass);
   return { root, grass };
 }

@@ -73,6 +73,16 @@ const BANK: Plan[] = [
   },
 ];
 
+/** Reed beds in front of the choir: (x, z, radius). The first bears the listeners' name. */
+export const ISLETS: Array<[x: number, z: number, r: number]> = [
+  [0.5, 4.5, 1.7],
+  [-12, 7, 2.4],
+  [11, 9, 2],
+  [18.5, 5, 2.4],
+  [-21, 3, 2.6],
+  [28, 3, 3],
+];
+
 /** On the reed beds, in the lake's own units; there everything is larger than life. */
 export const ISLES: Plan[] = [
   { sci: 'Vulpes vulpes', way: 'sit', size: 3.3, at: { x: -0.75, z: 5.3, turn: 0.35 } },
@@ -116,6 +126,23 @@ export function bankAt(x: number, z: number): number {
   const lie = 0.05 * Math.sin(x * 2.3 + z * 1.1) + 0.03 * Math.sin(x * 5.1 - z * 2.7 + 1);
   // It rises to the right, away from the words, and goes down to the water behind.
   return -0.8 + 0.1 * s(-0.4, 1.7, x) - 0.2 * s(-0.6, -2.6, x) + lie - 4.6 * s(-5.4, -9.6, z);
+}
+
+/** What a bed is grown together from: itself, and the hummock of whoever sits on it. */
+const HUMMOCKS = [
+  ...ISLETS.map(([x, z, r]) => [x, z, r * 1.42, r * 0.72]),
+  ...ISLES.map(({ at, size }) => [at.x, at.z, 0.56 * size, 0.36 * size]),
+];
+/** Height of the reed beds over the lake, and under it where there are none. */
+export function isleAt(x: number, z: number): number {
+  let land = 0;
+  for (const [hx, hz, rx, rz] of HUMMOCKS) {
+    const d = ((x - hx) / rx) ** 2 + ((z - hz) / rz) ** 2;
+    if (d < 9) land += Math.exp(-1.25 * d);
+  }
+  const ragged = 0.06 * Math.sin(x * 3.7 + z * 2.3) + 0.05 * Math.sin(x * 7.9 - z * 5.1 + 1);
+  const k = Math.min(1, Math.max(0, (land + ragged - 0.2) / 0.75));
+  return -0.14 + 0.52 * k * (2 - k) + 0.03 * Math.sin(x * 2.9 - z * 4.1);
 }
 
 const cycle = (clock: number, long: number, seed: number) => {

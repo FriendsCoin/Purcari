@@ -92,7 +92,10 @@ function buildDome(world: World) {
           c = mix(c, uZenith, smoothstep(0.14, 0.75, h));
           float s = max(dot(d, uSun), 0.0);
           float up = smoothstep(-0.03, 0.02, uSun.y);
-          c += uGlow * (pow(s, 1400.0) * 1.3 + pow(s, 60.0) * 0.28 + pow(s, 9.0) * 0.1) * up;
+          // Once it is well up the air round it is gold and not white, and it stands out of it.
+          float risen = smoothstep(0.07, 0.15, uSun.y);
+          vec3 air = uGlow * mix(vec3(1.0), vec3(1.0, 0.86, 0.6), risen);
+          c += air * (pow(s, 1400.0) * mix(1.3, 0.7, risen) + pow(s, 60.0) * mix(0.28, 0.13, risen) + pow(s, 9.0) * mix(0.1, 0.075, risen)) * up;
           // Sun and moon are laid out on the picture and not on the dome, or a wide lens
           // would pull them into eggs near the edge of the frame.
           vec3 right = normalize(cross(uAhead, vec3(0.0, 1.0, 0.0)));
@@ -104,7 +107,7 @@ function buildDome(world: World) {
           float past = length(sol);
           float soft = max(fwidth(sol.x) + fwidth(sol.y), 0.02);
           float disc = smoothstep(1.0 + soft * 0.5, 1.0 - soft, past) * step(0.0, dot(d, uSun)) * up * (1.0 - uAloft);
-          c += uGlow * (exp(-past * 0.5) * 0.1 + exp(-past * 0.16) * 0.1) * up * step(0.2, dot(d, uSun)) * (1.0 - uAloft);
+          c += air * (exp(-past * 0.5) * 0.1 + exp(-past * 0.16) * 0.1) * up * step(0.2, dot(d, uSun)) * (1.0 - uAloft);
           if (uAloft < 0.99) {
             // High cloud, combed by wind and lit from underneath by a sun near the ground.
             vec2 q = d.xz / (h + 0.13);
@@ -122,7 +125,7 @@ function buildDome(world: World) {
           }
           // Whitest at the top; its foot is already in the thicker, redder air.
           vec3 fire = uGlow / max(uGlow.r, 0.001) * mix(vec3(1.0, 0.86, 0.62), vec3(1.0, 1.22, 1.3), smoothstep(-1.1, 0.5, sol.y));
-          c = mix(c, fire * mix(2.6, 5.2, sqrt(max(1.0 - past * past, 0.0))), disc);
+          c = mix(c, fire * mix(2.6, 5.2 + 4.0 * risen, sqrt(max(1.0 - past * past, 0.0))), disc);
           // Floating acts have no ground: the night closes underneath as well.
           // Whatever the hour it keeps the depth of late dusk, and daylight arrives
           // only as a tint, because the grains have to outshine it.

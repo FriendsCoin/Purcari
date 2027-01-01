@@ -141,7 +141,7 @@ export function heldLine(archive: Archive, t: Trace, act: ActKey): string {
         : `На пластинке светятся его дни и часы: с ${formatDate(archive, t.first)} по ${formatDate(archive, t.last)}, больше всего ${formatDate(archive, t.best)} — ${nf.format(t.days[t.best])}.`;
     case 'choir':
       return choirSeats(archive).seats.has(t.species) && t.heard
-        ? `В хоре поёт он один: фигура выточена по его часам, ${records(t.heard)} голосом.`
+        ? `В хоре поёт он один: его голос вплавлен в стекло, ${records(t.heard)} голосом.`
         : 'В хоре его нет: вид только снимали, голоса не записано.';
     case 'tail':
       return `На арфе звучит одна его струна: ${records(t.total)} — её высота.`;

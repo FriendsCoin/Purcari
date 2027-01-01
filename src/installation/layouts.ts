@@ -15,7 +15,7 @@ import { redOf } from './red';
 import { reliefOf } from './relief';
 import { GLASS, innerRadius, levelOf } from './glassModel';
 import type { Guide } from './flock';
-import { herdOf } from './herd';
+import { ISLETS, herdOf } from './herd';
 import { INK, grainColor } from './theme';
 
 export interface Layout {
@@ -658,21 +658,21 @@ export function choirSeats(archive: Archive): { seats: Map<number, Seat>; arcs: 
     }
     from -= span;
   });
-  stepApart(archive, [...seats.values()]);
+  stepApart([...seats.values()]);
   return { seats, arcs };
 }
 
 /** Room left between two singers' glass, for the voices that fly there. */
 const BETWEEN = 0.7;
 /** Where two sections meet, a singer may have been put into another: they step aside. */
-function stepApart(archive: Archive, seats: Seat[]) {
+function stepApart(seats: Seat[]) {
   const pairs = seats.flatMap((a, i) =>
     seats.slice(i + 1).flatMap(b => {
       if (Math.hypot(a.x - b.x, a.z - b.z) > 5) return [];
       const top = Math.min(singerHeight(a.species), singerHeight(b.species));
       let glass = 0;
       for (let y = 0; y <= top; y += 0.1)
-        glass = Math.max(glass, girthAt(archive, a.species, y) + girthAt(archive, b.species, y));
+        glass = Math.max(glass, girthAt(a.species, y) + girthAt(b.species, y));
       return [{ a, b, need: glass + BETWEEN }];
     })
   );
@@ -692,63 +692,58 @@ function stepApart(archive: Archive, seats: Seat[]) {
 
 /** Height one record adds to a singer's column. */
 export const CHOIR_STEP = 0.064;
-/** Reed beds in front of the choir: (x, z, radius). The first bears the listeners' name. */
-export const ISLETS: Array<[x: number, z: number, r: number]> = [
-  [0.5, 4.5, 1.7],
-  [-12, 7, 2.4],
-  [11, 9, 2],
-  [18.5, 5, 2.4],
-  [-21, 3, 2.6],
-  [28, 3, 3],
-];
-
 /** Records of a species that were heard, which is what a singer is made of. */
 export const heardOf = (s: Species) => s.count - s.camera;
 export const singerHeight = (s: Species) => 0.5 + heardOf(s) * CHOIR_STEP;
 
-/** A singer's figure: the day goes up it, from `dawn` at the foot to `dawn` at the top. */
+/** What the glasses share: how wide one is by what was heard, and the hour at its foot. */
 export const FIGURE = {
   steps: 64,
+  /** The birds about a glass are at the height of their hour, from this one to itself. */
   dawn: 3,
   // Seats are 3.4 apart: two loud neighbours still leave room for their voices.
   girth: (many: number) => 0.34 + 1.14 * Math.min(1, Math.sqrt(many / 130)),
 };
-const figures = new WeakMap<Archive, Map<number, Float32Array>>();
-/** Its width by height, as a share of its girth: how much it was heard at each hour. */
-export function figureOf(archive: Archive, species: Species): Float32Array {
-  let own = figures.get(archive);
-  if (!own) figures.set(archive, (own = new Map()));
-  const known = own.get(species.id);
+/** A glass to each kind of voice, from the water to the rim, in shares of its girth. */
+const SHAPES: Record<string, number[]> = {
+  Хриплые: [0.78, 0.84, 0.91, 0.97, 1],
+  Ударные: [0.97, 0.97, 0.97, 0.97, 0.99],
+  Свистки: [0.62, 0.68, 0.77, 0.88, 1],
+  Позывки: [0.88, 0.94, 0.96, 0.96, 1],
+  Щебет: [0.84, 0.95, 1, 1, 0.95, 0.88, 0.93],
+  Флейты: [0.68, 0.76, 0.85, 0.93, 1],
+  Трели: [0.76, 0.95, 1, 0.94, 0.83, 0.79, 0.88],
+  Воркование: [0.78, 0.98, 1, 0.9, 0.76, 0.68, 0.78],
+  Трещотки: [0.98, 0.89, 0.83, 0.82, 0.88, 1],
+  'Совы и выпи': [0.74, 0.97, 1, 0.9, 0.71, 0.6, 0.72],
+};
+const sectionOf = (s: Species) => SECTIONS.findIndex(({ voices }) => voices.includes(s.voice));
+const figures = new Map<number, Float32Array>();
+/** The glass of a section, step by step. */
+export function figureOf(section: number): Float32Array {
+  const known = figures.get(section);
   if (known) return known;
-  const hours = new Float32Array(24);
-  for (let i = 0; i < archive.count; i += 1)
-    if (archive.sp[i] === species.id && archive.src[i] === 0)
-      hours[Math.floor(archive.minute[i] / 60)] += 1;
-  const out = new Float32Array(FIGURE.steps);
-  for (let k = 0; k < FIGURE.steps; k += 1) {
-    const at = FIGURE.dawn + (k / (FIGURE.steps - 1)) * 24;
-    for (let h = 0; h < 24; h += 1) {
-      // Recorders run for the first ten minutes of an hour.
-      const gap = Math.abs(((at - h - 5 / 60 + 36) % 24) - 12);
-      out[k] += hours[h] * Math.exp(-(gap * gap) / 1.7);
-    }
-  }
-  const most = Math.max(...out, 1e-6);
-  out.forEach((v, k) => {
-    const t = k / (FIGURE.steps - 1);
-    // Never thinner than a stem, and rounded off at the crown.
-    out[k] = (0.2 + 0.8 * (v / most) ** 0.85) * Math.sqrt(Math.max(0, 1 - t ** 14));
+  const knots = SHAPES[SECTIONS[section]?.name] ?? [1, 1];
+  const at = (k: number) => knots[Math.min(knots.length - 1, Math.max(0, k))];
+  const out = Float32Array.from({ length: FIGURE.steps }, (_, i) => {
+    const x = (i / (FIGURE.steps - 1)) * (knots.length - 1);
+    const k = Math.floor(x);
+    const f = x - k;
+    const [p, q, r, t] = [at(k - 1), at(k), at(k + 1), at(k + 2)];
+    return q + 0.5 * f * (r - p + f * (2 * p - 5 * q + 4 * r - t + f * (3 * (q - r) + t - p)));
   });
-  own.set(species.id, out);
+  figures.set(section, out);
   return out;
 }
 
-/** How wide a singer's glass is at a height, 0 above its crown. */
-export function girthAt(archive: Archive, species: Species, y: number): number {
+/** How wide a singer's glass is at a height, 0 above its rim. */
+export function girthAt(species: Species, y: number): number {
   const t = y / singerHeight(species);
   if (t > 1) return 0;
-  const at = Math.max(0, Math.round(t * (FIGURE.steps - 1)));
-  return FIGURE.girth(heardOf(species)) * figureOf(archive, species)[at];
+  const at = Math.max(0, t * (FIGURE.steps - 1));
+  const shape = figureOf(sectionOf(species));
+  const k = Math.min(FIGURE.steps - 2, Math.floor(at));
+  return FIGURE.girth(heardOf(species)) * (shape[k] + (shape[k + 1] - shape[k]) * (at - k));
 }
 
 export function layoutChoir(ctx: LayoutContext): Layout {
@@ -777,22 +772,21 @@ export function layoutChoir(ctx: LayoutContext): Layout {
       continue;
     }
     // Each voice circles its singer at the height of the hour it was heard.
-    const full = FIGURE.girth(heardOf(seat.species));
     const hours = (archive.minute[i] / 60 - FIGURE.dawn + 24) % 24;
     const t = Math.min(0.985, (hours + rnd() * 0.5) / 24);
-    const shape = figureOf(archive, seat.species)[Math.round(t * (FIGURE.steps - 1))];
     const a = seen[archive.sp[i]]++ * 2.39996 + rnd() * 0.5;
     // Out in the open air, most of them near the glass and a few well away from it.
     const gap = 0.3 + 1.3 * rnd() ** 2;
     const y = Math.max(0.1, t * singerHeight(seat.species));
+    const glass = girthAt(seat.species, y);
     // Round its own singer, and clear of the glass of the next ones at that height.
     let room = Infinity;
     for (const near of around.get(seat) ?? []) {
-      const glass = girthAt(archive, near.species, y);
-      if (glass > 0)
-        room = Math.min(room, Math.hypot(near.x - seat.x, near.z - seat.z) - glass - 0.22);
+      const theirs = girthAt(near.species, y);
+      if (theirs > 0)
+        room = Math.min(room, Math.hypot(near.x - seat.x, near.z - seat.z) - theirs - 0.22);
     }
-    const r = Math.max(full * shape + 0.08, Math.min(full * shape + gap, room));
+    const r = Math.max(glass + 0.08, Math.min(glass + gap, room));
     put(out, i, seat.x + Math.cos(a) * r, y, seat.z + Math.sin(a) * r);
     out.size[i] = 0.42;
     const way = seat.section % 2 ? 1 : -1;

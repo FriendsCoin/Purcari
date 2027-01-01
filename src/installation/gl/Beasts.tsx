@@ -12,7 +12,6 @@ import {
   HalfFloatType,
   MathUtils,
   Mesh,
-  SphereGeometry,
   Vector3,
   WebGLRenderTarget,
   type PerspectiveCamera,
@@ -24,6 +23,7 @@ import {
   bankAt,
   bearing,
   herdOf,
+  isleAt,
   lowered,
   roams,
   seated,
@@ -39,7 +39,7 @@ import { ease, poseBeast, stand, type BeastPose } from '../study/poses';
 import { buildRig, clayFor, type Rig } from '../study/rig';
 import { spareOf } from '../study/sculpt';
 import { LAKE_MOON, moonlight, type World } from '../world';
-import { buildBank, soil, type Sight } from './bank';
+import { buildBank, buildIsles, type Sight } from './bank';
 import { built } from './built';
 import type { Flight } from './Director';
 import type { FieldControls } from './ParticleField';
@@ -83,28 +83,6 @@ function sightOf(width: number, height: number): Sight {
   const shift = upright(width, height) ? [0] : ACTS[0].shift;
   const all = (2 * Math.tan(MathUtils.degToRad(fov) / 2) * width) / height;
   return [(0.5 + shift[0]) * all + 0.14, (0.5 - shift[0]) * all + 0.14];
-}
-
-/** A low bed of mud under those who sit among the reeds. */
-function mud(night: Night, members: Sitter[]): Group {
-  const beds = new Group();
-  const g = new SphereGeometry(1, 48, 24);
-  const p = g.getAttribute('position');
-  for (let i = 0; i < p.count; i += 1) {
-    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
-    const k = 1 + 0.12 * Math.sin(x * 4 + z * 3) + 0.05 * Math.sin(x * 9 - z * 7 + 1);
-    p.setXYZ(i, x * k, y * (1 + 0.12 * Math.sin(x * 6 + z * 4)), z * k);
-  }
-  g.computeVertexNormals();
-  const material = soil(night);
-  for (const { at, size } of members) {
-    const bed = new Mesh(g, material);
-    bed.position.set(at.x, -0.04, at.z);
-    bed.scale.set(0.7 * size, 0.13, 0.42 * size);
-    bed.rotation.y = -at.turn;
-    beds.add(bed);
-  }
-  return beds;
 }
 
 export function Beasts({
@@ -159,7 +137,8 @@ export function Beasts({
     const apart = (o: Group['children'][number]) => o.layers.set(1);
     floor.root.traverse(apart);
     bank.root.add(floor.root);
-    isles.root.add(mud(isles.night, far));
+    const beds = buildIsles(isles.night, Math.round(finish.blades * 0.8), far);
+    isles.root.add(beds.root);
 
     /** Its shaders are built aside, as those of the scene are, and it is shown after that. */
     const target = new WebGLRenderTarget(8, 8, { type: HalfFloatType, samples: cover ? 4 : 0 });
@@ -222,6 +201,7 @@ export function Beasts({
       bank,
       isles,
       floor,
+      beds,
       made,
       work: making(),
       frames: 0,
@@ -356,6 +336,7 @@ export function Beasts({
       night.uFlame.value.setRGB(1, 0.62, 0.3).multiplyScalar(led ? 2.4 : 1.2);
     }
     night.uShow.value = estate ? world.house.seen : 1;
+    set.beds.grass.material.uniforms.uTall.value = size.height * gl.getPixelRatio();
 
     // ---------------------------------------------------------------- the bodies
     /** Whoever sang last, for as long as anybody would still look that way. */
@@ -385,7 +366,7 @@ export function Beasts({
       m.show.value += (goal - m.show.value) * (1 - Math.exp(-delta * 1.1));
       const clock = calm ? world.time * 0.6 : world.time;
       const walk = roams(place, clock, s.seed);
-      const foot = estate ? bankAt(walk.x, walk.z) + 0.004 : 0.05;
+      const foot = estate ? bankAt(walk.x, walk.z) + 0.004 : isleAt(walk.x, walk.z);
       own.position.set(walk.x, foot, walk.z);
       own.rotation.y = -walk.turn;
       own.updateMatrixWorld();

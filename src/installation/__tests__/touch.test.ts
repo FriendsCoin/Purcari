@@ -23,6 +23,7 @@ import {
   FIGURE,
   PETAL,
   SEASON,
+  SECTIONS,
   choirSeats,
   figureOf,
   girthAt,
@@ -52,6 +53,11 @@ import {
 } from '../layouts';
 import { FIELD, glassField, innerRadius } from '../glassModel';
 import { reliefOf } from '../relief';
+import { ribbonOf } from '../gl/singers';
+import { RECORDINGS, recordingOf } from '../voices';
+import { PAGE, cutPages, pageOf } from '../writing';
+
+jest.mock('../assets/voices-writing.webp', () => 'writing.webp');
 
 const archive = widen(payload as unknown as Payload, landscape as unknown as Landscape);
 const ray = (from: Vector3, to: Vector3): Ray => ({
@@ -166,33 +172,61 @@ describe('touch', () => {
     }
   });
 
-  it('turns each singer by the hours it was heard at', () => {
-    const at = (hour: number) =>
-      Math.round((((hour - FIGURE.dawn + 24) % 24) / 24) * (FIGURE.steps - 1));
-    for (const { species } of choirSeats(archive).seats.values()) {
-      const shape = figureOf(archive, species);
-      expect(Math.min(...shape)).toBeGreaterThanOrEqual(0);
-      expect(Math.max(...shape)).toBeLessThanOrEqual(1);
-      expect(shape[FIGURE.steps - 1]).toBe(0);
-      const hours = new Array<number>(24).fill(0);
-      for (let i = 0; i < archive.count; i += 1)
-        if (archive.sp[i] === species.id && archive.src[i] === 0)
-          hours[Math.floor(archive.minute[i] / 60)] += 1;
-      const heard = hours.reduce((a, b) => a + b, 0);
-      expect(heard).toBe(heardOf(species));
-      // Where it was silent for hours on end it is no more than a stem.
-      for (let h = 4; h < 24; h += 1) {
-        const near = [-4, -3, -2, -1, 0, 1, 2, 3, 4].map(d => hours[(h + d + 24) % 24]);
-        if (heard && near.every(n => n === 0)) expect(shape[at(h)]).toBeLessThan(0.21);
-      }
+  it('blows a glass of its own for each kind of voice', () => {
+    const shapes = SECTIONS.map((_, i) => [...figureOf(i)]);
+    for (const shape of shapes) {
+      expect(shape).toHaveLength(FIGURE.steps);
+      // Never wider than the room it was given, and never a stem.
+      expect(Math.max(...shape)).toBeLessThanOrEqual(1.02);
+      expect(Math.min(...shape)).toBeGreaterThan(0.55);
     }
-    const owl = archive.species.find(s => s.ru.includes('плюшка'));
-    const finch = archive.species[0];
-    if (!owl) throw new Error('no scops owl');
-    const [night, day] = [at(23), at(12)];
-    expect(figureOf(archive, owl)[night]).toBeGreaterThan(0.6);
-    expect(figureOf(archive, owl)[day]).toBeLessThan(0.21);
-    expect(figureOf(archive, finch)[day]).toBeGreaterThan(figureOf(archive, finch)[night]);
+    expect(new Set(shapes.map(s => s.map(v => v.toFixed(2)).join())).size).toBe(SECTIONS.length);
+    for (const { species } of choirSeats(archive).seats.values()) {
+      const tall = singerHeight(species);
+      expect(girthAt(species, tall * 0.5)).toBeGreaterThan(0.2);
+      expect(girthAt(species, tall + 0.01)).toBe(0);
+    }
+  });
+
+  it('has a page of writing for every voice that could be had, and none for the rest', () => {
+    const birds = archive.species.filter(s => heardOf(s) > 0);
+    for (const s of birds) expect(pageOf(s.sci) >= 0).toBe(recordingOf(s.sci) !== null);
+    const pages = birds.map(s => pageOf(s.sci)).filter(p => p >= 0);
+    expect(new Set(pages).size).toBe(pages.length);
+    expect(Math.max(...pages)).toBeLessThan(RECORDINGS.length);
+  });
+
+  it('cuts the sheet into the pages it was made of', () => {
+    const { wide, tall, across } = PAGE;
+    const many = across + 2;
+    const width = wide * across;
+    const sheet = new Uint8ClampedArray(width * tall * 2 * 4);
+    const ink = (page: number, x: number, y: number) => (page * 17 + x * 3 + y * 5) % 251;
+    for (let page = 0; page < many; page += 1)
+      for (let y = 0; y < tall; y += 1)
+        for (let x = 0; x < wide; x += 1) {
+          const top = Math.floor(page / across) * tall + y;
+          sheet[(top * width + (page % across) * wide + x) * 4] = ink(page, x, y);
+        }
+    const pages = cutPages(sheet, width, many);
+    expect(pages).toHaveLength(wide * tall * many);
+    for (const [page, x, y] of [
+      [0, 0, 0],
+      [3, 200, 95],
+      [9, 255, 41],
+    ])
+      expect(pages[(page * tall + y) * wide + x]).toBe(ink(page, x, y));
+  });
+
+  it('winds the voice up the glass and leaves the rim and the foot clear', () => {
+    for (const s of archive.species.filter(x => heardOf(x) > 0)) {
+      const tall = singerHeight(s);
+      const [foot, line, turns] = ribbonOf(tall, heardOf(s));
+      expect(foot).toBeGreaterThan(0);
+      expect(line).toBeGreaterThan(0.2);
+      // A ribbon that climbs ends a line above where its last turn began.
+      expect(foot + line * (turns ? turns + 1 : 1)).toBeLessThan(tall);
+    }
   });
 
   it('knows which way the wall of a glass faces, without facets', () => {
@@ -286,9 +320,7 @@ describe('choir', () => {
         const d = Math.hypot(a.x - b.x, a.z - b.z);
         const top = Math.min(singerHeight(a.species), singerHeight(b.species));
         for (let y = 0; d < 4 && y <= top; y += 0.1)
-          expect(
-            d - girthAt(archive, a.species, y) - girthAt(archive, b.species, y)
-          ).toBeGreaterThan(0.5);
+          expect(d - girthAt(a.species, y) - girthAt(b.species, y)).toBeGreaterThan(0.5);
       })
     );
   });
@@ -307,10 +339,10 @@ describe('choir', () => {
       const y = position[i * 3 + 1];
       expect(y).toBeLessThan(tall);
       // Its whole round is in the open: outside its own glass, and outside everyone else's.
-      expect(r).toBeGreaterThan(girthAt(archive, seat.species, y));
+      expect(r).toBeGreaterThan(girthAt(seat.species, y));
       expect(r).toBeLessThan(3.3);
       for (const near of seats.values()) {
-        const glass = near === seat ? 0 : girthAt(archive, near.species, y);
+        const glass = near === seat ? 0 : girthAt(near.species, y);
         if (glass > 0)
           expect(Math.hypot(near.x - seat.x, near.z - seat.z) - r).toBeGreaterThan(glass);
       }

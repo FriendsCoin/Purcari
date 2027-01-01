@@ -104,14 +104,18 @@ const PLANTS_FRAGMENT = /* glsl */ `
 
 const FACADE_VERTEX = /* glsl */ `
   attribute float aRoom;
-  varying vec2 vUv;
+  attribute vec3 aFace;
+  centroid varying vec2 vUv;
+  varying vec2 vMiddle;
   varying vec3 vW;
-  varying float vRoom;
+  varying float vRoom, vFacing;
   void main(){
     vUv = uv;
+    vMiddle = uv;
     vRoom = aRoom;
     vec4 w = modelMatrix * vec4(position, 1.0);
     vW = w.xyz;
+    vFacing = dot(normalize(aFace), normalize(cameraPosition - vW));
     gl_Position = projectionMatrix * viewMatrix * w;
   }`;
 
@@ -121,12 +125,20 @@ const FACADE_FRAGMENT = /* glsl */ `
   uniform float uTime, uSwitch;
   ${HAZE}
   ${LANTERN}
-  varying vec2 vUv;
+  // Where a pixel is only grazed by a wall, its middle lies outside that wall's picture.
+  centroid varying vec2 vUv;
+  varying vec2 vMiddle;
   varying vec3 vW;
-  varying float vRoom;
+  varying float vRoom, vFacing;
   void main(){
-    vec3 cool = texture2D(uSky, vUv).rgb;
-    vec3 warm = texture2D(uLamps, vUv).rgb;
+    // A roof seen along its own plane has no depth to speak of and comes through the wall
+    // in front as a dashed line.
+    if (vFacing < 0.012) discard;
+    // And a ledge seen along its top must not be averaged with its neighbours in the picture.
+    float keep = min(1.0, 2.0 * vFacing);
+    vec2 gx = dFdx(vMiddle) * keep, gy = dFdy(vMiddle) * keep;
+    vec3 cool = textureGrad(uSky, vUv, gx, gy).rgb;
+    vec3 warm = textureGrad(uLamps, vUv, gx, gy).rgb;
     vec3 c = cool * (uDay + lantern(vW)) + warm * uWarm;
     if (vRoom > 0.002) {
       // Rooms light one after another, and someone walks past a window now and then.
