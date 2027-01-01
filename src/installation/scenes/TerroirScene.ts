@@ -523,8 +523,8 @@ export class TerroirScene extends ChapterBase {
   /**
    * The station's own twenty-four hours, engraved on the ground around it.
    *
-   * Every post gets its own rhythm rather than the survey's: ct47 at the ponds
-   * spikes through the night, the plateau recorders do not.
+   * Every post gets its own rhythm rather than the survey's: a third of what
+   * ct48 heard is of the night, and a tenth of what the others did.
    */
   private buildPostDial(): void {
     const position: number[] = [];
@@ -1525,7 +1525,7 @@ export class TerroirScene extends ChapterBase {
     const list = this.postList[index];
     const elevation = Math.round(elevationAtLonLat(station.lon, station.lat));
     const peak = station.hourly.indexOf(Math.max(...station.hourly));
-    const night = station.hourly.reduce((sum, n, h) => (h >= 21 || h < 5 ? sum + n : sum), 0);
+    const night = station.hourly.reduce((sum, n, h) => (h >= 21 || h < 6 ? sum + n : sum), 0);
 
     return {
       eyebrow: `Poste d’écoute ${station.code.toUpperCase()} · ${elevation} m`,
@@ -1703,7 +1703,7 @@ void main(){
 
   // Night hours violet, day hours gold: the same reading as Chapter II, so a
   // visitor who has seen the crown recognises this ground.
-  float night = step(21.0, vHour) + (1.0 - step(5.0, vHour));
+  float night = step(20.5, vHour) + (1.0 - step(5.5, vHour));
   vec3 tint = mix(uGold, uDusk * 1.5, clamp(night, 0.0, 1.0));
 
   // The dial unrolls clockwise as the post opens.

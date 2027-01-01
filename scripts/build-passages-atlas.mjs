@@ -43,6 +43,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BEHIND } from './clock.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -135,7 +136,7 @@ const TOGETHER = seconds('2025-06-29 12:00:00');
 
 /** Seconds the pictures of a camera run behind its films, and behind the sun. */
 function behind(camera) {
-  return (camera === 'CT41' ? 4 : 2) * 3600;
+  return camera === 'CT41' ? 2 * BEHIND : BEHIND;
 }
 
 /**

@@ -228,7 +228,7 @@ export function embark(): Boat[] {
   }
 
   // The most faithful choose first, and sit nearest the middle: before them the
-  // scops owl, who has the first boat almost to itself. Large birds go to the
+  // scops owl, who has the first boat to itself. Large birds go to the
   // ends of the branches, where there is sky over them.
   const kinds = new Map<string, number[]>();
   days.forEach((aboard, day) => {

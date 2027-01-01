@@ -70,8 +70,8 @@ interface Afloat {
  * Seventeen days, seventeen boats. Down the river from the house comes the whole
  * survey, a boat to a day, and aboard are all the kinds that were heard on it,
  * on the branches of an old vine that is the mast. The first carries a scops owl
- * and a night heron. The fifth carries sixty-three. The last three have a hare,
- * a fox and a hare.
+ * and nobody else. The sixth carries sixty-three. The last three have a hare, a
+ * fox and a hare.
  *
  * It looks as if the birds were leaving, and that is what the lanterns are for.
  * There are five over every side, one to a recorder, as bright as what it heard
@@ -125,7 +125,7 @@ export class FluxScene extends ChapterBase {
   private called = false;
   private darkened = false;
 
-  private hour = 22;
+  private hour = 23;
   private narrow = 0;
   private foot = -0.24;
   private eye = 5;
@@ -865,18 +865,19 @@ const HULL = (() => {
 
 /** What a day has to say for itself, where it has something. */
 const REMARKS: Record<number, string> = {
-  0: 'La première nuit : un petit-duc et un bihoreau.',
+  0: 'La première voix, à 23 h 04 : un petit-duc.',
   1: 'Le premier jour entier.',
-  4: 'La barque la plus pleine : 63 espèces.',
-  7: 'À 22 h 09, AU-05 entend sa dernière voix. Vingt espèces de ce jour n’étaient connues que de lui.',
-  8: 'AU-05 s’est tu : une lanterne de moins.',
-  9: 'À 9 h 08, ct47 se tait à son tour.',
+  4: 'Le jour le plus sonore : 347 voix.',
+  5: 'La barque la plus pleine : 63 espèces.',
+  7: 'Vingt espèces de ce jour n’ont été entendues que par AU-05.',
+  8: 'Neuf minutes après minuit, AU-05 entend sa dernière voix.',
+  9: 'Une lanterne de moins. À 11 h 08, ct47 se tait à son tour.',
   10: 'Deux lanternes de moins, et pourtant AU-03 entend 29 espèces : dix de plus que le premier jour entier.',
-  12: 'À 7 h 07, AU-03 se tait.',
-  13: 'Un seul micro écoute encore. Six voix, toutes la nuit.',
-  14: 'Plus de voix : un lièvre, pris en photo à 3 h 04.',
-  15: 'Plus de voix : un renard, pris en photo à 18 h 10.',
-  16: 'Un dernier lièvre, pris en photo à 3 h 32. Puis les cinq lanternes sont éteintes.',
+  12: 'À 9 h 07, AU-03 se tait.',
+  13: 'Un seul micro écoute encore. Huit voix, toutes avant le lever du soleil.',
+  14: 'Plus de voix : un lièvre, pris en photo à 5 h 04.',
+  15: 'Plus de voix : un renard, pris en photo à 20 h 10.',
+  16: 'Un dernier lièvre, pris en photo à 5 h 32. Puis les cinq lanternes sont éteintes.',
 };
 
 /** What we would not know without some of the recorders. */

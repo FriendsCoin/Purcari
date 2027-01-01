@@ -60,7 +60,7 @@ const MOTES = 64;
 
 const WAVES = 6;
 
-/** The first bird a visitor meets: gold, at sunrise, with a song to remember. */
+/** The first bird a visitor meets: gold, beside the risen sun, with a song to remember. */
 const OPENING = 'Oriolus oriolus';
 
 /** They hoot with the head down, and an owl with its face to the sky is a post. */

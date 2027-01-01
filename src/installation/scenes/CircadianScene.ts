@@ -32,10 +32,12 @@ import { Creature } from './creature';
  * animals. The readout says how many of the hour's voices were its own.
  */
 const WATCH = [
+  'Coucou gris',
+  'Héron cendré',
   'Blongios nain',
+  "Grand-duc d'Europe",
   'Bihoreau gris',
   'Chouette hulotte',
-  "Engoulevent d'Europe",
   'Faisan de Colchide',
   "Loriot d'Europe",
   'Tourterelle des bois',
@@ -51,11 +53,9 @@ const WATCH = [
   'Tourterelle turque',
   'Pouillot véloce',
   'Pigeon ramier',
-  'Huppe fasciée',
+  "Engoulevent d'Europe",
   'Petit-duc scops',
   "Chevêche d'Athéna",
-  'Coucou gris',
-  'Héron cendré',
 ];
 
 /** These swim. A post is no place for them. */
@@ -118,9 +118,9 @@ interface Leaving {
  * recorded. When an hour faces the visitor its birds take off.
  *
  * The sky is the hour's own, and it turns with the ring. That is the chapter's
- * whole argument, and it can be seen: the tallest posts of the twenty-four stand
- * at 04:00 and 05:00, where the wire is still violet and the sun is not up. A
- * quarter of the record is sung in the dark before dawn; four percent after dusk.
+ * whole argument, and it can be seen: three in the morning is the lowest post of
+ * the twenty-four, the sun comes up at 05:49, and 06:00 and 07:00 are the two
+ * tallest. A third of the record is sung in the four hours after sunrise.
  *
  * Turn the ring and the day turns. Touch a bird and it comes round; touch the
  * one in front, and another voice of the same hour takes its post.
@@ -628,8 +628,9 @@ function remark(hour: number): string | undefined {
   if (hour === peakHour) return 'C’est l’heure la plus sonore';
   if (hour === QUIETEST) return 'C’est l’heure la plus calme';
   if (hour === LULL) return 'C’est le creux de la journée';
-  if (hour === 4) return `Déjà ${speciesIn(hour)} espèces chantent`;
-  if (hour === 19) return 'En une heure, presque trois fois moins de voix';
+  if (hour === 5) return `Déjà ${speciesIn(hour)} espèces chantent`;
+  if (hour === 6) return 'En une heure, les voix ont plus que doublé';
+  if (hour === 21) return 'En une heure, presque trois fois moins de voix';
   return undefined;
 }
 

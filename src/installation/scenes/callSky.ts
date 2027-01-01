@@ -13,8 +13,8 @@ import { clamp } from './ChapterBase';
 /**
  * The sky of the call: a day laid out all the way round the visitor.
  *
- * Bearing is the hour. It is not a clock face, though — half the birds of an
- * estate sing between four and eight in the morning, and a true clock would
+ * Bearing is the hour. It is not a clock face, though — two birds in three of an
+ * estate sing mostly between sunrise and early afternoon, and a true clock would
  * pile them on one another and leave the rest of the horizon empty. So the day
  * is stretched where there is more to hear, and the colour of the sky, which is
  * laid through the same mapping, is what tells the hour.

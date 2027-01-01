@@ -9,14 +9,14 @@
  *
  *   node scripts/build-installation-atlas.mjs
  *
- * Timestamps are used as written, and as written they run two hours behind
- * Moldovan time: see *Timestamps* in `docs/INSTALLATION.md`. The camera traps of
- * `build-passages-atlas.mjs` are already on the right clock; these are not yet.
+ * The export runs two hours behind Moldovan time. Every hour and every date in
+ * this atlas is moved onto it first: see `clock.mjs`.
  */
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { moldovan } from './clock.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -24,8 +24,13 @@ const SOURCE = resolve(ROOT, 'data.geojson');
 const TARGET = resolve(ROOT, 'src/installation/data/atlas.json');
 
 /** Night runs 21:00 -> 05:00 local. */
+/**
+ * From nine in the evening to six. The recorders listen for the first ten
+ * minutes of an hour, so for every voice this is the sun's own night: 05:09 is
+ * before sunrise on all of these days, and 20:09 before sunset.
+ */
 const NIGHT_START = 21;
-const NIGHT_END = 5;
+const NIGHT_END = 6;
 
 /**
  * Ecological guilds, matched against the French vernacular names in the export.
@@ -96,7 +101,11 @@ const SAME = {
 };
 
 const raw = JSON.parse(readFileSync(SOURCE, 'utf8'));
-const items = (raw.items ?? []).map(item => ({ ...item, title: SAME[item.title] ?? item.title }));
+const items = (raw.items ?? []).map(item => ({
+  ...item,
+  title: SAME[item.title] ?? item.title,
+  startdate: moldovan(item.startdate),
+}));
 if (items.length === 0) throw new Error(`No items found in ${SOURCE}`);
 
 // ---------------------------------------------------------------- stations --

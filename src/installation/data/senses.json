@@ -8,805 +8,805 @@
    "voices": 70,
    "sure": 0.962,
    "day": "2025-08-12",
-   "minute": 121,
+   "minute": 241,
    "post": "ct48"
   },
   "Coucou gris": {
    "voices": 37,
    "sure": 0.957,
    "day": "2025-08-06",
-   "minute": 185,
+   "minute": 305,
    "post": "AU-03"
   },
   "Cygne chanteur": {
    "voices": 21,
    "sure": 0.868,
    "day": "2025-08-07",
-   "minute": 182,
+   "minute": 302,
    "post": "AU-05"
   },
   "Nyctale de Tengmalm": {
    "voices": 2,
    "sure": 0.845,
    "day": "2025-08-13",
-   "minute": 182,
+   "minute": 302,
    "post": "ct48"
   },
   "Corbeau freux": {
    "voices": 7,
    "sure": 0.945,
    "day": "2025-08-09",
-   "minute": 969,
+   "minute": 1089,
    "post": "AU-03"
   },
   "Effraie des clochers": {
    "voices": 14,
    "sure": 0.742,
    "day": "2025-08-12",
-   "minute": 1262,
+   "minute": 1382,
    "post": "ct48"
   },
   "Buse variable": {
    "voices": 29,
    "sure": 0.997,
    "day": "2025-08-08",
-   "minute": 488,
+   "minute": 608,
    "post": "ct48"
   },
   "Hirondelle rustique": {
    "voices": 194,
    "sure": 0.994,
    "day": "2025-08-02",
-   "minute": 365,
+   "minute": 485,
    "post": "AU-03"
   },
   "Linotte mélodieuse": {
    "voices": 52,
    "sure": 0.968,
    "day": "2025-08-06",
-   "minute": 300,
+   "minute": 420,
    "post": "ct48"
   },
   "Foulque macroule": {
    "voices": 3,
    "sure": 0.64,
    "day": "2025-08-04",
-   "minute": 901,
+   "minute": 1021,
    "post": "ct48"
   },
   "Guêpier d'Europe": {
    "voices": 147,
    "sure": 0.999,
    "day": "2025-08-05",
-   "minute": 545,
+   "minute": 665,
    "post": "AU-05"
   },
   "Pic syriaque": {
    "voices": 55,
    "sure": 0.991,
    "day": "2025-08-01",
-   "minute": 968,
+   "minute": 1088,
    "post": "ct47"
   },
   "Fauvette babillarde": {
    "voices": 10,
    "sure": 0.833,
    "day": "2025-08-07",
-   "minute": 480,
+   "minute": 600,
    "post": "AU-05"
   },
   "Verdier d'Europe": {
    "voices": 255,
    "sure": 0.997,
    "day": "2025-08-06",
-   "minute": 368,
+   "minute": 488,
    "post": "AU-03"
   },
   "Rossignol progné": {
    "voices": 22,
    "sure": 0.965,
    "day": "2025-08-09",
-   "minute": 600,
+   "minute": 720,
    "post": "AU-03"
   },
   "Courlis cendré": {
    "voices": 3,
    "sure": 0.784,
    "day": "2025-08-12",
-   "minute": 368,
+   "minute": 488,
    "post": "AU-03"
   },
   "Caille des blés": {
    "voices": 8,
    "sure": 0.887,
    "day": "2025-08-06",
-   "minute": 482,
+   "minute": 602,
    "post": "AU-03"
   },
   "Pic épeiche": {
    "voices": 40,
    "sure": 0.984,
    "day": "2025-08-06",
-   "minute": 662,
+   "minute": 782,
    "post": "ct47"
   },
   "Chardonneret élégant": {
    "voices": 178,
    "sure": 0.996,
    "day": "2025-08-04",
-   "minute": 780,
+   "minute": 900,
    "post": "ct47"
   },
   "Tourterelle turque": {
    "voices": 241,
    "sure": 0.998,
    "day": "2025-08-06",
-   "minute": 967,
+   "minute": 1087,
    "post": "ct47"
   },
   "Pigeon ramier": {
    "voices": 73,
    "sure": 0.948,
    "day": "2025-08-01",
-   "minute": 242,
+   "minute": 362,
    "post": "AU-03"
   },
   "Alouette hausse-col": {
    "voices": 4,
    "sure": 0.7,
    "day": "2025-08-09",
-   "minute": 549,
+   "minute": 669,
    "post": "ct48"
   },
   "Bergeronnette printanière": {
    "voices": 23,
    "sure": 0.966,
    "day": "2025-08-10",
-   "minute": 422,
+   "minute": 542,
    "post": "ct48"
   },
   "Loriot d'Europe": {
    "voices": 103,
    "sure": 0.995,
    "day": "2025-08-01",
-   "minute": 307,
+   "minute": 427,
    "post": "ct47"
   },
   "Engoulevent d'Europe": {
    "voices": 71,
    "sure": 0.999,
    "day": "2025-08-09",
-   "minute": 180,
+   "minute": 300,
    "post": "AU-03"
   },
   "Héron cendré": {
    "voices": 6,
    "sure": 0.987,
    "day": "2025-08-11",
-   "minute": 1260,
+   "minute": 1380,
    "post": "ct48"
   },
   "Chevêche d'Athéna": {
    "voices": 21,
    "sure": 0.998,
    "day": "2025-08-08",
-   "minute": 183,
+   "minute": 303,
    "post": "ct47"
   },
   "Huppe fasciée": {
    "voices": 9,
    "sure": 0.911,
-   "day": "2025-08-08",
-   "minute": 1324,
+   "day": "2025-08-09",
+   "minute": 4,
    "post": "ct48"
   },
   "Petit-duc scops": {
    "voices": 57,
    "sure": 0.905,
    "day": "2025-08-06",
-   "minute": 1202,
+   "minute": 1322,
    "post": "ct47"
   },
   "Gobemouche noir": {
    "voices": 40,
    "sure": 0.978,
    "day": "2025-08-03",
-   "minute": 843,
+   "minute": 963,
    "post": "AU-05"
   },
   "Orite à longue queue": {
    "voices": 8,
    "sure": 0.773,
    "day": "2025-08-10",
-   "minute": 305,
+   "minute": 425,
    "post": "ct48"
   },
   "Bec-croisé des sapins": {
    "voices": 1,
    "sure": 0.592,
    "day": "2025-08-11",
-   "minute": 541,
+   "minute": 661,
    "post": "AU-03"
   },
   "Pouillot fitis": {
    "voices": 11,
    "sure": 0.875,
    "day": "2025-08-05",
-   "minute": 242,
+   "minute": 362,
    "post": "ct48"
   },
   "Rougequeue à front blanc": {
    "voices": 32,
    "sure": 0.889,
    "day": "2025-08-07",
-   "minute": 666,
+   "minute": 786,
    "post": "AU-03"
   },
   "Pouillot véloce": {
    "voices": 37,
    "sure": 0.921,
    "day": "2025-08-01",
-   "minute": 909,
+   "minute": 1029,
    "post": "AU-05"
   },
   "Râle d'eau": {
    "voices": 1,
    "sure": 0.638,
    "day": "2025-08-11",
-   "minute": 425,
+   "minute": 545,
    "post": "ct48"
   },
   "Chevêchette d'Europe": {
    "voices": 3,
    "sure": 0.691,
    "day": "2025-08-07",
-   "minute": 727,
+   "minute": 847,
    "post": "ct47"
   },
   "Pipit des arbres": {
    "voices": 5,
    "sure": 0.637,
    "day": "2025-08-11",
-   "minute": 363,
+   "minute": 483,
    "post": "AU-03"
   },
   "Fauvette à tête noire": {
    "voices": 2,
    "sure": 0.814,
    "day": "2025-08-05",
-   "minute": 485,
+   "minute": 605,
    "post": "AU-03"
   },
   "Marouette ponctuée": {
    "voices": 7,
    "sure": 0.912,
    "day": "2025-08-05",
-   "minute": 303,
+   "minute": 423,
    "post": "ct48"
   },
   "Bécasseau variable": {
    "voices": 2,
    "sure": 0.799,
    "day": "2025-08-10",
-   "minute": 189,
+   "minute": 309,
    "post": "AU-03"
   },
   "Locustelle luscinioïde": {
    "voices": 4,
    "sure": 0.938,
    "day": "2025-08-05",
-   "minute": 428,
+   "minute": 548,
    "post": "AU-03"
   },
   "Tourterelle des bois": {
    "voices": 54,
    "sure": 0.999,
    "day": "2025-08-10",
-   "minute": 421,
+   "minute": 541,
    "post": "AU-03"
   },
   "Blongios nain": {
    "voices": 33,
    "sure": 0.95,
    "day": "2025-08-08",
-   "minute": 1144,
+   "minute": 1264,
    "post": "AU-03"
   },
   "Grue cendrée": {
    "voices": 8,
    "sure": 0.852,
    "day": "2025-08-05",
-   "minute": 789,
+   "minute": 909,
    "post": "AU-05"
   },
   "Pic mar": {
    "voices": 10,
    "sure": 0.993,
    "day": "2025-08-04",
-   "minute": 429,
+   "minute": 549,
    "post": "ct47"
   },
   "Aigle botté": {
    "voices": 1,
    "sure": 0.969,
    "day": "2025-08-10",
-   "minute": 487,
+   "minute": 607,
    "post": "AU-03"
   },
   "Choucas des tours": {
    "voices": 5,
    "sure": 0.865,
    "day": "2025-08-05",
-   "minute": 425,
+   "minute": 545,
    "post": "ct48"
   },
   "Gobemouche gris": {
    "voices": 80,
    "sure": 0.985,
    "day": "2025-08-02",
-   "minute": 545,
+   "minute": 665,
    "post": "ct47"
   },
   "Pic épeichette": {
    "voices": 5,
    "sure": 0.987,
    "day": "2025-08-06",
-   "minute": 604,
+   "minute": 724,
    "post": "AU-03"
   },
   "Rossignol philomèle": {
    "voices": 7,
    "sure": 0.717,
    "day": "2025-08-09",
-   "minute": 240,
+   "minute": 360,
    "post": "AU-03"
   },
   "Mésange bleue": {
    "voices": 6,
    "sure": 0.813,
    "day": "2025-08-04",
-   "minute": 849,
+   "minute": 969,
    "post": "ct47"
   },
   "Pinson des arbres": {
    "voices": 23,
    "sure": 0.963,
    "day": "2025-08-05",
-   "minute": 248,
+   "minute": 368,
    "post": "AU-05"
   },
   "Mésange charbonnière": {
    "voices": 16,
    "sure": 0.869,
    "day": "2025-08-05",
-   "minute": 483,
+   "minute": 603,
    "post": "ct48"
   },
   "Geai des chênes": {
    "voices": 2,
    "sure": 0.831,
    "day": "2025-08-07",
-   "minute": 241,
+   "minute": 361,
    "post": "AU-05"
   },
   "Faisan de Colchide": {
    "voices": 35,
    "sure": 0.999,
    "day": "2025-08-08",
-   "minute": 367,
+   "minute": 487,
    "post": "AU-03"
   },
   "Grand Corbeau": {
    "voices": 16,
    "sure": 0.991,
    "day": "2025-08-08",
-   "minute": 420,
+   "minute": 540,
    "post": "AU-03"
   },
   "Gros-bec casse-noyaux": {
    "voices": 21,
    "sure": 0.997,
    "day": "2025-08-06",
-   "minute": 304,
+   "minute": 424,
    "post": "AU-05"
   },
   "Locustelle tachetée": {
    "voices": 1,
    "sure": 0.594,
    "day": "2025-08-09",
-   "minute": 549,
+   "minute": 669,
    "post": "ct48"
   },
   "Hirondelle de fenêtre": {
    "voices": 186,
    "sure": 0.996,
    "day": "2025-08-05",
-   "minute": 783,
+   "minute": 903,
    "post": "AU-05"
   },
   "Grèbe castagneux": {
    "voices": 1,
    "sure": 0.514,
    "day": "2025-08-09",
-   "minute": 544,
+   "minute": 664,
    "post": "AU-03"
   },
   "Sizerin flammé": {
    "voices": 14,
    "sure": 0.89,
    "day": "2025-08-08",
-   "minute": 606,
+   "minute": 726,
    "post": "AU-03"
   },
   "Bihoreau gris": {
    "voices": 40,
    "sure": 0.991,
    "day": "2025-08-08",
-   "minute": 3,
+   "minute": 123,
    "post": "ct47"
   },
   "Grive musicienne": {
    "voices": 10,
    "sure": 0.937,
    "day": "2025-08-03",
-   "minute": 189,
+   "minute": 309,
    "post": "ct48"
   },
   "Chevalier cul-blanc": {
    "voices": 14,
    "sure": 0.966,
    "day": "2025-08-02",
-   "minute": 360,
+   "minute": 480,
    "post": "ct47"
   },
   "Merle noir": {
    "voices": 29,
    "sure": 0.974,
    "day": "2025-08-07",
-   "minute": 1084,
+   "minute": 1204,
    "post": "AU-05"
   },
   "Butor étoilé": {
    "voices": 9,
    "sure": 0.958,
    "day": "2025-08-04",
-   "minute": 124,
+   "minute": 244,
    "post": "ct47"
   },
   "Roselin cramoisi": {
    "voices": 3,
    "sure": 0.559,
    "day": "2025-08-07",
-   "minute": 427,
+   "minute": 547,
    "post": "AU-05"
   },
   "Bécasse des bois": {
    "voices": 1,
    "sure": 0.539,
    "day": "2025-08-08",
-   "minute": 900,
+   "minute": 1020,
    "post": "AU-03"
   },
   "Bergeronnette grise": {
    "voices": 2,
    "sure": 0.714,
    "day": "2025-08-08",
-   "minute": 668,
+   "minute": 788,
    "post": "ct47"
   },
   "Hibou moyen-duc": {
    "voices": 3,
    "sure": 0.673,
    "day": "2025-08-03",
-   "minute": 422,
+   "minute": 542,
    "post": "ct47"
   },
   "Oie cendrée": {
    "voices": 2,
    "sure": 0.752,
    "day": "2025-08-08",
-   "minute": 420,
+   "minute": 540,
    "post": "ct47"
   },
   "Marouette poussin": {
    "voices": 8,
    "sure": 0.924,
    "day": "2025-08-07",
-   "minute": 422,
+   "minute": 542,
    "post": "ct47"
   },
   "Pluvier doré": {
    "voices": 1,
    "sure": 0.733,
    "day": "2025-08-08",
-   "minute": 309,
+   "minute": 429,
    "post": "AU-03"
   },
   "Courlis corlieu": {
    "voices": 7,
    "sure": 0.887,
    "day": "2025-08-05",
-   "minute": 721,
+   "minute": 841,
    "post": "ct47"
   },
   "Accenteur mouchet": {
    "voices": 1,
    "sure": 0.533,
    "day": "2025-08-07",
-   "minute": 1028,
+   "minute": 1148,
    "post": "ct47"
   },
   "Gobemouche à collier": {
    "voices": 4,
    "sure": 0.97,
    "day": "2025-08-06",
-   "minute": 369,
+   "minute": 489,
    "post": "AU-03"
   },
   "Grive litorne": {
    "voices": 6,
    "sure": 0.833,
    "day": "2025-08-04",
-   "minute": 786,
+   "minute": 906,
    "post": "AU-05"
   },
   "Hirondelle de rivage": {
    "voices": 4,
    "sure": 0.957,
    "day": "2025-08-07",
-   "minute": 302,
+   "minute": 422,
    "post": "AU-05"
   },
   "Moineau friquet": {
    "voices": 6,
    "sure": 0.921,
    "day": "2025-08-03",
-   "minute": 907,
+   "minute": 1027,
    "post": "AU-05"
   },
   "Bouvreuil pivoine": {
    "voices": 1,
    "sure": 0.589,
    "day": "2025-08-07",
-   "minute": 364,
+   "minute": 484,
    "post": "AU-03"
   },
   "Grive mauvis": {
    "voices": 6,
    "sure": 0.692,
    "day": "2025-08-06",
-   "minute": 360,
+   "minute": 480,
    "post": "AU-05"
   },
   "Grand-duc d'Europe": {
    "voices": 7,
    "sure": 0.71,
    "day": "2025-08-03",
-   "minute": 1086,
+   "minute": 1206,
    "post": "AU-03"
   },
   "Avocette élégante": {
    "voices": 2,
    "sure": 0.61,
    "day": "2025-08-02",
-   "minute": 427,
+   "minute": 547,
    "post": "AU-05"
   },
   "Pie-grièche écorcheur": {
    "voices": 7,
    "sure": 0.812,
    "day": "2025-08-06",
-   "minute": 780,
+   "minute": 900,
    "post": "ct47"
   },
   "Jaseur boréal": {
    "voices": 3,
    "sure": 0.682,
    "day": "2025-08-06",
-   "minute": 368,
+   "minute": 488,
    "post": "AU-03"
   },
   "Bergeronnette citrine": {
    "voices": 3,
    "sure": 0.756,
    "day": "2025-08-06",
-   "minute": 307,
+   "minute": 427,
    "post": "ct48"
   },
   "Sarcelle d'hiver": {
    "voices": 1,
    "sure": 0.608,
    "day": "2025-08-06",
-   "minute": 306,
+   "minute": 426,
    "post": "ct48"
   },
   "Moineau domestique": {
    "voices": 3,
    "sure": 0.773,
    "day": "2025-08-06",
-   "minute": 305,
+   "minute": 425,
    "post": "AU-05"
   },
   "Tarier pâtre": {
    "voices": 1,
    "sure": 0.506,
    "day": "2025-08-06",
-   "minute": 304,
+   "minute": 424,
    "post": "AU-03"
   },
   "Bruant ortolan": {
    "voices": 1,
    "sure": 0.52,
    "day": "2025-08-06",
-   "minute": 66,
+   "minute": 186,
    "post": "ct48"
   },
   "Rougegorge familier": {
    "voices": 3,
    "sure": 0.525,
    "day": "2025-08-01",
-   "minute": 601,
+   "minute": 721,
    "post": "ct47"
   },
   "Gallinule poule-d'eau": {
    "voices": 1,
    "sure": 0.528,
    "day": "2025-08-05",
-   "minute": 608,
+   "minute": 728,
    "post": "AU-05"
   },
   "Laughing Dove": {
    "voices": 2,
    "sure": 0.57,
-   "day": "2025-08-03",
-   "minute": 1322,
+   "day": "2025-08-04",
+   "minute": 2,
    "post": "ct48"
   },
   "Héron pourpré": {
    "voices": 1,
    "sure": 0.628,
-   "day": "2025-08-04",
-   "minute": 1322,
+   "day": "2025-08-05",
+   "minute": 2,
    "post": "ct48"
   },
   "Sterne naine": {
    "voices": 1,
    "sure": 0.59,
    "day": "2025-08-04",
-   "minute": 1081,
+   "minute": 1201,
    "post": "ct48"
   },
   "Pie bavarde": {
    "voices": 2,
    "sure": 0.998,
    "day": "2025-08-01",
-   "minute": 968,
+   "minute": 1088,
    "post": "AU-05"
   },
   "Pinson du Nord": {
    "voices": 1,
    "sure": 0.929,
    "day": "2025-08-04",
-   "minute": 962,
+   "minute": 1082,
    "post": "ct47"
   },
   "Eider à duvet": {
    "voices": 1,
    "sure": 0.666,
    "day": "2025-08-04",
-   "minute": 784,
+   "minute": 904,
    "post": "AU-03"
   },
   "Rémiz penduline": {
    "voices": 2,
    "sure": 0.557,
    "day": "2025-08-01",
-   "minute": 309,
+   "minute": 429,
    "post": "ct47"
   },
   "Macreuse noire": {
    "voices": 1,
    "sure": 0.581,
    "day": "2025-08-04",
-   "minute": 309,
+   "minute": 429,
    "post": "AU-03"
   },
   "Cigogne blanche": {
    "voices": 2,
    "sure": 0.927,
    "day": "2025-08-04",
-   "minute": 181,
+   "minute": 301,
    "post": "AU-05"
   },
   "Pigeon colombin": {
    "voices": 1,
    "sure": 0.576,
    "day": "2025-08-03",
-   "minute": 1088,
+   "minute": 1208,
    "post": "AU-03"
   },
   "Pouillot siffleur": {
    "voices": 2,
    "sure": 0.618,
    "day": "2025-08-03",
-   "minute": 662,
+   "minute": 782,
    "post": "AU-03"
   },
   "Alouette lulu": {
    "voices": 1,
    "sure": 0.647,
    "day": "2025-08-03",
-   "minute": 304,
+   "minute": 424,
    "post": "AU-03"
   },
   "Bruant zizi": {
    "voices": 2,
    "sure": 0.98,
    "day": "2025-08-01",
-   "minute": 248,
+   "minute": 368,
    "post": "AU-05"
   },
   "Garrot à oeil d'or": {
    "voices": 1,
    "sure": 0.502,
    "day": "2025-08-03",
-   "minute": 246,
+   "minute": 366,
    "post": "AU-03"
   },
   "Linotte à bec jaune": {
    "voices": 1,
    "sure": 0.618,
    "day": "2025-08-03",
-   "minute": 242,
+   "minute": 362,
    "post": "ct48"
   },
   "Fauvette épervière": {
    "voices": 1,
    "sure": 0.604,
    "day": "2025-08-02",
-   "minute": 665,
+   "minute": 785,
    "post": "AU-05"
   },
   "Pipit farlouse": {
    "voices": 1,
    "sure": 0.643,
    "day": "2025-08-02",
-   "minute": 425,
+   "minute": 545,
    "post": "ct48"
   },
   "Fauvette grisette": {
    "voices": 1,
    "sure": 0.662,
    "day": "2025-08-02",
-   "minute": 308,
+   "minute": 428,
    "post": "AU-05"
   },
   "Tadorne casarca": {
    "voices": 1,
    "sure": 0.865,
    "day": "2025-08-02",
-   "minute": 126,
+   "minute": 246,
    "post": "AU-05"
   },
   "Pic noir": {
    "voices": 1,
    "sure": 0.683,
    "day": "2025-08-01",
-   "minute": 1027,
+   "minute": 1147,
    "post": "ct48"
   },
   "Perdrix grise": {
    "voices": 1,
    "sure": 0.523,
    "day": "2025-08-01",
-   "minute": 903,
+   "minute": 1023,
    "post": "ct48"
   },
   "Hirondelle de rochers": {
    "voices": 1,
    "sure": 0.554,
    "day": "2025-08-01",
-   "minute": 848,
+   "minute": 968,
    "post": "ct47"
   }
  },

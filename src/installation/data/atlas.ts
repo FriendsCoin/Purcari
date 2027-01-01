@@ -47,7 +47,7 @@ export interface AtlasSpecies {
   stations: number[];
   firstDay: number;
   lastDay: number;
-  /** Share of detections between 21:00 and 05:00 local. */
+  /** Share of detections between 21:00 and 06:00: before sunrise or after sunset. */
   nocturnality: number;
 }
 

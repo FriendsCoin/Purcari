@@ -10,6 +10,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { moldovan } from './clock.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = path => JSON.parse(readFileSync(resolve(ROOT, path), 'utf8'));
@@ -19,7 +20,9 @@ const SAME = { 'Mesange Charbonniere': 'Mésange charbonnière' };
 /** Pictures kept of each animal: enough for a visitor who asks again. */
 const KEPT = 6;
 
-const sounds = read('data.geojson').items.filter(item => item.datatype !== 'camera');
+const sounds = read('data.geojson')
+  .items.filter(item => item.datatype !== 'camera')
+  .map(item => ({ ...item, startdate: moldovan(item.startdate) }));
 const { stations } = read('src/installation/data/atlas.json');
 const codeAt = new Map(stations.map(s => [`${s.lon.toFixed(5)},${s.lat.toFixed(5)}`, s.code]));
 

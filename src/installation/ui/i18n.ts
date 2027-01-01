@@ -55,49 +55,52 @@ const EXACT: Record<string, Pair> = {
     en: 'Without these posts we would know nothing of this day.',
     ru: 'Без этих постов мы ничего не знали бы об этом дне.',
   },
-  'La première nuit : un petit-duc et un bihoreau.': {
-    en: 'The first night: a scops owl and a night heron.',
-    ru: 'Первая ночь: сплюшка и кваква.',
+  'La première voix, à 23 h 04 : un petit-duc.': {
+    en: 'The first voice, at 23:04: a scops owl.',
+    ru: 'Первый голос, в 23:04: сплюшка.',
   },
   'Le premier jour entier.': { en: 'The first whole day.', ru: 'Первый полный день.' },
+  'Le jour le plus sonore : 347 voix.': {
+    en: 'The loudest day: 347 voices.',
+    ru: 'Самый громкий день: 347 голосов.',
+  },
   'La barque la plus pleine : 63 espèces.': {
     en: 'The fullest boat: 63 species.',
     ru: 'Самая полная лодка: 63 вида.',
   },
-  'À 22 h 09, AU-05 entend sa dernière voix. Vingt espèces de ce jour n’étaient connues que de lui.':
-    {
-      en: 'At 22:09 AU-05 hears its last voice. Twenty species of this day were known to it alone.',
-      ru: 'В 22:09 AU-05 слышит последний голос. Двадцать видов этого дня знал только он.',
-    },
-  'AU-05 s’est tu : une lanterne de moins.': {
-    en: 'AU-05 has gone silent: one lantern fewer.',
-    ru: 'AU-05 замолчал: одним фонарём меньше.',
+  'Vingt espèces de ce jour n’ont été entendues que par AU-05.': {
+    en: 'Twenty species of this day were heard by AU-05 alone.',
+    ru: 'Двадцать видов этого дня слышал только AU-05.',
   },
-  'À 9 h 08, ct47 se tait à son tour.': {
-    en: 'At 9:08 ct47 goes silent in its turn.',
-    ru: 'В 9:08 замолкает и ct47.',
+  'Neuf minutes après minuit, AU-05 entend sa dernière voix.': {
+    en: 'At nine minutes past midnight AU-05 hears its last voice.',
+    ru: 'В девять минут первого AU-05 слышит свой последний голос.',
+  },
+  'Une lanterne de moins. À 11 h 08, ct47 se tait à son tour.': {
+    en: 'One lantern fewer. At 11:08 ct47 goes silent in its turn.',
+    ru: 'Одним фонарём меньше. В 11:08 замолкает и ct47.',
   },
   'Deux lanternes de moins, et pourtant AU-03 entend 29 espèces : dix de plus que le premier jour entier.':
     {
       en: 'Two lanterns fewer, and yet AU-03 hears 29 species: ten more than on the first whole day.',
       ru: 'Двух фонарей уже нет, а AU-03 слышит 29 видов — на десять больше, чем в первый полный день.',
     },
-  'À 7 h 07, AU-03 se tait.': { en: 'At 7:07 AU-03 goes silent.', ru: 'В 7:07 замолкает AU-03.' },
-  'Un seul micro écoute encore. Six voix, toutes la nuit.': {
-    en: 'One microphone is still listening. Six voices, all of them at night.',
-    ru: 'Слушает всего один микрофон. Шесть голосов, и все ночью.',
+  'À 9 h 07, AU-03 se tait.': { en: 'At 9:07 AU-03 goes silent.', ru: 'В 9:07 замолкает AU-03.' },
+  'Un seul micro écoute encore. Huit voix, toutes avant le lever du soleil.': {
+    en: 'One microphone is still listening. Eight voices, all of them before sunrise.',
+    ru: 'Слушает всего один микрофон. Восемь голосов, и все до восхода.',
   },
-  'Plus de voix : un lièvre, pris en photo à 3 h 04.': {
-    en: 'No more voices: one hare, photographed at 3:04.',
-    ru: 'Голосов больше нет. Один заяц, снят в 3:04.',
+  'Plus de voix : un lièvre, pris en photo à 5 h 04.': {
+    en: 'No more voices: one hare, photographed at 5:04.',
+    ru: 'Голосов больше нет. Один заяц, снят в 5:04.',
   },
-  'Plus de voix : un renard, pris en photo à 18 h 10.': {
-    en: 'No more voices: one fox, photographed at 18:10.',
-    ru: 'Голосов больше нет. Одна лиса, снята в 18:10.',
+  'Plus de voix : un renard, pris en photo à 20 h 10.': {
+    en: 'No more voices: one fox, photographed at 20:10.',
+    ru: 'Голосов больше нет. Одна лиса, снята в 20:10.',
   },
-  'Un dernier lièvre, pris en photo à 3 h 32. Puis les cinq lanternes sont éteintes.': {
-    en: 'One last hare, photographed at 3:32. Then all five lanterns are out.',
-    ru: 'Последний заяц, снят в 3:32. Дальше все пять фонарей погашены.',
+  'Un dernier lièvre, pris en photo à 5 h 32. Puis les cinq lanternes sont éteintes.': {
+    en: 'One last hare, photographed at 5:32. Then all five lanterns are out.',
+    ru: 'Последний заяц, снят в 5:32. Дальше все пять фонарей погашены.',
   },
   // -- the two horas, of Chapter V ------------------------------------------
   'Le renard': { en: 'The fox', ru: 'Лисица' },
@@ -299,6 +302,10 @@ const EXACT: Record<string, Pair> = {
   'C’est le creux de la journée': {
     en: 'It is the quiet of the day',
     ru: 'Это дневное затишье',
+  },
+  'En une heure, les voix ont plus que doublé': {
+    en: 'More than twice as many voices as an hour ago',
+    ru: 'За час голосов прибавилось больше чем вдвое',
   },
   'En une heure, presque trois fois moins de voix': {
     en: 'Nearly three times fewer voices than an hour ago',
