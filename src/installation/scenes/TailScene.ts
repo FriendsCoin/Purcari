@@ -947,7 +947,9 @@ export class TailScene extends ChapterBase {
           ? 0
           : Math.max(0, Math.sin(ctx.time * 0.8 + i * 2.3) - 0.86) * 2.6;
       creature.update(ctx.time, ctx.delta, reveal);
-      creature.object.position.set(this.spot.x, this.spot.y - place.drop * grown, this.spot.z);
+      // A tail that hangs below the perch would come out through the bottom of a glass.
+      const hangs = Math.min(place.drop * grown, guest.where === 'well' ? 0.02 : Infinity);
+      creature.object.position.set(this.spot.x, this.spot.y - hangs, this.spot.z);
     });
   }
 
@@ -1271,7 +1273,8 @@ export class TailScene extends ChapterBase {
 
     const edge = cellar.stands[0].z + 0.47;
     if (round) {
-      if (this.asked < 1.2 && this.answer === null) return;
+      // Nor from afar, where the three would be written over each other.
+      if (this.distance > 2.5 || (this.asked < 1.2 && this.answer === null)) return;
       // All three or it would be no game. Where two do not fit on a line, the overlay
       // sets the second a step lower.
       const [left, right] = this.narrow > 0.5 ? [0, 1] : [0.33, 0.785];
@@ -1287,7 +1290,7 @@ export class TailScene extends ChapterBase {
       return;
     }
     if (this.playing) {
-      if (this.asked < 1.6) return;
+      if (this.distance > 2.5 || this.asked < 1.6) return;
       // Under each glass how many voices are in it, and over it who is singing: whoever
       // was touched last first, the others where there is room beside that name.
       this.glasses.cups.forEach(({ x, sings }, cup) => {
