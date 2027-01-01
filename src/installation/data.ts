@@ -39,6 +39,11 @@ export interface Landscape {
   roads: GeoShape[];
   places: Place[];
   chateau: Place | null;
+  /** The ground between the vines by kind, outline first and then its holes. */
+  cover?: Array<{
+    kind: 'fields' | 'steppe' | 'wood' | 'water' | 'homes';
+    rings: GeoShape['pts'][];
+  }>;
 }
 
 export type SpeciesKind = 'bird' | 'mammal' | 'domestic';

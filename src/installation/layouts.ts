@@ -11,6 +11,7 @@ import { Color } from 'three';
 import type { Archive, Species } from './data';
 import { ESTATE_SCALE, estateGround } from './estateModel';
 import { lookOf, spread } from './plumage';
+import { redOf } from './red';
 import { reliefOf } from './relief';
 import { GLASS, innerRadius, levelOf } from './glassModel';
 import type { Guide } from './flock';
@@ -380,6 +381,39 @@ export function layoutStations(ctx: LayoutContext): Layout {
   return out;
 }
 
+// ----------------------------------------------------------------------- map
+
+/** A hill of grains on the map: how far it spreads and how high it is for so many records. */
+export const heapOf = (records: number) => {
+  const share = Math.sqrt(records / 1086);
+  return { reach: 1.95 * share, rise: 0.4 + 6.6 * share };
+};
+
+/** Every record where its station stands: photographs in the middle, then voices by hour. */
+export function layoutMap(ctx: LayoutContext): Layout {
+  const { archive: a } = ctx;
+  const out = start(ctx, 0.42);
+  const rnd = mulberry32(400);
+  const own: number[][] = a.stations.map(() => []);
+  for (let i = 0; i < a.count; i += 1) own[a.st[i]].push(i);
+  own.forEach((list, station) => {
+    const { lat, lng } = a.stations[station];
+    const [x, z] = a.projection.project(lat, lng);
+    const { reach, rise } = heapOf(list.length);
+    list
+      .sort((p, q) => a.src[q] - a.src[p] || a.minute[p] - a.minute[q])
+      .forEach((i, k) => {
+        const r = Math.sqrt((k + 0.5) / list.length);
+        const t = k * 2.39996;
+        const [px, pz] = [x + Math.cos(t) * r * reach, z + Math.sin(t) * r * reach];
+        const y = a.projection.groundAt(px, pz) + 0.62 + rise * (1 - r) ** 1.25;
+        put(out, i, px, y + rnd() * 0.05, pz);
+        if (a.src[i] === 1) out.size[i] = 0.55;
+      });
+  });
+  return out;
+}
+
 // ---------------------------------------------------------------------- time
 
 export const DIAL = { inner: 17, outer: 27, audioStep: 0.045, cameraStep: 0.42 };
@@ -480,6 +514,9 @@ export function layoutDial(ctx: LayoutContext): Layout {
 export const SEASON = { inner: 6, outer: 37, hub: 34.7, tilt: 1.36, dish: 3.4, swell: 5 };
 export const seasonRadius = (archive: Archive, day: number) =>
   SEASON.inner + (day / archive.meta.days) * (SEASON.outer - SEASON.inner);
+/** How much nearer the record is seen while the summer has only been poured to `day`, 0–1. */
+export const seasonNearer = (archive: Archive, day: number) =>
+  Math.max(0, 0.11 * (1 - seasonRadius(archive, day) / SEASON.outer));
 const TIP = { c: Math.cos(SEASON.tilt), s: Math.sin(SEASON.tilt) };
 /** The dish itself, before it is tipped: its height at a distance from the axis. */
 export const seasonDish = (r: number) => SEASON.dish * (r / SEASON.outer) ** 2;
@@ -869,6 +906,31 @@ export function layoutTail(ctx: LayoutContext): Layout {
     if (s.doubtful) doubt.toArray(out.color, i * 3);
     // A single record is one grain; make it a visible one, and a bead where it hangs.
     if (s.count < 6) out.size[i] = foot > 0 ? 0.8 : 0.6;
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ red book
+
+/**
+ * The scene belongs to the animals. The records lie far out on the water as they fell, at
+ * the hour they were made, too faint to be taken for the lights that are counted there.
+ */
+export function layoutRed(ctx: LayoutContext): Layout {
+  const { archive } = ctx;
+  const out = start(ctx, 0.3);
+  const own = new Set(redOf(archive).map(e => e.species.id));
+  const rnd = mulberry32(2015);
+  const c = new Color();
+  for (let i = 0; i < archive.count; i += 1) {
+    const a = (archive.minute[i] / 1440) * TAU;
+    const mine = own.has(archive.species[archive.sp[i]].id);
+    const r = 90 + 40 * Math.sqrt(rnd());
+    put(out, i, Math.sin(a) * r, 0.25, -Math.cos(a) * r);
+    out.size[i] = mine ? 0.16 : 0.11;
+    c.fromArray(out.color, i * 3)
+      .multiplyScalar(mine ? 0.34 : 0.2)
+      .toArray(out.color, i * 3);
   }
   return out;
 }

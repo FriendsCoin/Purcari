@@ -7,12 +7,14 @@
  * - `shrink`: the valley is the model. At the scale the model is shown the two
  *   make the same picture, so the stage changes on the first frame, unseen, and
  *   the camera simply backs away until the edge of the world comes into view.
+ * - `inlay`: the living valley draws in toward the château, and where it has been the
+ *   scale model is left lying.
  * - `flood`: a lake rises round the model and the model goes down into it.
  * - `wine`: the camera goes under in the nearest glass and comes up in the pond.
  * - `sky`: any other jump. It looks up until only sky is left and the flock with
  *   it, and comes down somewhere else.
  *
- * `unfurl`, `drain` and `pour` are the first three run backwards.
+ * `unfurl`, `outlay`, `drain` and `pour` are the same ones run backwards.
  */
 
 import { MathUtils, Vector2, Vector3 } from 'three';
@@ -26,6 +28,8 @@ export type Route =
   | 'sky'
   | 'shrink'
   | 'unfurl'
+  | 'inlay'
+  | 'outlay'
   | 'flood'
   | 'drain'
   | 'wine'
@@ -37,6 +41,8 @@ export const SECONDS: Record<Route, number> = {
   sky: 6.8,
   shrink: 7.4,
   unfurl: 7.4,
+  inlay: 7.6,
+  outlay: 7.6,
   flood: 7.8,
   drain: 7.8,
   wine: 7.6,
@@ -48,6 +54,8 @@ export function routeOf(stage: Stage, from: Act | null, to: Act): Route {
   if (stage === to.stage) return stage === 'valley' ? 'round' : 'orbit';
   if (stage === 'valley' && to.stage === 'model') return 'shrink';
   if (stage === 'model' && to.stage === 'valley') return 'unfurl';
+  if (stage === 'valley' && to.stage === 'chart') return 'inlay';
+  if (stage === 'chart' && to.stage === 'valley') return 'outlay';
   if (stage === 'model' && to.stage === 'lake') return 'flood';
   if (stage === 'lake' && to.stage === 'model') return 'drain';
   if (from?.key === 'index' && to.key === 'estate') return 'wine';
@@ -66,20 +74,26 @@ export interface Ground {
   disc: number;
   flood: number;
   sunk: number;
+  chart: number;
   air: number;
 }
 const K = MODEL.scale;
-const VALLEY: Ground = { aloft: 0, disc: ALL, flood: 0, sunk: 0, air: 1 / K };
-const STAND: Ground = { aloft: 1, disc: MODEL.radius, flood: 0, sunk: 0, air: 1 };
-const LAKE: Ground = { aloft: 0, disc: MODEL.radius, flood: 1, sunk: DEEP, air: 1 };
-const BARE: Ground = { aloft: 0, disc: MODEL.radius, flood: 0, sunk: 0, air: 1 };
+const BARE: Ground = { aloft: 0, disc: MODEL.radius, flood: 0, sunk: 0, chart: 0, air: 1 };
+const VALLEY: Ground = { ...BARE, disc: ALL, air: 1 / K };
+const STAND: Ground = { ...BARE, aloft: 1 };
+const LAKE: Ground = { ...BARE, flood: 1, sunk: DEEP };
+const DESK: Ground = { ...BARE, aloft: 1, chart: 1 };
 
-export const groundOf = (stage: Stage): Ground => (stage === 'model' ? STAND : BARE);
+export const groundOf = (stage: Stage): Ground =>
+  stage === 'model' ? STAND : stage === 'chart' ? DESK : BARE;
+/** How far round the château the living valley still reaches while the map takes its place. */
+export const valleyLeft = (w: World) => ALL * (1 - w.chart);
 export const readGround = (w: World): Ground => ({
   aloft: w.aloft,
   disc: w.disc,
   flood: w.flood,
   sunk: w.sunk,
+  chart: w.chart,
   air: w.air,
 });
 
@@ -92,10 +106,23 @@ export function stageFor(w: World, route: Route, t: number, was: Ground, to: Sta
     w.disc = lerp(a.disc, b.disc, at.disc);
     w.flood = lerp(a.flood, b.flood, at.flood);
     w.sunk = lerp(a.sunk, b.sunk, at.sunk);
+    w.chart = lerp(a.chart, b.chart, at.chart);
     // Sizes shrink by ratio, not by difference.
     w.air = Math.exp(lerp(Math.log(a.air), Math.log(b.air), at.air));
   };
-  const all = (v: number): Ground => ({ aloft: v, disc: v, flood: v, sunk: v, air: v });
+  const all = (v: number): Ground => ({ aloft: v, disc: v, flood: v, sunk: v, chart: v, air: v });
+  if (route === 'inlay' || route === 'outlay') {
+    // The valley is there for as long as any of it is, whichever way this goes.
+    const over = route === 'inlay' ? t >= 1 : t <= 0;
+    w.stage = over ? 'chart' : 'valley';
+    const [far, near] = route === 'inlay' ? [0.02, 0.86] : [0.12, 0.98];
+    mix(was, groundOf(to), {
+      ...all(t),
+      aloft: route === 'inlay' ? smoothstep(t, 0.18, 0.82) : smoothstep(t, 0.2, 0.84),
+      chart: smootherstep(t, far, near),
+    });
+    return;
+  }
   if (route === 'shrink') {
     w.stage = 'model';
     mix(was, STAND, {
@@ -103,6 +130,7 @@ export function stageFor(w: World, route: Route, t: number, was: Ground, to: Sta
       disc: smootherstep(t, 0.08, 0.66),
       flood: 1,
       sunk: 1,
+      chart: 1,
       air: smoothstep(t, 0, 0.7),
     });
   } else if (route === 'unfurl') {
@@ -112,6 +140,7 @@ export function stageFor(w: World, route: Route, t: number, was: Ground, to: Sta
       disc: smootherstep(t, 0.34, 0.92),
       flood: smoothstep(t, 0, 0.3),
       sunk: smoothstep(t, 0, 0.3),
+      chart: 1,
       air: smoothstep(t, 0.3, 1),
     });
   } else if (route === 'flood' && t < 0.5) {
@@ -122,6 +151,7 @@ export function stageFor(w: World, route: Route, t: number, was: Ground, to: Sta
       disc: smootherstep(t, 0, 0.36),
       flood: smoothstep(t, 0.01, 0.26),
       sunk: smootherstep(t, 0.14, 0.5),
+      chart: 1,
       air: smoothstep(t, 0, 0.36),
     });
   } else if (route === 'drain' && t >= 0.5) {
@@ -131,6 +161,7 @@ export function stageFor(w: World, route: Route, t: number, was: Ground, to: Sta
       disc: 1,
       flood: smoothstep(t, 0.74, 0.99),
       sunk: smootherstep(t, 0.5, 0.9),
+      chart: 1,
       air: 1,
     });
   } else {
@@ -331,6 +362,7 @@ export function fly(
       out.shift.copy(pond.shift).multiplyScalar(smoothstep(x, 1.2, 1.9));
     }
   } else if (route === 'round') round(out, a, b, t, 0.04, Math.PI * 1.5);
+  else if (route === 'inlay' || route === 'outlay') round(out, a, b, t, 0.02, Math.PI * 1.25);
   else if (route === 'shrink' || route === 'unfurl') round(out, a, b, t, 0.01, Math.PI);
   else orbit(out, a, b, t);
 }

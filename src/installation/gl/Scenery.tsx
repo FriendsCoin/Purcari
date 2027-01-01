@@ -14,6 +14,7 @@ import {
   MeshBasicMaterial,
   RingGeometry,
   type PerspectiveCamera,
+  type Vector4,
 } from 'three';
 import type { ActKey } from '../acts';
 import type { Archive } from '../data';
@@ -30,6 +31,7 @@ import { buildEyes } from './eyes';
 import { buildHarp } from './harp';
 import { callUniforms, lightPools } from './calls';
 import { buildLanterns } from './lanterns';
+import { buildRare } from './rare';
 import { buildSingers } from './singers';
 import { swellTexture } from '../voices';
 import { buildSpiral } from './spiral';
@@ -75,6 +77,7 @@ export function Scenery({
   world,
   controls,
   flight,
+  ripples,
   fine,
 }: {
   archive: Archive;
@@ -82,13 +85,14 @@ export function Scenery({
   act: ActKey;
   controls: React.MutableRefObject<FieldControls>;
   flight: React.MutableRefObject<Flight>;
+  ripples: React.MutableRefObject<Vector4[]>;
   /** Enough GPU for the longer ray walks through the glass. */
   fine: boolean;
 }) {
   const set = useMemo(() => {
     const dial = buildDial(archive);
-    const spiral = buildSpiral(archive);
-    const harp = buildHarp(archive, world, controls.current.chant, swellTexture(archive));
+    const spiral = buildSpiral(archive, fine);
+    const harp = buildHarp(archive, world, controls.current.chant, swellTexture(archive), fine);
     const glasses = buildGlasses(archive, world, fine);
     const singers = buildSingers(
       archive,
@@ -114,6 +118,8 @@ export function Scenery({
     const row = piece(harp.group, 'lake', 'tail');
     const cups = piece(glasses.group, 'lake', 'index');
     const choir = piece(singers.group, 'lake', 'choir');
+    const rare = buildRare(archive, world, fine);
+    const animals = piece(rare.group, 'lake', 'red');
     // One species in hand is the same choice for everything that stands in the scenes.
     const only = new Choice();
     for (const u of [strung.uniforms, spiral.uniforms, glasses.uniforms]) u.uOnly.value = only;
@@ -121,7 +127,7 @@ export function Scenery({
       only,
       /** The species whose days, hours and layers these pieces are marked with. */
       marked: { species: -1, flower: -1 },
-      pieces: [marks, lamps, round, thread, watch, choir, row, cups],
+      pieces: [marks, lamps, round, thread, watch, choir, row, animals, cups],
       eyes,
       watch,
       choir,
@@ -130,6 +136,8 @@ export function Scenery({
       lamps,
       row,
       harp,
+      rare,
+      animals,
       marks,
       round,
       thread,
@@ -154,6 +162,7 @@ export function Scenery({
       set.spiral.dispose();
       set.glasses.dispose();
       set.singers.dispose();
+      set.rare.dispose();
     },
     [set]
   );
@@ -172,7 +181,10 @@ export function Scenery({
       const goal =
         world.stage === p.stage && (wanted || (p.acts.includes(act) && ready && dusk)) ? 1 : 0;
       if (p === set.cups && route === 'pour' && t < 1 && goal) p.level = 1;
-      p.level += (goal - p.level) * (first.current ? 1 : 1 - Math.exp(-delta * (goal ? 1.3 : 3.2)));
+      // A vine takes its time to grow.
+      const comes = p === set.row ? 0.8 : 1.3;
+      p.level +=
+        (goal - p.level) * (first.current ? 1 : 1 - Math.exp(-delta * (goal ? comes : 3.2)));
       // Marks on the valley go with it while it shrinks to the model.
       const placed = p === set.marks || p === set.lamps;
       const lent = placed && world.stage === 'model';
@@ -236,9 +248,18 @@ export function Scenery({
     set.spiral.voice(world.time - c.onset.x, c.onset.y > 0.5);
 
     const harp = set.harp.uniforms;
-    harp.uLevel.value = set.row.level;
+    harp.uLevel.value = Math.min(1, set.row.level * 1.06);
     harp.uTime.value = world.time;
     harp.uOnly.value.follow(c.species, delta);
+
+    if (set.animals.group.visible)
+      set.rare.step(delta, {
+        page: c.page,
+        level: set.animals.level,
+        gaze: c.gaze,
+        camera: camera as PerspectiveCamera,
+        ripples: ripples.current,
+      });
 
     const choir = set.singers.uniforms;
     choir.uLevel.value = set.choir.level;

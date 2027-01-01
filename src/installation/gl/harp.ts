@@ -1,36 +1,32 @@
 /**
- * The species strung as a harp: a column, a neck that is the curve the counts make, and a
- * string for each species, as long as its records are many. The common ones stand on the
- * water; the rare half hangs in the scroll the neck ends in. A string that sings is seen
- * as the wave it stands in.
+ * The species strung as a harp on an old vine: its neck follows the curve the counts make,
+ * and a string for each species is as long as its records are many. The common ones stand
+ * on the water; the rare half hangs as berries in the tendril the vine ends in. A string
+ * that sings is seen as the wave it stands in, and its leaf lights up.
  */
 
 import {
   AdditiveBlending,
   BufferAttribute,
-  BufferGeometry,
-  CatmullRomCurve3,
   Color,
   type DataTexture,
   DoubleSide,
   Group,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
-  LatheGeometry,
   Mesh,
   ShaderMaterial,
-  SphereGeometry,
-  Vector2,
-  Vector3,
+  type Vector2,
 } from 'three';
 import type { Archive } from '../data';
-import { HARP, harpTo, pegAt, scrollAt, stringHeight, tailAt } from '../layouts';
+import { stringHeight, tailAt } from '../layouts';
 import { INK } from '../theme';
 import { SWELL } from '../voices';
 import { LAKE_MOON, type World } from '../world';
 import { Choice } from './choice';
 import { OUTSIDE } from './crystal';
 import { hazeUniforms } from './haze';
+import { growVine } from './vine';
 
 /** Voices that can be sounding at the same time. */
 export const CHANTS = 12;
@@ -61,44 +57,38 @@ export const PLUCK = /* glsl */ `
   }
 `;
 
-/** The column in profile: radius at a height, from the water to the finial. */
-function columnProfile(top: number): Vector2[] {
-  const foot: [number, number][] = [
-    [0, 0],
-    [1.05, 0],
-    [1.05, 0.22],
-    [0.8, 0.36],
-    [0.8, 0.5],
-    [0.56, 0.74],
-    [0.5, 1.05],
-    [0.56, 1.3],
-    [0.44, 1.5],
-  ];
-  const head: [number, number][] = [
-    [0.33, -2.2],
-    [0.42, -2.05],
-    [0.33, -1.9],
-    [0.36, -1.5],
-    [0.6, -1.15],
-    [0.66, -0.95],
-    [0.5, -0.8],
-    [0.72, -0.5],
-    [0.78, -0.32],
-    [0.52, -0.2],
-    [0.34, -0.02],
-    [0.22, 0.14],
-    [0.3, 0.3],
-    [0.33, 0.48],
-    [0.22, 0.68],
-    [0, 0.82],
-  ];
-  return [
-    ...foot.map(([r, y]) => new Vector2(r, y)),
-    ...head.map(([r, y]) => new Vector2(r, top + y)),
-  ];
-}
+/** Voices sounding now, for the pieces that shine with them. */
+const VOICED = /* glsl */ `
+  float voiced(float species, float now){
+    float voice = 0.0;
+    for (int i = 0; i < ${CHANTS}; i++)
+      if (abs(species - uChant[i].x) < 0.5) {
+        float age = max(now - uChant[i].y, 0.0);
+        voice = max(voice, max(swell(species, age), 0.6 * exp(-age * 1.1)));
+      }
+    return voice;
+  }
+`;
 
-export function buildHarp(archive: Archive, world: World, chant: Vector2[], swell: DataTexture) {
+/** How far the harp has grown past a place along its vine: it comes up from the root to the eye. */
+const GROWN = /* glsl */ `
+  float grown(float place, float level){ return level * 1.12 - 0.05 - place; }
+`;
+
+/** One species in hand: its own part comes forward and the others step back. */
+const OWN = /* glsl */ `
+  float own(float species, vec2 only, float back){
+    return mix(1.0, mix(back, 1.5, step(abs(species - only.x), 0.5)), only.y);
+  }
+`;
+
+export function buildHarp(
+  archive: Archive,
+  world: World,
+  chant: Vector2[],
+  swell: DataTexture,
+  fine: boolean
+) {
   const group = new Group();
   const uniforms = {
     uLevel: { value: 0 },
@@ -112,28 +102,14 @@ export function buildHarp(archive: Archive, world: World, chant: Vector2[], swel
   };
 
   const n = archive.species.length;
-  // The neck: off the column, through the top of every string, and on into the eye.
-  const lead = 2;
-  const [cx, cz] = harpTo(HARP.column);
-  const tall = stringHeight(archive.species[0]);
-  const through: Vector3[] = [
-    new Vector3(cx, tall + 0.62, cz),
-    new Vector3(...harpAt(HARP.column * 0.42, tall + 0.5)),
-  ];
-  archive.species.forEach(s => {
-    const [u, v] = pegAt(archive, s.id);
-    through.push(new Vector3(...harpAt(u, v)));
-  });
-  through.push(new Vector3(...harpAt(...scrollAt(1))));
-  /** How far along the neck a string is fastened, 0–1: the neck is drawn in that order. */
-  const along = (rank: number) => (rank + lead) / (through.length - 1);
+  const vine = growVine(archive, fine);
 
   const foot = new Float32Array(n * 4);
   const who = new Float32Array(n * 4);
   archive.species.forEach((s, i) => {
     const [x, z, low] = tailAt(archive, s.id);
     foot.set([x, z, stringHeight(s), s.id], i * 4);
-    who.set([s.doubtful ? 1 : 0, (i * 0.618) % 1, low, along(s.id)], i * 4);
+    who.set([s.doubtful ? 1 : 0, (i * 0.618) % 1, low, vine.place[s.id]], i * 4);
   });
   const g = new InstancedBufferGeometry();
   const STEPS = 28;
@@ -162,6 +138,9 @@ export function buildHarp(archive: Archive, world: World, chant: Vector2[], swel
         uniform vec2 uOnly;
         uniform float uTime, uPixel, uLevel;
         ${PLUCK}
+        ${VOICED}
+        ${GROWN}
+        ${OWN}
         varying vec4 vS; // across, along, the string's share of the width, voice
         varying vec4 vWho; // doubtful, seed, gauge, length
         varying float vShow;
@@ -178,17 +157,10 @@ export function buildHarp(archive: Archive, world: World, chant: Vector2[], swel
           float wide = half1 + swing.y;
           vec3 right = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]));
           w += right * position.x * wide;
-          float voice = 0.0;
-          for (int i = 0; i < ${CHANTS}; i++)
-            if (abs(aFoot.w - uChant[i].x) < 0.5) {
-              float age = max(uTime - uChant[i].y, 0.0);
-              voice = max(voice, max(swell(aFoot.w, age), 0.6 * exp(-age * 1.1)));
-            }
-          vS = vec4(position.x, position.y, half1 / wide, voice);
+          vS = vec4(position.x, position.y, half1 / wide, voiced(aFoot.w, uTime));
           vWho = vec4(aWho.xy, gauge, aFoot.z);
           // The strings are strung in the order the neck is drawn.
-          float strung = smoothstep(0.0, 0.05, uLevel * 1.24 - 0.14 - aWho.w);
-          vShow = strung * mix(1.0, mix(0.12, 1.6, step(abs(aFoot.w - uOnly.x), 0.5)), uOnly.y);
+          vShow = smoothstep(0.0, 0.05, grown(aWho.w, uLevel)) * own(aFoot.w, uOnly, 0.12);
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,
       fragmentShader: /* glsl */ `
@@ -229,160 +201,231 @@ export function buildHarp(archive: Archive, world: World, chant: Vector2[], swel
   strings.renderOrder = 8;
   group.add(strings);
 
-  // The wood: gilt, dark against the night, lit by the moon behind it and by its own seam.
-  const gilt = new ShaderMaterial({
-    transparent: true,
-    side: DoubleSide,
-    uniforms: {
-      ...uniforms,
-      ...hazeUniforms(world),
-      uZenith: { value: world.sky.zenith },
-      uMid: { value: world.sky.mid },
-      uMoon: { value: LAKE_MOON },
-    },
-    vertexShader: /* glsl */ `
-      attribute vec3 aCarve; // around 0–1, length along in world units, place along the neck
-      varying vec3 vN, vW, vCarve;
-      void main(){
-        vec4 w = modelMatrix * vec4(position, 1.0);
-        vW = w.xyz;
-        vN = normalize(mat3(modelMatrix) * normal);
-        vCarve = aCarve;
-        gl_Position = projectionMatrix * viewMatrix * w;
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform vec2 uOnly;
-      uniform float uLevel, uTime;
-      varying vec3 vN, vW, vCarve;
-      ${OUTSIDE}
-      void main(){
-        // It is drawn from the foot of the column to the eye of the scroll.
-        float drawn = smoothstep(0.0, 0.03, uLevel * 1.24 - 0.14 - vCarve.z);
-        if (drawn < 0.02) discard;
-        vec3 n = normalize(vN);
-        vec3 d = normalize(vW - cameraPosition);
-        if (dot(n, d) > 0.0) n = -n;
-        // Carved: flutes that wind slowly round it.
-        float wind = vCarve.x * (vCarve.z < 0.0 ? 9.0 : 3.0) + vCarve.y * 0.4;
-        float flute = 0.5 + 0.5 * cos(wind * 6.28318);
-        float groove = smoothstep(0.0, 0.5, flute);
-        float nv = max(dot(n, -d), 0.0);
-        vec3 gold = vec3(1.0, 0.66, 0.29);
-        // Gilt gives the night back in its own colour.
-        vec3 r = reflect(d, n);
-        vec3 c = gold * shine(r) * (0.55 + 0.45 * pow(1.0 - nv, 5.0)) * (0.5 + 0.5 * groove);
-        // What light the night has falls on it from the open water.
-        float fill = max(dot(n, normalize(vec3(-0.4, 0.55, 0.74))), 0.0);
-        c += gold * vec3(1.0, 0.86, 0.68) * (0.045 + 0.24 * fill * fill) * (0.3 + 0.7 * groove);
-        float moon = max(dot(r, normalize(uMoon + vec3(-0.75, 0.5, 1.7))), 0.0);
-        c += gold * (pow(moon, 90.0) * 0.5 + pow(moon, 12.0) * 0.06) * groove;
-        // The moon behind it burns in the edge.
-        float back = max(dot(d, uMoon), 0.0);
-        c += vec3(0.62, 0.74, 1.0) * pow(1.0 - nv, 3.0) * (0.1 + 0.6 * pow(back, 4.0));
-        // A seam of light runs along the face of it, and a gleam along the seam.
-        float run = fract(uTime * 0.07);
-        float gleam = exp(-(vCarve.z - run * 1.3 + 0.1) * (vCarve.z - run * 1.3 + 0.1) * 169.0);
-        float seam = smoothstep(0.045, 0.0, abs(vCarve.x - 0.25)) * step(0.0, vCarve.z);
-        c += vec3(1.0, 0.8, 0.52) * seam * (0.5 + 1.5 * gleam) * mix(1.0, 0.4, uOnly.y);
-        c += gold * 0.1 * gleam * groove;
-        // The eye of the scroll is a lamp.
-        float lamp = step(0.995, vCarve.z);
-        c += vec3(1.0, 0.84, 0.6) * lamp * (0.55 + 0.9 * pow(1.0 - nv, 3.0) + 0.25 * sin(uTime * 1.3));
-        // Wet at the waterline.
-        c *= mix(1.6, 1.0, smoothstep(0.0, 0.25, vW.y));
-        gl_FragColor = vec4(min(c, vec3(2.4)), drawn * smoothstep(0.0, 0.2, uLevel));
-      }`,
-  });
+  const night = {
+    ...uniforms,
+    ...hazeUniforms(world),
+    uZenith: { value: world.sky.zenith },
+    uMid: { value: world.sky.mid },
+    uMoon: { value: LAKE_MOON },
+  };
+  /** Where the moon stands for what faces the view: its glints are drawn round to the front. */
+  const KEY = 'normalize(uMoon + vec3(-0.75, 0.5, 1.7))';
 
-  // The plane of the harp, and the way it faces.
-  const [ax, az] = harpTo(0);
-  const [bx, bz] = harpTo(1);
-  const face = new Vector3(bx - ax, 0, bz - az).normalize().cross(new Vector3(0, 1, 0));
-  const bend = new CatmullRomCurve3(through, false, 'centripetal');
-  const FINE = 6;
-  const AROUND = 10;
-  const spine = bend.getPoints((through.length - 1) * FINE);
-  const np: number[] = [];
-  const nn: number[] = [];
-  const nc: number[] = [];
-  const ni: number[] = [];
-  let run = 0;
-  const side = new Vector3();
-  const tangent = new Vector3();
-  spine.forEach((p, i) => {
-    const [a, b] = [spine[Math.max(0, i - 1)], spine[Math.min(spine.length - 1, i + 1)]];
-    if (i > 0) run += p.distanceTo(a);
-    tangent.subVectors(b, a).normalize();
-    side.crossVectors(face, tangent).normalize();
-    const share = i / (spine.length - 1);
-    // Stout at the column, fine in the scroll; deeper in its own plane than it is thick.
-    const girth = 0.1 + 0.27 * (1 - share) ** 1.4;
-    const [deep, thick] = [girth * 1.2, girth * 0.78];
-    for (let k = 0; k <= AROUND; k += 1) {
-      const turn = (k / AROUND) * Math.PI * 2;
-      const [c, s] = [Math.cos(turn), Math.sin(turn)];
-      np.push(
-        p.x + side.x * c * deep + face.x * s * thick,
-        p.y + side.y * c * deep + face.y * s * thick,
-        p.z + side.z * c * deep + face.z * s * thick
-      );
-      const normal = new Vector3()
-        .addScaledVector(side, c / deep)
-        .addScaledVector(face, s / thick)
-        .normalize();
-      nn.push(normal.x, normal.y, normal.z);
-      nc.push(k / AROUND, run, share);
-    }
-    if (i < spine.length - 1)
-      for (let k = 0; k < AROUND; k += 1) {
-        const [q, r] = [i * (AROUND + 1) + k, (i + 1) * (AROUND + 1) + k];
-        ni.push(q, q + 1, r, q + 1, r + 1, r);
-      }
-  });
-  const ng = new BufferGeometry();
-  ng.setAttribute('position', new BufferAttribute(new Float32Array(np), 3));
-  ng.setAttribute('normal', new BufferAttribute(new Float32Array(nn), 3));
-  ng.setAttribute('aCarve', new BufferAttribute(new Float32Array(nc), 3));
-  ng.setIndex(ni);
-  const neck = new Mesh(ng, gilt);
+  // The wood: bronze, black in its hollows, worn to gold on its ridges.
+  const wood = new Mesh(
+    vine.wood,
+    new ShaderMaterial({
+      transparent: true,
+      uniforms: night,
+      vertexShader: /* glsl */ `
+        attribute vec4 aCarve; // relief 0–1, length along, place along the vine, light of the strings
+        varying vec3 vN, vW;
+        varying vec4 vCarve;
+        void main(){
+          vec4 w = modelMatrix * vec4(position, 1.0);
+          vW = w.xyz;
+          vN = mat3(modelMatrix) * normal;
+          vCarve = aCarve;
+          gl_Position = projectionMatrix * viewMatrix * w;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform vec2 uOnly;
+        uniform float uLevel, uTime;
+        varying vec3 vN, vW;
+        varying vec4 vCarve;
+        ${OUTSIDE}
+        ${GROWN}
+        void main(){
+          float past = grown(vCarve.z, uLevel);
+          if (past < 0.0) discard;
+          vec3 n = normalize(vN);
+          vec3 d = normalize(vW - cameraPosition);
+          float nv = max(dot(n, -d), 0.0);
+          float ridge = smoothstep(0.35, 0.95, vCarve.x);
+          vec3 metal = mix(vec3(0.17, 0.12, 0.085), vec3(1.0, 0.54, 0.19), 0.1 + 0.9 * ridge);
+          float open = 0.25 + 0.75 * smoothstep(0.1, 0.8, vCarve.x);
+          // Bronze gives the night back in its own colour.
+          vec3 r = reflect(d, n);
+          float edge = 1.0 - nv;
+          vec3 c = metal * shine(r) * (0.6 + 0.9 * edge * edge * edge) * open;
+          // The night's own light comes off the open water, from the left and before it.
+          float fill = max(dot(n, normalize(vec3(-0.5, 0.5, 0.7))), 0.0);
+          c += metal * vec3(0.84, 0.9, 1.0) * (0.06 + 0.42 * fill * fill) * open;
+          float key = max(dot(r, ${KEY}), 0.0);
+          c += metal * vec3(1.0, 0.95, 0.85) * (pow(key, 60.0) * 1.2 + pow(key, 7.0) * 0.24) * open;
+          // What the strings give, on the side that is turned to them.
+          c += metal * vec3(1.0, 0.72, 0.46) * vCarve.w * 0.85 * open;
+          // The moon behind it burns in the edge.
+          float back = max(dot(d, uMoon), 0.0);
+          c += vec3(0.58, 0.72, 1.0) * edge * edge * edge * (0.12 + 0.75 * back * back * back) * open;
+          // The water throws its light up the foot of it.
+          float wave = sin(vW.y * 3.1 - uTime * 1.3 + sin(vW.x * 2.0 + uTime * 0.7) * 1.4);
+          c += metal * vec3(0.6, 0.75, 1.0) * 0.34 * wave * wave * wave * wave * smoothstep(5.5, 0.0, vW.y);
+          // A gleam runs along the vine.
+          float at = fract(uTime * 0.06) * 1.3 - 0.1 - vCarve.z;
+          c += metal * vec3(1.0, 0.85, 0.6) * exp(-at * at * 260.0) * 0.55 * open;
+          // While it grows, the end of it is alight.
+          c += vec3(1.0, 0.7, 0.35) * 1.6 * exp(-past * 34.0) * (1.0 - smoothstep(0.9, 1.0, uLevel));
+          c *= 0.5 * mix(1.0, 0.55, uOnly.y);
+          // Wet at the waterline.
+          c *= mix(1.5, 1.0, smoothstep(0.0, 0.3, vW.y));
+          gl_FragColor = vec4(min(c, vec3(2.4)), smoothstep(0.0, 0.2, uLevel));
+        }`,
+    })
+  );
 
-  const crown = tall + HARP.crown;
-  const cg = new LatheGeometry(columnProfile(crown), 28);
-  const lathe = cg.getAttribute('position');
-  const carve = new Float32Array(lathe.count * 3);
-  const round = cg.getAttribute('uv');
-  for (let i = 0; i < lathe.count; i += 1) {
-    const y = lathe.getY(i);
-    // It stands before the neck is drawn; the fluting is on the shaft alone.
-    const shaft = y > 1.5 && y < crown - 2.2;
-    carve.set([shaft ? round.getX(i) : 0, 0, -0.14 * (1 - y / (crown + 0.82))], i * 3);
-  }
-  cg.setAttribute('aCarve', new BufferAttribute(carve, 3));
-  cg.translate(cx, 0, cz);
-  const column = new Mesh(cg, gilt);
+  // The leaves: enamel between veins of gold, as thick glass as the night can come through.
+  const leaves = new Mesh(
+    vine.leaves,
+    new ShaderMaterial({
+      transparent: true,
+      side: DoubleSide,
+      uniforms: night,
+      vertexShader: /* glsl */ `
+        attribute vec2 aBlade; // from the stalk to the edge, angle from the midrib
+        attribute vec4 aRoot; // where the blade begins, its size
+        attribute vec4 aRib; // the midrib, the species
+        attribute vec4 aCross; // across the blade, place along the vine
+        attribute vec2 aLeaf; // seed, how it hangs in the air
+        attribute vec3 aTint;
+        uniform vec2 uOnly;
+        uniform float uTime, uLevel;
+        ${PLUCK}
+        ${VOICED}
+        ${GROWN}
+        ${OWN}
+        varying vec3 vN, vW, vTint;
+        varying vec4 vBlade; // across, along, stalk to edge, angle
+        varying vec4 vLit; // voice, own share, seed, enamel or bronze
+        void main(){
+          float voice = aRib.w < -0.5 ? 0.0 : voiced(aRib.w, uTime);
+          // It opens a little after the vine has passed it.
+          float open = smoothstep(0.0, 0.16, grown(aCross.w, uLevel) - 0.01);
+          float phase = aLeaf.x * 6.283;
+          float sway = aLeaf.y * (0.09 * sin(uTime * 0.8 + phase) + 0.05 * sin(uTime * 1.9 + phase * 2.3));
+          sway += 0.12 * voice * sin(uTime * 23.0 + phase);
+          vec3 m = aRib.xyz, x = aCross.xyz, z = cross(x, m);
+          // It turns on its stalk: nodding, and rolling about its midrib.
+          float nod = sway + (1.0 - open) * 1.5;
+          vec3 m2 = m * cos(nod) + z * sin(nod);
+          vec3 z2 = cross(x, m2);
+          float roll = sway * 1.4 + 0.1 * sin(uTime * 0.53 + phase * 1.7);
+          vec3 x2 = x * cos(roll) + z2 * sin(roll);
+          z2 = cross(x2, m2);
+          float size = aRoot.w * (0.12 + 0.88 * open);
+          vec3 p = aRoot.xyz + (x2 * position.x + m2 * position.y + z2 * position.z) * size;
+          vec4 w = modelMatrix * vec4(p, 1.0);
+          vW = w.xyz;
+          vN = mat3(modelMatrix) * (x2 * normal.x + m2 * normal.y + z2 * normal.z);
+          vTint = aTint;
+          vBlade = vec4(position.xy, aBlade);
+          vLit = vec4(voice, aRib.w < -0.5 ? mix(1.0, 0.35, uOnly.y) : own(aRib.w, uOnly, 0.22), aLeaf.x, step(-0.5, aRib.w));
+          gl_Position = open < 0.01 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * w;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uLevel, uTime;
+        varying vec3 vN, vW, vTint;
+        varying vec4 vBlade;
+        varying vec4 vLit;
+        ${OUTSIDE}
+        void main(){
+          vec3 n = normalize(vN);
+          vec3 d = normalize(vW - cameraPosition);
+          if (dot(n, d) > 0.0) n = -n;
+          // The veins: one down each lobe, and the finer ones that leave it.
+          vec2 b = vec2(abs(vBlade.x), vBlade.y);
+          float r = length(b), a = atan(b.x, b.y);
+          float lobe = a < 0.46 ? 0.0 : a < 1.42 ? 0.92 : 1.92;
+          float off = r * abs(sin(a - lobe)), down = r * cos(a - lobe);
+          float px = fwidth(r) + 0.0004;
+          float main1 = 1.0 - smoothstep(0.0, px * 1.4, off - 0.017 * (1.15 - r));
+          float rung = abs(fract((down - off * 0.75) * 6.5) - 0.5) / 6.5;
+          float side = (1.0 - smoothstep(0.0, px * 1.4, rung - 0.0045)) * smoothstep(0.1, 0.2, down);
+          float rim = smoothstep(0.935, 0.965, vBlade.z);
+          // From afar the gold is finer than a pixel, and would only bleach the enamel.
+          float near = 1.0 - smoothstep(0.012, 0.045, px);
+          float gold = max(max(main1 * (0.45 + 0.55 * near), rim * (0.5 + 0.5 * near)), side * 0.7 * near);
+          // Enamel lies thin by the veins and thick between them, so it is deeper there.
+          float deep = smoothstep(0.0, 0.09, off) * smoothstep(0.0, 0.03, rung) * smoothstep(1.0, 0.8, vBlade.z);
+          vec3 glass = mix(vTint, vTint * vTint * 0.9, 0.7 * deep) * mix(0.5, 1.0, vLit.w);
+          float nv = max(dot(n, -d), 0.0), edge = pow(1.0 - nv, 4.0);
+          vec3 refl = reflect(d, n);
+          float back = max(dot(d, uMoon), 0.0);
+          float through = 0.2 + 0.55 * back * back + 0.35 * max(dot(-n, uMoon), 0.0);
+          float fill = max(dot(n, normalize(vec3(-0.5, 0.5, 0.7))), 0.0);
+          vec3 c = glass * (through + 0.34 * fill + 0.1);
+          c += glass * vLit.x * (1.6 + 0.8 * (1.0 - r));
+          c += shine(refl) * mix(vTint * 0.9, vec3(0.03 + 0.4 * edge), vLit.w);
+          float key = max(dot(refl, ${KEY}), 0.0);
+          c += vec3(1.0, 0.95, 0.86) * (pow(key, 130.0) * 0.8 + pow(key, 16.0) * 0.07);
+          vec3 metal = vec3(1.0, 0.6, 0.24) * (0.16 + 0.45 * fill + 0.5 * pow(key, 8.0) + 0.45 * edge + 0.8 * vLit.x);
+          c = mix(c, metal, gold);
+          gl_FragColor = vec4(min(c * 0.62 * vLit.y, vec3(2.4)), smoothstep(0.0, 0.2, uLevel));
+        }`,
+    })
+  );
 
-  // The eye of the scroll, where the neck comes to rest.
-  const end = through[through.length - 1];
-  const eg = new SphereGeometry(0.34, 20, 14);
-  const ec = new Float32Array(eg.getAttribute('position').count * 3);
-  for (let i = 0; i < ec.length; i += 3) ec.set([0, 0, 0.999], i);
-  eg.setAttribute('aCarve', new BufferAttribute(ec, 3));
-  eg.scale(1, 1, 0.7);
-  eg.rotateY(Math.atan2(face.x, face.z));
-  eg.translate(end.x, end.y, end.z);
-  const eye = new Mesh(eg, gilt);
+  // The rare ones: berries of glass, one for each record, each with a spark in it.
+  const berries = new Mesh(
+    vine.berries,
+    new ShaderMaterial({
+      transparent: true,
+      uniforms: night,
+      vertexShader: /* glsl */ `
+        attribute vec4 aSpot; // where it hangs, its size
+        attribute vec3 aBerry; // species, place along the vine, seed
+        attribute vec3 aTint;
+        uniform vec2 uOnly;
+        uniform float uTime, uLevel;
+        ${PLUCK}
+        ${VOICED}
+        ${GROWN}
+        ${OWN}
+        varying vec3 vN, vW, vTint;
+        varying vec3 vLit;
+        void main(){
+          float voice = voiced(aBerry.x, uTime);
+          float ripe = smoothstep(0.0, 0.1, grown(aBerry.y, uLevel) - 0.01);
+          float phase = aBerry.x * 1.7;
+          vec3 p = aSpot.xyz + position * aSpot.w * ripe * (1.0 + 0.25 * voice);
+          // The bunch swings as one.
+          p.x += 0.035 * sin(uTime * 0.9 + phase) + 0.06 * voice * sin(uTime * 21.0 + phase);
+          vec4 w = modelMatrix * vec4(p, 1.0);
+          vW = w.xyz;
+          vN = position;
+          vTint = aTint;
+          vLit = vec3(voice, own(aBerry.x, uOnly, 0.16), aBerry.z);
+          gl_Position = ripe < 0.01 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * w;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uLevel, uTime;
+        varying vec3 vN, vW, vTint;
+        varying vec3 vLit;
+        ${OUTSIDE}
+        void main(){
+          vec3 n = normalize(vN);
+          vec3 d = normalize(vW - cameraPosition);
+          float nv = max(dot(n, -d), 0.0), edge = pow(1.0 - nv, 3.0);
+          vec3 refl = reflect(d, n);
+          // The moon comes in at the top and gathers on the far side, low down.
+          float well = pow(max(dot(n, normalize(vec3(0.25, -0.7, 0.55))), 0.0), 3.0);
+          float spark = pow(nv, 14.0) * (0.75 + 0.25 * sin(uTime * 1.4 + vLit.z * 6.283));
+          vec3 c = vTint * (0.16 + 0.75 * well + 0.35 * edge);
+          c += mix(vTint, vec3(1.0, 0.86, 0.62), 0.65) * spark * 0.9;
+          c += vTint * vLit.x * 2.2;
+          c += shine(refl) * (0.05 + 0.7 * edge);
+          float key = max(dot(refl, ${KEY}), 0.0);
+          c += vec3(1.0, 0.95, 0.86) * pow(key, 70.0) * 1.1;
+          gl_FragColor = vec4(min(c * vLit.y, vec3(2.4)), smoothstep(0.0, 0.2, uLevel));
+        }`,
+    })
+  );
 
-  for (const wood of [neck, column, eye]) {
-    wood.frustumCulled = false;
+  for (const [k, part] of [wood, leaves, berries].entries()) {
+    part.frustumCulled = false;
     // Over the water and the mist on it, under its own strings.
-    wood.renderOrder = 4;
-    group.add(wood);
+    part.renderOrder = 4 + k;
+    group.add(part);
   }
   return { group, uniforms };
-}
-
-/** A place in the plane of the harp, in the world. */
-function harpAt(u: number, v: number): [number, number, number] {
-  const [x, z] = harpTo(u);
-  return [x, v, z];
 }

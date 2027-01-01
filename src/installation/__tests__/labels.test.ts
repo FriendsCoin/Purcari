@@ -1,5 +1,6 @@
 import payload from '../../../public/installation.json';
 import { widen, type Landscape, type Payload } from '../data';
+import { ACTS } from '../acts';
 import { labelsFor } from '../labels';
 import { GLASS, levelOf } from '../glassModel';
 import { cellar, moons, stringHeight, stringPeg, tailAt, wineY } from '../layouts';
@@ -60,8 +61,16 @@ describe('labels', () => {
     expect(eighteen.at[0]).toBeLessThan(-30);
   });
 
+  it('has a name for everything that can be opened, written by it or not', () => {
+    ACTS.forEach(({ key }) =>
+      labelsFor(archive, key)
+        .filter(l => l.opens)
+        .forEach(l => expect(l.text || l.spoken).toBeTruthy())
+    );
+  });
+
   it('gives every label in a scene its own id', () => {
-    for (const act of ['land', 'stations', 'dial', 'season', 'choir', 'tail', 'index'] as const) {
+    for (const { key: act } of ACTS) {
       const ids = labelsFor(archive, act).map(l => l.id);
       expect(new Set(ids).size).toBe(ids.length);
     }

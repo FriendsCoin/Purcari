@@ -101,6 +101,13 @@ export interface FieldControls {
   petals: number[];
   /** How the petals stand, by the shape of the page. */
   pose: Pose;
+  /** Zone of the map that is asked about, or -1, and the one under the hand. */
+  zone: number;
+  zoneOver: number;
+  /** For each station of the map: how much of what is asked about it has, 0–1. */
+  ears: number[];
+  /** Page of the Red Book that is wanted. */
+  page: number;
   /** Station whose flock a visitor is pointing at, or -1. */
   flock: number;
   /** Stations whose flocks are about to be put up. */
@@ -144,6 +151,8 @@ const SOARING: Record<Route, number> = {
   flood: 0.85,
   drain: 0.85,
   shrink: 0.4,
+  inlay: 1,
+  outlay: 1,
   // The valley brings its own, and grains of wine stay grains.
   unfurl: 0,
   wine: 0,

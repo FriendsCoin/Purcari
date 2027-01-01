@@ -13,6 +13,7 @@ import {
   DIAL,
   flocks,
   HARP,
+  heapOf,
   harpTo,
   heardOf,
   hourAngle,
@@ -30,8 +31,11 @@ import {
   stringPeg,
   tailAt,
 } from './layouts';
+import { fireNear, firesOf, lifeOf, onAnimal } from './rareModel';
 import { GLASS, levelOf } from './glassModel';
 import { traceOf } from './held';
+import { leftOf, redOf } from './red';
+import { PLINTH, ZONES, heartOf } from './zones';
 
 export type Side = 'right' | 'left' | 'above' | 'centre';
 
@@ -46,6 +50,8 @@ export interface Label {
   id: string;
   at: [number, number, number];
   text: string;
+  /** What it is called where nothing is written by it: for the keyboard and the reader. */
+  spoken?: string;
   note?: string;
   /** The rest of the note, where the page is wide enough for it. */
   more?: string;
@@ -55,6 +61,8 @@ export interface Label {
   /** Or: heights in pixels to float above the point (below it, if negative), best
    *  first, on a hairline. */
   lifts?: number[];
+  /** It flies from that hairline like a flag, to the right of it. */
+  flag?: boolean;
   /** Day of the survey it belongs to: unseen until the summer has got that far. */
   day?: number;
   /** Never step aside: shown there or not at all. */
@@ -148,6 +156,87 @@ function stations(a: Archive, columns: boolean): Label[] {
         opens: `station:${i}`,
       };
     });
+}
+
+/** The map: its zones by name, and the stations with what they have. */
+function map(a: Archive): Label[] {
+  const p = a.projection;
+  const own = stations(a, false).map((l): Label => {
+    const i = l.station ?? 0;
+    const { lat, lng, total } = a.stations[i];
+    const [x, z] = p.project(lat, lng);
+    return {
+      id: l.id,
+      at: [x, p.groundAt(x, z) + 1.3 + (total ? heapOf(total).rise : 0), z],
+      text: l.id,
+      note: total ? nf.format(total) : 'пусто',
+      tone: a.stations[i].status === 'lost' && !total ? 'lost' : undefined,
+      lifts: [8, 34],
+      station: i,
+      opens: l.opens,
+    };
+  });
+  const zones = ZONES.flatMap((z, i): Label[] => {
+    const at = heartOf(a, i);
+    return at
+      ? [
+          {
+            id: `zone${i}`,
+            at: [at[0], p.groundAt(...at) + 0.8, at[1]],
+            text: z.name,
+            tone: 'place',
+            side: 'above',
+            opens: `zone:${i}`,
+          },
+        ]
+      : [];
+  });
+  // The bar let into the southern side of the table.
+  const { width, depth } = p.extent;
+  const bar: Label = {
+    id: 'km',
+    at: [-width / 2 + 3 + p.metresToUnits(1000) / 2, 3.3 - PLINTH, depth / 2 + 0.1],
+    text: '1 км',
+    tone: 'quiet',
+    side: 'centre',
+  };
+  return [...own.slice(0, 5), ...zones, ...own.slice(5), bar];
+}
+
+/** What to ask: who it is, how many are left, and how grave it all is. */
+function red(a: Archive, page: number, tall: boolean): Label[] {
+  const all = redOf(a);
+  const e = all[page] ?? all[0];
+  const { species } = e;
+  const { head, ask } = lifeOf(species.sci);
+  const fires = firesOf(e);
+  const side = head[0] < 0 ? -1 : 1;
+  const pins: Label[] = [
+    {
+      id: 'who',
+      at: onAnimal(species.sci, ...(ask ?? ([head[0] + 0.1 * side, head[1] + 0.09] as const))),
+      text: 'Кто это',
+      opens: `species:${species.id}`,
+    },
+  ];
+  if (fires)
+    pins.push({
+      id: 'fires',
+      at: fireNear(fires, tall ? [-6.5, 10.4] : [9.4, 2.6]),
+      text:
+        fires.of === 'share'
+          ? `Осталось ${e.fell ? 'не больше ' : ''}${fires.lit} из 100`
+          : `В стране ${leftOf(e)}`,
+      opens: `fires:${species.id}`,
+    });
+  pins.push({
+    id: 'grave',
+    at: onAnimal(species.sci, -0.2 * side, 0.03),
+    text: '',
+    spoken: 'Насколько всё серьёзно',
+    opens: 'grave',
+  });
+  return tall ? pins.slice(0, 2) : pins;
 }
 
 /** Three things to ask at the château: the house, the birds over it, the eyes by it. */
@@ -264,7 +353,7 @@ function season(a: Archive): Label[] {
   for (const h of [0, 6, 18]) {
     out.push({
       id: `h${h}`,
-      at: seasonAt(a, h * 60, a.meta.days + (h ? 5 : 9) - h / 24, 0.5),
+      at: seasonAt(a, h * 60, a.meta.days + (h ? 11 : 10) - h / 24, 0.5),
       text: String(h).padStart(2, '0'),
       day: a.meta.days - 1,
       tone: 'quiet',
@@ -361,11 +450,14 @@ function tail(a: Archive, held = -1): Label[] {
   if (held >= 0) return [pick(held, plural(a.species[held].count, 'запись', 'записи', 'записей'))];
   const alone = a.species.filter(s => s.count === 1);
   const odd = a.species.find(s => s.sci === 'Cygnus cygnus');
+  // The neck falls to the right: a name flies over it on that side, clear of the leaves.
+  const flag = (id: number, lifts: number[]): Label => ({ ...pick(id), lifts, flag: true });
   const out: Label[] = [
-    // The tallest string stands beside the column: its name goes over the crown.
+    // The tallest string is tied under the bend: its name goes over the top.
     {
       ...pick(0, plural(a.species[0].count, 'запись', 'записи', 'записей')),
-      lifts: [46, 68, 26, 14],
+      text: short(a.species[0].ru),
+      lifts: [58, 84, 40, 26],
     },
     {
       id: 'alone',
@@ -376,7 +468,7 @@ function tail(a: Archive, held = -1): Label[] {
       lifts: [92, 118, 22],
       opens: 'alone',
     },
-    pick(5),
+    flag(5, [98, 78, 44, 26]),
   ];
   if (odd)
     out.push({
@@ -384,7 +476,7 @@ function tail(a: Archive, held = -1): Label[] {
       tone: 'lost',
       lifts: [58, 92, 30],
     });
-  return [...out, pick(1), pick(2), pick(10)];
+  return [...out, flag(1, [66, 42, 30]), flag(10, [58, 78, 40]), flag(2, [86, 64, 40])];
 }
 
 function index(a: Archive): Label[] {
@@ -438,16 +530,18 @@ export function bodiesFor(a: Archive, act: ActKey): Body[] {
   }
   if (act === 'tail') {
     const [x, z] = harpTo(HARP.column);
-    const column: Body = {
+    const trunk: Body = {
       foot: [x, 0, z],
-      height: stringHeight(a.species[0]) + HARP.crown + 0.8,
-      girth: 1.6,
+      height: stringHeight(a.species[0]) + HARP.crown,
+      girth: 1.7,
     };
     return [
-      column,
+      trunk,
       ...a.species.map((s): Body => {
         const [sx, sz, foot] = tailAt(a, s.id);
-        return { foot: [sx, foot, sz], height: stringHeight(s), girth: 0.3 };
+        const tall = stringHeight(s);
+        // Over the end of a string are the neck and its leaf.
+        return { foot: [sx, foot, sz], height: tall + 1.1 + tall * 0.06, girth: 0.3 };
       }),
     ];
   }
@@ -455,7 +549,8 @@ export function bodiesFor(a: Archive, act: ActKey): Body[] {
 }
 
 /** The names of a scene; with a species in hand the stations say how much of it they have. */
-export function labelsFor(a: Archive, act: ActKey, held = -1, tall = false): Label[] {
+export function labelsFor(a: Archive, act: ActKey, held = -1, tall = false, page = 0): Label[] {
+  if (act === 'red') return red(a, page, tall);
   const all = namesFor(a, act, held, tall);
   if (held < 0) return all;
   const { stations: own } = traceOf(a, held);
@@ -480,6 +575,8 @@ function namesFor(a: Archive, act: ActKey, held: number, tall: boolean): Label[]
       return estate(a);
     case 'land':
       return [...places(a), ...stations(a, false)];
+    case 'map':
+      return map(a);
     case 'stations':
       return [...stations(a, true), ...places(a)];
     case 'dial':

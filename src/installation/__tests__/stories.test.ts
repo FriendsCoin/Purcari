@@ -13,6 +13,8 @@ describe('stories', () => {
       const points = labelsFor(a, key).filter(l => l.opens);
       expect(points.length).toBeGreaterThan(2);
       for (const p of points) {
+        // A piece of ground rises by itself and is told of in the caption.
+        if (p.opens?.startsWith('zone:')) continue;
         const story = storyOf(a, p.opens ?? '');
         expect(story).not.toBeNull();
         expect(story?.name).toBeTruthy();

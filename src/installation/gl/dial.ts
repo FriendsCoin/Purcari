@@ -257,6 +257,9 @@ export function buildDial(archive: Archive) {
       moon.group.visible = shown > 0.004 && day < 0.99;
       sun.ball.opacity = shown * day;
       sun.air.uniforms.uLevel.value = shown * day * 0.9;
+      // Whichever of the two is up lights the petals.
+      const lamp = day > 0.5 ? sun.group.position : moon.group.position;
+      flower.uLamp.value.set(lamp.x, lamp.y + 1, lamp.z, day);
       moon.ball.opacity = shown * (1 - day);
       moon.air.uniforms.uLevel.value = shown * (1 - day) * 0.5;
     },

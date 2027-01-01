@@ -43,6 +43,7 @@ import { COVER, buildClouds, coverUniforms } from './clouds';
 import { AERIAL, HAZE, MIST, beyond, dusk, hazeUniforms, hazed, lanes, pool } from './haze';
 import { Grove, KIND, lightGrove } from './grove';
 import { REACH, loadHorizon, type Horizon } from './horizon';
+import { valleyLeft } from './routes';
 
 /** The château stands several times life size here, the way a landmark does on a map. */
 const LANDMARK = 0.15;
@@ -1058,7 +1059,8 @@ export function Valley({
       set.cut.wall.visible = world.disc < EDGE;
     } else {
       set.root.position.set(0, 0, 0);
-      set.disc.value.z = 1e9;
+      // Whole, unless the scale model is taking its place from the edges in.
+      set.disc.value.z = world.chart > 0 ? valleyLeft(world) : 1e9;
       set.cut.wall.visible = false;
     }
     set.root.scale.setScalar(k);
@@ -1093,7 +1095,8 @@ export function Valley({
       faraway.shown = Math.min(1, faraway.shown + delta * 0.8);
       if (faraway.uniforms) faraway.uniforms.uTime.value = world.time;
     }
-    beyond.value = faraway.shown * (model ? MathUtils.smoothstep(world.disc, 72, 132) : 1);
+    const reach = model ? world.disc : valleyLeft(world);
+    beyond.value = faraway.shown * MathUtils.smoothstep(reach, 72, 132);
     if (faraway.mesh) faraway.mesh.visible = beyond.value > 0.001;
     // Lamps come on as the sun goes, not once it is dark.
     const lit = MathUtils.smoothstep(-e, -2, 4);

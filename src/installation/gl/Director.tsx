@@ -68,6 +68,8 @@ interface Props {
   focus: React.MutableRefObject<Focus>;
   /** Where the species in hand stands in this scene: the camera turns to have it in view. */
   toward: React.MutableRefObject<Focus>;
+  /** How much nearer the camera stands to the summer's record while it is being poured, 0–1. */
+  nearer: React.MutableRefObject<number>;
   /** Hour to light the world by while an act plays through the day, or null. */
   hourOverride: React.MutableRefObject<number | null>;
   calm: boolean;
@@ -95,6 +97,7 @@ export function Director({
   bowl,
   focus,
   toward,
+  nearer,
   hourOverride,
   calm,
 }: Props) {
@@ -135,7 +138,7 @@ export function Director({
     if (flight.current.route === 'shrink') {
       // Same picture, other stage: from here on the valley is the model.
       toModel(startPose.current);
-      left.current = { aloft: 0, disc: ALL, flood: 0, sunk: 0, air: 1 / MODEL.scale };
+      left.current = { ...groundOf('valley'), disc: ALL, air: 1 / MODEL.scale };
     }
     handle.current.yaw = 0;
     handle.current.pitch = 0;
@@ -149,7 +152,9 @@ export function Director({
     const portrait = MathUtils.clamp(1.25 - size.width / size.height, 0, 0.8);
     out.look.set(at[0], at[1], at[2]);
     s.v.set(eye[0] - at[0], eye[1] - at[1], eye[2] - at[2]);
-    const r = s.v.length() * (1 + portrait * 0.55);
+    // It backs away a little as the record fills.
+    const by = calm || target.key !== 'season' ? 0 : nearer.current;
+    const r = s.v.length() * (1 + portrait * 0.55) * (1 - by);
     const h = handle.current;
     const sway = calm ? 0 : Math.sin(world.time * SWAY_RATE) * (shot.sway ?? target.sway);
     const yaw =
@@ -255,6 +260,8 @@ export function Director({
     const stop = (of: Act) =>
       (of.exposure ?? 1) * (shotOf(of, size.width, size.height).exposure ?? 1);
     world.exposure = f.t < 1 ? MathUtils.lerp(stop(from.current), stop(act), t) : stop(act);
+    const thin = (of: Act) => shotOf(of, size.width, size.height).air ?? 1;
+    world.clear = f.t < 1 ? MathUtils.lerp(thin(from.current), thin(act), t) : thin(act);
     updateWorld(world);
     world.exposure *= daystop(world);
 
