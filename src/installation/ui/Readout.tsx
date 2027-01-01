@@ -7,6 +7,9 @@ interface ReadoutProps {
   onMode?: (id: string) => void;
 }
 
+/** Letters in a name from which a tall panel sets it smaller, on one line. */
+const LONG = 18;
+
 /**
  * The text half of the piece: what the visitor is looking at, in the same order
  * every time — label, name, sentence, numbers, rhythm. Keeping the slots fixed
@@ -16,7 +19,11 @@ export function Readout({ data, onMode }: ReadoutProps): JSX.Element {
   return (
     <div className="readout" style={data.accent ? ({ '--accent': data.accent } as React.CSSProperties) : undefined}>
       {data.eyebrow && <p className="readout__eyebrow">{data.eyebrow}</p>}
-      {data.title && <h1 className="readout__title">{data.title}</h1>}
+      {data.title && (
+        <h1 className={data.title.length > LONG ? 'readout__title readout__title--long' : 'readout__title'}>
+          {data.title}
+        </h1>
+      )}
       {data.body && <p className="readout__body">{data.body}</p>}
 
       {/* The chapter's other configurations. Kept above the numbers, and

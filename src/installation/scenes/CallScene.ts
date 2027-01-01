@@ -11,6 +11,7 @@ import {
   ShaderMaterial,
   type Vector2,
   Vector3,
+  MathUtils,
 } from 'three';
 import { atlas, formatHour, points } from '../data/atlas';
 import { beast } from '../data/bestiary';
@@ -415,11 +416,27 @@ export class CallScene extends ChapterBase {
   // ------------------------------------------------------------------ framing --
 
   resize(width: number, height: number): void {
-    this.narrow = width / height < 0.9;
+    const aspect = width / height;
+    this.narrow = aspect < 0.9;
     // The sight sits where the picture is free: above the type on a phone, and
-    // between the type and the chapter list on a wall.
+    // between the type and the chapter list on a wall. `reach` is the radius of
+    // the dial, as a share of the height; `under` is how many of them the score
+    // hangs below its middle.
+    let reach = this.narrow ? aspect * 0.375 : 0.255;
+    let under = this.narrow ? 1.53 : 1.5;
     this.centre.x = this.narrow ? 0.5 : 0.52;
     this.centre.y = this.narrow ? 0.385 : 0.43;
+    super.resize(width, height);
+    if (this.standing) {
+      // On a tall panel the type is all there, so the dial and the score share
+      // what is left between the hint and the name of the bird.
+      const squat = clamp((aspect - 0.5625) / 0.1875, 0, 1);
+      const top = MathUtils.lerp(0.157, 0.196, squat);
+      const foot = MathUtils.lerp(0.553, 0.46, squat);
+      under = 1.45;
+      reach = Math.min(reach, (foot - top) / (1 + under + 0.2));
+      this.centre.y = top + reach;
+    }
     this.camera.setViewOffset(
       width,
       height,
@@ -428,13 +445,12 @@ export class CallScene extends ChapterBase {
       width,
       height
     );
-    super.resize(width, height);
 
     const tall = 2 * STAGE * Math.tan((this.camera.fov / 360) * Math.PI);
-    this.radius = this.narrow ? tall * (width / height) * 0.375 : tall * 0.255;
+    this.radius = tall * reach;
     this.stage.children.forEach(part => part.scale.setScalar(this.radius));
     this.nimbus.scale.setScalar(this.radius * 1.7);
-    this.score.position.y = -this.radius * (this.narrow ? 1.53 : 1.5);
+    this.score.position.y = -this.radius * under;
     this.uniforms.uRadius.value = this.radius;
     this.uniforms.uNarrow.value = this.narrow ? 1 : 0;
 
@@ -934,7 +950,9 @@ export class CallScene extends ChapterBase {
       eyebrow: bird.scientific,
       title: species.name,
       // The one thing this chapter must never leave unsaid.
-      body: 'Chant imité au synthétiseur, note à note : le relevé n’a pas gardé de son. Autour de l’oiseau, ses heures — un point par détection.',
+      body: this.standing
+        ? 'Chant imité au synthétiseur. Un point par voix, à son heure.'
+        : 'Chant imité au synthétiseur, note à note : le relevé n’a pas gardé de son. Autour de l’oiseau, ses heures — un point par détection.',
       modes: this.modes(),
       stats: [
         { label: 'Voix', value: String(species.heard) },

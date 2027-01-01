@@ -828,6 +828,11 @@ body {
     max-width: none;
   }
 
+  /* The full width is there for a name, so a long one keeps to a line. */
+  .readout__title--long {
+    font-size: 3.35rem;
+  }
+
   .chapters {
     flex-direction: row;
     flex-wrap: wrap;

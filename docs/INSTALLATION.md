@@ -87,6 +87,11 @@ degrees so that one can be aimed at without its neighbour answering. On average 
 bird hangs within an hour of its own mean hour. The other
 56 species — 149 of the 2,649 voices — are the faint far sparks.
 
+On a tall panel all the type stands under the picture, so there the dial and the score
+share what is left between the hint and the name (`resize` in `CallScene.ts`): the sight
+sits higher, the dial is a little smaller, the sentence is two lines, and a name of more
+than eighteen letters is set smaller to keep to one.
+
 **Nothing here is a recording.** The survey kept detections, not audio; the
 repository holds no sound files. `engine/songs.ts` holds one score per species,
 written by hand from the way that bird is described singing — the cuckoo's

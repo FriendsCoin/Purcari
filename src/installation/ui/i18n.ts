@@ -534,6 +534,11 @@ const BODIES: { starts: string; en: string; ru: string }[] = [
     ru: 'Вокруг вас — целые сутки. Наведите прицел на стаю: она соберётся в птицу, и птица запоёт. Доступ к датчику закрыт: наводите пальцем.',
   },
   {
+    starts: 'Chant imité au synthétiseur. Un point',
+    en: 'Sung by a synthesiser. One dot for each voice, at its hour.',
+    ru: 'Песня сыграна на синтезаторе. Каждая точка — голос в свой час.',
+  },
+  {
     starts: 'Chant imité au synthétiseur',
     en: 'A song imitated on a synthesiser, note by note: the survey kept no sound. Round the bird, its hours — one dot per detection.',
     ru: 'Песня сыграна на синтезаторе, нота за нотой: звук при наблюдениях не сохраняли. Вокруг птицы — её часы: одна точка на каждую запись.',
