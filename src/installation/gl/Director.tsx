@@ -106,6 +106,7 @@ export function Director({
   /** The ground underfoot when the move began, whichever act that was. */
   const left = useRef<Ground>(groundOf(act.stage));
   const startHour = useRef(act.hour);
+  const startUp = useRef(1);
   const startPose = useRef<Pose | null>(null);
   const live = useRef(pose());
   const settle = useRef(rest);
@@ -133,6 +134,7 @@ export function Director({
       shift: live.current.shift.clone(),
     };
     startHour.current = world.hour;
+    startUp.current = world.up;
     left.current = readGround(world);
     Object.assign(flight.current, flight.current.next);
     if (flight.current.route === 'shrink') {
@@ -256,6 +258,10 @@ export function Director({
       else if (gap > 23.5) gap = 0;
       world.hour = (world.hour + gap * (1 - Math.exp(-delta * 3)) + 24) % 24;
     }
+    // The moon goes down, or comes up, in the middle of a move.
+    const up = act.moonless ? 0 : 1;
+    world.up =
+      f.t < 1 ? MathUtils.lerp(startUp.current, up, MathUtils.smoothstep(t, 0.08, 0.85)) : up;
     gain.current = f.t < 1 ? MathUtils.lerp(from.current.skyGain, act.skyGain, t) : act.skyGain;
     const stop = (of: Act) =>
       (of.exposure ?? 1) * (shotOf(of, size.width, size.height).exposure ?? 1);

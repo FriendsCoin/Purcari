@@ -38,7 +38,7 @@ import { makeGlow } from '../study/coat';
 import { ease, poseBeast, stand, type BeastPose } from '../study/poses';
 import { buildRig, clayFor, type Rig } from '../study/rig';
 import { spareOf } from '../study/sculpt';
-import { LAKE_MOON, moonlight, type World } from '../world';
+import { LAKE_MOON, nightlight, type World } from '../world';
 import { buildBank, buildIsles, type Sight } from './bank';
 import { built } from './built';
 import type { Flight } from './Director';
@@ -330,7 +330,7 @@ export function Beasts({
       night.uBehind.value.set(night.uBehind.value.x * 0.4, 0.3, -1).normalize();
       night.uAbove.value
         .setRGB(0.2, 0.28, 0.5)
-        .multiplyScalar((tall ? 1.7 : 1) * (0.45 + 0.6 * moonlight(world)));
+        .multiplyScalar((tall ? 1.7 : 1) * (0.45 + 0.6 * nightlight(world)));
       night.uBelow.value.setRGB(0.05, 0.04, 0.05);
       night.uFire.value.setRGB(1, 0.62, 0.32).multiplyScalar(2.6);
       night.uFlame.value.setRGB(1, 0.62, 0.3).multiplyScalar(led ? 2.4 : 1.2);

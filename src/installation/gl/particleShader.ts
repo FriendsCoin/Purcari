@@ -8,6 +8,7 @@ import { PETAL } from '../layouts';
 import { LEAN } from './corolla';
 import { SYNODIC } from '../moon';
 import { CHANTS, PLUCK } from './harp';
+import { DAY, SUNWARD } from './window';
 
 const SIMPLEX_3D = /* glsl */ `
 vec3 mod289(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
@@ -85,6 +86,8 @@ uniform float uCross, uMirror;
 uniform float uWing; // birds have wings of their own here, and fly on them
 uniform vec4 uWine[STATIONS]; // each station's glass: x, z, slope of the wine
 uniform float uPoured;
+uniform float uBeads; // here they are beads in a tube, and the sun falls on them
+uniform float uRaised[STATIONS];
 
 ${SIMPLEX_3D}
 
@@ -177,6 +180,8 @@ void place(){
     pos.y += dot(inBowl, glass.zw) * uPoured * smoothstep(10.0, 20.0, pos.y) * step(length(inBowl), 8.0);
   }
 
+  pos.y += uRaised[int(aStation + 0.5)] * uBeads;
+
   // Birds ride a shared current, so neighbours turn together; animals sit still.
   // Where they fly by themselves nothing carries them.
   float still = max(aSeen * uCreature, (1.0 - aSeen) * uWing);
@@ -257,6 +262,9 @@ void place(){
     vec2 near = normalize(pos.xz - aAxis.xy + 1e-4), eye = normalize(cameraPosition.xz - aAxis.xy);
     alpha *= 1.0 - 0.72 * stands * smoothstep(0.55, 0.92, dot(near, eye));
   }
+  // Whoever is not asked about shrinks to a crumb, and the others can be seen past it.
+  size *= mix(1.0, 0.3 + 0.7 * smoothstep(0.1, 0.7, alpha), uBeads);
+  hot = max(hot, 0.75 * uBeads * uSpecies.y * step(abs(aSpecies - uSpecies.x), 0.5));
   size *= 1.0 + hot * 0.45 + roll * 0.18;
 
   if (uPicked >= 0.0 && abs(aIndex - uPicked) < 0.5) {
@@ -301,13 +309,15 @@ void main(){
   size *= 1.0 + 0.9 * vLook.z;
 
   float px = size * uScale / max(-mv.z, 0.1);
+  // A grain of no size is not a grain: its record is shown by something else here.
+  vAlpha *= smoothstep(0.0, 0.05, size);
   vShape = uCreature * smoothstep(5.0, 10.0, px) * (1.0 - mid * 0.6 * step(0.5, aSeen));
   // Real wings are drawn elsewhere; the water never shows any, only that something
   // light went over.
   float bird = 1.0 - aSeen;
   vShape *= 1.0 - max(uWing, 0.8 * uMirror) * bird;
   vAlpha *= 1.0 - (uMirror > 0.5 ? 0.45 * uCreature : winged(px)) * bird;
-  gl_PointSize = clamp(px * mix(1.0, 1.7, vShape * (1.0 - aSeen)), 1.6, 220.0);
+  gl_PointSize = clamp(px * mix(1.0, 1.7, vShape * (1.0 - aSeen)), mix(1.6, 1.0, uBeads), 220.0);
 }
 `;
 
@@ -512,7 +522,8 @@ void main(){
 `;
 
 export const PARTICLE_FRAGMENT = /* glsl */ `
-uniform float uTime, uDay, uCreature;
+uniform float uTime, uDay, uCreature, uBeads;
+${DAY}
 varying vec3 vColor;
 varying float vAlpha, vShape, vSeen, vSeed, vTurn, vBank, vHot;
 varying vec3 vLook;
@@ -567,5 +578,22 @@ void main(){
   // A bird hides the one behind it; points of light add up.
   float solid = 0.75 * vShape * (1.0 - vSeen);
   gl_FragColor = vec4(lit * a * vAlpha, cover * mix(solid, 0.95, ink));
+  if (uBeads > 0.0) {
+    vec3 v = vec3(p, sqrt(max(1.0 - d * d, 0.0)));
+    vec3 n = (vec4(v, 0.0) * viewMatrix).xyz;
+    const vec3 KEY = vec3(${SUNWARD.toArray()
+      .map(v => v.toFixed(4))
+      .join(', ')});
+    vec3 stuff = vColor * vColor * 0.62 * (0.8 + 0.4 * vSeed);
+    float sun = smoothstep(-0.25, 1.0, dot(n, KEY));
+    vec3 bead = stuff * (SUN * sun * 0.62 + DUSK * (1.1 + 0.7 * n.y) + vec3(0.1, 0.06, 0.03));
+    // Glass beads: what goes in on the one side comes out warm on the other.
+    bead += vColor * stuff * pow(max(dot(n, -KEY), 0.0), 2.0) * 0.5;
+    bead += SUN * pow(max(dot(reflect(vec3(0.0, 0.0, -1.0), v), (viewMatrix * vec4(KEY, 0.0)).xyz), 0.0), 24.0) * 0.16;
+    bead = mix(bead, vColor * 2.4, clamp(vHot, 0.0, 1.0) * 0.8);
+    bead *= 0.16 + 0.84 * smoothstep(0.1, 0.7, vAlpha);
+    float there = smoothstep(0.0, 0.05, vAlpha);
+    gl_FragColor = mix(gl_FragColor, vec4(bead, 1.0) * there, uBeads);
+  }
 }
 `;

@@ -17,6 +17,7 @@ import {
   type Vector4,
 } from 'three';
 import type { ActKey } from '../acts';
+import { lanternsOf } from '../aloft';
 import type { Archive } from '../data';
 import { MODEL } from '../layouts';
 import { SAME, litOf } from '../moon';
@@ -106,7 +107,7 @@ export function Scenery({
       return { group, stage, acts, level: 0 };
     };
     const marks = piece(stationMarks(archive), 'valley', 'land', 'stations');
-    const strung = buildLanterns(archive, world);
+    const strung = buildLanterns(archive, world, fine);
     lightPools(archive);
     const lamps = piece(strung.group, 'valley', 'stations');
     const round = piece(dial.group, 'model', 'dial');
@@ -183,8 +184,10 @@ export function Scenery({
       if (p === set.cups && route === 'pour' && t < 1 && goal) p.level = 1;
       // A vine takes its time to grow.
       const comes = p === set.row ? 0.8 : 1.3;
+      // Lanterns go out one by one, while the birds that were under them take off.
+      const goes = p === set.lamps ? 0.9 : 3.2;
       p.level +=
-        (goal - p.level) * (first.current ? 1 : 1 - Math.exp(-delta * (goal ? comes : 3.2)));
+        (goal - p.level) * (first.current ? 1 : 1 - Math.exp(-delta * (goal ? comes : goes)));
       // Marks on the valley go with it while it shrinks to the model.
       const placed = p === set.marks || p === set.lamps;
       const lent = placed && world.stage === 'model';
@@ -208,7 +211,6 @@ export function Scenery({
     if (mine >= 0 && mine !== set.marked.species) {
       set.marked.species = mine;
       const trace = traceOf(archive, mine);
-      set.strung.only(mine);
       set.spiral.only(trace.grid);
       set.glasses.only(mine);
     }
@@ -229,7 +231,11 @@ export function Scenery({
     const strung = set.strung.uniforms;
     strung.uLevel.value = set.lamps.level;
     strung.uTime.value = world.time;
+    strung.uWet.value = world.stage === 'valley' ? 1 : 0;
     strung.uStation.value.follow(c.station, delta);
+    strung.uDay.value.follow(c.lamp >= 0 ? lanternsOf(archive).release[c.lamp] : -1, delta);
+    strung.uKind.value.follow(c.kind, delta);
+    [strung.uWindow.value[0], strung.uWindow.value[1]] = c.window;
     const lit = set.lamps.group.visible ? set.lamps.level : 0;
     // By day a ring has the sun to compete with.
     const day = world.stage === 'valley' && act === 'land' ? set.marks.level * 1.7 : 0;
@@ -266,6 +272,7 @@ export function Scenery({
     choir.uTime.value = world.time;
     choir.uOnly.value.follow(c.species, delta);
     choir.uBaton.value.lerp(c.baton, 1 - Math.exp(-delta * 5));
+    set.singers.lit();
 
     const cups = set.glasses.uniforms;
     cups.uAmount.value = set.cups.level;

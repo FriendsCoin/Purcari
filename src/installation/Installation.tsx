@@ -18,7 +18,8 @@ import '@fontsource/old-standard-tt/cyrillic-400-italic.css';
 import '@fontsource/old-standard-tt/latin-400-italic.css';
 import './ui/golos.css';
 import './ui/archive.css';
-import { ACTS, upright, type Act, type ActKey } from './acts';
+import { ACTS, upright, type Act } from './acts';
+import { lanternsOf } from './aloft';
 import { door } from './arrive';
 import { Soundscape } from './audio';
 import { clock, formatDate, nf, plural, type Archive, type Species } from './data';
@@ -28,7 +29,6 @@ import {
   choirSeats,
   flocks,
   heardOf,
-  lanterns,
   makeContext,
   poseOf,
   seasonNearer,
@@ -95,7 +95,7 @@ const IDLE_READING = 75;
 const SWEEP_SECONDS = 34;
 const SUMMER_SECONDS = 15;
 /** On arrival it is quicker: two thirds are there by the time the camera is. */
-const ARRIVAL_SECONDS = 10;
+const ARRIVAL_SECONDS = 8;
 /** The dial starts a little before the birds do. */
 const DAWN = 5 * 60;
 
@@ -611,6 +611,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     spin: 0,
     wine: archive.stations.map(() => new Vector4()),
     poured: 0,
+    raised: archive.stations.map(() => 0),
     glass: -1,
     knock: -1,
     swing: 0,
@@ -814,7 +815,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         // Woven from the moment its place comes into view.
         reread.current = false;
         hurried.current = false;
-        summer.current = ACTS[to].key === 'season' ? (route === 'orbit' ? -0.15 : -0.38) : -1;
+        summer.current = ACTS[to].key === 'season' ? (route === 'orbit' ? -0.08 : -0.45) : -1;
         return to;
       });
       dwell.current = 0;
@@ -1028,13 +1029,19 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     [archive, world]
   );
 
-  /** A day of one station: a few of its records, from its first hour to its last. */
+  /** A lantern is heard first, and after it a few of those let go with it, as they came. */
   const playLamp = useCallback(
-    (lamp: number) => {
-      const { records } = lanterns(archive)[lamp];
-      const n = Math.min(7, records.length);
+    (record: number) => {
+      const { release, releases } = lanternsOf(archive);
+      const { records } = releases[release[record]];
+      const from = records.indexOf(record);
+      const n = Math.min(6, records.length);
       for (let k = 0; k < n; k += 1)
-        sing(records[Math.floor(((k + 0.5) / n) * records.length)], 0.8, k * 0.2);
+        sing(
+          records[(from + Math.floor((k / n) * records.length)) % records.length],
+          0.8,
+          k * 0.34
+        );
     },
     [archive, sing]
   );
@@ -1229,7 +1236,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const spot = useRef(new Vector3()).current;
   /** The hand of the day and the thread of the summer, once a frame. */
   const step = useCallback(
-    (delta: number, key: ActKey) => {
+    (delta: number, now: Act) => {
+      const { key } = now;
       const ctl = controls.current;
       // The wine finds its level when the phone is tipped.
       ctl.swing += tilt.follow(delta) * 0.9;
@@ -1291,7 +1299,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       // The moon over the lake: the one in the hand, the one of the night the needle is in,
       // or as it hung before anybody touched it.
       const taken = key === 'season' ? moonLive.current : null;
-      const hung = key === 'season' && n.at >= 0 ? phaseAt(archive, n.at) : LAKE_PHASE;
+      const hung =
+        key === 'season' && n.at >= 0 ? phaseAt(archive, n.at) : (now.moon ?? LAKE_PHASE);
       world.phase = towards(
         world.phase,
         taken ?? hung,
@@ -1442,7 +1451,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         tag.classList.toggle('is-said', saying !== '');
       }
       if (key === 'stations' && ctl.lamp >= 0) {
-        const { station, day, records } = lanterns(archive)[ctl.lamp];
+        const { station, day, records } =
+          lanternsOf(archive).releases[lanternsOf(archive).release[ctl.lamp]];
         readout = `${archive.stations[station].id} · ${formatDate(archive, day)} · ${plural(records.length, 'запись', 'записи', 'записей')}`;
       }
       if (key === 'map' && ctl.zoneOver >= 0 && ctl.zoneOver !== ctl.zone) {
@@ -1569,6 +1579,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       __piece: {
         ...(globalThis as { __piece?: object }).__piece,
         archive,
+        acts: ACTS,
         handle,
         go,
         begin,
@@ -1629,7 +1640,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         aria-label="Трёхмерная сцена архива"
       >
         {/* The act as the scene has it, which is some frames later than the page. */}
-        <Beat step={delta => step(delta, act.key)} />
+        <Beat step={delta => step(delta, act)} />
         <Unveil onDrawn={() => setDrawn(true)} />
         <Director
           act={act}

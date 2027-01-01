@@ -7,7 +7,6 @@ import {
   dayAt,
   dialAt,
   glassAt,
-  lanternAt,
   onRing,
   petalOn,
   singerAt,
@@ -17,7 +16,6 @@ import {
 } from '../gl/touch';
 import {
   CHOIR_STEP,
-  COLUMN_HEIGHT,
   DIAL,
   cellar,
   FIGURE,
@@ -30,11 +28,9 @@ import {
   HARP,
   heardOf,
   hourAngle,
-  lanterns,
   layoutChoir,
   layoutDial,
   layoutSeason,
-  layoutStations,
   layoutTail,
   makeContext,
   pegAt,
@@ -77,42 +73,6 @@ describe('touch', () => {
       expect(onRing(hit?.radius ?? 0)).toBe(true);
     }
     expect(dialAt(ray(new Vector3(0, 10, 0), new Vector3(0, 20, 30)))).toBeNull();
-  });
-
-  it('hangs every record in the lantern of its day, as tall as the day was full', () => {
-    const all = lanterns(archive);
-    const max = Math.max(...archive.stations.map(s => s.total));
-    const held = all.flatMap(l => l.records);
-    expect(held).toHaveLength(archive.count);
-    expect(new Set(held).size).toBe(archive.count);
-    const { position } = layoutStations(makeContext(archive));
-    for (const l of all) {
-      // The gap between two days is a share of the day, so the ruler stays straight.
-      expect((l.to - l.from) / l.records.length).toBeCloseTo((COLUMN_HEIGHT / max) * 0.86, 6);
-      for (const i of l.records) {
-        expect(archive.st[i]).toBe(l.station);
-        expect(archive.day[i]).toBe(l.day);
-        expect(position[i * 3 + 1]).toBeGreaterThan(l.from - 1e-3);
-        expect(position[i * 3 + 1]).toBeLessThan(l.to + 1e-3);
-      }
-    }
-  });
-
-  it('takes the lantern in front, and none beside the string', () => {
-    const all = lanterns(archive);
-    const eye = new Vector3(-6, 24, 74);
-    const tall = all.filter(l => l.records.length > 60);
-    expect(tall.length).toBeGreaterThan(10);
-    for (const l of tall) {
-      const got = lanternAt(ray(eye, new Vector3(l.x, (l.from + l.to) / 2, l.z)), all);
-      const { x, z } = all[got];
-      // Another string may stand in the way, but never one behind.
-      expect(Math.hypot(x - eye.x, z - eye.z)).toBeLessThan(
-        Math.hypot(l.x - eye.x, l.z - eye.z) + 1e-6
-      );
-      if (all[got].station === l.station) expect(all[got].day).toBe(l.day);
-    }
-    expect(lanternAt(ray(eye, new Vector3(-60, 40, 0)), all)).toBe(-1);
   });
 
   it('opens the petal the hand has come to and finds it where it opened', () => {

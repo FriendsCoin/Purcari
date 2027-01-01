@@ -373,3 +373,13 @@ export const hoursAt = (route: Route, t: number) => {
   if (route === 'wine') return smoothstep(t, 0.495, 0.535);
   return route === 'pour' ? smoothstep(t, 0.465, 0.505) : t;
 };
+
+/**
+ * How much of the sky is over the map. Its table stands in a dark room, so there is none
+ * when the lens is down on it; but a flight to or from it goes by the sky, and for as long
+ * as the lens is up there the sky has to be there too. `ahead` is how far up it looks:
+ * the height of its direction, from -1 to 1.
+ */
+export function skyOver(chart: number, ahead: number): number {
+  return chart < 1 ? 1 : MathUtils.smoothstep(ahead, -0.3, 0);
+}

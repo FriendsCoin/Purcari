@@ -62,6 +62,10 @@ export interface Act {
   figures: (a: Archive) => Array<[string, string]>;
   hour: number;
   stage: Stage;
+  /** The moon has set over the lake, and the stars have it to themselves. */
+  moonless?: boolean;
+  /** The moon it hangs under, 0 new and 0.5 full, where that is not the moon of the lake. */
+  moon?: number;
   shot: Shot;
   /** Framing for a phone held upright, where the wide one would lose the subject. */
   tall?: Shot;
@@ -162,19 +166,19 @@ export const ACTS: Act[] = [
     key: 'map',
     title: 'Карта',
     line: () =>
-      'Та же земля макетом на столе, каждая зона из своего материала. Кольцо — сто метров вокруг станции, дальше микрофон птиц почти не слышит.',
+      'Та же земля макетом на столе. Бусина в колбе — одна запись, снизу вверх идут сутки. Кольцо — сто метров, дальше микрофон птиц почти не слышит.',
     figures: a => [
       [String(ZONES.length), 'зон'],
       [audible(a), 'карты слышно'],
       [String(redOf(a).length), 'видов под охраной'],
     ],
-    hour: 20.7,
+    hour: 17.8,
     stage: 'chart',
-    shot: { eye: [-42, 170, 140], at: [0, -4, 5], fov: 31.5 },
-    tall: { eye: [-20, 214, 94], at: [0, 0, 9], fov: 31.5 },
+    shot: { eye: [-77, 132, 164], at: [0, -4, 6], fov: 31.5 },
+    tall: { eye: [-54, 204, 158], at: [4, 0, 14], fov: 31.5 },
     shift: [0.16, 0.035],
     sway: 0.05,
-    reach: [1.1, 0.45],
+    reach: [1.1, 0.25],
     creature: 0,
     drift: 0.02,
     skyGain: 0.8,
@@ -184,7 +188,7 @@ export const ACTS: Act[] = [
     key: 'stations',
     title: 'Станции',
     line: () =>
-      'Фонарь — один день станции, его высота — записи. Четыре станции потеряны, одна перенесена.',
+      'Один фонарик — одна запись. Каждая станция отпускает их по ветру над Днестром, день за днём.',
     figures: a => {
       const best = [...a.stations].sort((x, y) => y.total - x.total)[0];
       return [
@@ -196,12 +200,12 @@ export const ACTS: Act[] = [
     // The sun is just down: the lanterns are lit, and the ground is still to be seen.
     hour: 20.75,
     stage: 'valley',
-    // From across the Dniester: the points lie in a line along the slope, so from here they
-    // are all as far off, and a taller string does mean more records.
-    shot: { eye: [94, 19, -42], at: [-3, 11, 7], fov: 31 },
-    // Upright the line fits only end on: from a long way off, or the near ones would win, and
-    // high enough for the hill not to hide the feet of those behind it.
-    tall: { eye: [-27, 75, 170], at: [-5.5, 15, 1], fov: 13.2, exposure: 1.2, air: 0.42 },
+    // From across the Dniester, over one of its bends: the stations stand along the slope in
+    // a row, every stream crosses the sky clear of the rest, and the river has them all twice.
+    shot: { eye: [64, 9.5, -46], at: [-3, 6.5, 2], fov: 45 },
+    // Upright, from further up the river: the big streams fill the sky one over the other and
+    // the bend lies under them, where the words are not.
+    tall: { eye: [33, 8, -74], at: [-2, 8, 0], fov: 42 },
     shift: [0.1, -0.03],
     sway: 0.055,
     reach: [0.8, 0.3],
@@ -245,7 +249,9 @@ export const ACTS: Act[] = [
       [String(a.daily.filter(d => d.audio).length), 'дней со звуком'],
       [String(a.daily.filter(d => d.camera).length), 'дней с кадрами'],
     ],
-    hour: 23.6,
+    // The sun is down behind the camera: ahead the earth's own shadow comes up under a belt of
+    // rose, and the moon in it.
+    hour: 20.85,
     stage: 'lake',
     // The moon is this scene's handle: the sway never carries it behind the record or out.
     shot: { eye: [-36, 40, 165], at: [0, 31, 0], fov: 42, sway: 0.1 },
@@ -260,30 +266,6 @@ export const ACTS: Act[] = [
     build: layoutSeason,
   },
   {
-    key: 'choir',
-    title: 'Хор',
-    line: a =>
-      `${plural(a.meta.birds, 'вид', 'вида', 'видов')} птиц и их голоса, вплавленные в стекло. Чем выше сосуд, тем чаще птицу слышали. Проведите рукой, и они запоют.`,
-    figures: a => [
-      [String(a.meta.birds), 'видов птиц'],
-      [String(a.species[0].count), 'записей зеленушки'],
-      [String(a.meta.mammals), 'видов зверей'],
-    ],
-    hour: 1.2,
-    stage: 'lake',
-    // Down on the water, so the singers stand against the sky and the moon looks on.
-    shot: { eye: [-6, 5, 30], at: [5.5, 7.4, -20], fov: 41 },
-    // Upright they are seen along the row, which leaves room for the loudest four.
-    tall: { eye: [23, 5, 12], at: [21.6, 8, -28], fov: 48 },
-    shift: [0.07, 0.02],
-    sway: 0.1,
-    reach: [0.7, 0.3],
-    creature: 0.8,
-    drift: 0.14,
-    skyGain: 1,
-    build: layoutChoir,
-  },
-  {
     key: 'tail',
     title: 'Арфа',
     line: () =>
@@ -293,8 +275,10 @@ export const ACTS: Act[] = [
       [`${top10(a)} %`, 'дают 10 видов'],
       [String(a.species.filter(s => s.count === 1).length), 'встречены раз'],
     ],
-    hour: 2.4,
+    hour: 1.2,
     stage: 'lake',
+    // The moon is down, and the Milky Way comes to the water behind the strings.
+    moonless: true,
     shot: { eye: [17, 5.5, 53], at: [7.2, 8.1, 9], fov: 39 },
     tall: { eye: [27, 9, 50], at: [-5, 4, -8], fov: 48 },
     shift: [0.17, 0],
@@ -332,6 +316,34 @@ export const ACTS: Act[] = [
     build: layoutRed,
   },
   {
+    key: 'choir',
+    title: 'Хор',
+    line: a =>
+      `${plural(a.meta.birds, 'вид', 'вида', 'видов')} птиц и их голоса, вплавленные в стекло. Чем выше сосуд, тем чаще птицу слышали. Проведите рукой, и они запоют.`,
+    figures: a => [
+      [String(a.meta.birds), 'видов птиц'],
+      [String(a.species[0].count), 'записей зеленушки'],
+      // Between four and six in the morning there are eight times as many of them.
+      [`×${Math.floor(a.hourly.audio[6] / a.hourly.audio[4])}`, 'голосов с 4 до 6 ч'],
+    ],
+    // Forty minutes before the sun, when birds do sing together: the sky is alight behind them.
+    hour: 5.13,
+    stage: 'lake',
+    // What rises before the sun there is the last of an old moon.
+    moon: 0.9,
+    // Down on the water, so the singers stand against the sky and the moon looks on.
+    shot: { eye: [-6, 5, 30], at: [5.5, 7.4, -20], fov: 41 },
+    // Upright they are seen along the row, which leaves room for the loudest four.
+    tall: { eye: [23, 5, 12], at: [21.6, 8, -28], fov: 48 },
+    shift: [0.07, 0.02],
+    sway: 0.1,
+    reach: [0.7, 0.3],
+    creature: 0.8,
+    drift: 0.14,
+    skyGain: 1,
+    build: layoutChoir,
+  },
+  {
     key: 'index',
     title: 'Мера',
     line: () =>
@@ -349,6 +361,7 @@ export const ACTS: Act[] = [
     // The sun is just up, straight behind the row: it stands in the empty half of a glass,
     // on the wine, and the sway never takes it out of that bowl.
     hour: 6.08,
+    moon: 0.9,
     // Looked at against the sun, everything but the light itself goes deep.
     exposure: 0.5,
     stage: 'lake',

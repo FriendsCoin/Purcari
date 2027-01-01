@@ -126,7 +126,8 @@ function sweep(
     for (let k = 0; k < around; k += 1) {
       const a = (k / around) * Math.PI * 2;
       const twist = run * 0.5 + waver(run * 0.45) * 0.7;
-      const rope = Math.abs(Math.cos(a * 2 + twist)) ** 0.7;
+      // Round at the bottom of the groove: a sharp one would catch stray sparks of light.
+      const rope = ((Math.cos(a * 2 + twist) ** 2 + 0.03) / 1.03) ** 0.35;
       const fibre = 0.5 + 0.5 * Math.cos(a * 7 - run * 0.55 + 2 * waver(run * 0.8 + a));
       const lift = 0.7 * rope + 0.3 * fibre;
       const knot = 1 + 0.12 * old * waver(run * 0.9 + 2.2 * Math.cos(a));
@@ -170,7 +171,7 @@ function sweep(
 }
 
 /** A vine leaf by its edge: how far it reaches at an angle from the midrib. */
-function leafEdge(angle: number): number {
+export function leafEdge(angle: number): number {
   const a = Math.abs(angle);
   const lobes: Array<[at: number, long: number, wide: number]> = [
     [0, 1, 0.42],

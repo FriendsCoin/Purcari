@@ -15,7 +15,6 @@ import {
   cellar,
   choirSeats,
   flocks,
-  lanterns,
   singerHeight,
   stringHeight,
   tailAt,
@@ -36,7 +35,6 @@ import {
   flockAt,
   glassAt,
   groundUnder,
-  lanternAt,
   onRing,
   petalOn,
   singerAt,
@@ -90,7 +88,7 @@ interface Props {
   tag: React.RefObject<HTMLElement | null>;
   /** The handle of the moon of «Лето»: it is kept on the moon in the sky. */
   moon: React.RefObject<HTMLElement | null>;
-  onLamp: (lantern: number) => void;
+  onLamp: (record: number) => void;
   onPetal: (hour: number) => void;
   onFlock: (station: number) => void;
   /** The hand has come to a singer, this high up its column, 0–1. */
@@ -180,7 +178,7 @@ export function Hands(props: Props) {
     }
     if (best >= 0) return best;
     for (let i = 0; i < archive.count; i += 1) {
-      if (layout.size[i] === 0) continue;
+      if (layout.size[i] === 0 && !layout.aloft) continue;
       if (c.kind >= 0 && archive.kind[i] !== c.kind) continue;
       if (c.species >= 0 && archive.sp[i] !== c.species) continue;
       if (archive.minute[i] < c.window[0] || archive.minute[i] > c.window[1]) continue;
@@ -377,9 +375,6 @@ export function Hands(props: Props) {
         /** What this touch opens, if anything. */
         let opens: string | null = null;
         const fine = 22;
-        // A lantern is taken whole; its records are heard, not read.
-        const lamp =
-          now.act.key === 'stations' ? lanternAt(see.current(p.x, p.y), lanterns(archive)) : -1;
         const petal =
           now.act.key === 'dial'
             ? petalOn(
@@ -392,7 +387,7 @@ export function Hands(props: Props) {
         // On the record of the summer a touch belongs to the needle, not to a grain: the
         // grooves lie closer together than a grain is wide. On the map it is the place's.
         const hit =
-          lamp >= 0 || petal >= 0 || now.act.key === 'season' || PLACED.has(now.act.key)
+          petal >= 0 || now.act.key === 'season' || PLACED.has(now.act.key)
             ? -1
             : find.current(p.x, p.y, mouse ? fine : fine + 16);
         if (hit >= 0) opens = `record:${hit}`;
@@ -444,7 +439,7 @@ export function Hands(props: Props) {
           else if (m) now.onNeedle(m.day + m.minute / 1440);
           if (down.needle || m) tick(8);
         }
-        if (lamp >= 0) now.onLamp(lamp);
+        if (hit >= 0 && now.act.key === 'stations') now.onLamp(hit);
         if (petal >= 0) now.onPetal(petal);
         else if (hit < 0 && down.ring) {
           // Long enough for the hand to get there, and then it is let go.
@@ -575,8 +570,6 @@ export function Hands(props: Props) {
     // Under a point or an open flower nothing else is asked.
     const free = able && !pin && !inside;
     // Here the turns themselves can be read, so a grain has to be meant.
-    const lamp =
-      free && act.key === 'stations' ? lanternAt(sight(p.x, p.y), lanterns(archive)) : -1;
     const petal =
       free && act.key === 'dial'
         ? petalOn(
@@ -586,8 +579,9 @@ export function Hands(props: Props) {
             controls.current.pose
           )
         : -1;
-    const hit =
-      free && lamp < 0 && petal < 0 ? find.current(p.x, p.y, act.key === 'season' ? 7 : 16) : -1;
+    const hit = free && petal < 0 ? find.current(p.x, p.y, act.key === 'season' ? 7 : 16) : -1;
+    // A lantern is one record, and its day is all that were let go with it.
+    const lamp = act.key === 'stations' ? hit : -1;
     // Under the grains: a turn of the thread, a glass, the ring of the day.
     const flock =
       free && act.key === 'land'
@@ -595,7 +589,7 @@ export function Hands(props: Props) {
           ? archive.st[hit]
           : flockAt(sight(p.x, p.y), over)
         : -1;
-    let under = pin || lamp >= 0 || petal >= 0 || flock >= 0 ? 'pointer' : '';
+    let under = pin || petal >= 0 || flock >= 0 ? 'pointer' : '';
     let day = -1;
     const glass = free && act.key === 'index' ? glassAt(sight(p.x, p.y), places) : -1;
     if (glass >= 0) under = 'pointer';

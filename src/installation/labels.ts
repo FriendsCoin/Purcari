@@ -10,15 +10,13 @@ import {
   cellar,
   CHOIR_STEP,
   choirSeats,
-  COLUMN_HEIGHT,
   DIAL,
   flocks,
   HARP,
-  heapOf,
+  VIAL,
   harpTo,
   heardOf,
   hourAngle,
-  LIFT,
   moonAt,
   moons,
   pegAt,
@@ -31,6 +29,7 @@ import {
   stringPeg,
   tailAt,
 } from './layouts';
+import { lanternsOf } from './aloft';
 import { fireNear, firesOf, lifeOf, onAnimal } from './rareModel';
 import { GLASS, levelOf } from './glassModel';
 import { traceOf } from './held';
@@ -55,11 +54,11 @@ export interface Label {
   note?: string;
   /** The rest of the note, where the page is wide enough for it. */
   more?: string;
-  tone?: 'place' | 'lost' | 'quiet';
+  tone?: 'place' | 'lost' | 'quiet' | 'ink';
   /** Where the words prefer to stand; they step aside if that spot is taken. */
   side?: Side;
-  /** Or: heights in pixels to float above the point (below it, if negative), best
-   *  first, on a hairline. */
+  /** Instead, or after that spot: heights in pixels to float above the point (below it,
+   *  if negative), best first, on a hairline. */
   lifts?: number[];
   /** It flies from that hairline like a flag, to the right of it. */
   flag?: boolean;
@@ -124,8 +123,10 @@ function places(a: Archive): Label[] {
   return out;
 }
 
+/** Stations seen over the one in front of them, and on which side there is room. */
+const ASIDE: Record<string, Side> = { CT44: 'right', CT48: 'left' };
+
 function stations(a: Archive, columns: boolean): Label[] {
-  const max = Math.max(...a.stations.map(s => s.total));
   const over = new Map(flocks(a).map(f => [f.station, f.to + 1.6]));
   return a.stations
     .map((s, i) => ({ s, i }))
@@ -133,10 +134,8 @@ function stations(a: Archive, columns: boolean): Label[] {
     .map(({ s, i }) => {
       const [x, z] = a.projection.project(s.lat, s.lng);
       const y = a.projection.ground(s.lat, s.lng);
-      // Clear of the birds, or of the lanterns.
-      const top = columns
-        ? y + LIFT + 0.8 + (s.total / max) * COLUMN_HEIGHT
-        : (over.get(i) ?? y + (s.total > 30 ? 4 : 1));
+      // Clear of the birds; or where the lanterns leave the ground.
+      const top = columns ? y + 0.35 : (over.get(i) ?? y + (s.total > 30 ? 4 : 1));
       const fate =
         s.status === 'lost'
           ? `потеряна в ${IN_MONTH[s.since ?? ''] ?? s.since}`
@@ -149,14 +148,30 @@ function stations(a: Archive, columns: boolean): Label[] {
         text: s.id,
         note: s.total ? `${nf.format(s.total)} зап.` : 'пусто',
         ...(columns && fate ? { more: fate } : {}),
-        tone: columns && s.status === 'lost' ? ('lost' as const) : undefined,
+        // By day the great flocks stand before the mist, where only dark words can be read.
+        tone: columns
+          ? s.status === 'lost'
+            ? ('lost' as const)
+            : undefined
+          : s.total > 50
+            ? ('ink' as const)
+            : undefined,
         // Two flocks that meet put one name over the other.
-        ...(!columns && over.has(i) ? { flock: i, lifts: [10, 52] } : { side: 'above' as const }),
+        // Over a station are its lanterns: the words go down into the dark under it, or
+        // stand aside where another station is there.
+        ...(columns
+          ? { side: ASIDE[s.id], lifts: [-16, -52, -88] }
+          : over.has(i)
+            ? { flock: i, lifts: [10, 52] }
+            : { side: 'above' as const }),
         station: i,
         opens: `station:${i}`,
       };
     });
 }
+
+/** Tubes on the map with others close by: on which side there is room for the words. */
+const CROWDED: Record<string, Side> = { CT42: 'left', CT44: 'left', CT43: 'right' };
 
 /** The map: its zones by name, and the stations with what they have. */
 function map(a: Archive): Label[] {
@@ -167,10 +182,11 @@ function map(a: Archive): Label[] {
     const [x, z] = p.project(lat, lng);
     return {
       id: l.id,
-      at: [x, p.groundAt(x, z) + 1.3 + (total ? heapOf(total).rise : 0), z],
+      at: [x, p.groundAt(x, z) + VIAL.tall + 1.3, z],
       text: l.id,
       note: total ? nf.format(total) : 'пусто',
       tone: a.stations[i].status === 'lost' && !total ? 'lost' : undefined,
+      side: CROWDED[l.id],
       lifts: [8, 34],
       station: i,
       opens: l.opens,
@@ -510,15 +526,14 @@ function index(a: Archive): Label[] {
 /** What the words must not cover, act by act. */
 export function bodiesFor(a: Archive, act: ActKey): Body[] {
   if (act === 'stations') {
-    const max = Math.max(...a.stations.map(s => s.total));
-    return a.stations.map(s => {
-      const [x, z] = a.projection.project(s.lat, s.lng);
-      return {
-        foot: [x, a.projection.ground(s.lat, s.lng), z],
-        height: LIFT + (s.total / max) * COLUMN_HEIGHT,
-        girth: 1.05,
-      };
-    });
+    // Only where they go up, and not where they start: further on there is sky between them.
+    return lanternsOf(a)
+      .streams.filter((_, i) => a.stations[i].total > 0)
+      .map(({ foot: [x, y, z], climb, girth }) => ({
+        foot: [x, y + 1.6, z],
+        height: climb * 0.4,
+        girth: girth * 0.4,
+      }));
   }
   if (act === 'choir') {
     return [...choirSeats(a).seats.values()]

@@ -5,13 +5,15 @@
  */
 
 import { DoubleSide, ShaderMaterial, type IUniform } from 'three';
+import { STATIONS } from '../zones';
 import { WIRE } from './slab';
+import { SHADED } from './vials';
+import { DAY, SUNLIGHT } from './window';
 
-export const STATIONS = 10;
 /** Height of the space the map is measured in from above, scene units. */
 const SPAN = 26;
 
-const NOISE = /* glsl */ `
+export const NOISE = /* glsl */ `
   float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float noise(vec2 p){
     vec2 i = floor(p), f = fract(p);
@@ -67,16 +69,18 @@ const LIGHT = /* glsl */ `
   uniform vec4 uStations[${STATIONS}];
   uniform vec3 uLost, uMoved;
   const vec3 GOLD = vec3(1.0, 0.66, 0.27);
-  const vec3 LAMP = vec3(1.0, 0.76, 0.5) * 3.1;
+  ${DAY}
+  ${SUNLIGHT}
+  ${SHADED}
   vec2 lightAt(vec2 q){ return mix(vec2(1.0, 0.8), texture2D(uLight, onMap(q)).rg, uKnown); }
   vec3 hueOf(float s){ return s < 0.5 ? vec3(1.0, 0.84, 0.58) : s < 1.5 ? uMoved : uLost; }
-  // The night above, from the horizon up.
-  vec3 above(float y){ return mix(vec3(0.075, 0.06, 0.12), vec3(0.16, 0.21, 0.42), smoothstep(-0.2, 0.9, y)); }
-  // Everything that falls on a thing at a place: the lamp, the night, and the small lights.
+  // The room above, from its walls up to the sky in the window.
+  vec3 above(float y){ return mix(vec3(0.085, 0.07, 0.075), vec3(0.17, 0.2, 0.31), smoothstep(-0.2, 0.9, y)); }
+  // What the window and the tubes let through to where we are.
+  vec3 sunned;
+  // Everything that falls on a thing at a place: the sun, the room, and the small lights.
   vec3 fallsOn(vec3 at, vec3 n, vec2 seen){
-    // A cloud goes over now and then.
-    float cloud = smoothstep(0.35, 0.75, noise(at.xz * 0.035 + vec2(uTime * 0.012, 0.0)));
-    vec3 c = LAMP * max(dot(n, uKey), 0.0) * seen.x * (1.0 - 0.38 * cloud);
+    vec3 c = SUN * max(dot(n, uKey), 0.0) * seen.x * sunned;
     c += above(n.y) * 1.15 * seen.y;
     // What the lit ground gives back.
     c += vec3(0.2, 0.12, 0.06) * seen.y * (0.6 - 0.4 * n.y);
@@ -94,7 +98,7 @@ const LIGHT = /* glsl */ `
     return c;
   }
   float glint(vec3 at, vec3 n, vec3 eye, vec2 seen, float hard){
-    float s = pow(max(dot(n, normalize(uKey + eye)), 0.0), hard) * seen.x;
+    float s = pow(max(dot(n, normalize(uKey + eye)), 0.0), hard) * seen.x * sunned.g;
     vec3 hand = uHand.xyz - at;
     s += pow(max(dot(n, normalize(normalize(hand) + eye)), 0.0), hard) * uHand.w * 5.0 / (6.0 + dot(hand, hand));
     return s;
@@ -121,7 +125,7 @@ const LIGHT = /* glsl */ `
     return c;
   }`;
 
-type Uniforms = Record<string, IUniform>;
+export type Uniforms = Record<string, IUniform>;
 
 /** The pieces of ground, the table under them and the houses on them. */
 export const groundMaterial = (uniforms: Uniforms) =>
@@ -293,12 +297,13 @@ export const groundMaterial = (uniforms: Uniforms) =>
           }
           if (rim) { metal = 1.0; }
         }
+        sunned = sunAt(vAt) * pastVials(vAt);
         vec3 c = stuff * fallsOn(vAt, n, seen) + own;
         if (gloss > 0.0) {
           float edge = pow(max(1.0 - max(dot(n, toEye), 0.0), 0.0), 5.0);
           vec3 back = reflect(-toEye, n);
           c += above(back.y) * (0.5 + 0.8 * edge) * (0.5 + 0.5 * seen.y);
-          c += LAMP * glint(vAt, n, toEye, seen, 90.0) * 0.55;
+          c += SUN * glint(vAt, n, toEye, seen, 90.0) * 0.55;
           // The current, seen by its light.
           c += vec3(0.3, 0.4, 0.7) * pow(max(noise(vec2(q.x * 2.2 + q.y * 0.6, q.y * 0.8 - uTime * 0.35)), 0.0), 6.0) * 0.5;
         }
@@ -321,7 +326,11 @@ export const beadMaterial = (uniforms: Uniforms) =>
       uniform float uLens;
       ${SETTLE}
       ${PHOTO}
-      varying vec3 vAt, vBead;
+      uniform vec3 uKey;
+      uniform float uTime;
+      ${SUNLIGHT}
+      ${SHADED}
+      varying vec3 vAt, vBead, vSun;
       varying float vUp, vCome, vHue, vFar;
       void main(){
         vHue = 0.72 + 0.56 * aSpot.z;
@@ -331,6 +340,8 @@ export const beadMaterial = (uniforms: Uniforms) =>
         // A crown stands on a trunk, a vine on its foot.
         p.y += r * (aBead.y > 0.5 && aBead.y < 1.5 ? 1.0 : 0.8);
         vAt.y = p.y;
+        // It is small enough to be wholly in the sun or out of it.
+        vSun = sunAt(vAt) * pastVials(vAt);
         vec4 eye = viewMatrix * modelMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * eye;
         // Seen from afar a ball is a grain, and a grain has no glint of its own.
@@ -340,7 +351,7 @@ export const beadMaterial = (uniforms: Uniforms) =>
         vBead.x = r;
       }`,
     fragmentShader: /* glsl */ `
-      varying vec3 vAt, vBead;
+      varying vec3 vAt, vBead, vSun;
       varying float vUp, vCome, vHue, vFar;
       ${NOISE}
       ${PHOTO}
@@ -355,6 +366,7 @@ export const beadMaterial = (uniforms: Uniforms) =>
         float away = sqrt(long2) + ragged;
         float cover = clamp((1.0 - away) / max(fwidth(away), 1e-4) + 0.5, 0.0, 1.0);
         if (cover < 0.05 || vCome < 0.002) discard;
+        sunned = vSun;
         vec3 v = vec3(d, sqrt(max(1.0 - min(long2, 1.0), 0.0)));
         vec3 n = normalize((vec4(v, 0.0) * viewMatrix).xyz);
         vec2 seen = lightAt(vAt.xz);
@@ -379,7 +391,7 @@ export const beadMaterial = (uniforms: Uniforms) =>
         vec3 c = stuff * fallsOn(vAt, n, seen);
         // Light goes through a grape and comes out on the far side.
         if (vine) c += vec3(1.0, 0.05, 0.09) * pow(max(dot(-uKey, n), 0.0), 1.5) * 0.3 * seen.y;
-        c += LAMP * glint(vAt, n, toEye, seen, vine ? 60.0 : 12.0) * shine * 0.42;
+        c += SUN * glint(vAt, n, toEye, seen, vine ? 60.0 : 12.0) * shine * 0.42;
         gl_FragColor = vec4(answer(c, mine), cover);
       }`,
   });
@@ -424,46 +436,3 @@ export function heightMaterials(uniforms: Uniforms, width: number) {
   });
   return { ground, beads };
 }
-
-/** The desk the model stands on, with a lamp over it and the shadow the model throws. */
-export const deskMaterial = (uniforms: Uniforms) =>
-  new ShaderMaterial({
-    uniforms,
-    transparent: true,
-    depthWrite: false,
-    vertexShader: /* glsl */ `
-      varying vec3 vW;
-      void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: /* glsl */ `
-      uniform vec3 uKey, uHalf;
-      uniform float uDesk;
-      varying vec3 vW;
-      ${NOISE}
-      float box(vec2 q){ vec2 d = abs(q) - uHalf.xy; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
-      void main(){
-        vec2 q = vW.xz;
-        float r = length(q * vec2(1.0, 0.9));
-        float away = box(q);
-        // The further the edge that throws it, the softer the shadow.
-        vec2 way = uKey.xz / uKey.y;
-        float dark = 0.0;
-        for (int i = 0; i < 9; i++) {
-          float h = float(i) * 1.15;
-          float soft = 0.25 + h * 0.42;
-          dark = max(dark, smoothstep(soft, -soft, box(q + way * h)));
-        }
-        float touch = exp(-max(away, 0.0) * 0.2);
-        // Slate, split and rubbed: dark, cold and quiet, so that all the warmth is on the model.
-        float cleft = fbm(q * vec2(0.09, 0.13) + 3.0);
-        float grit = noise(q * 3.1) * 0.5 + noise(q * 9.0) * 0.5;
-        vec3 slate = mix(vec3(0.017, 0.018, 0.028), vec3(0.036, 0.037, 0.053), 0.3 + cleft * 0.25 + grit * 0.35);
-        float pool = exp(-dot(q - vec2(-20.0, 8.0), q - vec2(-20.0, 8.0)) / 6200.0);
-        vec3 c = slate * (vec3(0.86, 0.8, 0.82) * 3.6 * pool * (1.0 - dark * 0.93) + vec3(0.24, 0.25, 0.55) * (1.0 - 0.72 * touch));
-        // The lamp on its polish.
-        vec3 eye = normalize(cameraPosition - vW);
-        vec3 bump = normalize(vec3((noise(q * 0.7) - 0.5) * 0.06, 1.0, (noise(q * 0.7 + 7.0) - 0.5) * 0.06));
-        float sheen = pow(max(dot(normalize(uKey + eye), bump), 0.0), 34.0);
-        c += vec3(1.0, 0.74, 0.5) * sheen * (0.012 + 0.03 * cleft) * pool * (1.0 - dark);
-        gl_FragColor = vec4(c, uDesk * smoothstep(330.0, 120.0, r));
-      }`,
-  });

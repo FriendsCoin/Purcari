@@ -12,6 +12,7 @@ import type { Archive, Species } from './data';
 import { ESTATE_SCALE, estateGround } from './estateModel';
 import { lookOf, spread } from './plumage';
 import { redOf } from './red';
+import { aloft } from './aloft';
 import { reliefOf } from './relief';
 import { GLASS, innerRadius, levelOf } from './glassModel';
 import type { Guide } from './flock';
@@ -30,6 +31,10 @@ export interface Layout {
   axis?: Float32Array;
   /** Where the birds of this act are bound, if they fly by themselves. */
   guide?: Guide;
+  /** Here a record is a thing that the sun falls on, and not a light. */
+  beads?: boolean;
+  /** Where a record is by now, if it never stays in one place. */
+  aloft?: (record: number, time: number) => readonly number[];
 }
 
 export interface LayoutContext {
@@ -309,109 +314,79 @@ export function layoutLand(ctx: LayoutContext): Layout {
   return out;
 }
 
-export const COLUMN_HEIGHT = 24;
-/** Clear ground under the first lantern. */
-export const LIFT = 0.7;
-
 /**
- * One day of one station, as a paper lantern on that station's string. Its height is
- * strictly its records; its girth only follows, so that a day with one photograph is
- * still a bead one can see.
+ * Every record where its lantern is when the piece begins. Here it is the lantern that is
+ * seen and not the grain: a grain that gets there goes out, and one that leaves lights up.
  */
-export interface Lantern {
-  station: number;
-  day: number;
-  /** Records in it, by the minute, and the height of the first and of the end. */
-  records: number[];
-  x: number;
-  z: number;
-  from: number;
-  to: number;
-  girth: number;
-}
-
-const hung = new WeakMap<Archive, Lantern[]>();
-/** Every lantern in the valley, each station's from the ground up in order of days. */
-export function lanterns(archive: Archive): Lantern[] {
-  const known = hung.get(archive);
-  if (known) return known;
-  const { projection, stations } = archive;
-  const each = COLUMN_HEIGHT / Math.max(...stations.map(s => s.total));
-  const out: Lantern[] = [];
-  stations.forEach((s, station) => {
-    const [x, z] = projection.project(s.lat, s.lng);
-    const mine = Array.from({ length: archive.count }, (_, i) => i)
-      .filter(i => archive.st[i] === station)
-      .sort((a, b) => archive.day[a] - archive.day[b] || archive.minute[a] - archive.minute[b]);
-    let y = projection.ground(s.lat, s.lng) + LIFT;
-    for (let k = 0; k < mine.length; ) {
-      const day = archive.day[mine[k]];
-      const records: number[] = [];
-      while (k < mine.length && archive.day[mine[k]] === day) records.push(mine[k++]);
-      const tall = records.length * each;
-      const girth = 0.24 + 0.72 * Math.min(1, tall / 2.2) ** 0.6;
-      // A little of its own height is left clear, so that one day is seen from the next.
-      const gap = tall * 0.07;
-      out.push({ station, day, records, x, z, from: y + gap, to: y + tall - gap, girth });
-      y += tall;
-    }
-  });
-  hung.set(archive, out);
-  return out;
-}
-/** Radius of a lantern at a share of its height: flat ends, full sides. */
-export const lanternWaist = (t: number) => 0.34 + 0.66 * Math.sin(Math.PI * t) ** 0.62;
-
-/** Every record in the lantern of its day, at the height its hour gives it. */
 export function layoutStations(ctx: LayoutContext): Layout {
-  const out = start(ctx, 0.2);
-  const rnd = mulberry32(2025);
-  out.axis = new Float32Array(ctx.archive.count * 3);
-  for (const l of lanterns(ctx.archive)) {
-    l.records.forEach((i, j) => {
-      const t = (j + 0.5) / l.records.length;
-      const a = j * 2.39996 + rnd() * 0.8;
-      // Most keep close to the paper; a few have got out.
-      const r = l.girth * lanternWaist(t) * (0.55 + 0.5 * Math.sqrt(rnd()) + 0.35 * rnd() ** 6);
-      put(out, i, l.x + Math.cos(a) * r, l.from + (l.to - l.from) * t, l.z + Math.sin(a) * r);
-      out.axis?.set([l.x, l.z, l.day % 2 ? 0.16 : -0.16], i * 3);
-      if (ctx.archive.src[i] === 1) out.size[i] = 0.3;
-    });
+  const out = start(ctx, 0);
+  const { archive } = ctx;
+  out.aloft = (i, time) => aloft(archive, i, time);
+  for (let i = 0; i < archive.count; i += 1) {
+    const [x, y, z] = aloft(archive, i, 0);
+    put(out, i, x, y, z);
   }
   return out;
 }
 
 // ----------------------------------------------------------------------- map
 
-/** A hill of grains on the map: how far it spreads and how high it is for so many records. */
-export const heapOf = (records: number) => {
-  const share = Math.sqrt(records / 1086);
-  return { reach: 1.95 * share, rise: 0.4 + 6.6 * share };
+/**
+ * At every station of the map stands a glass tube, and a record is a bead in it. The tubes
+ * are all alike, so that how high one is filled is how much there was.
+ */
+export const VIAL = {
+  /** Radius of a bead, and of the glass that holds them. */
+  bead: 0.135,
+  glass: 1.03,
+  /** Height of the foot, and of the whole. */
+  foot: 0.34,
+  tall: 7.5,
 };
+/** A layer of beads: one in the middle and three rings about it. */
+const RINGS = [1, 6, 12, 18].map((n, ring) => ({ n, out: [0, 0.27, 0.54, 0.785][ring] }));
+const LAYER = RINGS.reduce((sum, r) => sum + r.n, 0);
+/** One layer lies in the hollows of the one below. */
+const PITCH = VIAL.bead * 2 * 0.816;
 
-/** Every record where its station stands: photographs in the middle, then voices by hour. */
+/** How high so many records stand in a tube. */
+export const filledBy = (records: number) =>
+  records ? VIAL.bead * 2 + ((records - 1) / LAYER) * PITCH : 0;
+
+/** Every record in the tube of its station, by the hour: midnight lies at the bottom. */
 export function layoutMap(ctx: LayoutContext): Layout {
   const { archive: a } = ctx;
-  const out = start(ctx, 0.42);
+  const out = start(ctx, VIAL.bead * 2);
   const rnd = mulberry32(400);
   const own: number[][] = a.stations.map(() => []);
   for (let i = 0; i < a.count; i += 1) own[a.st[i]].push(i);
+  const places = RINGS.flatMap(({ n, out: r }) =>
+    Array.from({ length: n }, (_, k) => [r, (k / n) * TAU] as const)
+  );
   own.forEach((list, station) => {
     const { lat, lng } = a.stations[station];
     const [x, z] = a.projection.project(lat, lng);
-    const { reach, rise } = heapOf(list.length);
+    const floor = a.projection.groundAt(x, z) + VIAL.foot + VIAL.bead;
     list
-      .sort((p, q) => a.src[q] - a.src[p] || a.minute[p] - a.minute[q])
+      .sort((p, q) => a.minute[p] - a.minute[q])
       .forEach((i, k) => {
-        const r = Math.sqrt((k + 0.5) / list.length);
-        const t = k * 2.39996;
-        const [px, pz] = [x + Math.cos(t) * r * reach, z + Math.sin(t) * r * reach];
-        const y = a.projection.groundAt(px, pz) + 0.62 + rise * (1 - r) ** 1.25;
-        put(out, i, px, y + rnd() * 0.05, pz);
-        if (a.src[i] === 1) out.size[i] = 0.55;
+        const layer = Math.floor(k / LAYER);
+        // The last ones, too few for a layer, lie wherever they have rolled.
+        const last = (layer + 1) * LAYER > list.length;
+        const at = k % LAYER;
+        const [r, turn] = places[last ? (at * 17 + 5) % LAYER : at];
+        const t = turn + layer * 2.39996 + (rnd() - 0.5) * 0.12;
+        const wide = r + (rnd() - 0.5) * 0.02;
+        put(
+          out,
+          i,
+          x + Math.cos(t) * wide,
+          floor + (layer + (rnd() - 0.5) * 0.3) * PITCH,
+          z + Math.sin(t) * wide
+        );
       });
   });
-  return out;
+  return { ...out, beads: true };
 }
 
 // ---------------------------------------------------------------------- time
@@ -1046,9 +1021,12 @@ export function skeinGuide(archive: Archive): Guide {
         // One arm is always longer than the other.
         const one = j > 0 && left <= (left + right) * long;
         const rank = j === 0 ? 0 : one ? (left += 1) : (right += 1);
-        const wide = (one ? 1 : -1) * rank * 1.45;
+        // The far arm is held closer in: at the same angle as the near one it would point at
+        // the viewer, and all its birds stand on top of each other.
+        const wide = rank * (one ? 1.45 : -0.72);
+        const back = rank * (one ? 1.2 : 1.7);
         school[k] = wedge;
-        own.set([start - (rank * 1.2) / AWAY.length, aside + wide, above, rank, wide], k * 5);
+        own.set([start - back / AWAY.length, aside + wide, above, rank, wide], k * 5);
       });
       wedge += 1;
     }

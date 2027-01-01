@@ -125,10 +125,10 @@ export function heldLine(archive: Archive, t: Trace, act: ActKey): string {
       return `Записан на ${plural(t.places, 'станции', 'станциях', 'станциях')} из ${all}; больше всего у ${station} — ${nf.format(t.stations[t.top])}.`;
     case 'map':
       return t.places === 1
-        ? `Кольцо горит у одной станции — ${station}: больше вид нигде не записан.`
-        : `Кольца горят там, где вид записан: ${plural(t.places, 'станция', 'станции', 'станций')} из ${all}, чаще всего ${station}.`;
+        ? `Бусины вида светятся в одной колбе — ${station}: больше вид нигде не записан.`
+        : `Бусины вида светятся в колбах: ${plural(t.places, 'станция', 'станции', 'станций')} из ${all}, чаще всего ${station}.`;
     case 'stations':
-      return `Горят фонари тех дней, когда вид записан: ${plural(t.dayCount, 'день', 'дня', 'дней')} на ${plural(t.places, 'станции', 'станциях', 'станциях')}.`;
+      return `Горят только его фонарики: ${records(t.total)} за ${plural(t.dayCount, 'день', 'дня', 'дней')} на ${plural(t.places, 'станции', 'станциях', 'станциях')}.`;
     case 'dial':
       return t.heard && t.seen
         ? `Цветок сложился по его суткам: лепестки — голос, чаще всего в ${t.loud} ч; тычинки — снимки, чаще всего в ${t.watched} ч.`

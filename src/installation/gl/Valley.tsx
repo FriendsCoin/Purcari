@@ -188,7 +188,7 @@ function paintGround(p: Projection, land: Landscape, done: (x: CanvasRenderingCo
     for (const river of land.rivers) {
       if (river.kind !== 'river') continue;
       trace(m, ring(p, river));
-      m.lineWidth = (p.metresToUnits(88) / width) * W;
+      m.lineWidth = (p.metresToUnits(RIVER) / width) * W;
       m.stroke();
     }
   }
@@ -281,7 +281,6 @@ function terrainMaterial(
         ${CALLED}
         // The eye in the valley's own units, whatever size the valley is shown at.
         #define EYE ((cameraPosition - uPlace.xyz) / uPlace.w)
-        float n2(vec2 p){ return sin(p.x) * sin(p.y); }
         float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         // Value noise with its slope: xy gradient, z height.
         vec3 noised(vec2 p){
@@ -345,17 +344,29 @@ function terrainMaterial(
         /* glsl */ `
         // Cloud takes the sun away and leaves the sky.
         outgoingLight = mix(reflectedLight.indirectDiffuse, outgoingLight, shade(vW.xz));
-        outgoingLight += (diffuseColor.rgb * 0.85 + wetness * 0.12) * called(vW.xz);
+        // By a flame grass is straw, not green.
+        vec3 lamplit = mix(diffuseColor.rgb, vec3(1.15, 0.94, 0.62) * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)), 0.6);
+        outgoingLight += (lamplit * 0.85 + wetness * 0.03) * called(vW.xz);
         vec3 toEye = normalize(EYE - vW);
         // Far off the ripples are finer than a pixel and only widen the glint.
         float calm = 1.0 - smoothstep(35.0, 120.0, eye);
         vec3 wave = vec3(0.0, 1.0, 0.0);
         if (wetness > 0.01 && calm > 0.0) {
-          // Two winds across one another, or the noise would show the grid it is made on.
-          vec2 one = mat2(0.83, 0.56, -0.56, 0.83) * vW.xz, two = mat2(0.42, -0.91, 0.91, 0.42) * vW.xz;
-          vec2 chop = vec2(n2(one * vec2(3.1, 6.7) + uTime * 0.7), n2(two * vec2(6.1, 3.7) - uTime * 0.6)) - 0.5;
-          chop += 0.6 * (vec2(n2(two * 11.3 - uTime * 1.1), n2(one * 12.7 + uTime * 0.9)) - 0.5);
-          wave = normalize(vec3(chop.x * 0.06 * calm, 1.0, chop.y * 0.06 * calm));
+          // Waves at odd angles to one another, each let go of before it is finer than a
+          // pixel, and gusts that ruffle the river here and leave it smooth there.
+          float grain = eye * fwidth(toEye.y) / max(toEye.y, 0.04);
+          vec2 chop = vec2(0.0);
+          vec2 warp = noised(vW.xz * 0.9 + uTime * 0.05).xy * 0.35;
+          float way = 0.6, fine = 1.6, tall = 1.0;
+          for (int i = 0; i < 7; i++) {
+            vec2 to = vec2(cos(way), sin(way));
+            float ride = dot(vW.xz + warp, to) * fine + uTime * sqrt(fine) * 0.62 + float(i) * 2.4;
+            chop += to * cos(ride) * tall * (1.0 - smoothstep(0.9, 2.6, fine * grain));
+            way += 2.13; fine *= 1.47; tall *= 0.84;
+          }
+          float gust = smoothstep(0.25, 0.75, noised(vW.xz * 0.16 + uTime * 0.03).z);
+          chop *= 0.022 * (0.25 + gust) * calm;
+          wave = normalize(vec3(chop.x, 1.0, chop.y));
         }
         vec3 r = reflect(-toEye, wave);
         vec3 skyward = mix(haze(r), uMid, smoothstep(0.0, 0.5, r.y));
@@ -565,6 +576,7 @@ function leafTint(c: Color, rnd: () => number, dry = 0.2) {
 function buildPlanting(p: Projection, land: Landscape, grove: Grove) {
   const rnd = mulberry32(361);
   const c = new Color();
+  const wet = inRiver(p, land);
   const stand = (
     x: number,
     z: number,
@@ -573,7 +585,7 @@ function buildPlanting(p: Projection, land: Landscape, grove: Grove) {
     dry?: number,
     tall?: number
   ) => {
-    if (!onStage(p, x, z, rnd())) return;
+    if (!onStage(p, x, z, rnd()) || wet(x, z)) return;
     grove.add(
       x,
       p.groundAt(x, z) - 0.02,
@@ -646,7 +658,7 @@ function buildPlanting(p: Projection, land: Landscape, grove: Grove) {
     for (const [x, z] of ring(p, river)) {
       const a = rnd() * 6.283;
       if (rnd() < 0.5)
-        stand(x + Math.cos(a) * 0.9, z + Math.sin(a) * 0.9, KIND.willow, 0.4 + rnd() * 0.25, 0.1);
+        stand(x + Math.cos(a) * 1.15, z + Math.sin(a) * 1.15, KIND.willow, 0.4 + rnd() * 0.25, 0.1);
     }
   }
   for (const parcel of land.vineyards) {
@@ -671,6 +683,30 @@ function buildPlanting(p: Projection, land: Landscape, grove: Grove) {
   }
 }
 
+/** Width of the Dniester here, metres. */
+const RIVER = 88;
+/** Whether something planted at a place would stand in the river. */
+function inRiver(p: Projection, land: Landscape) {
+  const reach = p.metresToUnits(RIVER) * 0.53;
+  const runs = land.rivers
+    .filter(r => r.kind === 'river')
+    .flatMap(r => {
+      const line = ring(p, r);
+      return line.slice(1).map((to, i) => [line[i], to] as const);
+    });
+  return (x: number, z: number) =>
+    runs.some(([[ax, az], [bx, bz]]) => {
+      if (x < Math.min(ax, bx) - reach || x > Math.max(ax, bx) + reach) return false;
+      if (z < Math.min(az, bz) - reach || z > Math.max(az, bz) + reach) return false;
+      const [dx, dz] = [bx - ax, bz - az];
+      const t = Math.min(
+        1,
+        Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))
+      );
+      return Math.hypot(x - ax - dx * t, z - az - dz * t) < reach;
+    });
+}
+
 /** Vine rows are drawn twice life spacing, or they are a haze from up here. */
 const ROW = 17;
 
@@ -690,6 +726,7 @@ function buildMeadow(
   const { width, depth } = p.extent;
   const bare = [...land.water, ...land.vineyards, ...land.farmland].map(r => ring(p, r));
   const pools = bare.map(poly => ({ poly, b: bounds(poly) }));
+  const wet = inRiver(p, land);
   const rnd = mulberry32(2016);
   const c = new Color();
   for (let i = 0; i < count; i += 1) {
@@ -704,6 +741,7 @@ function buildMeadow(
       )
     )
       continue;
+    if (wet(px, pz)) continue;
     const k = (Math.floor(v * H) * W + Math.floor(u * W)) * 4;
     const green = data[k + 1] / (data[k] + 1);
     const dark = 1 - (data[k] + data[k + 1]) / 300;
@@ -950,6 +988,8 @@ export function Valley({
       uFarBox: { value: new Vector4() },
     };
     const { material, uniforms, depth } = terrainMaterial(world, p, map, water, disc, far);
+    lanes.bed.value = water;
+    lanes.half.value.set(p.extent.width / 2, p.extent.depth / 2);
     const ground = new Mesh(terrain, material);
     ground.customDepthMaterial = depth;
     ground.castShadow = true;

@@ -16,7 +16,6 @@ import {
   seasonDish,
   tipBack,
   type Flock,
-  type Lantern,
   type Pose,
 } from '../layouts';
 import { reliefOf } from '../relief';
@@ -121,21 +120,6 @@ export function glassAt(ray: Ray, places: Array<{ x: number; z: number }>): numb
   let near = Infinity;
   places.forEach(({ x, z }, i) => {
     const hit = cylinder(ray, x, 7.2, GLASS.bottom - 1, GLASS.height, z);
-    if (hit && hit.t < near) {
-      near = hit.t;
-      best = i;
-    }
-  });
-  return best;
-}
-
-/** Which lantern the ray meets first, or −1. Thin days are given a little more to hold. */
-export function lanternAt(ray: Ray, all: Lantern[]): number {
-  let best = -1;
-  let near = Infinity;
-  all.forEach((l, i) => {
-    const spare = Math.max(0, 0.18 - (l.to - l.from)) / 2;
-    const hit = cylinder(ray, l.x, Math.max(l.girth, 0.6), l.from - spare, l.to + spare, l.z);
     if (hit && hit.t < near) {
       near = hit.t;
       best = i;
