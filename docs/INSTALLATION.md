@@ -478,9 +478,9 @@ seconds later, a film. Until 29 June the export lists the two apart, and stamps 
 film two hours after the picture, four at CT41. So 108 of the 350 records tell again
 what another has told: 104 to within three seconds of that gap, and four where a burst
 was cut differently in the two but the same species stands before the same trap within
-the minute. `scripts/build-passages-atlas.mjs`
-keeps the film and the larger of the two counts. In one pair the picture was read as a
-fox and the film as two jackals (CT48, 13 June, 23:35); the film's reading stands.
+the minute. `scripts/build-passages-atlas.mjs` keeps the film and the larger of the two
+counts. In one pair the picture was read as a fox and the film as two jackals (CT48, 13
+June, 23:35); the film's reading stands.
 
 **The films have the right clock.** At the pictures' hours pheasants walk at 03:40 in
 the dark and a badger is out an hour before sunset. At the films' every badger passes
@@ -513,6 +513,13 @@ export, which Chapter I quotes as “at night”, counts a fixed 21:00–05:00 (
 flash is kept to less than two a second and is a third as strong by day, when the traps
 work without one. The calls are played on a synthesiser (`engine/songs.ts`), and the
 source line says so.
+
+```
+npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (6.78 MB)
+npm run single-file # the whole piece as one page -> dist/le-choeur.html (after build, which empties dist)
+npm run passages   # camera traps  20251110_100018.csv -> passages.json (14 KB)
+```
+
 
 ### What Chapter IX is made of
 
@@ -863,8 +870,8 @@ about a minute.
 
 **Timestamps.** The sound recorders' clock runs two hours behind Moldovan time, and
 chapters 0, II, III, IV, VII and X, with the listening posts of I and the ear of IX,
-still show it as written. Earlier versions of this page took it for local time. The birds say otherwise:
-if the stamps were local, 178 of 949 records of strictly diurnal birds would have been
+still show it as written. Earlier versions of this page took it for local time. The birds
+say otherwise: if the stamps were local, 178 of 949 records of strictly diurnal birds would have been
 made in the dark; two hours later it is 2 of 949, and of 71 nightjars one is heard in
 sunshine and not 26. The picture of a fox at “03:25” on 1 August is flagged as taken by
 day. It is what comes out if a program takes the local time for that of Paris and turns
