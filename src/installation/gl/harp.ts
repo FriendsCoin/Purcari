@@ -252,7 +252,10 @@ export function buildHarp(
           float fill = max(dot(n, normalize(vec3(-0.5, 0.5, 0.7))), 0.0);
           c += metal * vec3(0.84, 0.9, 1.0) * (0.06 + 0.42 * fill * fill) * open;
           float key = max(dot(r, ${KEY}), 0.0);
-          c += metal * vec3(1.0, 0.95, 0.85) * (pow(key, 60.0) * 1.2 + pow(key, 7.0) * 0.24) * open;
+          // Along a sharp ridge the glint is finer than a pixel: it is spread out, not left to sparkle.
+          vec3 bend = fwidth(n);
+          float fine = 1.0 / (1.0 / 60.0 + 0.6 * min(dot(bend, bend), 1.0));
+          c += metal * vec3(1.0, 0.95, 0.85) * (pow(key, fine) * fine * 0.02 + pow(key, 7.0) * 0.24) * open;
           // What the strings give, on the side that is turned to them.
           c += metal * vec3(1.0, 0.72, 0.46) * vCarve.w * 0.85 * open;
           // The moon behind it burns in the edge.
@@ -353,12 +356,15 @@ export function buildHarp(
           float back = max(dot(d, uMoon), 0.0);
           float through = 0.2 + 0.55 * back * back + 0.35 * max(dot(-n, uMoon), 0.0);
           float fill = max(dot(n, normalize(vec3(-0.5, 0.5, 0.7))), 0.0);
-          vec3 c = glass * (through + 0.34 * fill + 0.1);
+          // Each is lit from its own stalk, like a lamp of coloured glass, and goes deep at its tips.
+          float lamp = exp(-r * 2.3) * (0.85 + 0.15 * sin(uTime * 0.7 + vLit.z * 40.0)) * vLit.w;
+          vec3 c = glass * mix(1.0, 0.55, vLit.w) * (through + 0.34 * fill + 0.1) * (0.72 + 0.5 * vLit.z);
+          c += vTint * (0.5 + 0.5 * vTint) * lamp * 1.4;
           c += glass * vLit.x * (1.6 + 0.8 * (1.0 - r));
           c += shine(refl) * mix(vTint * 0.9, vec3(0.03 + 0.4 * edge), vLit.w);
           float key = max(dot(refl, ${KEY}), 0.0);
           c += vec3(1.0, 0.95, 0.86) * (pow(key, 130.0) * 0.8 + pow(key, 16.0) * 0.07);
-          vec3 metal = vec3(1.0, 0.6, 0.24) * (0.16 + 0.45 * fill + 0.5 * pow(key, 8.0) + 0.45 * edge + 0.8 * vLit.x);
+          vec3 metal = vec3(1.0, 0.58, 0.22) * (mix(0.16, 0.05, vLit.w) + mix(0.45, 0.2, vLit.w) * fill + 0.5 * pow(key, 8.0) + 0.45 * edge + 0.25 * lamp + 0.8 * vLit.x);
           c = mix(c, metal, gold);
           gl_FragColor = vec4(min(c * 0.62 * vLit.y, vec3(2.4)), smoothstep(0.0, 0.2, uLevel));
         }`,

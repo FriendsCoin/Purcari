@@ -18,6 +18,7 @@ import {
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   LinearFilter,
+  MathUtils,
   Mesh,
   OneFactor,
   OneMinusSrcAlphaFactor,
@@ -39,12 +40,14 @@ import {
 import { hourColor } from '../theme';
 import { traceOf } from '../held';
 import { SWELL, recordingOf } from '../voices';
-import { LAKE_MOON, type World } from '../world';
+import { LAKE_MOON, moonlight, type World } from '../world';
 import { blankPages, pageOf, writtenPages } from '../writing';
 import { Choice } from './choice';
 import { OUTSIDE } from './crystal';
 import { CHANTS } from './harp';
 import { hazeUniforms } from './haze';
+
+const WHITE = new Color(1, 1, 1);
 
 /** Records to a turn of the ribbon, on a glass tall enough for more than one. */
 const TURN = 42;
@@ -110,6 +113,8 @@ export function buildSingers(
     uZenith: { value: world.sky.zenith },
     uMid: { value: world.sky.mid },
     uMoon: { value: LAKE_MOON },
+    /** What lights its edges: the moon, or the sky where the sun is coming. */
+    uRim: { value: new Color(0.62, 0.76, 1) },
     uProfile: { value: profile },
     uWriting: { value: blankPages() },
     /** Whether the writing is there. */
@@ -203,6 +208,7 @@ export function buildSingers(
       uniform sampler2DArray uWriting;
       uniform vec4 uBaton;
       uniform vec2 uOnly;
+      uniform vec3 uRim;
       uniform float uLevel, uTime, uWritten;
       ${OUTSIDE}
       varying vec3 vW, vN, vTone;
@@ -285,21 +291,21 @@ export function buildSingers(
         vec3 c = shine(r) * fresnel * mix(1.15, 0.5, inside);
         // Looked along, it is deep clear water-green glass with the night in it.
         c += around(normalize(vec3(d.x, abs(d.y) + 0.12, d.z))) * vec3(0.72, 0.95, 1.08) * wall * 0.75;
-        c += vec3(0.5, 0.68, 1.0) * edge * edge * edge * 0.16 * (1.0 - 0.5 * inside);
+        c += uRim * edge * edge * edge * 0.16 * (1.0 - 0.5 * inside);
         // Moonlight down the length of it, as on any bottle: a broad soft one and a thin one.
         float round2 = vAt.x * 6.2832, share = vAt.y / vAt.z;
         float lean = 0.1 * sin(seed * 50.0), broad = (round2 + 0.74 + lean) / 0.085, thin = (round2 - 0.98 + lean) / 0.03;
         float ends = smoothstep(0.03, 0.2, share) * smoothstep(1.0, 0.8, share);
         float streak = exp(-broad * broad) * (0.5 + 0.5 * sin(vAt.y * 0.9 + seed * 20.0) * sin(vAt.y * 0.37 + seed * 9.0)) + 0.55 * exp(-thin * thin);
-        c += vec3(0.8, 0.9, 1.0) * streak * ends * 0.42 * (1.0 - inside);
+        c += mix(uRim, vec3(1.0), 0.5) * streak * ends * 0.42 * (1.0 - inside);
         float behind = max(dot(d, uMoon), 0.0);
-        c += vec3(0.62, 0.74, 1.0) * edge * edge * edge * 0.7 * behind * behind * behind * behind;
+        c += uRim * edge * edge * edge * 0.7 * behind * behind * behind * behind;
         #ifdef FINE
         // The skin of a blown bubble.
         c += (0.5 + 0.5 * cos(6.2832 * (nv * 1.3 + vAt.y * 0.07 + seed + vec3(0.0, 0.33, 0.67)))) * edge * edge * 0.055;
         #endif
         // The rim: a round rod of glass full of what is round it, and of the light below.
-        c += lip * (vec3(0.45, 0.55, 0.75) * (0.16 + 0.5 * pow(max(n.y, 0.0), 3.0)) + tone * 0.3 * told * (0.5 + 1.6 * sung));
+        c += lip * (uRim * 0.74 * (0.16 + 0.5 * pow(max(n.y, 0.0), 3.0)) + tone * 0.3 * told * (0.5 + 1.6 * sung));
 
         // The light of the writing hangs in the glass, most of all low down in a small one.
         // Sung, it fills the middle of the glass, and least of it near the rim.
@@ -310,7 +316,7 @@ export function buildSingers(
 
         // Wet at the waterline, where its light meets its own reflection.
         float wet = exp(-vAt.y * 9.0);
-        c += (tone * 0.35 * told + vec3(0.14, 0.18, 0.26)) * wet * (0.4 + 0.6 * edge);
+        c += (tone * 0.35 * told + uRim * 0.24) * wet * (0.4 + 0.6 * edge);
         float alpha = clamp(0.045 + wall * 0.62 + fresnel * 0.6 + lip * 0.3 + min(ink * 0.55, 0.5), 0.0, 0.96);
         gl_FragColor = vec4(min(c, vec3(3.2)), alpha);
       }`,
@@ -364,9 +370,22 @@ export function buildSingers(
     4.01
   );
 
+  const cool = new Color(0.62, 0.76, 1);
   return {
     group,
     uniforms,
+    /** With little moon and the day coming the glass takes the colour of the low sky. */
+    lit: () => {
+      const { horizon } = world.sky;
+      const top = Math.max(horizon.r, horizon.g, horizon.b, 1e-3);
+      const warm =
+        Math.max(0, 1 - moonlight(world)) * MathUtils.smoothstep(world.sky.elevation, -11, -7);
+      uniforms.uRim.value
+        .copy(horizon)
+        .multiplyScalar(0.9 / top)
+        .lerp(WHITE, 0.3)
+        .lerp(cool, 1 - warm);
+    },
     dispose: () => {
       gone = true;
       profile.dispose();

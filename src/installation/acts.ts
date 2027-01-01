@@ -62,6 +62,10 @@ export interface Act {
   figures: (a: Archive) => Array<[string, string]>;
   hour: number;
   stage: Stage;
+  /** The moon has set over the lake, and the stars have it to themselves. */
+  moonless?: boolean;
+  /** The moon it hangs under, 0 new and 0.5 full, where that is not the moon of the lake. */
+  moon?: number;
   shot: Shot;
   /** Framing for a phone held upright, where the wide one would lose the subject. */
   tall?: Shot;
@@ -245,7 +249,9 @@ export const ACTS: Act[] = [
       [String(a.daily.filter(d => d.audio).length), 'дней со звуком'],
       [String(a.daily.filter(d => d.camera).length), 'дней с кадрами'],
     ],
-    hour: 23.6,
+    // The sun is down behind the camera: ahead the earth's own shadow comes up under a belt of
+    // rose, and the moon in it.
+    hour: 20.85,
     stage: 'lake',
     // The moon is this scene's handle: the sway never carries it behind the record or out.
     shot: { eye: [-36, 40, 165], at: [0, 31, 0], fov: 42, sway: 0.1 },
@@ -260,30 +266,6 @@ export const ACTS: Act[] = [
     build: layoutSeason,
   },
   {
-    key: 'choir',
-    title: 'Хор',
-    line: a =>
-      `${plural(a.meta.birds, 'вид', 'вида', 'видов')} птиц и их голоса, вплавленные в стекло. Чем выше сосуд, тем чаще птицу слышали. Проведите рукой, и они запоют.`,
-    figures: a => [
-      [String(a.meta.birds), 'видов птиц'],
-      [String(a.species[0].count), 'записей зеленушки'],
-      [String(a.meta.mammals), 'видов зверей'],
-    ],
-    hour: 1.2,
-    stage: 'lake',
-    // Down on the water, so the singers stand against the sky and the moon looks on.
-    shot: { eye: [-6, 5, 30], at: [5.5, 7.4, -20], fov: 41 },
-    // Upright they are seen along the row, which leaves room for the loudest four.
-    tall: { eye: [23, 5, 12], at: [21.6, 8, -28], fov: 48 },
-    shift: [0.07, 0.02],
-    sway: 0.1,
-    reach: [0.7, 0.3],
-    creature: 0.8,
-    drift: 0.14,
-    skyGain: 1,
-    build: layoutChoir,
-  },
-  {
     key: 'tail',
     title: 'Арфа',
     line: () =>
@@ -293,8 +275,10 @@ export const ACTS: Act[] = [
       [`${top10(a)} %`, 'дают 10 видов'],
       [String(a.species.filter(s => s.count === 1).length), 'встречены раз'],
     ],
-    hour: 2.4,
+    hour: 1.2,
     stage: 'lake',
+    // The moon is down, and the Milky Way comes to the water behind the strings.
+    moonless: true,
     shot: { eye: [17, 5.5, 53], at: [7.2, 8.1, 9], fov: 39 },
     tall: { eye: [27, 9, 50], at: [-5, 4, -8], fov: 48 },
     shift: [0.17, 0],
@@ -332,6 +316,34 @@ export const ACTS: Act[] = [
     build: layoutRed,
   },
   {
+    key: 'choir',
+    title: 'Хор',
+    line: a =>
+      `${plural(a.meta.birds, 'вид', 'вида', 'видов')} птиц и их голоса, вплавленные в стекло. Чем выше сосуд, тем чаще птицу слышали. Проведите рукой, и они запоют.`,
+    figures: a => [
+      [String(a.meta.birds), 'видов птиц'],
+      [String(a.species[0].count), 'записей зеленушки'],
+      // Between four and six in the morning there are eight times as many of them.
+      [`×${Math.floor(a.hourly.audio[6] / a.hourly.audio[4])}`, 'голосов с 4 до 6 ч'],
+    ],
+    // Forty minutes before the sun, when birds do sing together: the sky is alight behind them.
+    hour: 5.13,
+    stage: 'lake',
+    // What rises before the sun there is the last of an old moon.
+    moon: 0.9,
+    // Down on the water, so the singers stand against the sky and the moon looks on.
+    shot: { eye: [-6, 5, 30], at: [5.5, 7.4, -20], fov: 41 },
+    // Upright they are seen along the row, which leaves room for the loudest four.
+    tall: { eye: [23, 5, 12], at: [21.6, 8, -28], fov: 48 },
+    shift: [0.07, 0.02],
+    sway: 0.1,
+    reach: [0.7, 0.3],
+    creature: 0.8,
+    drift: 0.14,
+    skyGain: 1,
+    build: layoutChoir,
+  },
+  {
     key: 'index',
     title: 'Мера',
     line: () =>
@@ -349,6 +361,7 @@ export const ACTS: Act[] = [
     // The sun is just up, straight behind the row: it stands in the empty half of a glass,
     // on the wine, and the sway never takes it out of that bowl.
     hour: 6.08,
+    moon: 0.9,
     // Looked at against the sun, everything but the light itself goes deep.
     exposure: 0.5,
     stage: 'lake',

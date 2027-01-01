@@ -272,6 +272,7 @@ export function Scenery({
     choir.uTime.value = world.time;
     choir.uOnly.value.follow(c.species, delta);
     choir.uBaton.value.lerp(c.baton, 1 - Math.exp(-delta * 5));
+    set.singers.lit();
 
     const cups = set.glasses.uniforms;
     cups.uAmount.value = set.cups.level;

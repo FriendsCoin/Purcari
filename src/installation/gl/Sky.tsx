@@ -6,8 +6,11 @@ import {
   BufferAttribute,
   BufferGeometry,
   MathUtils,
+  Matrix3,
+  Matrix4,
   Mesh,
   Points,
+  Quaternion,
   ShaderMaterial,
   SphereGeometry,
   Vector2,
@@ -16,7 +19,7 @@ import {
 import moonUrl from '../assets/moon.webp';
 import { MODEL, mulberry32 } from '../layouts';
 import { litOf } from '../moon';
-import { LAKE_MOON, moonlight, type World } from '../world';
+import { SEEN_MOON, moonlight, type World } from '../world';
 import { HAZE, MIST, air, bound, drift, hazeUniforms, stand } from './haze';
 import { loadPicture } from './picture';
 
@@ -24,6 +27,14 @@ const RADIUS = 700;
 const ESTATE_MOON = new Vector3(0.1, 0.27, -0.95).normalize();
 /** Pole of the galactic band. */
 const POLE = new Vector3(0.7, 0.1, -0.7).normalize();
+/** How far the sky has wheeled by the time the moon is down: the band then comes to the water
+ *  behind the harp, on its clear side, and leans the way the neck does. */
+const WHEEL = new Quaternion().setFromUnitVectors(
+  POLE,
+  new Vector3(0.825, 0.56, -0.062).normalize()
+);
+const turned = new Quaternion();
+const matrix = new Matrix4();
 
 /**
  * The Moon as it faces the Earth, turned from the flat map of NASA's Lunar
@@ -49,6 +60,10 @@ function buildDome(world: World) {
         uNight: { value: 0 },
         uStars: { value: 0 },
         uPole: { value: POLE },
+        /** From the sky as it stands to the sky as it was laid out. */
+        uTurn: { value: new Matrix3() },
+        /** How far down the Milky Way is seen: 0 only overhead, 1 to the horizon. */
+        uLow: { value: 0 },
         uMoon: { value: ESTATE_MOON },
         /** Where the lens points: the visitor's, or the water's. */
         uAhead: { value: new Vector3(0, 0, -1) },
@@ -70,7 +85,8 @@ function buildDome(world: World) {
         ${MIST}
         uniform vec3 uZenith, uMid, uMoon, uPole, uAhead;
         uniform sampler2D uSeas;
-        uniform float uAloft, uGain, uNight, uStars, uTime, uMirror;
+        uniform float uAloft, uGain, uNight, uStars, uTime, uMirror, uLow;
+        uniform mat3 uTurn;
         uniform vec2 uFace;
         uniform vec3 uPhase;
         varying vec3 vDir;
@@ -90,6 +106,16 @@ function buildDome(world: World) {
           vec3 near = mist(d);
           vec3 c = mix(near, uMid, smoothstep(0.0, 0.24, h));
           c = mix(c, uZenith, smoothstep(0.14, 0.75, h));
+          // Away from a sun that has just gone the earth's own shadow stands on the horizon,
+          // slate blue, and over it a belt of the last rose light.
+          float gone = smoothstep(0.015, -0.045, uSun.y) * smoothstep(-0.2, -0.1, uSun.y) * (1.0 - uAloft);
+          if (gone > 0.0) {
+            float away = max(-dot(normalize(d.xz + vec2(1e-5)), normalize(uSun.xz + vec2(1e-5))), 0.0);
+            float tall = 0.05 - uSun.y * 0.75;
+            float over1 = (h - tall - 0.075) / (h > tall + 0.075 ? 0.13 : 0.06);
+            c = mix(c, c * vec3(0.66, 0.8, 1.06), gone * away * smoothstep(tall + 0.03, tall - 0.05, h));
+            c += vec3(0.3, 0.085, 0.085) * gone * away * exp(-over1 * over1);
+          }
           float s = max(dot(d, uSun), 0.0);
           float up = smoothstep(-0.03, 0.02, uSun.y);
           // Once it is well up the air round it is gold and not white, and it stands out of it.
@@ -115,7 +141,7 @@ function buildDome(world: World) {
             float warp = noise(vec3(q * 0.9, 1.0));
             vec3 w = vec3(q.x * 0.75 + warp * 1.1, q.y * 2.6 + warp * 0.7, 3.0);
             float cirrus = noise(w) * 0.5 + noise(w * 2.3) * 0.27 + noise(w * 5.1) * 0.15 + noise(w * 11.0) * 0.08;
-            float a = smoothstep(0.44, 0.74, cirrus) * smoothstep(0.0, 0.05, h) * (1.0 - smoothstep(0.35, 0.95, h) * 0.6);
+            float a = smoothstep(0.44, 0.74, cirrus) * smoothstep(0.0, 0.05, h) * (1.0 - smoothstep(0.35, 0.95, h) * 0.6) * (1.0 - 0.8 * uLow);
             float toward = pow(max(dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(uSun.x, 0.0, uSun.z))) * 0.5 + 0.5, 0.0), 3.0);
             float low = 1.0 - smoothstep(0.05, 0.5, uSun.y);
             vec3 lit = mix(uMid * 0.85 + uHorizon * 0.3, uGlow * 1.35 + uHorizon * 0.5, toward * low);
@@ -136,23 +162,25 @@ function buildDome(world: World) {
           deep += vec3(0.016, 0.012, 0.042) * smoothstep(-0.1, 0.9, fold);
           c = mix(c, deep + day * 0.55, uAloft);
           // The Milky Way, in late July overhead by midnight.
-          float lane = dot(d, uPole);
-          float cloud = noise(d * 7.0) * 0.6 + noise(d * 17.0) * 0.4;
-          float dust = smoothstep(0.42, 0.62, noise(d * 5.0 + 3.7)) * exp(-lane * lane * 260.0);
+          vec3 e = uTurn * d;
+          float lane = dot(e, uPole);
+          float cloud = noise(e * 7.0) * 0.6 + noise(e * 17.0) * 0.4;
+          float dust = smoothstep(0.42, 0.62, noise(e * 5.0 + 3.7)) * exp(-lane * lane * 260.0);
           float milky = exp(-lane * lane * 34.0) * (0.35 + cloud) * (1.0 - 0.75 * dust);
           c += vec3(0.034, 0.033, 0.052) * milky * uStars * mix(smoothstep(0.05, 0.4, d.y), 1.0, uAloft);
           // Straight up there is no air in the way, and it is seen as it is: a river of
-          // light, warm in the middle, split by the dark of its own dust.
-          float clear = smoothstep(0.42, 0.9, d.y) * uStars * (1.0 - uAloft);
+          // light, warm in the middle, split by the dark of its own dust. With no moon up it
+          // is seen so all the way down to the mist.
+          float clear = smoothstep(mix(0.42, 0.0, uLow), mix(0.9, 0.2, uLow), d.y) * uStars * (1.0 - uAloft);
           if (clear > 0.01) {
-            float bend = lane + (noise(d * 2.6 + 5.0) - 0.5) * 0.16;
+            float bend = lane + (noise(e * 2.6 + 5.0) - 0.5) * 0.16;
             float glow = exp(-bend * bend * 15.0), core = exp(-bend * bend * 75.0);
-            float puffs = noise(d * 6.0) * 0.48 + noise(d * 14.0) * 0.28 + noise(d * 33.0) * 0.16 + noise(d * 71.0) * 0.08;
+            float puffs = noise(e * 6.0) * 0.48 + noise(e * 14.0) * 0.28 + noise(e * 33.0) * 0.15 + noise(e * 71.0) * 0.11 + uLow * (noise(e * 150.0) - 0.5) * 0.08;
             float side = bend - 0.035;
-            float rift = smoothstep(0.42, 0.62, noise(d * 4.3 + 3.7) * 0.55 + noise(d * 12.0 + 1.0) * 0.3 + noise(d * 31.0) * 0.15) * exp(-side * side * 160.0);
+            float rift = smoothstep(0.42, 0.62, noise(e * 4.3 + 3.7) * 0.55 + noise(e * 12.0 + 1.0) * 0.3 + noise(e * 31.0) * 0.15 + uLow * (noise(e * 67.0) - 0.5) * 0.12) * exp(-side * side * 160.0);
             vec3 river = vec3(0.05, 0.075, 0.17) * glow * (0.35 + puffs);
             river += mix(vec3(0.16, 0.18, 0.34), vec3(0.42, 0.3, 0.22), smoothstep(0.4, 0.75, puffs)) * core * smoothstep(0.22, 0.75, puffs) * 0.9;
-            river += vec3(0.3, 0.05, 0.12) * smoothstep(0.6, 0.8, noise(d * 9.0 + 21.0)) * core * 0.35;
+            river += vec3(0.3, 0.05, 0.12) * smoothstep(0.6, 0.8, noise(e * 9.0 + 21.0)) * core * 0.35;
             c += river * (1.0 - 0.88 * rift) * clear;
           }
           float m = acos(clamp(dot(d, uMoon), -1.0, 1.0)) / uFace.x;
@@ -163,10 +191,13 @@ function buildDome(world: World) {
             float wide = fwidth(face.x) + fwidth(face.y);
             lit = smoothstep(1.0, 1.0 - max(wide, 0.01), length(face)) * step(0.0, dot(d, uMoon));
             // Waxing toward full, lit from the right; the terminator is half an ellipse.
-            vec2 q = mat2(0.9, 0.43, -0.43, 0.9) * face;
+            // Either way the lit side leans down to where the sun is.
+            float tip = 0.45 * clamp(1.7 * uPhase.y * sqrt(max(1.0 - uPhase.x * uPhase.x, 0.0)), -1.0, 1.0);
+            vec2 q = mat2(cos(tip), sin(tip), -sin(tip), cos(tip)) * face;
             float x = q.x / sqrt(max(1.0 - q.y * q.y, 0.03));
             // The dark of it is never quite dark: the Earth shines on it.
-            lit *= mix(0.07, 1.0, smoothstep(-0.12, 0.16, x * uPhase.y + uPhase.x));
+            float thin = smoothstep(0.35, 0.05, uPhase.z);
+            lit *= mix(0.07, 1.0 + 1.5 * thin, smoothstep(mix(-0.12, -0.05, thin), mix(0.16, 0.07, thin), x * uPhase.y + uPhase.x));
             // Its real face, from the maps of the Lunar Reconnaissance Orbiter.
             float seas = texture2D(uSeas, q * 0.485 + 0.5).r;
             lit *= 0.3 + 0.85 * seas;
@@ -174,7 +205,9 @@ function buildDome(world: World) {
           } else {
             lit *= smoothstep(0.0118, 0.0135, acos(clamp(dot(d, normalize(uMoon + vec3(-0.0062, 0.0058, 0.0))), -1.0, 1.0)));
           }
-          c += vec3(1.0, 0.95, 0.85) * lit * uNight * (1.0 - uAloft) * mix(1.4, 0.95, step(0.01, uFace.y)) * (1.0 - 0.6 * uMirror);
+          // In the twilight it has the colour of the low air it is seen through.
+          vec3 pale = mix(vec3(1.0, 0.8, 0.56), vec3(1.0, 0.95, 0.85), max(smoothstep(-0.06, -0.19, uSun.y), step(uFace.y, 0.0)));
+          c += pale * lit * uNight * (1.0 - uAloft) * mix(1.4, 0.95, step(0.01, uFace.y)) * (1.0 - 0.6 * uMirror);
           // A fuller moon lights the air around itself.
           float ring = uNight * (1.0 - uAloft) * step(0.01, uFace.y) * uPhase.z * 1.1;
           c += vec3(0.62, 0.7, 0.9) * ring * (exp(-m * 16.0) * 0.1 + exp(-m * 3.4) * 0.02);
@@ -188,8 +221,10 @@ function buildDome(world: World) {
 
 function buildStars() {
   const rnd = mulberry32(88);
-  const N = 7200;
+  const N = 11200;
   const FIELD = 4200;
+  /** From here on they are dust: seen only where the Milky Way is seen whole. */
+  const DUST = 7200;
   const pos = new Float32Array(N * 3);
   const mag = new Float32Array(N);
   const tint = new Float32Array(N);
@@ -200,8 +235,14 @@ function buildStars() {
     // The rest are the small ones that make up its light.
     const band = i >= FIELD || i % 5 < 2;
     if (band) v.addScaledVector(POLE, -v.dot(POLE) * (0.82 + rnd() * 0.18)).normalize();
+    if (i >= DUST) {
+      // Thick along the middle of the band, thinning out to its edges.
+      const off = (rnd() + rnd() + rnd() - 1.5) * 0.26;
+      v.addScaledVector(POLE, off - v.dot(POLE)).normalize();
+    }
     v.multiplyScalar(RADIUS * 0.96).toArray(pos, i * 3);
     mag[i] = i < FIELD ? Math.pow(rnd(), 5) * 1.9 + (band ? 0.35 : 0.55) : 0.18 + rnd() * 0.24;
+    if (i >= DUST) mag[i] = -(0.14 + rnd() ** 3 * 0.5);
     // From the orange of Arcturus to the blue of Vega, which both stand up there in July.
     tint[i] = (i * 0.6180339887) % 1;
   }
@@ -220,21 +261,24 @@ function buildStars() {
       uTime: { value: 0 },
       uPx: { value: 1 },
       uMirror: { value: 0 },
+      uLow: { value: 0 },
     },
     vertexShader: /* glsl */ `
       attribute float aMag, aTint;
-      uniform float uNight, uAloft, uTime, uPx, uMirror;
+      uniform float uNight, uAloft, uTime, uPx, uMirror, uLow;
       varying float vA;
       varying vec3 vHue;
       void main(){
+        // Dust is marked by the sign, and gone wherever the band is not there.
+        float mag = abs(aMag), there = aMag < 0.0 ? uLow : 1.0;
         vHue = mix(vec3(1.0, 0.76, 0.56), vec3(0.68, 0.8, 1.0), smoothstep(0.08, 0.5, aTint));
-        float y = normalize(position).y;
-        float clear = mix(smoothstep(0.02, 0.34, y), 1.0, uAloft);
-        vA = uNight * clear * min(aMag, 1.0) * (0.78 + 0.22 * sin(uTime * (0.6 + aMag) + position.x));
+        float y = normalize((modelMatrix * vec4(position, 0.0)).xyz).y;
+        float clear = mix(smoothstep(0.02, mix(0.34, 0.16, uLow), y), 1.0, uAloft);
+        vA = uNight * clear * there * min(mag, 1.0) * (0.78 + 0.22 * sin(uTime * (0.6 + mag) + position.x));
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         // Water breaks a star up into almost nothing.
         vA *= 1.0 - 0.8 * uMirror;
-        gl_PointSize = (1.0 + aMag * 1.25) * uPx * (1.0 - 0.4 * uMirror);
+        gl_PointSize = (1.0 + mag * 1.25) * uPx * (1.0 - 0.4 * uMirror) * step(0.004, vA);
       }`,
     fragmentShader: /* glsl */ `
       varying float vA;
@@ -295,16 +339,25 @@ export function Sky({ world, gain }: { world: World; gain: React.MutableRefObjec
     u.uNight.value = lake || world.stage === 'estate' ? world.night : 0;
     // The lake brings its moon along as it rises.
     if (world.stage === 'model') u.uNight.value *= world.flood;
-    u.uMoon.value = lake ? LAKE_MOON : ESTATE_MOON;
+    u.uMoon.value = lake ? SEEN_MOON : ESTATE_MOON;
     u.uFace.value.set(lake ? 1.8 : 1, lake ? 0.8 : 0);
     u.uPhase.value.set(
       -Math.cos(world.phase * Math.PI * 2),
       world.phase < 0.5 ? 1 : -1,
-      litOf(world.phase)
+      litOf(world.phase) * world.up
     );
     // By first light it pales.
     if (lake) u.uNight.value *= 1 - 0.55 * MathUtils.smoothstep(world.sky.elevation, -10, -5);
     u.uStars.value = Math.max(world.night, world.aloft * 0.8);
+    // The stars wheel as the moon goes down, and without it the Milky Way reaches the water.
+    stars.quaternion.identity().slerp(WHEEL, 1 - world.up);
+    u.uTurn.value.setFromMatrix4(
+      matrix.makeRotationFromQuaternion(turned.copy(stars.quaternion).invert())
+    );
+    // In the twilight there is none of it, whatever the moon.
+    u.uLow.value = lake
+      ? Math.max(0, 1 - moonlight(world)) * MathUtils.smoothstep(-world.sky.elevation, 9, 14)
+      : 0;
     u.uGain.value = gain.current;
     u.uTime.value = world.time;
     drift.value = world.time;
@@ -313,6 +366,7 @@ export function Sky({ world, gain }: { world: World; gain: React.MutableRefObjec
     s.uNight.value = Math.max(world.night, world.aloft * 1.15) * (0.4 + 0.6 * gain.current);
     // With the moon down to a sliver there are more of them.
     if (lake) s.uNight.value *= 1 + 0.55 * Math.max(0, 1 - moonlight(world));
+    s.uLow.value = u.uLow.value;
     s.uAloft.value = world.aloft;
     s.uTime.value = world.time;
     s.uPx.value = gl.getPixelRatio();

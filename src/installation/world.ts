@@ -214,6 +214,8 @@ export interface World {
   house: { seen: number; lamps: number };
   /** The moon over the lake: 0 new, 0.5 full. The night there is as light as it is. */
   phase: number;
+  /** Whether that moon is up: 1 where it hangs, 0 behind the woods. */
+  up: number;
   /** How far the lens is open: 1, or less where a scene looks into the sun. */
   exposure: number;
   /** Seconds since the piece began; frozen for visitors who ask for less motion. */
@@ -242,6 +244,7 @@ export const makeWorld = (hour: number, stage: Stage): World => {
     night: 0,
     house: { seen: 0, lamps: 0 },
     phase: LAKE_PHASE,
+    up: 1,
     exposure: 1,
     time: 0,
   };
@@ -257,6 +260,8 @@ const smooth = (a: number, b: number, x: number) => {
 const MOON = new Vector3(-0.45, 0.62, 0.55).normalize();
 /** Over the lake the moon hangs low ahead and lights the woods from behind. */
 export const LAKE_MOON = new Vector3(-0.19, 0.11, -0.975).normalize();
+/** The same moon as it is seen, which may have gone down; its light keeps the old direction. */
+export const SEEN_MOON = LAKE_MOON.clone();
 /** By daybreak it has gone on westward, rad; in «Мера» it then looks out between two glasses. */
 const MOON_WEST = 0.094;
 const BEARING = Math.atan2(LAKE_MOON.x, -LAKE_MOON.z);
@@ -276,9 +281,13 @@ export function updateWorld(w: World): void {
     a += Math.atan2(Math.sin(gap), Math.cos(gap)) * w.aloft;
   }
   w.sun.set(Math.sin(a) * Math.cos(el), Math.sin(el), -Math.cos(a) * Math.cos(el));
-  const west = BEARING + MOON_WEST * smooth(2.4, 5.1, w.hour) * smooth(12, 7, w.hour);
+  const gone = 0.5 * (smooth(2.4, 3.6, w.hour) + smooth(5.2, 6, w.hour)) * smooth(12, 7, w.hour);
+  const west = BEARING + MOON_WEST * gone;
   const flat = Math.hypot(LAKE_MOON.x, LAKE_MOON.z);
   LAKE_MOON.set(Math.sin(west) * flat, LAKE_MOON.y, -Math.cos(west) * flat);
+  SEEN_MOON.copy(LAKE_MOON);
+  SEEN_MOON.y -= 0.24 * (1 - w.up);
+  SEEN_MOON.normalize();
   const dark = smooth(-2, -7, elevation);
   w.key.copy(w.sun);
   // Keep the key light above the ground through the crossover.
@@ -290,7 +299,7 @@ export function updateWorld(w: World): void {
   w.night = smooth(1, -7, elevation);
   if (w.stage === 'lake') {
     // The night over the lake is the moon's: with less of it the air and the woods go dark.
-    const shade = 1 + (moonlight(w) - 1) * 0.5 * w.night;
+    const shade = 1 + (nightlight(w) - 1) * 0.5 * w.night;
     for (const c of [w.sky.zenith, w.sky.mid, w.sky.horizon, w.sky.glow]) c.multiplyScalar(shade);
   }
   w.fog.copy(w.sky.horizon).lerp(w.sky.mid, 0.25);
@@ -302,8 +311,13 @@ export const daystop = (w: World) => {
   return 1 - 0.34 * land * smooth(6, 34, w.sky.elevation);
 };
 
-/** How much light the moon gives against the moon the lake was lit for: 0 new, a little over 1 full. */
-export const moonlight = (w: World) => litOf(w.phase) / litOf(LAKE_PHASE);
+/** How much light the moon gives against the moon the lake was lit for: 0 new or set, a little
+ *  over 1 full. */
+export const moonlight = (w: World) => (w.up * litOf(w.phase)) / litOf(LAKE_PHASE);
+
+/** The same for whatever the twilight lights as well, where the moon hardly counts. */
+export const nightlight = (w: World) =>
+  1 + (moonlight(w) - 1) * (0.1 + 0.9 * smooth(-6, -12, w.sky.elevation));
 
 /** Runs the clock forward only; the piece never rewinds. */
 export const hoursUntil = (from: number, to: number) => (((to - from) % 24) + 24) % 24;

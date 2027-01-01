@@ -18,7 +18,7 @@ import '@fontsource/old-standard-tt/cyrillic-400-italic.css';
 import '@fontsource/old-standard-tt/latin-400-italic.css';
 import './ui/golos.css';
 import './ui/archive.css';
-import { ACTS, upright, type Act, type ActKey } from './acts';
+import { ACTS, upright, type Act } from './acts';
 import { lanternsOf } from './aloft';
 import { door } from './arrive';
 import { Soundscape } from './audio';
@@ -95,7 +95,7 @@ const IDLE_READING = 75;
 const SWEEP_SECONDS = 34;
 const SUMMER_SECONDS = 15;
 /** On arrival it is quicker: two thirds are there by the time the camera is. */
-const ARRIVAL_SECONDS = 10;
+const ARRIVAL_SECONDS = 8;
 /** The dial starts a little before the birds do. */
 const DAWN = 5 * 60;
 
@@ -814,7 +814,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         // Woven from the moment its place comes into view.
         reread.current = false;
         hurried.current = false;
-        summer.current = ACTS[to].key === 'season' ? (route === 'orbit' ? -0.15 : -0.38) : -1;
+        summer.current = ACTS[to].key === 'season' ? (route === 'orbit' ? -0.08 : -0.45) : -1;
         return to;
       });
       dwell.current = 0;
@@ -1235,7 +1235,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const spot = useRef(new Vector3()).current;
   /** The hand of the day and the thread of the summer, once a frame. */
   const step = useCallback(
-    (delta: number, key: ActKey) => {
+    (delta: number, now: Act) => {
+      const { key } = now;
       const ctl = controls.current;
       // The wine finds its level when the phone is tipped.
       ctl.swing += tilt.follow(delta) * 0.9;
@@ -1297,7 +1298,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       // The moon over the lake: the one in the hand, the one of the night the needle is in,
       // or as it hung before anybody touched it.
       const taken = key === 'season' ? moonLive.current : null;
-      const hung = key === 'season' && n.at >= 0 ? phaseAt(archive, n.at) : LAKE_PHASE;
+      const hung =
+        key === 'season' && n.at >= 0 ? phaseAt(archive, n.at) : (now.moon ?? LAKE_PHASE);
       world.phase = towards(
         world.phase,
         taken ?? hung,
@@ -1637,7 +1639,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         aria-label="Трёхмерная сцена архива"
       >
         {/* The act as the scene has it, which is some frames later than the page. */}
-        <Beat step={delta => step(delta, act.key)} />
+        <Beat step={delta => step(delta, act)} />
         <Unveil onDrawn={() => setDrawn(true)} />
         <Director
           act={act}

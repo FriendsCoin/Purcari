@@ -183,6 +183,7 @@ function bank(world: World) {
         ...hazeUniforms(world),
         uTime: { value: 0 },
         uMoon: { value: LAKE_MOON },
+        uMoonlight: { value: 1 },
         uVeil: { value: 1 },
       },
       vertexShader: /* glsl */ `
@@ -197,7 +198,7 @@ function bank(world: World) {
           gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform float uTime, uVeil;
+        uniform float uTime, uVeil, uMoonlight;
         uniform vec3 uMoon;
         ${HAZE}
         varying vec2 vUv;
@@ -230,7 +231,7 @@ function bank(world: World) {
           // Moonlight stays in it, most of all under the moon.
           vec3 look = normalize(vW - cameraPosition);
           float under = pow(max(dot(normalize(look.xz), normalize(uMoon.xz)), 0.0), 14.0);
-          vec3 c = haze(look) * 1.5 + vec3(0.02, 0.028, 0.045) + vec3(0.075, 0.085, 0.11) * under;
+          vec3 c = haze(look) * 1.5 + vec3(0.02, 0.028, 0.045) + vec3(0.075, 0.085, 0.11) * under * uMoonlight;
           gl_FragColor = vec4(c, a * uVeil);
         }`,
     })
@@ -310,6 +311,7 @@ export function Lake({
     set.beds.visible = set.grown > 0.02;
     set.beds.position.y = (set.grown - 1) * 3.4;
     set.air.material.uniforms.uTime.value = world.time;
+    set.air.material.uniforms.uMoonlight.value = Math.min(1, moonlight(world));
     const u = (set.water.material as ShaderMaterial).uniforms;
     u.uTime.value = world.time;
     // Its road on the water is as bright as the moon is full.
