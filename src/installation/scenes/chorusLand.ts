@@ -58,6 +58,8 @@ export function createLandUniforms() {
     uPassed: { value: 0 },
     /** Eye above the soil, for a chapter that stands higher than the opening. */
     uEye: { value: LAND.eye as number },
+    /** How far to the side the visitor has stepped, for a chapter that looks past things. */
+    uStand: { value: new Vector2() },
     /** How far the stars have wheeled round. */
     uWheel: { value: new Matrix3() },
     uAhead: { value: new Vector3(0, 0, -1) },
@@ -75,6 +77,8 @@ export function createLandUniforms() {
     /** High summer, for a chapter that stays in it: see `summer`. */
     uSummer: { value: 0 },
     uHouse: { value: 0.2 },
+    /** How large the house is, beside what the opening has of it. */
+    uBig: { value: 1 },
     /** 1 for a picture with no type over it, which nothing has to make room for. */
     uPlain: { value: 0 },
   };
@@ -364,6 +368,7 @@ uniform float uNarrow;
 uniform float uPlain;
 uniform float uPassed;
 uniform float uEye;
+uniform vec2 uStand;
 uniform mat3 uWheel;
 uniform vec3 uAhead;
 uniform vec3 uRight;
@@ -377,6 +382,7 @@ uniform vec3 uMoon;
 uniform float uNight;
 uniform float uSummer;
 uniform float uHouse;
+uniform float uBig;
 varying vec2 vScreen;
 #ifdef SPLIT
 // Night and day at once. What is one number everywhere else is here a question
@@ -657,7 +663,7 @@ void main(){
   float r2 = mix(0.018 + 0.013 * sin(a2 * 2.3 + 2.2) + 0.007 * sin(a2 * 5.0) + woods, 0.026, shelf);
   vec3 near = mix(vec3(0.010, 0.013, 0.022), mist, 0.20);
 
-  float big = mix(0.074, 0.060, uNarrow);
+  float big = mix(0.074, 0.060, uNarrow) * uBig;
   vec2 p = vec2(az - uHouse, el - 0.020) / big;
   float soft = px / big;
   // Poplars either side, then the house itself.
@@ -684,7 +690,8 @@ void main(){
   if (dir.y < -0.002) {
     float t0 = uEye / -dir.y;
     float t1 = (uEye - VINE) / -dir.y;
-    vec2 flat_ = dir.xz * t0;
+    vec3 stand = vec3(uStand.x, 0.0, uStand.y);
+    vec2 flat_ = dir.xz * t0 + uStand;
     float reach = length(flat_);
     float runs = dot(flat_, ALONG);
     float wide = fwidth(dot(flat_, ACROSS) / ROW);
@@ -702,16 +709,16 @@ void main(){
     float struck = t0;
     for (int i = 0; i < 7; i++) {
       float t = mix(t1, t0, (float(i) + 0.6) / 7.0);
-      if (vine(dir * t) < 0.0) { hit = 1.0; struck = t; break; }
+      if (vine(dir * t + stand) < 0.0) { hit = 1.0; struck = t; break; }
       before = t;
     }
     if (hit > 0.5) {
       for (int i = 0; i < 4; i++) {
         float t = (before + struck) * 0.5;
-        if (vine(dir * t) < 0.0) struck = t; else before = t;
+        if (vine(dir * t + stand) < 0.0) struck = t; else before = t;
       }
     }
-    vec3 w = dir * struck;
+    vec3 w = dir * struck + stand;
     float tall = clamp((w.y + uEye) / VINE, 0.0, 1.0);
 #ifdef WAY
     tall = clamp(tall / max(0.42, road(w.xz).x), 0.0, 1.0);

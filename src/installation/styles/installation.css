@@ -190,6 +190,12 @@ body {
   text-wrap: balance;
 }
 
+@media (min-aspect-ratio: 8/9) {
+  .readout__title--wide {
+    font-size: 3.7rem;
+  }
+}
+
 .readout__body {
   font-size: 0.92rem;
   line-height: 1.6;

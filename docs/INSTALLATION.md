@@ -38,7 +38,7 @@ method — and say so on screen. Chapter IX puts the two side by side.
 | VI | **Passages** | The road comes down from the house through the vines, and on it walks the whole camera-trap survey: 258 animals, one after another in the order the pictures were taken. Whoever reaches the camera is photographed, under the sky of that very minute. Between one date and the next goes a small moon with the face the real one had that night. | Pull the line to run the summer forward or back; tap an animal and it comes to the front, tap it again to hear it; keep only the night, the day, or its own kind |
 | VII | **La traîne** | The cellar of the house, where every voice is a bottle of wine. Each species has as many bottles as it was heard times: a cask for the common ones, with the number burnt into its head and the animal sitting on it, loose bottles on the ledge for the rest. Eight casks hold half of everything. Then the vault runs on, the casks shrink, and it opens on a round hall with twenty-nine birds in it, one bottle each: those heard exactly once. Beyond its gate are the vines and the house. | Tap a cask and its voices fly up as sparks, laid round a day; tap a bird in the hall and its one bottle is opened, the one voice flies out, and the sky outside goes to that hour. *À l’aveugle*: three shadows, one song, whose is it |
 | IX | **Méthodes** | One glade at night, an old oak, and a line of light down the middle. To the left of it is the glade as the microphone has it: dark, and lit only by the rings of sound that go out from whoever sings. To the right, as the camera has it: silver, and lit by its flash. Whoever an instrument noticed is in colour on its side; whoever it missed is a shadow. Thirty birds in the boughs and on the grass, eleven mammals; four species keep their colours on both sides. | Drag the light anywhere; tap a bird and it comes to the stump and sings its score into the recorder, which grows surer of it; tap a mammal and it is photographed, tap again for its next picture; tap either instrument to have the whole glade its way |
-| VIII | **Livre rouge** | The protected animals of the estate, standing on the estate at night: the twelve species from both surveys that carry a status, cast in dark bronze, each in a circle whose colour is how threatened it is. Touch one and it wakes — the metal lifts off from the feet up, a quarter of its marks are flown in from the posts that recorded it, and the living animal looks round. Untouched, they wake one after another. Far out on the dark, the 44 species of the transcribed national list that neither instrument found here. | Tap an animal to wake it, drag to walk round it, tap a distant mark to read its entry |
+| VIII | **Livre rouge** | The Red Book of Moldova, several metres across, lying open in a clearing of the vineyard before the house. It is a pop-up book. On every spread a place stands up out of the page in painted card — a pond, a cliff under the moon, the loft of a barn, a bare shore — and in the middle of it an animal as an engraving, cut out round its edge. Thirteen silk bookmarks hang over the front, the colour of how threatened each animal is. The thirteenth is at the last spread: a dark screen with the other forty-four animals of the national list cut out of it and a light behind. They were not met here, and a hole is all there is of them. Untouched, the book turns its own pages. See *What Chapter VIII is made of*. | Pull a page over with a finger, or tap its side of the book; tap a bookmark to open the book there; tap the animal and it fills out, takes its colours and sings; tap a hole in the last screen and its animal comes forward as light, with where the book says it lives |
 | X | **L’appel** | A whole day hung round the visitor: turning is time, with dawn one way, dusk another and midnight behind, over the vines and hills of the estate. Fifty-nine birds wait at their own hours as flocks of sparks. Hold the sight on one and the flock closes into the bird itself, sculpted and in its colours; its detections settle round it as a twenty-four-hour dial, one dot each; and it **sings its own song**, on a synthesiser, with the score drawn in light underneath as it goes. Every bird called is counted. Untouched, the chapter walks through the day from one bird to the next. | Aim by turning the phone (tap *Capteur* to allow the sensor), or drag the sky; tap a flock to go to it, tap the bird to hear it again |
 
 ### The opening
@@ -208,21 +208,35 @@ pine marten and the wildcat on the camera traps. Four are on the global one, of
 which the only one that is genuinely common here is the **European turtle dove**,
 globally vulnerable, 54 detections.
 
-**The chapter shows the whole book, not only those twelve.** Every transcribed
-entry stands on its category's ring — 39 critically endangered, 9 endangered, 4
-vulnerable — and the ones no survey found are dark marks. Touching one gives what
-the book gives and nothing more: the Romanian name it is listed under, the
-accepted scientific name, the category, and the range note translated phrase by
-phrase (`WHERE_FR` in the build script, with the Romanian original travelling
-alongside as `where`). This is the point of the chapter as a section rather than
-a tally: eight species read very differently standing on the ground that holds
-them, with the rest of the national list out in the dark where they are not.
+**The chapter shows the whole book, not only those twelve.** The transcription has
+52 entries: 39 critically endangered, 9 endangered, 4 vulnerable. Eight have a spread
+of their own, with the four of the global list after them, in the order of how
+threatened they are. The other forty-four are the holes of the last spread
+(`missing.ts`), and touching one gives what the book gives and nothing more: the
+name, the category, and the range as the transcription has it, shortened to one
+sentence. “Not met yet” is meant literally. Two instruments listened and looked for a
+summer, and that somebody was not noticed is not proof that it is not there.
 
-The animals are **sculptures, one per species** — see *The bestiary* below. Where
-each stands is a composition, not a position: most of the birds were heard at the
-same two or three recorders, so their true middles coincide. The order is kept —
-found further north, standing further back; found further west, standing further
-left — and the lines of light run to the exact posts.
+**What is in a spread.** The page carries the Romanian name as the national book has
+it, the Latin, the stamp of the category, and the animal's own twenty-four hours as
+the survey recorded them. The hour of the whole land behind is one at which it was
+really met. The scenery is a composition: where such an animal lives, not where the
+post stands; the distance in the readout is the real one, from the house to the
+nearest post. The sentence under the name says why it matters in general (what it
+eats, what it builds, how many are left) and is common natural history, not a finding
+of this survey; where it quotes the survey it quotes the counts.
+
+**How the book is made.** Everything is cut in code. `paper.ts` is the scissors: an
+outline, two tones and a kind of brushwork go in, and a piece of card on a hinge comes
+out, with a bevelled edge for the lamp to find. `popups.ts` has the twelve places made
+with it. `book.ts` is the block of pages, the cover, the leaf that turns (it bends as it
+goes, and its near corner leads), the bookmarks, and one lamp with a real shadow map,
+so a board throws its shadow on the boards behind it and on the page. `creature.ts`
+draws an animal of `paper` with the same dabs as the living one: flat, in brown ink on
+cream, each by its own middle tone so that a pale owl and a dark cat are both drawn; as
+it wakes the dabs take their depth and their colours back. `lantern.ts` is the last
+screen and the light through it, `silhouettes.ts` the outlines on it and on the
+bookmarks, `ink.ts` the lettering, `lawn.ts` the clearing, `paperSound.ts` the page.
 
 ### The bestiary
 
@@ -821,7 +835,14 @@ src/installation/
     cellarware.ts                 casks, bottles, candles, and the voices as sparks
     cellarSound.ts                its room: knock, cork, drip
     tasting.ts                    the blind tasting: which three, and which one sings
-    StatusScene.ts                the four categories, with their evidence
+    StatusScene.ts                the Red Book: which spread, who wakes, what a finger does
+    book.ts                       its pages, cover, bookmarks, lamp and shadows
+    paper.ts                      the scissors: outlines into card on a hinge
+    popups.ts                     the twelve places that stand up out of it
+    lantern.ts                    the last spread: a light behind forty-four holes
+    missing.ts                    who the forty-four are, and where the book has them
+    silhouettes.ts  ink.ts        the outlines, and the lettering on the pages
+    lawn.ts  paperSound.ts        the clearing it lies in, and the sound of a page
     MethodsScene.ts               the glade: where the light stands, who is called, what is noted
     senses.ts                     the line of light, and what is on either side of it
     glade.ts                      who is there, where they sit, and the ground

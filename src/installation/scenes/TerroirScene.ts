@@ -1464,7 +1464,13 @@ export class TerroirScene extends ChapterBase {
   /** Shown for the second it takes to fall through a gate. */
   private gateReadout(index: number): Readout {
     const chapter = CHAPTERS.find(c => c.id === this.gates[index].id);
-    return { eyebrow: 'Sur le domaine', title: chapter?.name, hint: null, accent: PALETTE.bone };
+    return {
+      eyebrow: 'Sur le domaine',
+      title: chapter?.name,
+      hint: null,
+      period: '29 mai — 16 août 2025',
+      accent: PALETTE.bone,
+    };
   }
 
   private overviewReadout(): Readout {
@@ -1480,6 +1486,8 @@ export class TerroirScene extends ChapterBase {
       accent: PALETTE.gold,
       // Nothing on the map is coloured by guild.
       legend: [],
+      // Passages and voices together: the longer of the two surveys.
+      period: '29 mai — 16 août 2025',
       source: `Every1Counts & BirdNET · imagerie ${basemap.attribution}`,
     };
   }

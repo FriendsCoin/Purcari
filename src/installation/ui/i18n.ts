@@ -18,6 +18,153 @@ type Pair = { en: string; ru: string };
 /** Exact matches: labels, chips, eyebrow segments, short UI strings. */
 const EXACT: Record<string, Pair> = {
   ...NAMES,
+  // -- the red book ------------------------------------------------------------
+  'Le livre l’attend sur le bas Dniestr, au passage. Nos micros l’ont entendu ici, 21 fois.': {
+    en: 'The book expects it on the lower Dniester, on passage. Our microphones heard it here 21 times.',
+    ru: 'Книга ждёт его на нижнем Днестре, на пролёте. Наши микрофоны услышали его здесь 21 раз.',
+  },
+  'Le plus grand hibou d’Europe. Il dîne de rats et de campagnols.': {
+    en: 'The largest owl in Europe. It dines on rats and voles.',
+    ru: 'Самая большая сова Европы. На ужин у неё крысы и полёвки.',
+  },
+  'Le plus petit aigle d’Europe. Un seul cri, à dix heures du matin, sûr à 97 %.': {
+    en: 'The smallest eagle in Europe. A single cry, at ten in the morning, 97% certain.',
+    ru: 'Самый маленький орёл Европы. Один крик в десять утра, уверенность 97 %.',
+  },
+  'Une famille avale des milliers de campagnols par an : la meilleure gardienne d’une vigne.': {
+    en: 'One family eats thousands of voles a year: a vineyard has no better guard.',
+    ru: 'Одна семья съедает за год тысячи полёвок. Лучшего сторожа винограднику не найти.',
+  },
+  'Ce n’est pas un chat perdu : c’est le vrai chat sauvage. Photographié deux nuits de juin.': {
+    en: 'Not a lost pet but the true wildcat. Photographed on two nights in June.',
+    ru: 'Это не заблудившийся домашний кот, а настоящий дикий. Попал в кадр две июньские ночи.',
+  },
+  'Il creuse les trous où dormiront, après lui, des pigeons, des chouettes et des martres.': {
+    en: 'It carves the holes where doves, owls and martens will sleep after it.',
+    ru: 'Он долбит дупла, в которых после него спят голуби, совы и куницы.',
+  },
+  'Le seul pigeon d’Europe qui niche dans les arbres creux. Souvent, c’est le pic noir qui a creusé.':
+    {
+      en: 'The one pigeon in Europe that nests in hollow trees. Often it was the black woodpecker that made the hollow.',
+      ru: 'Единственный голубь Европы, который гнездится в дуплах. Часто дупло ему выдолбил желна.',
+    },
+  'En quarante ans, l’Europe en a perdu près de huit sur dix. Ici, elle chante encore.': {
+    en: 'In forty years Europe has lost nearly eight in ten. Here it still sings.',
+    ru: 'За сорок лет Европа потеряла почти восемь горлиц из десяти. Здесь они ещё поют.',
+  },
+  'Elle court au sommet des arbres et sème les graines des fruits qu’elle mange.': {
+    en: 'It runs through the treetops and sows the seeds of the fruit it eats.',
+    ru: 'Бегает по верхушкам деревьев и сеет семена плодов, которые ест.',
+  },
+  'Son bec courbe va chercher les vers à 15 centimètres sous la vase.': {
+    en: 'Its curved bill reaches worms 15 centimetres down in the mud.',
+    ru: 'Изогнутый клюв достаёт червей из ила с глубины 15 сантиметров.',
+  },
+  'Pas plus lourd qu’un œuf de poule, il vole de l’Arctique jusqu’à l’Afrique.': {
+    en: 'No heavier than a hen’s egg, it flies from the Arctic to Africa.',
+    ru: 'Весит не больше куриного яйца, а летает из Арктики в Африку.',
+  },
+  'Son duvet est l’un des plus chauds du monde. Un canard de mer, entendu ici une seule fois.': {
+    en: 'Its down is among the warmest in the world. A sea duck, heard here just once.',
+    ru: 'Её пух — один из самых тёплых в мире. Морская утка, которую здесь слышали всего один раз.',
+  },
+  'Dans les forêts du centre du pays.': {
+    en: 'In the forests in the middle of the country.',
+    ru: 'В лесах центра страны.',
+  },
+  'Dans les forêts d’Orhei et de Cornești.': {
+    en: 'In the forests of Orhei and Cornești.',
+    ru: 'В лесах Оргеева и Корнешт.',
+  },
+  'Signalé pour la dernière fois en 1963.': {
+    en: 'Last reported in 1963.',
+    ru: 'Последний раз замечен в 1963 году.',
+  },
+  'Signalé pour la dernière fois en 1965.': {
+    en: 'Last reported in 1965.',
+    ru: 'Последний раз замечен в 1965 году.',
+  },
+  'Dans les Codri, le long du Prut et du Dniestr.': {
+    en: 'In the Codri, along the Prut and the Dniester.',
+    ru: 'В Кодрах, вдоль Прута и Днестра.',
+  },
+  'Sur le bas Dniestr et dans la forêt de Cuhnești.': {
+    en: 'On the lower Dniester and in Cuhnești forest.',
+    ru: 'На нижнем Днестре и в лесу Кухнешты.',
+  },
+  'Dans les rochers du Dniestr, vers Orhei.': {
+    en: 'In the rocks of the Dniester, near Orhei.',
+    ru: 'В скалах Днестра, у Оргеева.',
+  },
+  'Au centre du pays.': { en: 'In the middle of the country.', ru: 'В центре страны.' },
+  'Au centre et au sud du pays.': {
+    en: 'In the middle and the south of the country.',
+    ru: 'В центре и на юге страны.',
+  },
+  'Sur le bas Prut et le bas Dniestr.': {
+    en: 'On the lower Prut and the lower Dniester.',
+    ru: 'На нижнем Пруте и нижнем Днестре.',
+  },
+  'Partout dans le pays, mais rarement.': {
+    en: 'All over the country, but rarely.',
+    ru: 'По всей стране, но редко.',
+  },
+  'Sur le bas Prut.': { en: 'On the lower Prut.', ru: 'На нижнем Пруте.' },
+  'Dans les steppes de Bălți et du Boudjak, en 1962.': {
+    en: 'On the steppes of Bălți and the Budjak, in 1962.',
+    ru: 'В Бельцкой и Буджакской степях, в 1962 году.',
+  },
+  'Dans les vallées du Prut et du Dniestr.': {
+    en: 'In the valleys of the Prut and the Dniester.',
+    ru: 'В долинах Прута и Днестра.',
+  },
+  'Vers Orhei et Strășeni.': { en: 'Near Orhei and Strășeni.', ru: 'У Оргеева и Страшен.' },
+  'Dans quelques grottes vers Orhei.': {
+    en: 'In a few caves near Orhei.',
+    ru: 'В нескольких пещерах у Оргеева.',
+  },
+  'Dans les Codri, au centre du pays.': {
+    en: 'In the Codri, in the middle of the country.',
+    ru: 'В Кодрах, в центре страны.',
+  },
+  'Signalée dans le sud en 1982.': {
+    en: 'Reported in the south in 1982.',
+    ru: 'Замечен на юге в 1982 году.',
+  },
+  'Au nord et au centre du pays.': {
+    en: 'In the north and the middle of the country.',
+    ru: 'На севере и в центре страны.',
+  },
+  'Près du Dniestr, vers Soroca.': {
+    en: 'By the Dniester, near Soroca.',
+    ru: 'У Днестра, близ Сорок.',
+  },
+  'Dans les steppes de Bălți et du Boudjak.': {
+    en: 'On the steppes of Bălți and the Budjak.',
+    ru: 'В Бельцкой и Буджакской степях.',
+  },
+  'Sur le haut et le moyen Dniestr.': {
+    en: 'On the upper and the middle Dniester.',
+    ru: 'На верхнем и среднем Днестре.',
+  },
+  'Dans tout le pays.': { en: 'All over the country.', ru: 'По всей стране.' },
+  'Dans les Codri et les plaines inondables.': {
+    en: 'In the Codri and the flood plains.',
+    ru: 'В Кодрах и в поймах рек.',
+  },
+  'Sur les pentes du Dniestr et du Răut.': {
+    en: 'On the slopes of the Dniester and the Răut.',
+    ru: 'На склонах Днестра и Реута.',
+  },
+  'Rencontrés ici': { en: 'Met here', ru: 'Встречены здесь' },
+  'Pas encore vus': { en: 'Not met yet', ru: 'Ещё не встречены' },
+  'pas encore vu': { en: 'not met yet', ru: 'ещё не встречен' },
+  'Les absents': { en: 'The absent', ru: 'Кого не встретили' },
+  'Dans le livre': { en: 'In the book', ru: 'В книге' },
+  'Vus ici': { en: 'Met here', ru: 'Встречены здесь' },
+  'Tournez la page': { en: 'Turn the page', ru: 'Переверните страницу' },
+  'Touchez l’animal': { en: 'Touch the animal', ru: 'Коснитесь животного' },
+  'Touchez une silhouette': { en: 'Touch a silhouette', ru: 'Коснитесь силуэта' },
   // -- the vine of the species ----------------------------------------------
   Ensemble: { en: 'Whole', ru: 'Вместе' },
   'Jour et nuit': { en: 'Day and night', ru: 'День и ночь' },
@@ -183,10 +330,7 @@ const EXACT: Record<string, Pair> = {
   Groupes: { en: 'Groups', ru: 'Группы' },
   Partagées: { en: 'Shared', ru: 'Общие' },
   'Une seule fois': { en: 'Heard once', ru: 'Единожды' },
-  Catégorie: { en: 'Category', ru: 'Категория' },
-  Groupe: { en: 'Group', ru: 'Группа' },
   'À Purcari': { en: 'At Purcari', ru: 'В Пуркарь' },
-  'non trouvée': { en: 'not found', ru: 'не найден' },
   Heure: { en: 'Hour', ru: 'Час' },
   'Pic du chœur': { en: 'Chorus peak', ru: 'Пик хора' },
   Domaine: { en: 'Estate', ru: 'Поместье' },
@@ -410,6 +554,10 @@ const EXACT: Record<string, Pair> = {
   'pièges photographiques': { en: 'camera traps', ru: 'фотоловушки' },
   UICN: { en: 'IUCN', ru: 'МСОП' },
   'Cartea Roșie a Republicii Moldova': { en: 'Red Book of Moldova', ru: 'Красная книга Молдовы' },
+  '3 pièges photo, 4 enregistreurs': {
+    en: '3 camera traps, 4 recorders',
+    ru: '3 фотоловушки, 4 рекордера',
+  },
   '8 pièges photo, 4 enregistreurs': {
     en: '8 camera traps, 4 recorders',
     ru: '8 фотоловушек, 4 рекордера',
@@ -512,8 +660,13 @@ const BODIES: { starts: string; en: string; ru: string }[] = [
   },
   {
     starts: 'Douze animaux protégés',
-    en: 'Twelve protected animals, found on this estate. Touch one: it wakes, out of its own traces.',
-    ru: 'Двенадцать охраняемых животных, найденных на этой земле. Коснитесь одного — он проснётся из собственных следов.',
+    en: 'Twelve protected animals, met on this estate. Turn the page, touch the animal: it wakes.',
+    ru: 'Двенадцать охраняемых животных, встреченных здесь. Листайте и касайтесь: они оживут.',
+  },
+  {
+    starts: 'Quarante-quatre animaux du livre',
+    en: 'Forty-four animals of the book have not been met here yet. Their place is kept.',
+    ru: 'Сорок четыре животных из книги здесь пока не встретили. Место для каждого оставлено.',
   },
   {
     starts:
@@ -698,11 +851,6 @@ const PATTERNS: { match: RegExp; en: string; ru: string }[] = [
     match: /^Le domaine et ses deux étangs\. La station (.+), à (\d+) m d’ici, .+$/,
     en: 'The estate and its two ponds. Station $1, $2 m away, recorded more than any other.',
     ru: 'Поместье и два его пруда. Станция $1 в $2 м отсюда записала больше любой другой.',
-  },
-  {
-    match: /^(.+), dans le Livre rouge de la République de Moldova\. .+$/,
-    en: '$1 — in the Red Book of Moldova. Neither the microphones nor the camera traps found it on the estate. The list transcribed here holds 39 birds and 14 mammals of the third edition’s 62 and 30.',
-    ru: '$1 — в Красной книге Молдовы. Ни микрофоны, ни фотоловушки не нашли этот вид в поместье. Здесь переписаны 39 птиц и 14 млекопитающих из 62 и 30 в третьем издании.',
   },
 ];
 

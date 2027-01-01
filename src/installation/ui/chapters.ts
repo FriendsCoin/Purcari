@@ -66,7 +66,7 @@ export const CHAPTERS: ChapterEntry[] = [
     id: 'status',
     numeral: 'VIII',
     name: 'Livre rouge',
-    hint: { gesture: 'tap', text: 'Touchez un animal' },
+    hint: { gesture: 'drag', text: 'Tournez la page' },
   },
   {
     id: 'methods',

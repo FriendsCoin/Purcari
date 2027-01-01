@@ -55,6 +55,11 @@ export interface CreatureOptions {
   bounds?: boolean;
   /** For Chapter IX, where it is lit by a sound or by a flash: see `known`. */
   senses?: Senses;
+  /**
+   * For Chapter VIII, where it is a picture cut out of card until it wakes: see
+   * `fold`. How many pixels a unit is on the sheet its shadow is caught on.
+   */
+  paper?: number;
 }
 
 /**
@@ -100,6 +105,8 @@ export class Creature {
   private shown = 1;
   private gone = false;
   private figure: Points | null = null;
+  /** The card round a cut-out one, and what the lamp sees of it. */
+  private readonly card: ShaderMaterial[] = [];
   private share = 1;
 
   constructor(scientific: string, options: CreatureOptions) {
@@ -141,10 +148,22 @@ export class Creature {
 
     this.body = new ShaderMaterial({
       uniforms: options.senses ? { ...this.uniforms, ...options.senses } : this.uniforms,
-      defines: options.senses ? { SENSE: '' } : {},
+      defines: { ...(options.senses && { SENSE: '' }), ...(options.paper && { PAPER: '' }) },
       vertexShader: BODY_VERTEX,
       fragmentShader: BODY_FRAGMENT,
     });
+    if (options.paper) {
+      this.uniforms.uGrain.value = options.paper;
+      for (const part of ['MARGIN', 'CAST'])
+        this.card.push(
+          new ShaderMaterial({
+            uniforms: this.uniforms,
+            defines: { PAPER: '', [part]: '' },
+            vertexShader: BODY_VERTEX,
+            fragmentShader: BODY_FRAGMENT,
+          })
+        );
+    }
     // Multiplied into whatever is under it: a cast shadow is an absence, and
     // the additive blend the rest of the piece uses cannot draw one.
     this.shade = new ShaderMaterial({
@@ -195,6 +214,14 @@ export class Creature {
           this.shadow.renderOrder = 1;
           inner.add(this.shadow);
         }
+        if (options.paper) this.uniforms.uMean.value = paleness(shared);
+        this.card.forEach((material, i) => {
+          const sheet = new Points(sharing(shared), material);
+          sheet.geometry.setDrawRange(0, Math.round(found.count * 0.45));
+          sheet.frustumCulled = false;
+          sheet.layers.set(i);
+          inner.add(sheet);
+        });
         this.detail = this.share;
         if (!this.glint) return;
         const eyes = new Points(sharing(shared), this.glint);
@@ -283,6 +310,19 @@ export class Creature {
     u.uWalk.value = effort;
   }
 
+  /**
+   * For one made of `paper`: how far it lies over toward the reader, in radians,
+   * about a hinge across the page at `z`, the page being the scene's own zero.
+   */
+  fold(angle: number, z: number): void {
+    this.uniforms.uFold.value.set(angle, z);
+  }
+
+  /** The light the card is in, as against `air`, which the animal has. */
+  set sheet(tone: Color) {
+    this.uniforms.uSheet.value.copy(tone);
+  }
+
   /** Larger than it was made, about its own feet: 1 is as it was made. */
   set grown(times: number) {
     this.object.scale.setScalar(times);
@@ -291,6 +331,16 @@ export class Creature {
 
   get formed(): number {
     return this.uniforms.uForm.value;
+  }
+
+  /** How far it has woken by now, 0..1; `wake` is where that is going. */
+  get woken(): number {
+    return this.uniforms.uWake.value;
+  }
+
+  /** The turn that shows it best to somebody in front of it. */
+  get best(): number {
+    return this.beast.yaw;
   }
 
   /** The middle of the animal, for picking and for the overlay's marker. */
@@ -356,6 +406,7 @@ export class Creature {
     this.body.dispose();
     this.shade.dispose();
     this.glint?.dispose();
+    for (const material of this.card) material.dispose();
     this.object.removeFromParent();
   }
 }
@@ -370,6 +421,21 @@ function sharing(coat: BufferGeometry): BufferGeometry {
 
 function walk(from: number, to: number, step: number): number {
   return from < to ? Math.min(to, from + step) : Math.max(to, from - step * 1.7);
+}
+
+/** How light a coat is in the middle, as the shader has it: a few hundred of its dabs. */
+function paleness(geometry: BufferGeometry): number {
+  const coat = geometry.getAttribute('aCoat');
+  const step = Math.max(1, Math.floor(coat.count / 400));
+  let sum = 0;
+  let count = 0;
+  for (let i = 0; i < coat.count; i += step) {
+    const light =
+      0.3 * coat.getX(i) ** 2.2 + 0.59 * coat.getY(i) ** 2.2 + 0.11 * coat.getZ(i) ** 2.2;
+    sum += Math.sqrt(light / (1 + 1.9 * light));
+    count += 1;
+  }
+  return Math.max(0.05, sum / count);
 }
 
 function createUniforms(touch: TouchUniforms) {
@@ -402,6 +468,10 @@ function createUniforms(touch: TouchUniforms) {
     uEyes: { value: new Color() },
     uHaze: { value: new Vector4(0, 0, 0, 0) },
     uKnown: { value: new Vector2(1, 1) },
+    uFold: { value: new Vector2(0, 0) },
+    uGrain: { value: 1 },
+    uSheet: { value: new Color(1, 1, 1) },
+    uMean: { value: 0.5 },
     ...touch,
   };
 }
@@ -535,12 +605,26 @@ ${POSE}
 uniform vec2 uKnown;
 ${SENSES}
 #endif
+#ifdef PAPER
+uniform vec2 uFold;
+uniform float uGrain;
+uniform vec3 uSheet;
+uniform float uMean;
+#endif
 
 void main(){
   float h = hash11(dot(position, vec3(127.1, 311.7, 74.7)) * 3.1);
   float h2 = hash11(h * 91.7 + 0.31);
   vec3 p = position, n = normal, f = aFlow;
+#ifdef PAPER
+  // A picture does not breathe, and it has no other side.
+  float card_ = 1.0 - smoothstep(0.02, 0.42, uWake);
+  vec3 still_ = p;
   pose(h, p, n, f);
+  p = mix(p, still_, card_);
+#else
+  pose(h, p, n, f);
+#endif
 
   float woke, lifted;
   waking(h, p, woke, lifted);
@@ -562,6 +646,13 @@ void main(){
   world.y += air * uSpan * uScale * (0.18 + h2 * 0.5);
   world.xz += vec2(sin(home * 6.0 + h * 40.0), cos(home * 5.0 + h2 * 40.0)) * air * uSpan * uScale * 0.16;
   world += touchDisplace(world, uSpan * uScale * 0.45, uSpan * uScale * 0.05);
+#ifdef PAPER
+  // It stands up with the page it is glued to, and lies down with it.
+  vec2 lie_ = vec2(cos(uFold.x), sin(uFold.x));
+  world.z = (world.z - uFold.y) * mix(1.0, 0.03, card_);
+  world.yz = vec2(world.y * lie_.x - world.z * lie_.y, world.y * lie_.y + world.z * lie_.x);
+  world.z += uFold.y;
+#endif
 
 #ifdef SENSE
   // Which instrument has this mark, and whether it knows the animal. One that is
@@ -615,6 +706,17 @@ void main(){
               + mix(uGold, uTint, 0.25) * gleam * 0.30 * sky
               + uTint * rim * 0.55;
   bronze *= uAir;
+#ifdef PAPER
+  // An engraving instead: the animal in dots of brown ink on cream card, the
+  // darker the coat the closer together, and the light all on one sheet.
+  // A pale owl and a dark cat are drawn alike: each by its own middle tone.
+  float dark_ = 1.0 - smoothstep(0.07, 0.58, mark / uMean * (0.24 + 0.36 * lamp));
+  float inked_ = smoothstep(-0.10, 0.10, dark_ - h2 * 0.92);
+  float line_ = 0.5 + 0.5 * sin((position.x * 0.8 + position.y * 1.5) / uSpan * 110.0);
+  inked_ = max(inked_, step(0.55, dark_) * line_ * 0.8);
+  vec3 card = mix(vec3(0.74, 0.62, 0.44), vec3(0.105, 0.050, 0.030), inked_ * 0.90);
+  bronze = mix(card, coat * 1.3, 0.14) * uSheet;
+#endif
 
   vColor = mix(bronze, alive, woke);
 #ifdef SENSE
@@ -649,6 +751,15 @@ void main(){
   float radius = aCoat.a * uDab * uScale * 1.12 * mix(1.0, 0.45, loose) * (1.0 - 0.25 * vGlint);
   radius *= smoothstep(0.0, 0.12, gathered) * mix(1.0, smoothstep(0.02, 0.25, woke), flown);
   radius *= smoothstep(0.0, 0.05, uReveal);
+#ifdef MARGIN
+  // The card was cut a finger's breadth outside the line.
+  radius = (uSpan * uScale * 0.019 + uDab * uScale * 0.5) * card_;
+  stretch = 1.0;
+  vStroke.z = 1.0;
+  vGlint = 1.0;
+  vColor = vec3(0.78, 0.67, 0.49) * uSheet * uReveal;
+  mv.xyz -= toEye * uScale * (uSpan * 0.034 + uDab * 1.6);
+#endif
   gl_PointSize = pointSizeFor(radius * 2.0 * stretch, mv.z);
   // An eye lies on the feathers round it. Those are flat to the visitor and
   // half as wide as it is deep, so it is brought out along the line of sight.
@@ -656,6 +767,11 @@ void main(){
   gl_Position = projectionMatrix * mv;
   // The far side of a solid thing is not drawn.
   if ((facing < -0.12 && loose < 0.05) || radius < 1e-5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+#ifdef CAST
+  // What the lamp sees of it, which looks straight down its own light.
+  gl_PointSize = radius * 3.5 * uGrain;
+  gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
+#endif
 }
 `;
 

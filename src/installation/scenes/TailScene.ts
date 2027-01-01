@@ -1042,7 +1042,7 @@ export class TailScene extends ChapterBase {
   private chapterFrame(): Readout {
     return {
       source:
-        '119 espèces · BirdNET · 8 pièges photo, 4 enregistreurs · chants imités au synthétiseur',
+        '119 espèces · BirdNET · 3 pièges photo, 4 enregistreurs · chants imités au synthétiseur',
       legend: [],
       labels: this.labels,
       accent: PALETTE.gold,
