@@ -175,6 +175,8 @@ body {
   text-transform: uppercase;
   /* Some chapters' colour is a wine too dark to read at this size. */
   color: color-mix(in srgb, var(--accent) 60%, var(--bone));
+  /* Small letters need more dark round them than large ones do. */
+  text-shadow: 0 0 5px rgba(6, 6, 8, 0.95), 0 0 14px rgba(6, 6, 8, 0.85);
 }
 
 .readout__title {
@@ -295,7 +297,7 @@ body {
 /* Hour labels for the chapters whose horizontal axis is a clock. The eighty-night
    wall of Chapter VI is unreadable without knowing where midnight is, and the
    labels have to move with the camera, so the engine positions them in viewport
-   pixels every frame — the same treatment as the marker and the scale bar. */
+   pixels every frame — the same treatment as the marker and the names. */
 .axis {
   /* Out of the grid flow: the ticks are positioned in viewport pixels, and a
      child that wide would stretch the column and push the masthead and the
@@ -593,58 +595,6 @@ body {
   50% {
     transform: translateX(0.7rem) perspective(4rem) rotateY(-42deg);
   }
-}
-
-/* ---------------------------------------------------------------- scalebar -- */
-
-/* Sits low on the left, clear of the readout, and reads as a map affordance
-   rather than as chrome: a rule with a distance under it, nothing else. */
-.scalebar {
-  display: none;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.6rem;
-  margin-top: 0.6rem;
-}
-
-/* Only chapters that show real ground set a scale, and the engine toggles this
-   per frame — the rule is redrawn as the visitor zooms, so it cannot carry a
-   width transition without lagging behind the pinch. */
-.scalebar--visible {
-  display: flex;
-}
-
-.scalebar__bar {
-  display: block;
-  height: 1px;
-  min-width: 28px;
-  background: color-mix(in srgb, var(--bone) 55%, transparent);
-  position: relative;
-}
-
-.scalebar__bar::before,
-.scalebar__bar::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  width: 1px;
-  height: 6px;
-  background: inherit;
-}
-
-.scalebar__bar::before {
-  left: 0;
-}
-
-.scalebar__bar::after {
-  right: 0;
-}
-
-.scalebar__label {
-  font-size: 0.72rem;
-  letter-spacing: 0.12em;
-  
-  color: var(--mist);
 }
 
 /* ------------------------------------------------------------------ labels -- */
@@ -952,10 +902,6 @@ body {
     letter-spacing: 0.06em;
     line-height: 1.4;
     white-space: nowrap;
-  }
-
-  .scalebar {
-    margin-top: 0;
   }
 
   /* Under both lines of the masthead. */

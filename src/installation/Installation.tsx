@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Engine } from './engine/Engine';
-import type { ChapterId, Readout as ReadoutData } from './engine/Scene';
+import type { Block, ChapterId, Readout as ReadoutData } from './engine/Scene';
 import { GUILD_COLORS, GUILD_ORDER, guildLabel } from './engine/palette';
 import { CallScene } from './scenes/CallScene';
 import { ChorusScene } from './scenes/ChorusScene';
@@ -60,7 +60,6 @@ const GUILD_LEGEND = GUILD_ORDER.filter(id => id !== 'unknown').map(id => ({
 export function Installation(): JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const markerRef = useRef<HTMLDivElement>(null);
-  const scalebarRef = useRef<HTMLDivElement>(null);
   const axisRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
   const langRef = useRef<Lang>('en');
@@ -83,6 +82,8 @@ export function Installation(): JSX.Element {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
 
+    let typeSeen = 0;
+    let typeAt: Block[] = [];
     const instance = new Engine({
       canvas,
       onReadout: next => {
@@ -92,8 +93,8 @@ export function Installation(): JSX.Element {
           lastReadout.current = next;
           setReadout(next);
         }
-        // The marker and the scale bar both track the camera every frame, so
-        // they are written straight to the DOM rather than through state — the
+        // The marker and the names both track the camera every frame, so they
+        // are written straight to the DOM rather than through state — the
         // reference gate above would otherwise freeze them at the value they
         // held when the chapter was entered.
         // Measured against the canvas rather than the window: on a phone the
@@ -101,9 +102,16 @@ export function Installation(): JSX.Element {
         // window drifts off whatever it is pointing at.
         const frame = { width: canvas.clientWidth, height: canvas.clientHeight };
         positionMarker(markerRef.current, frame, next.marker);
-        updateScalebar(scalebarRef.current, frame, next.scale);
         updateAxis(axisRef.current, frame, next.axis);
-        updateLabels(labelsRef.current, frame, langRef.current, next.labels);
+        const now = performance.now();
+        if (now - typeSeen > 400) {
+          typeSeen = now;
+          typeAt = typeBlocks(canvas);
+          const measure = (text: string, strong: boolean): [number, number] =>
+            nameSize(labelsRef.current, word(text, langRef.current), strong);
+          instance.keepClear(typeAt, measure);
+        }
+        updateLabels(labelsRef.current, frame, langRef.current, typeAt, next.labels);
       },
       onChapterChange: setChapter,
     });
@@ -278,12 +286,6 @@ export function Installation(): JSX.Element {
           <div className="masthead__meta">
             <div>{shown.period}</div>
             <div className="masthead__coords">46.52° N · 29.87° E</div>
-            {/* Drawn at its true length: a scale bar whose rule does not match
-                its label is decoration, not a scale bar. Filled in per frame. */}
-            <div ref={scalebarRef} className="scalebar" aria-hidden="true">
-              <span className="scalebar__bar" />
-              <span className="scalebar__label" />
-            </div>
           </div>
         </header>
 
@@ -362,6 +364,52 @@ function positionMarker(
   element.classList.add('marker--visible');
 }
 
+/** Everything on the screen that is there to be read, or pressed. */
+const TYPE = [
+  '.masthead__mark',
+  '.masthead__sub',
+  '.langs',
+  '.masthead__meta > div',
+  '.readout > *',
+  '.sheet__toggle',
+  '.chapter__numeral',
+  '.chapter__name',
+  '.hint > *',
+  '.footer__source',
+].join(',');
+
+/** Where that is, in pixels of the picture under it. */
+function typeBlocks(canvas: HTMLCanvasElement): Block[] {
+  const at = canvas.getBoundingClientRect();
+  return [...(canvas.parentElement ?? document).querySelectorAll(TYPE)]
+    .map(node => {
+      // The ink and not the line it stands in, which may run across the panel,
+      // except where there is a ground under it, or a rule over it.
+      const ink = document.createRange();
+      ink.selectNodeContents(node);
+      return (node.matches('.hint > *, .readout__stats') ? node : ink).getBoundingClientRect();
+    })
+    .filter(r => r.width > 0 && r.height > 0)
+    .map(r => ({
+      x0: r.left - at.left,
+      y0: r.top - at.top,
+      x1: r.right - at.left,
+      y1: r.bottom - at.top,
+    }));
+}
+
+/** What a name would take up, set the way `updateLabels` sets it. */
+function nameSize(element: HTMLDivElement | null, text: string, strong: boolean): [number, number] {
+  if (!element) return [0, 0];
+  const node = document.createElement('span');
+  node.className = strong ? 'label label--strong' : 'label';
+  node.textContent = text;
+  element.appendChild(node);
+  const size: [number, number] = [node.offsetWidth, node.offsetHeight];
+  node.remove();
+  return size;
+}
+
 /**
  * Writes the names a chapter hangs on its own objects. The spans are pooled:
  * this runs every frame, and a label that left the screen is the next one's.
@@ -370,6 +418,7 @@ function updateLabels(
   element: HTMLDivElement | null,
   frame: Frame,
   lang: Lang,
+  type: Block[],
   labels: NonNullable<ReadoutData['labels']> = []
 ): void {
   if (!element) return;
@@ -399,9 +448,20 @@ function updateLabels(
     // Whole inside the frame, and a step below any name already written there.
     const x = Math.min(Math.max(label.x * frame.width, half + 6), frame.width - half - 6);
     let y = label.y * frame.height;
+    let hidden = false;
     for (const other of placed) {
-      if (Math.abs(other.x - x) < other.half + half + 6 && Math.abs(other.y - y) < height * 0.9)
-        y = other.y + height * 0.95;
+      if (Math.abs(other.x - x) >= other.half + half + 6 || Math.abs(other.y - y) >= height * 0.9)
+        continue;
+      if (label.shy) hidden = true;
+      else y = other.y + height * 0.95;
+    }
+    if (label.shy)
+      hidden ||= type.some(
+        t => x + half > t.x0 && x - half < t.x1 && y + height > t.y0 && y < t.y1
+      );
+    if (hidden) {
+      node.classList.remove('label--shown');
+      continue;
     }
     placed.push({ x, y, half, height });
     node.style.transform = `translate(${x}px, ${y}px) translateX(-50%)`;
@@ -461,24 +521,6 @@ function updateAxis(
     node.style.opacity = tick.x < -0.02 || tick.x > 1.02 ? '0' : '1';
   });
   element.classList.add('axis--visible');
-}
-
-function updateScalebar(
-  element: HTMLDivElement | null,
-  frame: Frame,
-  scale?: { metres: number; fraction: number }
-): void {
-  if (!element) return;
-  if (!scale) {
-    element.classList.remove('scalebar--visible');
-    return;
-  }
-  const bar = element.firstElementChild as HTMLElement | null;
-  const label = element.lastElementChild as HTMLElement | null;
-  if (bar) bar.style.width = `${Math.round(scale.fraction * frame.width)}px`;
-  const text = scale.metres >= 1000 ? `${scale.metres / 1000} km` : `${scale.metres} m`;
-  if (label && label.textContent !== text) label.textContent = text;
-  element.classList.add('scalebar--visible');
 }
 
 /**

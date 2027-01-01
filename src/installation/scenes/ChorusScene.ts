@@ -20,7 +20,15 @@ import { beast, beastGeometry } from '../data/bestiary';
 import { SINGERS } from '../data/singers';
 import { ChapterBase, clamp, damp, type TouchUniforms } from './ChapterBase';
 import { hash, UNDER_TYPE } from './callSky';
-import { aim, createLand, createLandUniforms, LAND, setHour } from './chorusLand';
+import {
+  aim,
+  type Clock,
+  createLand,
+  createLandUniforms,
+  hourAt,
+  LAND,
+  setHour,
+} from './chorusLand';
 
 /** The bird the record is gathered into, as `npm run bestiary` fired it. */
 const STORK = 'Ciconia ciconia volans';
@@ -29,7 +37,7 @@ const STORK = 'Ciconia ciconia volans';
  * One day, and what the flock does with it. Seconds against the hour: dawn and
  * dusk are given the time, noon and midnight are hurried through.
  */
-const CLOCK: [second: number, hour: number][] = [
+const CLOCK: Clock = [
   [0, 4.75],
   [7, 5.95],
   [17, 7.9],
@@ -229,7 +237,7 @@ export class ChorusScene extends ChapterBase {
     const narrow = clamp((1.25 - ctx.aspect) / 0.5, 0, 1);
 
     this.clock = (this.clock + ctx.delta) % DAY;
-    this.hour = hourAt(this.clock);
+    this.hour = hourAt(CLOCK, this.clock);
     setHour(this.land, this.hour);
     this.ambience?.follow(this.hour);
 
@@ -401,33 +409,6 @@ const CAST = SINGERS.map(([name, scientific]) => {
 function ramp(v: number, from: number, to: number): number {
   const t = clamp((v - from) / (to - from), 0, 1);
   return t * t * (3 - 2 * t);
-}
-
-/** The hour at a second of the day: through every key, and never backwards. */
-function hourAt(second: number): number {
-  let i = 0;
-  while (i < CLOCK.length - 2 && CLOCK[i + 1][0] <= second) i += 1;
-  const slope = (k: number): number => {
-    const last = CLOCK.length - 1;
-    const rate = (a: number): number =>
-      (CLOCK[a + 1][1] - CLOCK[a][1]) / (CLOCK[a + 1][0] - CLOCK[a][0]);
-    // The day joins on to the next one, so its two ends share a speed.
-    const before = rate(k === 0 ? last - 1 : k - 1);
-    const after = rate(k === last ? 0 : k);
-    return (2 * before * after) / (before + after);
-  };
-  const [t0, h0] = CLOCK[i];
-  const [t1, h1] = CLOCK[i + 1];
-  const span = t1 - t0;
-  const x = (second - t0) / span;
-  const x2 = x * x;
-  const x3 = x2 * x;
-  return (
-    (2 * x3 - 3 * x2 + 1) * h0 +
-    (x3 - 2 * x2 + x) * span * slope(i) +
-    (3 * x2 - 2 * x3) * h1 +
-    (x3 - x2) * span * slope(i + 1)
-  );
 }
 
 function createUniforms(touch: TouchUniforms, land: ReturnType<typeof createLandUniforms>) {

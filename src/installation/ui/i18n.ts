@@ -341,7 +341,6 @@ const EXACT: Record<string, Pair> = {
   'Trouvées ici': { en: 'Found here', ru: 'Найдено здесь' },
   'Distance au château': { en: 'Distance to the château', ru: 'До замка' },
   'Seuil BirdNET': { en: 'BirdNET threshold', ru: 'Порог BirdNET' },
-  Altitude: { en: 'Altitude', ru: 'Высота' },
   // -- chapters -------------------------------------------------------------
   'Le chœur': { en: 'The chorus', ru: 'Хор' },
   Terroir: { en: 'Terroir', ru: 'Терруар' },
@@ -378,6 +377,7 @@ const EXACT: Record<string, Pair> = {
   'Touchez un animal': { en: 'Touch an animal', ru: 'Коснитесь животного' },
   'Touchez un filament': { en: 'Touch a filament', ru: 'Коснитесь нити' },
   'Faites tourner les heures': { en: 'Turn the hours', ru: 'Поверните часы' },
+  'Faites passer le jour': { en: 'Draw the day across', ru: 'Проведите день по небу' },
   'Touchez l’oiseau : une autre voix vient': {
     en: 'Touch the bird: another voice comes',
     ru: 'Коснитесь птицы: появится другая',
@@ -765,7 +765,7 @@ const PATTERNS: { match: RegExp; en: string; ru: string }[] = [
     en: '$1 camera traps',
     ru: '$1 {фотоловушка|фотоловушки|фотоловушек}',
   },
-  { match: /^imagerie (.+)$/, en: 'imagery $1', ru: 'снимки $1' },
+  { match: /^tracé d’après (.+)$/, en: 'drawn after $1', ru: 'карта по снимкам $1' },
   { match: /^rang (\d+) sur (\d+)$/, en: 'rank $1 of $2', ru: '$1-е место из $2' },
   {
     match: /^Aux mêmes heures : (.+?), (.+?), (.+?)\.$/,

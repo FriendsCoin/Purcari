@@ -163,6 +163,11 @@ export class Engine {
   }
 
   /** Hands a configuration choice to whichever chapter is on screen. */
+  /** Tells the chapter on the screen where the type is: see `Chapter.keepClear`. */
+  keepClear(...args: Parameters<NonNullable<Chapter['keepClear']>>): void {
+    this.active?.keepClear?.(...args);
+  }
+
   setMode(id: string): void {
     this.active?.setMode?.(id);
   }

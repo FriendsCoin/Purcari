@@ -1,6 +1,6 @@
 import { Color, MathUtils, Vector2, Vector3 } from 'three';
 import { atlas } from '../data/atlas';
-import { CHATEAU, lonLatToScene, METRES_PER_UNIT } from '../data/basemap';
+import { CHATEAU, lonLatToScene, METRES_PER_UNIT } from '../data/place';
 import { beast } from '../data/bestiary';
 import { passages } from '../data/passages';
 import { status, type StatusSpecies, TIER_COLORS, TIER_LABELS } from '../data/status';

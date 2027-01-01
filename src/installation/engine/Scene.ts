@@ -55,11 +55,6 @@ export interface Readout {
   /** Replaces the guild legend when a chapter colours by something else. */
   legend?: { label: string; color: string }[];
   /**
-   * Map scale bar: a round number of metres, and the fraction of the viewport
-   * width it spans. Set by chapters that show real ground.
-   */
-  scale?: { metres: number; fraction: number };
-  /**
    * Alternative configurations of whatever the chapter is drawing, offered as a
    * row of chips under the text. Selecting one calls the chapter's `setMode`.
    * A chapter with one way of arranging its figure leaves this unset.
@@ -76,7 +71,25 @@ export interface Readout {
    * Names written beside things in the picture, in 0..1 of the viewport with y
    * down. Refilled every frame in place, so they follow the camera.
    */
-  labels?: { text: string; x: number; y: number; strong: boolean }[];
+  labels?: Label[];
+}
+
+/** A name written over the picture, 0..1 across and down the frame. */
+export interface Label {
+  text: string;
+  x: number;
+  y: number;
+  strong: boolean;
+  /** Not written at all where it would run over another name or over the type. */
+  shy?: boolean;
+}
+
+/** A piece of the frame with type on it, in pixels from its top left corner. */
+export interface Block {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
 }
 
 export interface FrameContext {
@@ -143,6 +156,11 @@ export interface Chapter {
    * than a list of names down the side.
    */
   setNavigator?(go: (id: ChapterId) => void): void;
+  /**
+   * Told every so often where the type stands, for a chapter that sets things in
+   * the picture clear of it; and how large a name would be written.
+   */
+  keepClear?(type: Block[], measure: (text: string, strong: boolean) => [number, number]): void;
 
   /**
    * Handed the soundscape at registration, for a chapter that makes a sound of

@@ -118,6 +118,39 @@ export function setHour(u: LandUniforms, hour: number): void {
   u.uNight.value = 1 - clamp((Math.min(day, 1 - day) + 0.1) / 0.12, 0, 1);
 }
 
+/** Seconds against the hour, from one end of a day to the same hour of the next. */
+export type Clock = [second: number, hour: number][];
+
+/**
+ * The hour at a second of such a day: through every key, and never backwards.
+ * A day hurried through noon and midnight has more dawn and dusk in it.
+ */
+export function hourAt(clock: Clock, second: number): number {
+  const last = clock.length - 1;
+  let i = 0;
+  while (i < last - 1 && clock[i + 1][0] <= second) i += 1;
+  const rate = (a: number): number =>
+    (clock[a + 1][1] - clock[a][1]) / (clock[a + 1][0] - clock[a][0]);
+  const slope = (k: number): number => {
+    // The day joins on to the next one, so its two ends share a speed.
+    const before = rate(k === 0 ? last - 1 : k - 1);
+    const after = rate(k === last ? 0 : k);
+    return (2 * before * after) / (before + after);
+  };
+  const [t0, h0] = clock[i];
+  const [t1, h1] = clock[i + 1];
+  const span = t1 - t0;
+  const x = (second - t0) / span;
+  const x2 = x * x;
+  const x3 = x2 * x;
+  return (
+    (2 * x3 - 3 * x2 + 1) * h0 +
+    (x3 - 2 * x2 + x) * span * slope(i) +
+    (3 * x2 - 2 * x3) * h1 +
+    (x3 - x2) * span * slope(i + 1)
+  );
+}
+
 const SUMMER_HIGH = new Color().setRGB(0.022, 0.13, 0.4);
 const SUMMER_LOW = new Color().setRGB(0.2, 0.36, 0.52);
 

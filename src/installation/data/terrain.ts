@@ -152,10 +152,10 @@ export function createHeightTexture(): DataTexture {
 /**
  * Elevation in metres at a coordinate.
  *
- * The landform is no longer drawn — Chapter I is aerial imagery now — but the
- * numbers are still worth quoting: the difference between a recorder at 157 m on
- * the plateau and one at 27 m by the water is the whole reason their species
- * lists differ.
+ * Chapter I lays its painted ground over these (`scenes/estateRelief.ts`), and the
+ * numbers are worth quoting too: the difference between a recorder at 157 m on the
+ * plateau and one at 27 m by the water is the whole reason their species lists
+ * differ.
  */
 export function elevationAtLonLat(lon: number, lat: number): number {
   const m = lonLatToMetres(lon, lat);

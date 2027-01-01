@@ -10,7 +10,6 @@
     "preview": "vite preview",
     "atlas": "node scripts/build-installation-atlas.mjs",
     "terrain": "node scripts/fetch-terrain.mjs",
-    "basemap": "node scripts/fetch-basemap.mjs",
     "overlap": "node scripts/extract-overlap-matrix.mjs",
     "passages": "node scripts/build-passages-atlas.mjs",
     "status": "node scripts/build-status-atlas.mjs",

@@ -1,30 +1,25 @@
 /**
  * The whole installation as one HTML file, for places that serve a page and
- * nothing beside it: code, styles, imagery and animals inlined, no requests.
+ * nothing beside it: code, styles and animals inlined, no requests.
  *
  *   npm run single-file   -> dist/le-choeur.html
  */
 import { build } from 'esbuild';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
-const TYPES = { jpg: 'image/jpeg', bin: 'application/octet-stream' };
-
 /** Every '/installation/x' in the sources becomes the file itself. */
 const inline = {
   name: 'inline-installation-assets',
   setup(b) {
-    b.onLoad(
-      { filter: /src\/installation\/data\/(basemap\.json|bestiary\.ts)$/ },
-      async ({ path }) => {
-        let text = await readFile(path, 'utf8');
-        for (const [, file] of text.matchAll(/["']\/installation\/([\w.-]+)["']/g)) {
-          const data = await readFile(new URL(`../public/installation/${file}`, import.meta.url));
-          const uri = `data:${TYPES[file.split('.').pop()]};base64,${data.toString('base64')}`;
-          text = text.replace(`/installation/${file}`, () => uri);
-        }
-        return { contents: text, loader: path.endsWith('.json') ? 'json' : 'ts' };
+    b.onLoad({ filter: /src\/installation\/data\/bestiary\.ts$/ }, async ({ path }) => {
+      let text = await readFile(path, 'utf8');
+      for (const [, file] of text.matchAll(/["']\/installation\/([\w.-]+)["']/g)) {
+        const data = await readFile(new URL(`../public/installation/${file}`, import.meta.url));
+        const uri = `data:application/octet-stream;base64,${data.toString('base64')}`;
+        text = text.replace(`/installation/${file}`, () => uri);
       }
-    );
+      return { contents: text, loader: 'ts' };
+    });
   },
 };
 

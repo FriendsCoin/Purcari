@@ -2,6 +2,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   DoubleSide,
+  type IUniform,
   MathUtils,
   Mesh,
   PerspectiveCamera,
@@ -23,36 +24,80 @@ import {
 } from '../engine/glsl';
 import { color, guildColorArray, guildCss, guildIndex, PALETTE } from '../engine/palette';
 import { speciesSelection } from '../engine/selection';
-import type { ChapterId, FrameContext, Readout } from '../engine/Scene';
+import type { Block, ChapterId, FrameContext, Readout } from '../engine/Scene';
 import { atlas, points, VOICES } from '../data/atlas';
 import { KINDS } from '../data/cast';
 import { beastSize } from '../data/bestiary';
 import { passages, type PassageSpecies } from '../data/passages';
-import { basemap, CHATEAU, lonLatToScene, mapExtent, METRES_PER_UNIT } from '../data/basemap';
+import { CHATEAU, METRES_PER_UNIT } from '../data/place';
+import { chart, type Corner, HOUSE, standing } from '../data/estate';
 import { elevationAtLonLat } from '../data/terrain';
 import { CHAPTERS } from '../ui/chapters';
 import { ChapterBase, clamp, damp, type TouchUniforms } from './ChapterBase';
+import { type Clock, hourAt } from './chorusLand';
 import { Creature } from './creature';
-import { createGround } from './ground';
+import { Ground } from './estateGround';
+import { Grove, plant } from './estateGrove';
+import { CHATEAU_SCALE, Hamlet } from './estateHamlet';
+import { aim, createEstateUniforms, type EstateUniforms, LIE, light } from './estateLight';
+import { arrange, type Box, type Circle } from './estateLayout';
+import { DIAL, Mark, Marks, radius, RADIUS } from './estateMarks';
+import { relief, Tract } from './estateRelief';
+import { createSky } from './estateSky';
 
-/** Camera altitude floor, in scene units (one unit is 30 m). */
-const MIN_ALTITUDE = 7;
+/**
+ * One day over the estate, seconds against the hour. It opens in the last of the
+ * afternoon, when the rows throw shadows and the windows are about to be lit,
+ * and gives the light hours of it most of the time there is.
+ */
+const CLOCK: Clock = [
+  [0, 17.9],
+  [16, 19.3],
+  [30, 20.5],
+  [37, 21.9],
+  [44, 28.4],
+  [54, 30.1],
+  [70, 32.6],
+  [80, 40.4],
+  [84, 41.9],
+];
+const DAY = CLOCK[CLOCK.length - 1][0];
+/** How much of it a hand drawn half across the panel brings round. */
+const SECONDS_IN_A_DRAG = 30;
 
-/** Where the map opens: the estate, ponds and the two busiest recorders. */
-const HOME_ALTITUDE = 34;
+/** Where the visitor looks from. The lens is moved by a share of the frame, right and down. */
+interface View {
+  eye: [x: number, y: number, z: number];
+  /** Degrees to the right, and degrees down. */
+  turn: number;
+  tip: number;
+  fov: number;
+  shift: [x: number, y: number];
+}
 
-/** A fingertip on a circle, in CSS pixels, before the panel scales it up. */
-const TAP_PIXELS = 38;
+/**
+ * From over the village, looking south: the château at the foot of its hill, the
+ * vines going up behind it, the woods in their fold and the crest with its
+ * turbines. Three frames, three places to stand; from each of them all eight
+ * cameras are in the picture, every one where it is.
+ */
+const VIEWS: Record<'wall' | 'tall' | 'phone', View> = {
+  wall: { eye: [-5, 32, 104.5], turn: 0, tip: 16.2, fov: 45, shift: [0.02, 0] },
+  tall: { eye: [3, 39, 108], turn: 0, tip: 18.5, fov: 54, shift: [0, -0.115] },
+  phone: { eye: [3, 43, 104], turn: 0, tip: 22, fov: 54, shift: [0, -0.005] },
+};
+
+/** How near a pinch brings it. */
+const CLOSEST = 2.6;
 
 /**
  * The listening post.
  *
- * Touching a recorder does not just frame it — it drops the camera to about
- * eighty metres above the ground at that exact spot and unfolds the station's
- * own record around it, standing on the imagery of the ground it was recorded
- * from. One scene unit is thirty metres, so the instrument below is roughly a
- * hundred metres across: the size of the clearing a recorder actually listens
- * over, not a diagram floating in space.
+ * Touching a recorder does not just frame it: the visitor is set down at that
+ * exact spot and the station's own record unfolds around them. One scene unit is
+ * thirty metres, so the instrument below is roughly a hundred metres across: the
+ * size of the clearing a recorder actually listens over, not a diagram floating
+ * in space.
  */
 const POST_ALTITUDE = 3.4;
 const POST_RADIUS = 1.85;
@@ -69,19 +114,8 @@ const POST_SPECIES_LIMIT = 34;
 
 const POST_TAP_RADIUS = 0.075;
 
-/** Camera tilt off vertical. Enough that the rising motes have somewhere to go. */
-const TILT_DEGREES = 13;
-
-/**
- * How far the frustum reaches across the ground, as multiples of tan(fov/2), at
- * this chapter's tilt. Half the width, how far the view runs away from the
- * camera, and how far it runs back under it — deliberately a little generous,
- * because the corners of a tilted frustum reach further than its centre line.
- *
- * The pan clamp and the zoom ceiling are both derived from these, and they have
- * to agree or the map either shows its own edge or refuses to reach it.
- */
-const REACH = { side: 1.25, far: 1.55, near: 0.9 };
+/** The lens everything but the whole estate is looked at through. */
+const DIVE_FOV = 34;
 
 type Focus =
   | { kind: 'place'; index: number }
@@ -93,27 +127,43 @@ type Focus =
  * The map as the way in.
  *
  * Every other chapter is reached from the list down the side, which is a menu
- * bolted to an artwork. These are the same chapters set round the château like
- * the hours on a dial. They are placed in the frame rather than on fixed plots:
- * a ring laid out in coordinates sat half under the menu on the wall and off
- * the screen altogether on a phone, which is not a way in to anything.
+ * bolted to an artwork. These are the same chapters, each where it would happen:
+ * the river's on the river, the day's at the water or the turbines, the meetings
+ * at a crossroads, the passers-by on a track, the species in the woods, the Red
+ * Book among the vines and the call over the gardens. There is more than one
+ * such spot, and each takes whichever has room, the first for choice.
  */
-const GATES: ChapterId[] = [
-  'circadian',
-  'species',
-  'flux',
-  'overlap',
-  'passages',
-  'status',
-  'call',
+// prettier-ignore
+const GATES: { id: ChapterId; spots: Corner[] }[] = [
+  {
+    id: 'circadian',
+    spots: [[1740, 1297], [1620, 2210], [2560, 2565], [2500, 2892], [2928, 2339]],
+  },
+  {
+    id: 'species',
+    spots: [[1750, 1750], [1850, 1700], [1650, 1750], [1480, 570], [1380, 490], [2150, 1600]],
+  },
+  {
+    id: 'flux',
+    spots: [[2880, 810], [2890, 640], [3010, 950], [3170, 430], [3330, 1070], [3680, 1370], [3330, 1700], [3205, 490], [1836, 665]],
+  },
+  {
+    id: 'overlap',
+    spots: [[2693, 2390], [2370, 2760], [1984, 830], [2280, 1290], [2420, 1385], [1620, 2165]],
+  },
+  {
+    id: 'passages',
+    spots: [[2050, 1243], [1900, 1290], [2190, 1860], [1645, 1387], [1410, 1472], [1500, 1780], [2130, 2200]],
+  },
+  {
+    id: 'status',
+    spots: [[1700, 1050], [1560, 1100], [1400, 1150], [1250, 1150], [1900, 1380], [2050, 1350], [1900, 2300]],
+  },
+  {
+    id: 'call',
+    spots: [[2100, 760], [2280, 850], [2350, 600], [2600, 900], [2400, 1250], [1700, 300], [2640, 400]],
+  },
 ];
-
-/**
- * Where on the ring each gate hangs, in degrees clockwise from the right. Open
- * at the top, where CT47 stands, and at the foot, where the places down the
- * valley wait.
- */
-const GATE_ANGLES = [128, 166, 204, 243, 300, 345, 390];
 
 /** Seconds between touching a gate and the chapter behind it opening. */
 const GATE_SECONDS = 0.95;
@@ -122,12 +172,8 @@ const GATE_SECONDS = 0.95;
 interface Place {
   camera: number;
   station: number | null;
-  /** Where it really is. */
-  site: Vector3;
-  /** Where its circle is on the screen, 0..1: at the site, or held at the edge. */
-  pin: Vector2;
-  /** Its circle is waiting at the edge because the site is out of frame. */
-  beyond: boolean;
+  /** The animal it saw most, standing in its circle. */
+  host: Creature;
 }
 
 /** One member of a trap's cast, on its mark. */
@@ -154,54 +200,91 @@ interface PostSpecies {
 
 interface Marker {
   focus: Focus;
+  /** On the ground, at its real height. */
   position: Vector3;
   label: string;
-  /** 0 microphone and camera, 1 camera alone, 2 the château, 3 a gate. */
   kind: number;
+  /** How much of it may be seen where it is on the screen. */
+  shown: number;
+  /** From its spot to the middle of its circle, in the marks' unit: right, and up. */
+  off: Vector2;
+  /** Where `arrange` would have that. */
+  rest: Vector2;
 }
+
+/** Where a camera is, and where it looks. */
+interface Pose {
+  eye: Vector3;
+  look: Vector3;
+  fov: number;
+  shift: Vector2;
+}
+
+const pose = (): Pose => ({
+  eye: new Vector3(),
+  look: new Vector3(),
+  fov: DIVE_FOV,
+  shift: new Vector2(),
+});
 
 /**
  * Chapter I — Terroir.
  *
- * The estate seen from above, on aerial imagery, with the recorders marked where
- * they actually stand. Drag to pan, pinch to zoom, tap a marker to fly to it.
+ * The estate as a painting, and everything on it where it is.
  *
- * This replaced a three-dimensional rendering of the landform built from a 30 m
- * elevation model. The elevation data was correct — the ground does fall about
- * 130 m from the vineyard plateau to the river over three kilometres — but that
- * is a four percent grade, and drawing it with the seven times vertical
- * exaggeration the earlier version used turned a gentle slope into a cliff face
- * with the château perched on it. A photograph cannot misrepresent the shape of
- * the ground that way. The elevations survive as figures in the readouts, where
- * they are honest.
+ * It was an aerial photograph before, which was exact and looked like nothing
+ * else in the piece; and from straight above, six of the eight cameras were off
+ * the edge of it. What is here now is drawn from the same picture, field by
+ * field and row by row, over the real lie of the land, and seen the way the
+ * painters of panoramas saw a valley: from over the village, with the château in
+ * front and the hill tipped up behind it, so that the whole of the survey is in
+ * the frame and there is nothing that has to be looked for.
  *
- * The imagery also corrected the story. The recorder with 1,082 detections, more
- * than any other, sits on the two ponds in the estate park — not on the Dniester
- * floodplain three kilometres north, as the elevation model alone had suggested.
- * That is where the herons, bitterns, crakes and little bitterns come from.
+ * Touch a circle with an animal in it and the visitor is set down there, among
+ * whoever passed; touch one with a sign in it, and that chapter opens.
  */
 export class TerroirScene extends ChapterBase {
   readonly id = 'terroir' as const;
-  // Less bloom and less vignette than the other chapters: the winery roofs and
-  // the yard lights are genuinely blown out in the imagery, and a chapter whose
-  // job is to be a map cannot afford to lose its corners or halo its buildings.
-  readonly look = { exposure: 1.0, bloom: 0.32, grain: 0.02, aberration: 0.6, vignette: 0.8 };
+  readonly look = { exposure: 1.0, bloom: 0.2, grain: 0.03, aberration: 0.4, vignette: 0.7 };
 
-  private readonly uniforms: ReturnType<typeof createUniforms>;
+  private readonly uniforms: EstateUniforms & ReturnType<typeof createUniforms>;
   private readonly markers: Marker[] = [];
+  private readonly marks: Marks;
 
-  /** Point on the map under the centre of the screen. */
+  /** The spot the visitor has come down to, on the flat ground there. */
   private readonly centre = new Vector3();
   private readonly centreTarget = new Vector3();
-  private altitude = HOME_ALTITUDE * 2.4;
-  private altitudeTarget = HOME_ALTITUDE;
+  private altitude = POST_ALTITUDE;
+  private altitudeTarget = POST_ALTITUDE;
+  /** 0 over the estate, 1 down on the ground. */
+  private down = 0;
+  /** 0 over the estate, 1 before the château. */
+  private visit = 0;
+  /** What the visitor has moved the whole view by, and how near they have drawn it. */
+  private readonly pan = new Vector2();
+  private readonly panTarget = new Vector2();
+  private zoom = 1;
+  private zoomTarget = 1;
+  private clock = 0;
+
+  private readonly over = pose();
+  private readonly other = pose();
 
   private focus: Focus = null;
   private readonly places: Place[] = [];
-  private readonly gates: { id: ChapterId; position: Vector3 }[] = [];
-  private pinPositions!: BufferAttribute;
-  private readonly home = new Vector3();
   private readonly frame = new Vector2(1280, 720);
+  /** Pixels to the marks' unit. */
+  private unit = 1;
+  private layout: 'wall' | 'tall' | 'phone' = 'wall';
+  /** Where the type is, and for what frame the circles were last arranged. */
+  private type: Block[] = [];
+  private settled = '';
+  /** What an upright screen leaves for the picture, from the top, in shares of it. */
+  private readonly gapTarget = new Vector2(0.15, 0.55);
+  private readonly gap = new Vector2(0.15, 0.55);
+  /** The animals on the stage: the back of them, the front, and the tallest at the back. */
+  private readonly company = new Vector3();
+  private readonly probeLens = new PerspectiveCamera();
   private readonly labels: NonNullable<Readout['labels']> = [];
 
   /** The gate being entered, and how long ago it was touched. */
@@ -209,7 +292,7 @@ export class TerroirScene extends ChapterBase {
   private leavingFor = 0;
 
   /**
-   * The camera-trap dive. The camera comes down and looks across the ground at
+   * The camera-trap dive. The visitor comes down and looks across the ground at
    * the animals, because from overhead a deer is a brown lozenge.
    * Touching a place falls to the trap and calls up
    * everything it photographed: each species as itself, gathering out of the
@@ -238,8 +321,6 @@ export class TerroirScene extends ChapterBase {
   /** Index into postList[post] — the filament being held. */
   private postSpecies: number | null = null;
   private postSelectStrength = 0;
-  /** Altitude the map was left at, restored on the way back up. */
-  private mapAltitude = HOME_ALTITUDE;
 
   /** Every species each station heard, as that station heard it. */
   private readonly postList: PostSpecies[][] = [];
@@ -247,28 +328,49 @@ export class TerroirScene extends ChapterBase {
   private cachedReadout: Readout;
   private readoutKey = '';
   private readonly probe = new Vector3();
+  private readonly spot = new Vector3();
   private marker: { x: number; y: number } | undefined;
-  private scale: { metres: number; fraction: number } | undefined;
 
   constructor() {
-    super(34);
+    super(DIVE_FOV);
     this.yields = false;
 
     this.interactionPlane.normal.set(0, 1, 0);
     this.interactionPlane.constant = 0;
 
-    this.uniforms = createUniforms(this.touch);
+    this.camera.near = 0.5;
+    const own = createUniforms(this.touch);
+    this.uniforms = Object.assign(createEstateUniforms(own), own);
+
+    const tract = new Tract();
+    const trees = plant(tract);
+    const grove = new Grove(this.uniforms, tract, trees);
+    const hamlet = new Hamlet(this.uniforms, tract);
+    const ground = new Ground(this.uniforms, tract, trees, hamlet.blocks);
     this.scene.add(
-      createGround({ uniforms: this.uniforms, pars: GROUND_PARS, light: GROUND_LIGHT })
+      createSky(this.uniforms),
+      hamlet.mesh,
+      grove.vines,
+      grove.trees,
+      hamlet.mills,
+      ground.mesh
     );
+
     this.buildMarkers();
+    this.marks = new Marks(
+      this.uniforms,
+      this.markers.map((m, i) => ({
+        kind: m.kind,
+        sign: m.focus?.kind === 'gate' ? m.focus.index : 0,
+        weight: (i * 0.37) % 1,
+      }))
+    );
+    this.scene.add(this.marks.points);
     this.buildMotes();
     this.buildPostList();
     this.buildPostDial();
     this.buildPostFilaments();
-    this.layGates();
-    this.centre.copy(this.home);
-    this.centreTarget.copy(this.home);
+    light(this.uniforms, CLOCK[0][1]);
 
     this.cachedReadout = this.overviewReadout();
   }
@@ -277,137 +379,160 @@ export class TerroirScene extends ChapterBase {
 
   /** One circle for every place, one for the château, one for each chapter. */
   private buildMarkers(): void {
+    const add = (focus: Focus, x: number, z: number, label: string, kind: number): void => {
+      this.markers.push({
+        focus,
+        position: new Vector3(x, relief(x, z), z),
+        label,
+        kind,
+        shown: 1,
+        off: new Vector2(0, 35),
+        rest: new Vector2(0, 35),
+      });
+    };
     passages.cameras.forEach((camera, i) => {
-      const c = lonLatToScene(camera.lon, camera.lat);
-      const position = new Vector3(c.x, 0, c.z);
+      const c = standing(camera.lon, camera.lat);
       // The two surveys hung their instruments on the same posts, so a place is
       // one circle that opens both. Two rings on one spot was a target nobody
       // could hit twice.
       const station = atlas.stations.find(s => {
-        const p = lonLatToScene(s.lon, s.lat);
+        const p = standing(s.lon, s.lat);
         return s.heard > 0 && Math.hypot(p.x - c.x, p.z - c.z) * METRES_PER_UNIT < 40;
       });
-      this.places.push({
-        camera: i,
-        station: station?.id ?? null,
-        site: position.clone(),
-        pin: new Vector2(-1, -1),
-        beyond: false,
+      const host = new Creature(mostSeen(i).scientific, {
+        size: 1,
+        touch: this.touch,
+        density: 0.4,
+        shadow: false,
+        tint: PALETTE.ember,
       });
-      this.markers.push({
-        focus: { kind: 'place', index: i },
-        position,
-        label: camera.code,
-        kind: station ? 0 : 1,
-      });
+      host.cut(0, 1);
+      host.formSeconds = 1.4;
+      this.scene.add(host.object);
+      this.places.push({ camera: i, station: station?.id ?? null, host });
+      add({ kind: 'place', index: i }, c.x, c.z, camera.code, station ? Mark.Place : Mark.Camera);
     });
-
-    const chateau = lonLatToScene(CHATEAU.lon, CHATEAU.lat);
-    this.markers.push({
-      focus: { kind: 'chateau' },
-      position: new Vector3(chateau.x, 0, chateau.z),
-      label: CHATEAU.name,
-      kind: 2,
-    });
-
-    GATES.forEach((id, i) => {
-      const position = new Vector3();
-      this.gates.push({ id, position });
-      this.markers.push({
-        focus: { kind: 'gate', index: i },
-        position,
-        label: CHAPTERS.find(c => c.id === id)?.name ?? id,
-        kind: 3,
-      });
-    });
-
-    const count = this.markers.length;
-    const weight = new Float32Array(count);
-    const index = new Float32Array(count);
-    const kind = new Float32Array(count);
-    const most = Math.max(...passages.cameras.map(c => c.total));
-    this.markers.forEach((m, i) => {
-      const seen =
-        m.focus?.kind === 'place' ? passages.cameras[this.places[m.focus.index].camera].total : 0;
-      weight[i] = m.kind < 2 ? clamp(Math.sqrt(seen / most), 0.3, 1) : m.kind === 2 ? 0.75 : 0.62;
-      index[i] = i;
-      kind[i] = m.kind;
-    });
-
-    this.pinPositions = new BufferAttribute(new Float32Array(count * 3), 3);
-    const geometry = new BufferGeometry();
-    geometry.setAttribute('position', this.pinPositions);
-    geometry.setAttribute('aWeight', new BufferAttribute(weight, 1));
-    geometry.setAttribute('aIndex', new BufferAttribute(index, 1));
-    geometry.setAttribute('aKind', new BufferAttribute(kind, 1));
-
-    const pins = new Points(
-      geometry,
-      new ShaderMaterial({
-        uniforms: this.uniforms,
-        vertexShader: MARKER_VERTEX,
-        fragmentShader: MARKER_FRAGMENT,
-        transparent: true,
-        depthWrite: false,
-        depthTest: false,
-        ...ADDITIVE,
-      })
+    add({ kind: 'chateau' }, chart.x(HOUSE.at[0]), chart.z(HOUSE.at[1]), CHATEAU.name, Mark.House);
+    GATES.forEach(({ id, spots }, i) =>
+      add(
+        { kind: 'gate', index: i },
+        chart.x(spots[0][0]),
+        chart.z(spots[0][1]),
+        CHAPTERS.find(c => c.id === id)?.name ?? id,
+        Mark.Gate
+      )
     );
-    pins.frustumCulled = false;
-    pins.renderOrder = 3;
-    this.scene.add(pins);
-  }
-
-  /**
-   * Sets the opening view for this screen: the château at the middle of the
-   * free part of the frame, and the chapters round it, clear of the type.
-   */
-  private layGates(): void {
-    const { x: width, y: height } = this.frame;
-    const phone = width <= 620 || height <= 480;
-    // Centre and radii of the ring, as fractions of the screen.
-    const ring =
-      height <= 480
-        ? { x: 0.66, y: 0.4, rx: 0.27, ry: 0.27 }
-        : phone
-          ? { x: 0.5, y: 0.37, rx: 0.36, ry: 0.2 }
-          : width / height < 8 / 9
-            ? { x: 0.5, y: 0.34, rx: 0.34, ry: 0.2 }
-            : { x: 0.55, y: 0.46, rx: (0.345 * height) / width, ry: 0.3 };
-
-    const chateau = lonLatToScene(CHATEAU.lon, CHATEAU.lat);
-    const eye = new PerspectiveCamera(this.camera.fov, width / height, 0.1, 4000);
-    eye.position.set(0, HOME_ALTITUDE, HOME_ALTITUDE * Math.tan(MathUtils.degToRad(TILT_DEGREES)));
-    eye.lookAt(0, 0, 0);
-    eye.updateMatrixWorld();
-    const onGround = (fx: number, fy: number): Vector3 => {
-      const ray = new Vector3(fx * 2 - 1, 1 - fy * 2, 0.5).unproject(eye).sub(eye.position);
-      return ray
-        .multiplyScalar(-eye.position.y / ray.y)
-        .add(eye.position)
-        .setY(0);
-    };
-
-    const middle = onGround(ring.x, ring.y);
-    this.home.set(chateau.x - middle.x, 0, chateau.z - middle.z);
-    this.gates.forEach((gate, i) => {
-      const angle = MathUtils.degToRad(GATE_ANGLES[i]);
-      gate.position
-        .copy(onGround(ring.x + Math.cos(angle) * ring.rx, ring.y + Math.sin(angle) * ring.ry))
-        .add(this.home);
-    });
-    this.markers.forEach((m, i) => this.pinPositions.setXYZ(i, m.position.x, 0, m.position.z));
-    this.pinPositions.needsUpdate = true;
   }
 
   resize(width: number, height: number): void {
     super.resize(width, height);
-    if (width === this.frame.x && height === this.frame.y) return;
-    const atHome = this.centreTarget.distanceTo(this.home) < 0.5;
     this.frame.set(width, height);
+    this.layout =
+      width <= 620 || height <= 480 ? 'phone' : width / height < 8 / 9 ? 'tall' : 'wall';
+    this.unit =
+      this.layout === 'phone'
+        ? 0.84
+        : this.layout === 'tall'
+          ? clamp(width / 720, 0.9, 2.6)
+          : clamp(Math.min(height / 720, width / 1200), 0.8, 3);
     this.uniforms.uNarrow.value = width / height < 0.9 ? 1 : 0;
-    this.layGates();
-    if (atHome) this.centreTarget.copy(this.home);
+    this.settled = '';
+  }
+
+  /**
+   * Hangs every circle where it and its name are clear of the others, of the
+   * house and of the type. It is asked several times a second and does it again
+   * only if something has changed: the frame, the language, the type.
+   */
+  keepClear(type: Block[], measure: (text: string, strong: boolean) => [number, number]): void {
+    const { x: width, y: height } = this.frame;
+    // What is over the picture on an upright screen, and what is under it.
+    this.gapTarget.set(0, 1);
+    for (const t of type)
+      if (t.y1 < height * 0.45) this.gapTarget.x = Math.max(this.gapTarget.x, t.y1 / height);
+      else this.gapTarget.y = Math.min(this.gapTarget.y, t.y0 / height);
+    if (this.focus || this.down > 0.01 || this.visit > 0.01) return;
+    this.type = type;
+    const key = [width, height, ...type.flatMap(t => [t.x0, t.y0, t.x1, t.y1])]
+      .map(v => Math.round(v / 4))
+      .join();
+    if (key === this.settled) return;
+    const first = this.settled === '';
+    this.settled = key;
+
+    // As the picture is when nobody has moved it.
+    const view = this.over;
+    this.survey(null, view);
+    const lens = this.probeLens;
+    lens.fov = view.fov;
+    lens.aspect = width / height;
+    lens.position.copy(view.eye);
+    lens.lookAt(view.look);
+    lens.setViewOffset(width, height, -view.shift.x * width, -view.shift.y * height, width, height);
+    lens.updateProjectionMatrix();
+    lens.updateMatrixWorld();
+    const at = (x: number, y: number, z: number): [number, number] => {
+      this.probe.set(x, y - this.uniforms.uDatum.value, z).project(lens);
+      return [((this.probe.x + 1) / 2) * width, ((1 - this.probe.y) / 2) * height];
+    };
+    const spot = ([px, py]: Corner): [number, number] => {
+      const x = chart.x(px);
+      const z = chart.z(py);
+      return at(x, relief(x, z), z);
+    };
+
+    const house = this.markers.find(m => m.kind === Mark.House);
+    if (!house) return;
+    const { x, y, z } = house.position;
+    const s = CHATEAU_SCALE;
+    const [left, foot] = at(x - 0.95 * s, y, z + 0.4 * s);
+    const [right] = at(x + 1.6 * s, y, z + 0.4 * s);
+    const [tower, top] = at(x - 0.62 * s, y + 1.9 * s, z);
+    const [, eaves] = at(x, y + 0.95 * s, z);
+    const [nameWide, nameHigh] = measure(house.label, true);
+    const [over] = at(x + 0.72 * s, y + 0.95 * s, z);
+    const block: Box[] = [
+      { x0: left, y0: eaves, x1: right, y1: foot },
+      {
+        x0: tower - 0.25 * (right - left) * 0.4,
+        y0: top,
+        x1: tower + 0.25 * (right - left) * 0.4,
+        y1: eaves,
+      },
+    ];
+    // Its name is written beside the tower, over the roof: see `updateLabels`.
+    const title: Box = {
+      x0: over - nameWide / 2,
+      y0: eaves - 28 * this.unit,
+      x1: over + nameWide / 2,
+      y1: eaves - 28 * this.unit + nameHigh,
+    };
+
+    const hung = this.markers.filter(m => m.kind !== Mark.House);
+    const circles = hung.map((m): Circle => {
+      const code = m.kind !== Mark.Gate;
+      return {
+        r: (radius(m.kind) + (code ? DIAL : 2)) * this.unit,
+        name: code && this.layout === 'phone' ? [0, 0] : measure(m.label, !code),
+        spots:
+          m.focus?.kind === 'gate'
+            ? GATES[m.focus.index].spots.map(spot)
+            : [at(m.position.x, m.position.y, m.position.z)],
+      };
+    });
+    arrange(circles, [width, height], [...type, title], block, 3 * this.unit).forEach(
+      (place, i) => {
+        const m = hung[i];
+        m.rest.set(place.dx / this.unit, place.dy / this.unit);
+        if (m.focus?.kind === 'gate') {
+          const [px, py] = GATES[m.focus.index].spots[place.spot];
+          const gx = chart.x(px);
+          const gz = chart.z(py);
+          m.position.set(gx, relief(gx, gz), gz);
+        }
+        if (first) m.off.copy(m.rest);
+      }
+    );
   }
 
   /** One mote per voice, rising from the recorder that logged it. */
@@ -420,12 +545,12 @@ export class TerroirScene extends ChapterBase {
     const weight = new Float32Array(count);
     const station = new Float32Array(count);
 
-    const sites = atlas.stations.map(s => lonLatToScene(s.lon, s.lat));
+    const sites = atlas.stations.map(s => standing(s.lon, s.lat));
 
     for (let i = 0; i < count; i += 1) {
       const site = sites[points.station[i]];
       position[i * 3] = site.x;
-      position[i * 3 + 1] = 0;
+      position[i * 3 + 1] = relief(site.x, site.z);
       position[i * 3 + 2] = site.z;
       seed[i] = (i * 0.6180339887) % 1;
       phase[i] = points.minute[i] / 1440;
@@ -491,7 +616,7 @@ export class TerroirScene extends ChapterBase {
     }
 
     atlas.stations.forEach((station, s) => {
-      const site = lonLatToScene(station.lon, station.lat);
+      const site = standing(station.lon, station.lat);
       const list = [...tally[s].entries()]
         .map(([species, e]) => ({
           species,
@@ -534,7 +659,7 @@ export class TerroirScene extends ChapterBase {
     const hour: number[] = [];
 
     atlas.stations.forEach((entry, s) => {
-      const site = lonLatToScene(entry.lon, entry.lat);
+      const site = standing(entry.lon, entry.lat);
       const peak = Math.max(...entry.hourly, 1);
 
       for (let h = 0; h < 24; h += 1) {
@@ -645,7 +770,7 @@ export class TerroirScene extends ChapterBase {
     this.scene.add(cloud);
   }
 
-  /** Drops into a station's post, from wherever the map happens to be. */
+  /** Opens a chapter, when one of its circles is touched. */
   setNavigator(go: (id: ChapterId) => void): void {
     this.navigate = go;
   }
@@ -673,25 +798,32 @@ export class TerroirScene extends ChapterBase {
     ];
   }
 
+  /** Sets the visitor down at a place, on ground made level for them. */
+  private land(x: number, z: number, altitude: number): void {
+    this.centreTarget.set(x, 0, z);
+    this.altitudeTarget = altitude;
+    this.postOrbitTarget = 0;
+    if (this.down > 0.05) return;
+    this.centre.copy(this.centreTarget);
+    this.altitude = altitude;
+    this.postOrbit = 0;
+    this.uniforms.uStageAt.value.set(x, 0, z);
+    this.uniforms.uDatum.value = relief(x, z);
+  }
+
   private enterTrap(index: number): void {
     const camera = passages.cameras[index];
-    const site = lonLatToScene(camera.lon, camera.lat);
+    const site = standing(camera.lon, camera.lat);
     this.trap = index;
     this.trapSpecies = null;
     this.trapElapsed = 0;
-    this.postOrbit = 0;
-    this.postOrbitTarget = 0;
-    this.centreTarget.set(site.x, 0, site.z);
-    this.uniforms.uStageAt.value.set(site.x, 0, site.z);
     this.raiseCast(index, site.x, site.z);
-    this.altitudeTarget = this.stageAltitude;
+    this.land(site.x, site.z, this.stageAltitude);
   }
 
   private leaveTrap(): void {
     this.dismissCast();
     this.focus = null;
-    this.centreTarget.copy(this.home);
-    this.altitudeTarget = this.mapAltitude;
   }
 
   /** Lets the animals go back to the dust they gathered from. */
@@ -735,7 +867,8 @@ export class TerroirScene extends ChapterBase {
 
     const crowd = seen.length <= 4 ? 1.22 : 1.06;
     const halfWidth = narrow ? (crowded ? 2.75 : 1.85) : seen.length <= 4 ? 2.5 : 3.3;
-    const aisle = narrow ? 2.15 : 2.35;
+    // And where there are three rows, room between them for the names.
+    const aisle = (narrow ? 2.3 : 2.35) + (rows > 2 ? (narrow ? 0.55 : 0.4) : 0);
     // The more rows, the higher the seat: from the stalls the back one is hidden.
     this.stageTilt = rows <= 2 && !narrow ? 67 : Math.max(50, 66 - rows * 3.2);
     const post = new Vector3(cx, 0.4, cz);
@@ -767,6 +900,13 @@ export class TerroirScene extends ChapterBase {
         this.cast.push({ species: entry.species, here: entry.count, creature, cue: 0 });
       });
     }
+    this.company.set(Infinity, -Infinity, 0);
+    for (const { creature } of this.cast) {
+      const z = creature.object.position.z;
+      if (z < this.company.x - 0.5) this.company.set(z, this.company.y, creature.height);
+      else if (z < this.company.x + 0.5) this.company.z = Math.max(this.company.z, creature.height);
+      this.company.y = Math.max(this.company.y, z);
+    }
     // Most-seen first onto the stage.
     [...this.cast]
       .sort((a, b) => b.here - a.here)
@@ -775,9 +915,8 @@ export class TerroirScene extends ChapterBase {
       });
 
     // Far enough back that the whole company fits between the type and the menu.
-    const across =
-      Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * (this.frame.x / this.frame.y);
-    const up = Math.tan(MathUtils.degToRad(this.camera.fov) / 2);
+    const up = Math.tan(MathUtils.degToRad(DIVE_FOV) / 2);
+    const across = up * (this.frame.x / this.frame.y);
     const lean = Math.cos(MathUtils.degToRad(this.stageTilt));
     const range = Math.max(
       (halfWidth + (narrow && crowded ? 0.95 : 0.75)) / (across * (narrow ? 0.92 : 0.58)),
@@ -836,22 +975,17 @@ export class TerroirScene extends ChapterBase {
 
   private enterPost(index: number): void {
     const station = atlas.stations[index];
-    const site = lonLatToScene(station.lon, station.lat);
-    this.altitudeTarget = POST_ALTITUDE;
+    const site = standing(station.lon, station.lat);
     this.post = index;
     this.postSpecies = null;
-    this.postOrbit = 0;
-    this.postOrbitTarget = 0;
-    this.centreTarget.set(site.x, 0, site.z);
+    this.land(site.x, site.z, POST_ALTITUDE);
   }
 
-  /** Back up to the map, to the altitude it was left at. */
+  /** Back up over the estate. */
   private leavePost(): void {
     this.post = null;
     this.postSpecies = null;
     this.focus = null;
-    this.centreTarget.copy(this.home);
-    this.altitudeTarget = this.mapAltitude;
   }
 
   private pickFilament(ndcX: number, ndcY: number): number | null {
@@ -897,14 +1031,20 @@ export class TerroirScene extends ChapterBase {
     this.postSelectStrength = 0;
     this.postOrbit = 0;
     this.postOrbitTarget = 0;
-    this.mapAltitude = HOME_ALTITUDE;
     this.dismissCast();
     this.stageStrength = 0;
+    this.down = 0;
+    this.visit = 0;
     this.leaving = null;
-    this.centreTarget.copy(this.home);
-    this.centre.copy(this.home);
-    this.altitude = HOME_ALTITUDE * 2.4;
-    this.altitudeTarget = HOME_ALTITUDE;
+    this.clock = 0;
+    this.pan.set(0, 0);
+    this.panTarget.set(0, 0);
+    // It opens close to the house and draws back until the whole of it is there.
+    this.zoom = 1.5;
+    this.zoomTarget = 1;
+    for (const { host } of this.places) host.cut(0, 1);
+    const house = this.markers.find(m => m.kind === Mark.House);
+    if (house) this.uniforms.uHouseAt.value.copy(house.position).x += 1.2;
   }
 
   update(ctx: FrameContext): void {
@@ -951,26 +1091,23 @@ export class TerroirScene extends ChapterBase {
         }
         continue;
       }
+      // At the house, and anywhere on the way up, a touch only goes back.
+      if (this.focus) {
+        this.focus = null;
+        continue;
+      }
+      if (this.down > 0.25) continue;
 
-      const hit = this.pick(tap.ndc.x, tap.ndc.y);
-      this.focus = sameFocus(hit, this.focus) ? null : hit;
-      if (this.focus?.kind === 'chateau') {
-        const chateau = lonLatToScene(CHATEAU.lon, CHATEAU.lat);
-        this.centreTarget.set(chateau.x, 0, chateau.z + 0.8);
-        this.altitudeTarget = 13;
-      } else if (this.focus?.kind === 'place') {
-        // A place is not a pin on a map: touching one flies down to it and
+      this.focus = this.pick(tap.ndc.x, tap.ndc.y);
+      if (this.focus?.kind === 'place') {
+        // A place is not a pin on a map: touching one comes down to it and
         // calls up what was there.
-        this.mapAltitude = HOME_ALTITUDE;
         this.enterTrap(this.places[this.focus.index].camera);
       } else if (this.focus?.kind === 'gate') {
         // Straight through. One touch opens a chapter, and the fall toward the
         // circle is the door.
-        const gate = this.gates[this.focus.index];
-        this.leaving = gate.id;
+        this.leaving = GATES[this.focus.index].id;
         this.leavingFor = 0;
-        this.centreTarget.copy(gate.position);
-        this.altitudeTarget = MIN_ALTITUDE;
       }
     }
 
@@ -987,15 +1124,21 @@ export class TerroirScene extends ChapterBase {
     }
     this.updateCast(ctx);
 
-    this.focusStrength = damp(this.focusStrength, this.focus ? 1 : 0, 2.4, ctx.delta);
-    this.uniforms.uFocus.value = this.post ?? -1;
-    this.uniforms.uPicked.value = this.focus
-      ? this.markers.findIndex(m => sameFocus(m.focus, this.focus))
-      : -1;
+    // The day goes by over the estate, and waits for whoever has come down.
+    this.clock = (this.clock + ctx.delta * (1 - this.down)) % DAY;
+    const hour = hourAt(CLOCK, this.clock) % 24;
+    light(this.uniforms, hour);
+    this.uniforms.uHour.value = hour;
+
+    this.focusStrength = damp(this.focusStrength, this.focus ? 1 : 0, 3.2, ctx.delta);
+    if (this.focus)
+      this.uniforms.uPicked.value = this.markers.findIndex(m => sameFocus(m.focus, this.focus));
     this.uniforms.uFocusStrength.value = this.focusStrength;
 
     this.updateCamera(ctx);
-    this.updateOverlayAnchors(ctx);
+    this.groundTouches();
+    this.updateMarks(ctx);
+    this.updateOverlayAnchors();
     this.refreshReadout();
   }
 
@@ -1038,188 +1181,329 @@ export class TerroirScene extends ChapterBase {
   }
 
   /**
-   * Pan and zoom, the way a map behaves: one finger drags the ground, two
-   * fingers pinch. The drag is converted through the camera so a point under a
-   * finger stays under it, which is what makes it feel like a map rather than
-   * like a slider.
+   * One finger moves the view and two draw it nearer. Everything is in the
+   * picture as it opens, so neither has far to go, and a view that is left alone
+   * goes back to it.
    */
   private handleNavigation(ctx: FrameContext): void {
     const active = [...ctx.pointer.touches.values()].filter(t => t.down);
+    let pinch = 1;
+    if (active.length >= 2) {
+      const separation = active[0].ndc.distanceTo(active[1].ndc);
+      if (this.pinchPrevious > 0.001 && separation > 0.001) pinch = separation / this.pinchPrevious;
+      this.pinchPrevious = separation;
+    } else {
+      this.pinchPrevious = 0;
+      // Wheel is the laptop stand-in for a pinch; the panel never sends one.
+      const wheel = ctx.pointer.consumeWheel();
+      if (wheel !== 0) pinch = Math.pow(0.84, -wheel);
+    }
+    const drag = ctx.pointer.dragWithInertia;
 
-    // Inside a post the map's gestures would make no sense: there is nowhere to
-    // pan to. A drag walks around the instrument instead, and a pinch changes
-    // how close the visitor stands to it.
+    // Set down somewhere, there is nowhere to slide to. A drag walks around
+    // whatever stands there instead, and a pinch changes how close to it.
     if (this.post !== null || this.trap !== null) {
       const base = this.post !== null ? POST_ALTITUDE : this.stageAltitude;
-      if (active.length >= 2) {
-        const separation = active[0].ndc.distanceTo(active[1].ndc);
-        if (this.pinchPrevious > 0.001 && separation > 0.001) {
-          this.altitudeTarget = clamp(
-            this.altitudeTarget * (this.pinchPrevious / separation),
-            base * 0.55,
-            base * (this.post !== null ? 2.4 : 1.25)
-          );
-        }
-        this.pinchPrevious = separation;
-      } else {
-        this.pinchPrevious = 0;
-        const wheel = ctx.pointer.consumeWheel();
-        if (wheel !== 0) {
-          this.altitudeTarget = clamp(
-            this.altitudeTarget * Math.pow(0.86, wheel),
-            base * 0.55,
-            base * (this.post !== null ? 2.4 : 1.25)
-          );
-        }
-        const drag = ctx.pointer.dragWithInertia;
-        if (Math.abs(drag.x) > 1e-6) this.postOrbitTarget -= drag.x * 3.2;
-      }
+      this.altitudeTarget = clamp(
+        this.altitudeTarget / pinch,
+        base * 0.55,
+        base * (this.post !== null ? 2.4 : 1.25)
+      );
+      if (active.length < 2 && Math.abs(drag.x) > 1e-6) this.postOrbitTarget -= drag.x * 3.2;
       // Left alone, a post turns slowly on its own.
       this.postOrbitTarget += ctx.delta * ctx.idle * 0.06;
       return;
     }
 
-    if (active.length >= 2) {
-      const separation = active[0].ndc.distanceTo(active[1].ndc);
-      if (this.pinchPrevious > 0.001 && separation > 0.001) {
-        this.altitudeTarget = this.altitudeTarget * (this.pinchPrevious / separation);
-        this.focus = null;
-      }
-      this.pinchPrevious = separation;
-    } else {
-      this.pinchPrevious = 0;
-
-      // Wheel is the laptop stand-in for a pinch; the panel never sends one.
-      const wheel = ctx.pointer.consumeWheel();
-      if (wheel !== 0) {
-        this.altitudeTarget *= Math.pow(0.82, wheel);
-        this.focus = null;
-      }
-
-      const drag = ctx.pointer.dragWithInertia;
-      if (drag.lengthSq() > 1e-9) {
-        // NDC to ground units at the current altitude.
-        const halfV = Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * this.altitude;
-        this.centreTarget.x -= drag.x * halfV * ctx.aspect;
-        this.centreTarget.z += drag.y * halfV;
-        this.focus = null;
-      }
+    // At the house there is nowhere to go either, so a hand there moves the sun.
+    if (this.focus?.kind === 'chateau') {
+      if (active.length < 2) this.clock = (this.clock + drag.x * SECONDS_IN_A_DRAG + DAY) % DAY;
+      return;
     }
 
-    this.clampToMap(ctx.aspect);
+    this.zoomTarget = clamp(this.zoomTarget * pinch, 1, CLOSEST);
+    if (active.length < 2 && drag.lengthSq() > 1e-9) {
+      this.panTarget.x -= (drag.x * 40) / this.zoom;
+      this.panTarget.y += (drag.y * 40) / this.zoom;
+    }
+    if (ctx.idle > 0.2) {
+      this.zoomTarget = damp(this.zoomTarget, 1, 0.5, ctx.delta);
+      this.panTarget.multiplyScalar(Math.exp(-0.5 * ctx.delta));
+    }
+    const room = 1 - 1 / this.zoomTarget;
+    this.panTarget.set(
+      clamp(this.panTarget.x, -9 - 52 * room, 9 + 52 * room),
+      clamp(this.panTarget.y, -5 - 62 * room, 3 + 34 * room)
+    );
   }
 
-  /**
-   * Keeps the frame inside the imagery.
-   *
-   * Both limits come from the same reach: the altitude may not rise past the
-   * point where the frustum is wider than the map, and the centre may not travel
-   * so far that an edge comes into view. When the map is narrower than the frame
-   * in one axis — a very tall panel, say — the centre is pinned rather than
-   * clamped to an empty range.
-   */
-  private clampToMap(aspect: number): void {
-    const t = Math.tan(MathUtils.degToRad(this.camera.fov) / 2);
-
-    const byWidth = mapExtent.width / (2 * t * REACH.side * aspect);
-    const byDepth = mapExtent.depth / (t * (REACH.far + REACH.near));
-    this.altitudeTarget = clamp(this.altitudeTarget, MIN_ALTITUDE, Math.min(byWidth, byDepth));
-
-    const side = t * this.altitudeTarget * REACH.side * aspect;
-    const far = t * this.altitudeTarget * REACH.far;
-    const near = t * this.altitudeTarget * REACH.near;
-
-    this.centreTarget.x =
-      mapExtent.width > side * 2
-        ? clamp(this.centreTarget.x, mapExtent.minX + side, mapExtent.maxX - side)
-        : mapExtent.centerX;
-    this.centreTarget.z =
-      mapExtent.depth > far + near
-        ? clamp(this.centreTarget.z, mapExtent.minZ + far, mapExtent.maxZ - near)
-        : mapExtent.centerZ;
+  /** The view of the whole estate, moved by as much as the visitor has moved it. */
+  private survey(ctx: FrameContext | null, out: Pose): void {
+    const view = VIEWS[this.layout];
+    const turn = MathUtils.degToRad(view.turn);
+    const tip = MathUtils.degToRad(view.tip);
+    out.look.set(Math.sin(turn) * Math.cos(tip), -Math.sin(tip), -Math.cos(turn) * Math.cos(tip));
+    out.eye.fromArray(view.eye);
+    // The middle of the picture, on the ground: what a pinch comes toward.
+    const reach = (view.eye[1] - 12) / Math.sin(tip);
+    this.probe.copy(out.eye).addScaledVector(out.look, reach);
+    const zoom = ctx ? this.zoom : 1;
+    if (ctx) {
+      this.probe.x += this.pan.x * (1 - 1 / zoom);
+      this.probe.z += this.pan.y * (1 - 1 / zoom);
+      out.eye.lerp(this.probe, 1 - 1 / zoom);
+      out.eye.x += this.pan.x / zoom;
+      out.eye.z += this.pan.y / zoom;
+    }
+    out.look.multiplyScalar(reach / zoom).add(out.eye);
+    if (ctx) {
+      // Never quite still, and it leans a little toward a hand; but it turns
+      // about the land rather than going past it.
+      const sway = Math.sin(ctx.time * 0.11) * 0.8 + ctx.pointer.centroid.x * 1.3;
+      out.eye.x += sway;
+      out.look.x += sway * 0.2;
+      out.eye.y += Math.sin(ctx.time * 0.083 + 1) * 0.4 + ctx.pointer.centroid.y * 0.5;
+    }
+    out.eye.y = Math.max(out.eye.y, relief(out.eye.x, out.eye.z) + 5);
+    out.eye.y -= this.uniforms.uDatum.value;
+    out.look.y -= this.uniforms.uDatum.value;
+    out.fov = view.fov;
+    out.shift.fromArray(view.shift);
   }
 
-  /**
-   * Almost overhead, with a few degrees of tilt so the rising motes have
-   * somewhere to go and the map does not read as a flat texture.
-   */
-  private updateCamera(ctx: FrameContext): void {
-    // Entering a post is a fall, not a cut: the map's own altitude keeps going
-    // down and the tilt comes up with it, so the visitor watches the ground rise
-    // instead of arriving somewhere new. One damping, not two — easing a target
-    // that is itself being eased turns a two-second fall into a ten-second one.
-    // Holding one animal steps the camera in on it without touching the
-    // altitude the visitor may have set by hand.
-    const closer = this.trapSpecies === null ? 1 : 0.56;
-    this.altitude = damp(
-      this.altitude,
-      this.altitudeTarget * closer,
-      this.post === null ? 2.2 : 2.6,
-      ctx.delta
-    );
-    this.centre.lerp(this.centreTarget, 1 - Math.exp(-2.6 * ctx.delta));
-    this.postStrength = damp(this.postStrength, this.post === null ? 0 : 1, 2.2, ctx.delta);
-    this.stageStrength = damp(
-      this.stageStrength,
-      this.trap === null ? 0 : 1,
-      this.trap === null ? 3.2 : 1.9,
-      ctx.delta
-    );
-    this.postOrbit = damp(this.postOrbit, this.postOrbitTarget, 3.0, ctx.delta);
-    this.postSelectStrength = damp(
-      this.postSelectStrength,
-      this.postSpecies === null ? 0 : 1,
-      3,
-      ctx.delta
-    );
+  /** In front of the house, near enough to count its windows. */
+  private doorstep(ctx: FrameContext, out: Pose): void {
+    const x = chart.x(HOUSE.at[0]);
+    const z = chart.z(HOUSE.at[1]);
+    const y = relief(x, z) - this.uniforms.uDatum.value;
+    const back = this.layout === 'wall' ? 24 : 37;
+    const swing = Math.sin(ctx.time * 0.09) * 0.09 + ctx.pointer.centroid.x * 0.12 - 0.2;
+    out.eye.set(x + 1 + Math.sin(swing) * back, y + back * 0.24, z + Math.cos(swing) * back);
+    out.look.set(x + 1, y + 2.9, z);
+    out.fov = DIVE_FOV;
+    out.shift.set(this.layout === 'wall' ? 0.025 : 0, this.layout === 'wall' ? 0.02 : -0.14);
+  }
 
-    // A very slow drift, so an untouched panel is never quite still.
-    const driftX = Math.sin(ctx.time * 0.045) * this.altitude * 0.012;
-    const driftZ = Math.cos(ctx.time * 0.037) * this.altitude * 0.012;
-
-    const eased = this.postStrength * this.postStrength * (3 - 2 * this.postStrength);
-    const staged = this.stageStrength * this.stageStrength * (3 - 2 * this.stageStrength);
-    const tilt = MathUtils.degToRad(
-      MathUtils.lerp(MathUtils.lerp(TILT_DEGREES, POST_TILT_DEGREES, eased), this.stageTilt, staged)
-    );
+  /** On the ground at a place: its animals, or its instrument. */
+  private stage(ctx: FrameContext, out: Pose): void {
+    const eased = smooth(this.postStrength);
+    const staged = smooth(this.stageStrength);
+    const share = staged / Math.max(1e-3, eased + staged);
+    const tilt = MathUtils.degToRad(MathUtils.lerp(POST_TILT_DEGREES, this.stageTilt, share));
     const back = this.altitude * Math.tan(tilt);
-    // The post turns; the map does not, so its offset stays due south of centre.
-    const swing = this.postOrbit * Math.max(eased, staged);
-
-    this.camera.position.set(
+    const swing = this.postOrbit;
+    const drift = this.altitude * 0.012;
+    out.eye.set(
       this.centre.x +
         Math.sin(swing) * back +
-        driftX +
+        Math.sin(ctx.time * 0.045) * drift +
         ctx.pointer.centroid.x * this.altitude * 0.02,
       this.altitude,
       this.centre.z +
         Math.cos(swing) * back +
-        driftZ -
+        Math.cos(ctx.time * 0.037) * drift -
         ctx.pointer.centroid.y * this.altitude * 0.02
     );
-    // Looking a little above the ground inside a post, so the filaments stand in
-    // the frame rather than pointing out of the top of it.
-    const held = this.trapSpecies === null ? null : this.cast[this.trapSpecies].creature;
     // The wall has its type on the left, so the company stands a little right
     // of centre; a phone has it below, so there it stands a little high.
     const narrow = ctx.aspect < 0.9;
-    const across =
-      Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * (this.altitude / Math.cos(tilt));
-    const aside = (narrow ? 0 : -0.07 * ctx.aspect) * across * staged;
-    this.stageLook = damp(this.stageLook, held ? held.height * 0.5 : 0.62, 2.4, ctx.delta);
-    this.camera.lookAt(
+    const across = Math.tan(MathUtils.degToRad(DIVE_FOV) / 2) * (this.altitude / Math.cos(tilt));
+    const aside = (narrow ? 0 : -0.07 * ctx.aspect) * across * share;
+    out.look.set(
       this.centre.x + Math.cos(swing) * aside,
-      (narrow ? -0.7 : 0.7) * eased +
-        (this.stageLook - (narrow ? 0.24 * across : 0.03 * across)) * staged,
+      // Looking a little above the ground inside a post, so the filaments stand
+      // in the frame rather than pointing out of the top of it.
+      (narrow ? -0.7 : 0.7) * (1 - share) + (this.stageLook - (narrow ? 0 : 0.03 * across)) * share,
       this.centre.z - Math.sin(swing) * aside
     );
+    out.fov = DIVE_FOV;
+    out.shift.set(0, 0);
+    if (!narrow || this.cast.length === 0) return;
 
-    this.uniforms.uAltitude.value = this.altitude;
-    this.uniforms.uStage.value = this.stageStrength;
-    this.uniforms.uPost.value = this.post ?? -1;
-    this.uniforms.uPostStrength.value = this.postStrength;
-    this.uniforms.uPostSpecies.value = this.postSpecies ?? -1;
-    this.uniforms.uPostSelect.value = this.postSelectStrength;
+    // Upright, the company has what the type leaves it and no more: it is seen
+    // from as far back as that takes, and set in the middle of it.
+    const held = this.trapSpecies === null ? null : this.cast[this.trapSpecies].creature;
+    const at = held?.object.position;
+    const lens = this.probeLens;
+    lens.fov = out.fov;
+    lens.aspect = ctx.aspect;
+    lens.clearViewOffset();
+    lens.up.set(0, 1, 0);
+    const down = (x: number, y: number, z: number): number =>
+      (1 - this.probe.set(x, y, z).project(lens).y) / 2;
+    const room = this.gap.y - this.gap.x - 0.02;
+    let top = 0;
+    let foot = 1;
+    for (let pass = 0; pass < 2; pass += 1) {
+      lens.position.copy(out.eye);
+      lens.lookAt(out.look);
+      lens.updateProjectionMatrix();
+      lens.updateMatrixWorld();
+      const site = this.uniforms.uStageAt.value;
+      top =
+        at && held ? down(at.x, held.height, at.z) : down(site.x, this.company.z, this.company.x);
+      foot = at ? down(at.x, 0, at.z + 0.3) : down(site.x, 0, this.company.y + 0.15);
+      foot += (42 * this.unit) / this.frame.y;
+      const pull = MathUtils.lerp(1, Math.max(1, (foot - top) / room), share);
+      if (pass === 0) out.eye.sub(out.look).multiplyScalar(pull).add(out.look);
+    }
+    out.shift.y = ((this.gap.x + this.gap.y) / 2 - (top + foot) / 2) * share;
+  }
+
+  private updateCamera(ctx: FrameContext): void {
+    // Holding one animal steps the camera in on it without touching the
+    // distance the visitor may have set by hand.
+    const held = this.trapSpecies === null ? null : this.cast[this.trapSpecies].creature;
+    const landed = this.post !== null || this.trap !== null;
+    if (landed) {
+      this.altitude = damp(this.altitude, this.altitudeTarget * (held ? 0.56 : 1), 2.4, ctx.delta);
+      this.centre.lerp(this.centreTarget, 1 - Math.exp(-2.6 * ctx.delta));
+    }
+    const ease = (now: number, on: boolean, rise: number, fall: number): number =>
+      clamp(damp(now, on ? 1.02 : -0.02, on ? rise : fall, ctx.delta), 0, 1);
+    this.postStrength = ease(this.postStrength, this.post !== null, 2.2, 2.2);
+    this.stageStrength = ease(this.stageStrength, this.trap !== null, 1.9, 3.2);
+    this.down = ease(this.down, landed, 1.7, 1.9);
+    this.visit = ease(this.visit, this.focus?.kind === 'chateau', 1.5, 1.7);
+    this.postOrbit = damp(this.postOrbit, this.postOrbitTarget, 3.0, ctx.delta);
+    this.postSelectStrength = ease(this.postSelectStrength, this.postSpecies !== null, 3, 3);
+    this.gap.lerp(this.gapTarget, 1 - Math.exp(-4 * ctx.delta));
+    this.stageLook = damp(this.stageLook, held ? held.height * 0.5 : 0.62, 2.4, ctx.delta);
+    this.zoom = damp(this.zoom, this.zoomTarget, 5, ctx.delta);
+    this.pan.lerp(this.panTarget, 1 - Math.exp(-5 * ctx.delta));
+
+    // One fall, from wherever the view was to wherever it is going, rather than
+    // a cut: the visitor watches the ground come up.
+    this.survey(ctx, this.over);
+    if (this.leaving) {
+      const gate = this.markers.find(m => sameFocus(m.focus, this.focus));
+      if (gate) {
+        const t = smooth(clamp(this.leavingFor / GATE_SECONDS, 0, 1)) * 0.72;
+        this.other.eye.copy(gate.position).sub(this.over.eye);
+        this.other.look.copy(gate.position);
+        this.over.eye.addScaledVector(this.other.eye, t);
+        this.over.look.lerp(this.other.look, t);
+      }
+    }
+    if (this.visit > 0.001) {
+      this.doorstep(ctx, this.other);
+      this.blend(this.other, smooth(this.visit));
+    }
+    if (this.down > 0.001) {
+      this.stage(ctx, this.other);
+      this.blend(this.other, smooth(this.down));
+    }
+    const { eye, look, fov, shift } = this.over;
+    const { x: width, y: height } = this.frame;
+    this.camera.position.copy(eye);
+    this.camera.lookAt(look);
+    this.camera.fov = fov;
+    this.camera.setViewOffset(width, height, -shift.x * width, -shift.y * height, width, height);
+    this.camera.updateProjectionMatrix();
+    aim(this.uniforms, this.camera);
+
+    const u = this.uniforms;
+    u.uAltitude.value = MathUtils.lerp(62, this.altitude, smooth(this.down));
+    u.uFlat.value = smooth(this.down);
+    u.uStage.value = this.stageStrength;
+    u.uPost.value = this.post ?? (this.postStrength > 0.02 ? u.uPost.value : -1);
+    u.uPostStrength.value = this.postStrength;
+    u.uPostSpecies.value = this.postSpecies ?? -1;
+    u.uPostSelect.value = this.postSelectStrength;
+    u.uUnit.value = (this.unit * ctx.pixelHeight) / height;
+    u.uFrame.value.set((ctx.pixelHeight * width) / height, ctx.pixelHeight);
+  }
+
+  private blend(to: Pose, t: number): void {
+    this.over.eye.lerp(to.eye, t);
+    this.over.look.lerp(to.look, t);
+    this.over.fov += (to.fov - this.over.fov) * t;
+    this.over.shift.lerp(to.shift, t);
+  }
+
+  /**
+   * What a finger is over, on the land as it lies. The pointer knows only a flat
+   * floor, and this one climbs.
+   */
+  private groundTouches(): void {
+    const drop = (at: { x: number; y: number; z: number }): void => {
+      this.probe.set(at.x, at.y, at.z).sub(this.camera.position).normalize();
+      if (this.probe.y > -0.01) return;
+      const { x: ex, y: ey, z: ez } = this.camera.position;
+      const datum = this.uniforms.uDatum.value;
+      const flat = this.uniforms.uFlat.value;
+      let t = 2;
+      for (let i = 0; i < 60; i += 1) {
+        const above =
+          ey +
+          this.probe.y * t -
+          (relief(ex + this.probe.x * t, ez + this.probe.z * t) - datum) * (1 - flat);
+        if (above < 0.1 || t > 320) break;
+        t += Math.max(0.2, above * 0.8);
+      }
+      at.x = ex + this.probe.x * t;
+      at.y = ey + this.probe.y * t;
+      at.z = ez + this.probe.z * t;
+    };
+    for (let i = 0; i < this.touch.uTouchCount.value; i += 1) drop(this.touch.uTouchPos.value[i]);
+    for (const ripple of this.touch.uRipples.value) if (ripple.w < 4) drop(ripple);
+  }
+
+  /** How much of a circle may be seen at a place on the screen: none of it under type. */
+  private clear(x: number, y: number, r: number): number {
+    let room = Math.min(x, this.frame.x - x, y, this.frame.y - y) + r;
+    for (const t of this.type)
+      room = Math.min(
+        room,
+        Math.hypot(Math.max(t.x0 - x, x - t.x1, 0), Math.max(t.y0 - y, y - t.y1, 0))
+      );
+    return clamp((room - r * 0.6) / (r * 0.3), 0, 1);
+  }
+
+  /** Sets every circle by its spot and every host in its circle. */
+  private updateMarks(ctx: FrameContext): void {
+    const datum = this.uniforms.uDatum.value;
+    const { x: width, y: height } = this.frame;
+    const overhead = 1 - smooth(clamp(Math.max(this.down, this.visit) * 1.6, 0, 1));
+    this.uniforms.uHouseRing.value = overhead * this.uniforms.uReveal.value;
+    const wpp = 2 / (this.camera.projectionMatrix.elements[5] * height);
+    this.markers.forEach((m, i) => {
+      if (m.kind === Mark.House) {
+        this.marks.set(i, m.position, m.off, 0);
+        return;
+      }
+      m.off.lerp(m.rest, 1 - Math.exp(-4 * ctx.delta));
+      const spot = this.spot.set(m.position.x, m.position.y - datum, m.position.z);
+      this.probe.copy(spot).project(this.camera);
+      const sx = ((this.probe.x + 1) / 2) * width + m.off.x * this.unit;
+      const sy = ((1 - this.probe.y) / 2) * height - m.off.y * this.unit;
+      const shown =
+        this.probe.z > 1 ? 0 : this.clear(sx, sy, radius(m.kind) * this.unit) * overhead;
+      m.shown = damp(m.shown, shown, 14, ctx.delta);
+      this.marks.set(i, spot, m.off, m.shown);
+    });
+
+    this.places.forEach((place, i) => {
+      const m = this.markers[i];
+      const { host } = place;
+      const others = this.focus && !sameFocus(this.focus, m.focus) ? 0 : 1;
+      host.form = overhead * others > 0.5 && this.uniforms.uReveal.value > 0.3 + i * 0.05 ? 1 : 0;
+      host.object.visible = m.shown > 0.03;
+      if (!host.object.visible) return;
+      const spot = this.spot.set(m.position.x, m.position.y - datum, m.position.z);
+      const depth = this.probe.copy(spot).applyMatrix4(this.camera.matrixWorldInverse).z * -1;
+      this.probe.copy(spot).project(this.camera);
+      this.probe.x += (m.off.x * this.unit * 2) / width;
+      this.probe.y += ((m.off.y - RADIUS.place * 0.62) * this.unit * 2) / height;
+      this.probe.unproject(this.camera);
+      // As tall as its circle and a head over; a long one fills it across.
+      host.grown = RADIUS.place * 1.5 * this.unit * wpp * depth * Math.max(0.05, m.shown);
+      host.object.position.copy(this.probe);
+      host.setSources([spot]);
+      host.face(this.camera, ctx.time + i * 7, ctx.delta);
+      host.update(ctx.time, ctx.delta);
+      host.object.position.copy(this.probe);
+    });
   }
 
   private pick(ndcX: number, ndcY: number): Focus {
@@ -1227,107 +1511,38 @@ export class TerroirScene extends ChapterBase {
     // Measured in pixels. Normalised coordinates are not square, and on a phone
     // the same number that is generous down the screen is a hair across it.
     const { x: width, y: height } = this.frame;
-    let bestDistance = Math.max(TAP_PIXELS, height * 0.045);
-    for (const marker of this.markers) {
-      this.probe.copy(marker.position).project(this.camera);
+    const datum = this.uniforms.uDatum.value;
+    let nearest = 1;
+    for (const m of this.markers) {
+      const house = m.kind === Mark.House;
+      if (!house && m.shown < 0.4) continue;
+      // The house is touched on its front, the rest in their circles.
+      this.probe
+        .set(m.position.x + (house ? 1 : 0), m.position.y - datum + (house ? 2.5 : 0), m.position.z)
+        .project(this.camera);
       if (this.probe.z > 1) continue;
-      const distance = Math.hypot(
-        ((this.probe.x - ndcX) * width) / 2,
-        ((this.probe.y - ndcY) * height) / 2
-      );
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        best = marker.focus;
+      const dx = ((this.probe.x - ndcX) * width) / 2 + (house ? 0 : m.off.x * this.unit);
+      const dy = ((this.probe.y - ndcY) * height) / 2 + (house ? 0 : m.off.y * this.unit);
+      const reach = house ? 84 * this.unit : Math.max(radius(m.kind) * this.unit * 1.35, 30);
+      // Its name is part of it, and hangs below. A circle standing in front of
+      // the house is meant before the house is.
+      const distance = Math.hypot(dx, dy > 0 ? Math.max(0, dy - 16 * this.unit) : dy) / reach;
+      const score = house ? 0.5 + distance * 0.5 : distance;
+      if (score < nearest) {
+        nearest = score;
+        best = m.focus;
       }
     }
     return best;
   }
 
-  /** Screen anchor for the selected marker, and the scale bar length. */
-  private updateOverlayAnchors(ctx: FrameContext): void {
-    this.camera.updateMatrixWorld();
-    this.updatePins(ctx.delta);
+  /** What is written over the picture, and the ring round a held filament. */
+  private updateOverlayAnchors(): void {
     this.updateLabels();
-    if (this.trap !== null) {
-      this.marker = undefined;
-      this.scale = undefined;
-      return;
-    }
-    // Inside a post the marker belongs to the filament being held, not to the
-    // recorder the camera is already standing on.
-    if (this.post !== null) {
-      if (this.postSpecies !== null) {
-        this.probe.copy(this.postList[this.post][this.postSpecies].position).project(this.camera);
-        this.marker = { x: (this.probe.x + 1) / 2, y: (1 - this.probe.y) / 2 };
-      } else {
-        this.marker = undefined;
-      }
-      this.updateScaleBar(ctx);
-      return;
-    }
-
-    const marker = this.focus ? this.markers.find(m => sameFocus(m.focus, this.focus)) : undefined;
-    if (marker) {
-      this.probe.copy(marker.position).project(this.camera);
-      this.marker = { x: (this.probe.x + 1) / 2, y: (1 - this.probe.y) / 2 };
-    } else {
-      this.marker = undefined;
-    }
-
-    this.updateScaleBar(ctx);
-  }
-
-  /**
-   * Six of the eight places are down the valley, off the bottom of the opening
-   * view — among them the two that saw the most. Their circles wait along the
-   * lower edge, in order from west to east, and slide home when the map is
-   * dragged to them.
-   */
-  private updatePins(delta: number): void {
-    const narrow = this.frame.x / this.frame.y < 0.9;
-    const margin = narrow ? 0.1 : 0.05;
-    // A tall panel has its title where a phone has its lower edge.
-    const left = this.standing ? 0.33 : narrow ? 0.09 : 0.37;
-    const right = this.standing ? 0.95 : narrow ? 0.91 : 0.76;
-    const top = this.standing ? 0.165 : narrow ? 0.13 : 0.08;
-    const bottom = this.standing ? 0.565 : narrow ? 0.63 : 0.78;
-    const row: Place[] = [];
-    const wanted = this.places.map(place => {
-      this.probe.copy(place.site).project(this.camera);
-      const x = (this.probe.x + 1) / 2;
-      const y = (1 - this.probe.y) / 2;
-      place.beyond = this.probe.z > 1 || y > bottom || y < top || x < 0.02 || x > 0.98;
-      if (place.beyond && y > bottom) row.push(place);
-      return new Vector2(clamp(x, margin, 1 - margin), clamp(y, top, bottom));
-    });
-    row.sort((a, b) => a.site.x - b.site.x);
-    row.forEach((place, i) => {
-      const t = row.length > 1 ? i / (row.length - 1) : 0.5;
-      const span = Math.min(1, ((row.length - 1) * (narrow ? 0.164 : 0.078)) / (right - left));
-      wanted[this.places.indexOf(place)].set(
-        MathUtils.lerp(left, right, 0.5 + (t - 0.5) * span),
-        bottom
-      );
-    });
-    this.places.forEach((place, i) => {
-      if (place.pin.x < 0) place.pin.copy(wanted[i]);
-      const rate = place.beyond ? 7 : 26;
-      place.pin.x = damp(place.pin.x, wanted[i].x, rate, delta);
-      place.pin.y = damp(place.pin.y, wanted[i].y, rate, delta);
-      const at = this.markers[i].position;
-      this.probe
-        .set(place.pin.x * 2 - 1, 1 - place.pin.y * 2, 0.5)
-        .unproject(this.camera)
-        .sub(this.camera.position);
-      if (this.probe.y < 0)
-        at.copy(this.camera.position).addScaledVector(
-          this.probe,
-          -this.camera.position.y / this.probe.y
-        );
-      else at.copy(place.site);
-      this.pinPositions.setXYZ(i, at.x, 0, at.z);
-    });
-    this.pinPositions.needsUpdate = true;
+    this.marker = undefined;
+    if (this.post === null || this.postSpecies === null) return;
+    this.probe.copy(this.postList[this.post][this.postSpecies].position).project(this.camera);
+    this.marker = { x: (this.probe.x + 1) / 2, y: (1 - this.probe.y) / 2 };
   }
 
   /**
@@ -1336,54 +1551,50 @@ export class TerroirScene extends ChapterBase {
    */
   private updateLabels(): void {
     this.labels.length = 0;
-    const put = (text: string, at: Vector3, drop: number, strong: boolean): void => {
-      this.probe.copy(at).project(this.camera);
+    const put = (text: string, drop: number, strong: boolean, shy: boolean): void => {
       if (this.probe.z > 1 || Math.abs(this.probe.x) > 1.05 || Math.abs(this.probe.y) > 1.05)
         return;
-      this.labels.push({
-        text,
-        x: (this.probe.x + 1) / 2,
-        y: (1 - this.probe.y) / 2 + drop,
-        strong,
-      });
+      const x = (this.probe.x + 1) / 2;
+      const y = (1 - this.probe.y) / 2 + drop;
+      this.labels.push({ text, x, y, strong, shy });
     };
     if (this.trap !== null) {
-      this.cast.forEach(({ species, here, creature }, i) => {
-        if (creature.formed < 0.7 || (this.trapSpecies !== null && this.trapSpecies !== i)) return;
-        if (this.trapSpecies === null)
-          put(`${species.fr} · ${here}`, creature.object.position, 0.022, true);
+      this.cast.forEach(({ species, here, creature }) => {
+        if (creature.formed < 0.7 || this.trapSpecies !== null) return;
+        this.probe.copy(creature.object.position).project(this.camera);
+        put(`${species.fr} · ${here}`, (15 * this.unit) / this.frame.y, true, false);
       });
-    } else if (this.post === null && !this.leaving && this.altitude < HOME_ALTITUDE * 1.35) {
-      for (const m of this.markers) {
-        const place = m.focus?.kind === 'place' ? this.places[m.focus.index] : null;
-        put(
-          place?.beyond && place.pin.y > 0.5 ? `${m.label} ↓` : m.label,
-          m.position,
-          0.036,
-          m.kind > 1
-        );
-      }
+      return;
     }
-  }
-
-  /** A round number of metres, at its true length on screen. */
-  private updateScaleBar(ctx: FrameContext): void {
-    // Measured at the point the camera is looking at, along the distance to it
-    // rather than straight down. Overhead the two are the same; leaning in at a
-    // post they are not, and a scale bar that quietly assumes a plan view would
-    // be reporting a third of the distance it draws.
-    const tilt = MathUtils.degToRad(
-      MathUtils.lerp(TILT_DEGREES, POST_TILT_DEGREES, this.postStrength)
-    );
-    const range = this.altitude / Math.cos(tilt);
-    // The bar is drawn at its true length, so it has to stay short enough to sit
-    // in the masthead: a round step near a twelfth of the screen width.
-    const groundHalfWidth = Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * range * ctx.aspect;
-    const metresAcross = groundHalfWidth * 2 * METRES_PER_UNIT;
-    const wanted = metresAcross / 12;
-    const magnitude = 10 ** Math.floor(Math.log10(wanted));
-    const step = [1, 2, 5, 10].map(m => m * magnitude).find(m => m >= wanted) ?? magnitude * 10;
-    this.scale = { metres: step, fraction: step / metresAcross };
+    if (this.post !== null || this.leaving || this.focus || this.uniforms.uReveal.value < 0.5)
+      return;
+    // The ways in first, then the house: a name that finds its place taken is
+    // not written, and a camera's code is the one that can be spared.
+    for (const kind of [Mark.Gate, Mark.House, Mark.Place, Mark.Camera])
+      for (const m of this.markers) {
+        if (m.kind !== kind) continue;
+        const code = kind === Mark.Place || kind === Mark.Camera;
+        if (code && this.layout === 'phone') continue;
+        if (kind === Mark.House) {
+          // Over its roof, beside the tower.
+          this.probe
+            .set(
+              m.position.x + 0.72 * CHATEAU_SCALE,
+              m.position.y - this.uniforms.uDatum.value + 0.95 * CHATEAU_SCALE,
+              m.position.z
+            )
+            .project(this.camera);
+          put(m.label, (-28 * this.unit) / this.frame.y, true, true);
+          continue;
+        }
+        if (m.shown < 0.7) continue;
+        this.probe
+          .set(m.position.x, m.position.y - this.uniforms.uDatum.value, m.position.z)
+          .project(this.camera);
+        this.probe.x += (m.off.x * this.unit * 2) / this.frame.x;
+        const drop = radius(kind) + (code ? DIAL : 2) - m.off.y;
+        put(m.label, (drop * this.unit) / this.frame.y, !code, true);
+      }
   }
 
   // ---------------------------------------------------------------- readout --
@@ -1419,8 +1630,6 @@ export class TerroirScene extends ChapterBase {
     }
     this.cachedReadout.labels = this.labels;
     this.cachedReadout.marker = this.marker;
-    this.cachedReadout.scale = this.scale;
-    return;
   }
 
   /** Three numbers and a sentence; the theatre carries the rest. */
@@ -1438,7 +1647,7 @@ export class TerroirScene extends ChapterBase {
         { label: 'La nuit', value: `${Math.round(camera.nightShare * 100)} %` },
       ],
       period: '29 mai — 16 août 2025',
-      source: `Every1Counts · pièges photo · imagerie ${basemap.attribution}`,
+      source: `Every1Counts · pièges photo`,
       accent: PALETTE.ember,
     };
   }
@@ -1456,14 +1665,14 @@ export class TerroirScene extends ChapterBase {
       ],
       spark: cast.species.hourly.map(v => v / Math.max(1, ...cast.species.hourly)),
       period: '29 mai — 16 août 2025',
-      source: `Every1Counts · pièges photo · imagerie ${basemap.attribution}`,
+      source: `Every1Counts · pièges photo`,
       accent: PALETTE.ember,
     };
   }
 
   /** Shown for the second it takes to fall through a gate. */
   private gateReadout(index: number): Readout {
-    const chapter = CHAPTERS.find(c => c.id === this.gates[index].id);
+    const chapter = CHAPTERS.find(c => c.id === GATES[index].id);
     return {
       eyebrow: 'Sur le domaine',
       title: chapter?.name,
@@ -1488,15 +1697,15 @@ export class TerroirScene extends ChapterBase {
       legend: [],
       // Passages and voices together: the longer of the two surveys.
       period: '29 mai — 16 août 2025',
-      source: `Every1Counts & BirdNET · imagerie ${basemap.attribution}`,
+      source: 'Every1Counts & BirdNET · tracé d’après Esri, Maxar, Earthstar',
     };
   }
 
   private chateauReadout(): Readout {
-    const chateau = lonLatToScene(CHATEAU.lon, CHATEAU.lat);
+    const chateau = standing(CHATEAU.lon, CHATEAU.lat);
     const nearest = [...atlas.stations]
       .map(s => {
-        const p = lonLatToScene(s.lon, s.lat);
+        const p = standing(s.lon, s.lat);
         return {
           station: s,
           distance: Math.hypot(p.x - chateau.x, p.z - chateau.z) * METRES_PER_UNIT,
@@ -1512,16 +1721,13 @@ export class TerroirScene extends ChapterBase {
         `${Math.round(nearest.distance / 10) * 10} m d’ici, a enregistré plus de détections que ` +
         `n’importe quelle autre.`,
       stats: [
-        {
-          label: 'Altitude',
-          value: `${Math.round(elevationAtLonLat(CHATEAU.lon, CHATEAU.lat))} m`,
-        },
         { label: 'Station la plus proche', value: nearest.station.code.toUpperCase() },
         { label: 'Ses détections', value: nearest.station.heard.toLocaleString('fr-FR') },
         { label: 'Ses espèces', value: String(nearest.station.species) },
       ],
+      hint: { gesture: 'drag', text: 'Faites passer le jour' },
       accent: PALETTE.bone,
-      source: `Every1Counts & BirdNET · imagerie ${basemap.attribution}`,
+      source: `Every1Counts & BirdNET`,
     };
   }
 
@@ -1552,7 +1758,7 @@ export class TerroirScene extends ChapterBase {
       ],
       spark: normalise(station.hourly),
       accent: PALETTE.gold,
-      source: `Every1Counts & BirdNET · ${list.length} espèces représentées · imagerie ${basemap.attribution}`,
+      source: `Every1Counts & BirdNET · ${list.length} espèces représentées`,
     };
   }
 
@@ -1590,7 +1796,7 @@ export class TerroirScene extends ChapterBase {
       ],
       spark: normalise(hourly),
       accent: guildCss(species.guild),
-      source: `Every1Counts & BirdNET · imagerie ${basemap.attribution}`,
+      source: `Every1Counts & BirdNET`,
     };
   }
 
@@ -1605,23 +1811,26 @@ function sameFocus(a: Focus, b: Focus): boolean {
   return 'index' in a && 'index' in b ? a.index === b.index : true;
 }
 
+/** The animal a camera saw most of: animals, not records of them. */
+function mostSeen(camera: number): PassageSpecies {
+  const { events } = passages;
+  const seen = new Map<number, number>();
+  events.species.forEach((species, e) => {
+    if (events.camera[e] === camera) seen.set(species, (seen.get(species) ?? 0) + events.count[e]);
+  });
+  return passages.species[[...seen].sort((a, b) => b[1] - a[1])[0][0]];
+}
+
 function createUniforms(touch: TouchUniforms) {
   return {
-    uTime: { value: 0 },
-    uReveal: { value: 0 },
-    uAltitude: { value: HOME_ALTITUDE },
-    uFocus: { value: -1 },
+    /** How far off the eye is, as far as a plume of voices is concerned. */
+    uAltitude: { value: 60 },
+    uHour: { value: CLOCK[0][1] },
     uFocusStrength: { value: 0 },
     uPost: { value: -1 },
     uPostStrength: { value: 0 },
     uPostSpecies: { value: -1 },
     uPostSelect: { value: 0 },
-    uStations: {
-      value: atlas.stations.map(s => {
-        const p = lonLatToScene(s.lon, s.lat);
-        return new Vector3(p.x, 0, p.z);
-      }),
-    },
     uGuildColors: { value: guildColorArray() },
     uGold: { value: color(PALETTE.gold) },
     uBone: { value: color(PALETTE.bone) },
@@ -1629,12 +1838,17 @@ function createUniforms(touch: TouchUniforms) {
     uEmber: { value: color(PALETTE.ember) },
     uTrapTime: { value: 0 },
     uPicked: { value: -1 },
-    uNarrow: { value: 0 },
+    /** Device pixels to a mark's unit. */
+    uUnit: { value: 1 },
     uStage: { value: 0 },
     uStageAt: { value: new Vector3() },
     uDusk: { value: color(PALETTE.dusk) },
-    ...touch,
+    ...(touch as TouchUniforms & Record<string, IUniform>),
   };
+}
+
+function smooth(t: number): number {
+  return t * t * (3 - 2 * t);
 }
 
 function normalise(values: number[]): number[] {
@@ -1804,165 +2018,12 @@ void main(){
 }
 `;
 
-const STATION_FIELD = /* glsl */ `
-#define STATION_COUNT 5
-uniform vec3 uStations[STATION_COUNT];
-uniform float uFocus;
-uniform float uFocusStrength;
-
-float stationField(vec2 p, float radius){
-  float sum = 0.0;
-  for (int i = 0; i < STATION_COUNT; i++){
-    sum += 1.0 - smoothstep(0.0, radius, distance(p, uStations[i].xz));
-  }
-  return sum;
-}
-
-/** 1 for the selected marker, dimmed for the rest. Index 5 is the estate. */
-float focusFade(float index){
-  if (uFocus < -0.5) return 1.0;
-  return abs(uFocus - index) < 0.5 ? 1.0 : mix(1.0, 0.28, uFocusStrength);
-}
-`;
-
-const GROUND_PARS = /* glsl */ `
-uniform float uTime;
-uniform float uAltitude;
-uniform float uStage;
-uniform float uPostStrength;
-uniform vec3 uStageAt;
-uniform vec3 uGold;
-uniform vec3 uBone;
-
-${SIMPLEX3}
-${STATION_FIELD}
-${TOUCH_UNIFORMS}
-${RIPPLE_UNIFORMS}
-`;
-
-const GROUND_LIGHT = /* glsl */ `
-  // Light from the recorders spilling onto the ground, and from fingers.
-  float station = stationField(vWorld.xz, 1.7);
-  float ripple = rippleField(vWorld, 6.0, 2.6, 1.2);
-  ground += (uGold * (station * 0.030 + ripple * 0.07) + uBone * touchGlow(vWorld, 3.0) * 0.035) * (1.0 - uStage);
-
-  // Down among the grass the photograph runs out of detail — a pixel of it is
-  // most of a metre — so close to, the brush takes over: short strokes, all
-  // leaning one way, at the size of a tuft.
-  float near = smoothstep(12.0, 5.0, uAltitude);
-  if (near > 0.0) {
-    vec2 q = mat2(0.82, 0.57, -0.57, 0.82) * vWorld.xz;
-    float stroke = snoise(vec3(q.x * 4.2, q.y * 17.0, 1.7)) * 0.55 + snoise(vec3(q.x * 9.0, q.y * 31.0, 6.1)) * 0.45;
-    ground *= 1.0 + near * stroke * 0.42;
-    ground += vec3(0.035, 0.028, 0.012) * near * smoothstep(0.35, 0.95, stroke);
-  }
-
-  // Inside a listening post the ground is only there to be stood on.
-  ground *= 1.0 - 0.8 * uPostStrength;
-
-  // On a stage the estate goes to night but for the clearing.
-  float away = distance(vWorld.xz, uStageAt.xz);
-  float pool = exp(-away * away / 15.0);
-  vec3 lit = ground * (0.09 + 1.25 * pool) + vec3(0.034, 0.026, 0.013) * pool;
-  lit *= 1.0 - smoothstep(7.0, 24.0, away) * 0.92;
-  ground = mix(ground, lit, uStage);
-`;
-
-const MARKER_VERTEX = /* glsl */ `
-uniform float uTime;
-uniform float uReveal;
-uniform float uAltitude;
-uniform float uStage;
-uniform float uPicked;
-uniform float uNarrow;
-attribute float aWeight;
-attribute float aIndex;
-attribute float aKind;
-varying float vWeight;
-varying float vKind;
-varying float vPicked;
-varying float vAlpha;
-
-${EASING}
-${POST_UNIFORMS}
-${TOUCH_UNIFORMS}
-${POINT_SIZE}
-
-void main(){
-  vWeight = aWeight;
-  vKind = aKind;
-  vPicked = step(abs(uPicked - aIndex), 0.5);
-  float others = uPicked < -0.5 ? 1.0 : mix(0.3, 1.0, vPicked);
-  vAlpha = easeOutQuart(clamp(uReveal * 1.6 - aIndex * 0.05, 0.0, 1.0)) * others
-         * (1.0 - uStage) * (1.0 - uPostStrength);
-
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  // Sized in screen space, not in world units: a map pin keeps its size when you
-  // zoom, otherwise it swamps the map at altitude and vanishes up close.
-  float screenSize = (0.038 + aWeight * 0.032 + vPicked * 0.02) * uAltitude;
-  screenSize *= 1.0 - uNarrow * 0.28 * step(aKind, 1.5);
-  gl_PointSize = pointSizeFor(screenSize, mv.z);
-  gl_Position = projectionMatrix * mv;
-}
-`;
-
-const MARKER_FRAGMENT = /* glsl */ `
-uniform float uTime;
-uniform vec3 uGold;
-uniform vec3 uBone;
-uniform vec3 uEmber;
-varying float vWeight;
-varying float vKind;
-varying float vPicked;
-varying float vAlpha;
-
-float band(float d, float r, float w){ return 1.0 - smoothstep(w * 0.4, w, abs(d - r)); }
-
-void main(){
-  // One mark for everything that can be touched: a circle. What differs is
-  // only what is written round it.
-  vec2 uv = gl_PointCoord - 0.5;
-  float d = length(uv) * 2.0;
-  float a = atan(uv.y, uv.x);
-
-  float gate = step(2.5, vKind);
-  float house = step(1.5, vKind) * (1.0 - gate);
-  float both = 1.0 - step(0.5, vKind);
-
-  float ring = band(d, 0.46, 0.05);
-  float core = 1.0 - smoothstep(0.10, 0.19, d);
-  float halo = exp(-d * 3.0) * 0.14;
-
-  // A place turns a dial of twenty-four strokes, one an hour: gold for the
-  // half a microphone kept, ember for the half a camera did.
-  float turn = a + uTime * 0.12;
-  float strokes = smoothstep(0.35, 0.8, cos(turn * 24.0)) * band(d, 0.68, 0.10);
-  float half0 = smoothstep(-0.25, 0.25, sin(turn));
-  vec3 instrument = mix(uEmber, uGold, half0 * both);
-
-  // A gate is a lens: an empty circle with a light running round its rim.
-  float runner = pow(0.5 + 0.5 * cos(a - uTime * 0.9 + vWeight * 9.0), 14.0) * band(d, 0.46, 0.09);
-  float lens = (1.0 - smoothstep(0.0, 0.46, d)) * 0.16;
-
-  float phase = fract(uTime * 0.32 + vWeight * 3.0);
-  float pulse = band(d, 0.46 + phase * 0.5, 0.05) * (1.0 - phase) * 0.5;
-
-  vec3 place = instrument * (ring + strokes * 0.75 + pulse) + mix(uGold, uBone, 0.4) * (core + halo);
-  vec3 estate = uBone * (ring + core * 0.8 + pulse * 0.5);
-  vec3 door = uBone * (ring * 0.85 + lens + halo * 0.6) + uGold * runner * 1.4;
-  vec3 c = place * (1.0 - gate) * (1.0 - house) + estate * house + door * gate;
-
-  c *= vAlpha * (0.72 + vPicked * 0.6);
-  if (max(c.r, c.g) < 0.004) discard;
-  gl_FragColor = vec4(c, 1.0);
-}
-`;
-
 const MOTE_VERTEX = /* glsl */ `
 uniform float uTime;
 uniform float uStage;
 uniform float uReveal;
 uniform float uAltitude;
+uniform float uHour;
 uniform vec3 uGuildColors[6];
 attribute float aSeed;
 attribute float aPhase;
@@ -1976,7 +2037,7 @@ ${SIMPLEX3}
 ${CURL}
 ${HASH}
 ${EASING}
-${STATION_FIELD}
+${LIE}
 ${POST_UNIFORMS}
 ${TOUCH_UNIFORMS}
 ${POINT_SIZE}
@@ -1999,7 +2060,7 @@ void main(){
   float angle = aSeed * 6.2831853 + life * 1.4 + uTime * 0.06;
   float radius = birth * mix(0.5, 1.0 + aWeight * 0.6, rise) * spread;
 
-  vec3 pos = position;
+  vec3 pos = vec3(position.x, lie(position.xz, position.y), position.z);
   pos += vec3(cos(angle) * radius, rise * spread * (2.2 + aWeight * 3.4), sin(angle) * radius);
   pos += curlNoise(pos * 0.5 + vec3(0.0, uTime * 0.04, 0.0)) * spread * (0.15 + rise * 0.5);
   pos += touchDisplace(pos, 3.0, 0.5);
@@ -2009,7 +2070,10 @@ void main(){
 
   vec3 guild = uGuildColors[int(aGuild)];
   vColor = guild + vec3(0.3, 0.2, 0.07) * ripple + vec3(0.3) * touchGlow(pos, 3.0);
-  vAlpha = sin(life * 3.14159) * (0.10 + aWeight * 0.20) * uReveal * focusFade(aStation)
+  // Whoever sings at this hour is heard over the land; the rest only breathe.
+  float off = abs(fract(aPhase - uHour / 24.0 + 0.5) - 0.5) * 24.0;
+  float sings = 0.14 + 0.86 * exp(-off * off / 3.0);
+  vAlpha = sin(life * 3.14159) * (0.10 + aWeight * 0.20) * uReveal * mix(sings, 1.0, uPostStrength)
          * mix(1.0, 0.45, uPostStrength) * (1.0 - uStage);
 
   vec4 mv = modelViewMatrix * vec4(pos, 1.0);

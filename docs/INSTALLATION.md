@@ -30,7 +30,7 @@ method — and say so on screen. Chapter IX puts the two side by side.
 | | Chapter | What it shows | Touch |
 |---|---|---|---|
 | — | **Le chœur** | Attract state, and the way in: one day over the vineyard, in forty-seven seconds. All 2,649 voices are asleep in the rows as points of light; as the hour of each comes round it lifts out of the leaves, the lights run together into a flock, and the flock closes into a white stork — the bird of Moldovan wine, and one of the 119 species met here. At dusk it comes apart again. The birds of the hour sing, one after another. | Tap, and the flock comes down onto the map; drag to look round |
-| I | **Terroir** | The estate from above, and the way into everything else. Every mark is a circle. Eight stand where an instrument stood: touching one falls to the ground there and calls up every animal its camera saw, sculpted, at the size of the company; where a microphone shared the post, *Entendus* turns the clearing into its listening post. Seven more are the other chapters, hung round the château; one touch goes through. Six of the eight posts are down the valley, off the opening view, and wait along the lower edge with an arrow. | Tap a circle; tap an animal to walk up to it, tap the ground to climb back; drag to pan, pinch to zoom |
+| I | **Terroir** | The estate as a painting, over its real ground, and the way into everything else. A day goes by over it, from one afternoon to the next. Every mark is a circle. Eight hang by the spot where a camera stood, each with the animal that camera saw most standing in it: touching one falls to the ground there and calls up every animal it saw, sculpted, at the size of the company; where a microphone shared the post, *Entendus* turns the clearing into its listening post. Seven more are other chapters, each where it would happen: the river’s on the river, the Red Book’s among the vines; one touch goes through. Touching the château comes up to its door, and there a drag moves the sun. | Tap a circle; tap an animal to walk up to it, tap the ground to climb back; drag to look about, pinch to come nearer |
 | II | **Circadien** | A clock made of birds, standing in the vineyard of the opening. Twenty-four posts in a ring, one to an hour, each as tall as its hour is loud; on each a sculpted bird that was heard in that hour, bronze until the hour comes round, then alive and singing. Everything heard sits on the wires between them, 2,649 small birds, and an hour's own take off when it faces the visitor. Sky, sun, moon and stars turn with the ring. The lowest post is three in the morning; the sun comes up at 05:49, and the two tallest, 06:00 and 07:00, stand in its first light. | Drag to turn the hours, tap a bird to bring it round, tap the one in front for another voice of its hour |
 | III | **Espèces** | One old vine in the vineyard, with a shoot for each of the 119 species. On the end of every shoot stands its animal, sculpted; under it hangs a bunch with one grape for every time it was heard or, for four of them, photographed, 2,665 in all, gold for a voice of the day and dark for one of the night. The vine whole is the reference; parted by group, by recorder or by day and night it regrows, shoot by shoot, into as many vines standing side by side. See *The vine and its shapes*. | Tap a bird, or its grapes: the vine brings it round, the sky goes to its hour, it sings, and the three species that keep the same hours are carried to it. Drag to turn the vine; pick another shape; on phones, tilting the device leans the shoots |
 | IV | **Flux** | Seventeen days, seventeen boats, coming down the river from the house. The mast of each is an old vine, and on its branches sit the animals that were heard or photographed that day, sculpted: one on the first night, sixty-three on 5 August, one on each of the last three days. Five lanterns hang over the side, one to a post, as bright as what it noted; every one of the 2,665 detections is a flame on the water at its own minute, and the sky is the sky of the place on the river. | Pull the river to change the day; tap a passenger and it comes forward and sings; put a lantern out, by itself or by its name under the text, and whoever only that post noted goes with it; tap a boat further up and it comes; tap the water for rings |
@@ -126,11 +126,6 @@ its hours *here*, which is the whole reason to stand at a post: the night heron
 at the ponds is a bird of one in the morning.
 The species carries over to the other chapters like any other selection.
 Anything that is not a filament is the way back up to the map.
-
-The scale bar is computed along the distance to what the camera is looking at
-rather than straight down. Overhead the two are the same; leaning in at a post
-they are not, and the bar would otherwise report a third of the distance it
-draws.
 
 ### The vine and its shapes
 
@@ -348,42 +343,46 @@ crosses on the hour and not on an almanac.
 
 ### What Chapter I is made of
 
-Aerial imagery, in two levels, fetched by `npm run basemap` and committed:
+A painting of the estate as it lies. `data/estate.ts` is a map of it traced by hand:
+every vineyard block with the way its rows run, the fields, woods, ponds, roads and
+houses, the Dniester and the five wind turbines on the plateau. Everything that is in
+the picture is there because it is on that map, except the château's own shape, which
+is imagined.
 
-| Layer | Zoom | Size | Covers |
-|---|---|---|---|
-| `basemap-context.jpg` | 16 | 3840 x 3072 px, 1.64 m/px | 6.3 x 5.0 km — everything the camera can reach |
-| `basemap.jpg` | 17 | 2560 x 5120 px, 0.82 m/px | 2.1 x 4.2 km — the station corridor and the estate |
+| file | what it does |
+|---|---|
+| `estateRelief.ts` | the ground: the SRTM elevations, and which kind of field lies where |
+| `estatePaint.ts` | paints the fields once, brush stroke by brush stroke, into a texture |
+| `estateGround.ts` | lays the painting over the ground, with the shade of trees and houses, the ponds and the ring on the lawn |
+| `estateGrove.ts` | the trees and the rows of vines |
+| `estateHamlet.ts` | the village, the cellars, the turbines and the château |
+| `estateSky.ts`, `estateLight.ts` | the sky and the light, which the whole painting shares |
+| `estateMarks.ts` | the circles: cameos, needles, dials and signs |
+| `estateLayout.ts` | finds each circle a place |
 
-The sharp layer is laid over the wide one and feathered out at its own edges, for
-the same reason a slippy map has a tile pyramid: one image cannot be both wide
-enough to pinch out to the whole survey and sharp enough to read vine rows at the
-estate without becoming a texture no GPU wants.
+**What is true and what is arranged.** Places are true: nothing was moved on the map.
+Heights are three times what they are, and the far end is tipped up toward the visitor,
+as painters of panoramas have always done it; seen truly, the plateau would be a line,
+and two of the eight cameras stand on it. The house is drawn several times larger than
+its neighbours, because it is the landmark.
 
-Both chapters that stand on the ground share one mesh and one repaint,
-`scenes/ground.ts`. The photograph is read in stops rather than in light: the broad
-tone of a place picks its colour, the difference from its surroundings is drawn
-back on top, stronger. The textures are tagged sRGB, so samples are already linear;
-decoding them a second time in the shader is what used to sink the vines and the
-wood into black.
+**The circles find their own room.** Some of the cameras stood three hundred metres
+apart, which from over the village is less than a fingertip. So a circle hangs off to one
+side of its spot, on a needle that shows where the spot is, and `arrange` tries
+directions and lengths until no circle or name touches another, the house or the type.
+It is given the type as it stands on the screen (`keepClear` in `engine/Scene.ts`), so a
+new language, a new hint or a new panel needs no numbers of its own; only the viewpoint
+is chosen by hand, in `VIEWS`. A chapter that could hang in more than one place lists
+them all in `GATES`, the best first.
 
-The tiles are Web Mercator and the scene is equirectangular, so the two disagree
-slightly across five kilometres of latitude. Rather than ignore it, the map mesh
-carries a **UV per layer per vertex** computed from the real projection, which
-makes the imagery land exactly where the coordinates say it should — and makes
-the two layers land on each other.
+Names on the picture that are marked `shy` are not written where they would run over
+another or over the type. On an upright screen the animals of a post are seen from as far
+back as it takes to fit them between the hint and the title.
 
-**This replaced a three-dimensional landform**, and the reason is worth keeping.
-The elevation model was right: the ground really does fall about 130 m from the
-vineyard plateau to the river. But that is over 3.1 km — a four percent grade you
-would barely notice walking it — and the chapter drew it with **seven times
-vertical exaggeration**, which turned a gentle slope into a cliff face with the
-château perched on top of it. The estate was a procedural line model with its
-footprint exaggerated six times to compensate. Both are gone. A photograph cannot
-misrepresent the shape of the ground that way.
-
-`scripts/fetch-terrain.mjs` and `terrain.json` are still here, and the elevations
-are still quoted in the readouts, where they are honest:
+This is the third Chapter I. The first was a landform with seven times the height, which
+made a cliff of a gentle slope; the second was an aerial photograph, which was exact and
+looked like nothing else in the piece. The elevations are quoted in the readouts as they
+are:
 
 | Station | Elevation | Voices | Species |
 |---|---|---|---|
@@ -397,20 +396,18 @@ The two recorders at the bottom of the drop logged more than the other two and
 ct45 combined — ct45 had only a camera, and its nine records are pictures — and every heron, bittern, little bittern, crake, swan and crane in the
 dataset came from them.
 
-The imagery also **corrected the story**. ct47, the recorder that logged more than
+The map also **corrected the story**. ct47, the recorder that logged more than
 any other, does not stand on the Dniester floodplain three kilometres north, as
 the elevation model alone had suggested — it stands at the **two ponds in the
-estate park**, about 120 m from the château, and they are plainly visible in the
-picture. That is where the herons, bitterns, crakes and little bitterns come from.
-The richest listening point in the survey is on the château's doorstep.
+estate park**, about 120 m from the château. That is where the herons, bitterns,
+crakes and little bitterns come from. The richest listening point in the survey is
+on the château's doorstep.
 
-Château Purcari itself is at 46.5295 N, 29.8719 E, from OpenStreetMap; in the
-imagery that lands on the manor range beside those ponds.
+Château Purcari itself is at 46.5295 N, 29.8719 E, from OpenStreetMap, which lands on
+the manor range beside those ponds.
 
-**Licensing.** The imagery is Esri World Imagery (Esri, Maxar, Earthstar
-Geographics), free to use with attribution, which the footer carries. For a
-permanent commercial installation this should be licensed imagery — or better,
-the estate's own drone orthophoto. Only `TILE_URL` in the fetch script changes.
+**Credit.** The map was drawn over Esri World Imagery (Esri, Maxar, Earthstar
+Geographics), and the footer says so. The imagery itself is not in the repository.
 
 Two ideas run through all eight so a visitor keeps their bearings: **midnight is
 up and hours run clockwise** everywhere a clock appears, and **colour always
@@ -731,7 +728,7 @@ sideways — the overlay changes shape rather than shrinking:
 - Chapter VII starts further back from the first casks on a tall screen, keeps the
   gate in the upper half above the type, and in the hall asks for a drag to turn
   it, since only a slice of it fits.
-- Overlay anchors — the marker, the scale bar, the hour ticks — are measured
+- Overlay anchors — the marker, the names, the hour ticks — are measured
   against the canvas rather than the window, because on a phone the two differ by
   the browser chrome.
 
@@ -786,14 +783,13 @@ through state.
 installation.html                 kiosk entry point
 scripts/clock.mjs                      the exports' clock -> Moldovan time
 scripts/build-installation-atlas.mjs   bakes data.geojson -> atlas.json
-scripts/fetch-basemap.mjs              stitches map tiles -> basemap*.jpg
 scripts/fetch-terrain.mjs              fetches SRTM       -> terrain.json
 scripts/extract-overlap-matrix.mjs     reads the deck     -> overlap.json
 scripts/build-passages-atlas.mjs       bakes the CT export -> passages.json
 scripts/build-status-atlas.mjs         joins the two lists -> status.json
 scripts/build-once-atlas.mjs           voices heard once   -> once.json
 scripts/sources/                       source snapshots, each with its URL and date
-public/installation/                   the two basemap layers
+public/installation/                   the sculptures of the bestiary
 src/installation/
   main.tsx                        bootstrap (deliberately no StrictMode)
   Installation.tsx                shell: overlay, chapter state, service corner
@@ -810,7 +806,8 @@ src/installation/
     ChapterBase.ts                camera rig + touch uniform plumbing
     ChorusScene.ts                the opening: a day, and the flock that is a stork
     chorusLand.ts                 its sky, vines and house, in one shader
-    TerroirScene.ts
+    TerroirScene.ts               the estate: where one looks from, and what a touch opens
+    estate*.ts                    the painting of it, file by file: see Chapter I
     CircadianScene.ts             the clock of birds: what turns, stands and sings
     birdClock.ts                  its posts, plates and wires, and the survey on them
     SpeciesScene.ts               the vine of the species: who is called, and what follows
@@ -851,8 +848,9 @@ src/installation/
   data/
     atlas.ts / atlas.json         the baked detections
     cast.ts                       which sculpture stands for which species
-    basemap.ts / basemap.json     the aerial layers: bounds, projection, extent
-    terrain.ts / terrain.json     elevations, now only quoted as figures
+    place.ts                      a coordinate as a place in the scene; the château's own
+    estate.ts                     the map of the estate, traced by hand
+    terrain.ts / terrain.json     elevations
     overlap.ts / overlap.json     the camera-trap correlation matrix
     passages.ts / passages.json   the camera-trap records, one row per passage
     status.ts / status.json       the national Red Book and what the surveys found in it
@@ -873,7 +871,6 @@ data changes.
 
 ```
 npm run atlas      # detections   data.geojson (3.4 MB) -> atlas.json   (51 KB)
-npm run basemap    # aerial       380 map tiles         -> basemap*.jpg (3.1 MB)
 npm run terrain    # elevation    SRTM via opentopodata -> terrain.json (17 KB)
 npm run overlap -- <heatmap.png>   # chapter V matrix   -> overlap.json  (7 KB)
 npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (6.78 MB)
@@ -883,17 +880,6 @@ npm run status     # conservation  scripts/sources/*.json  -> status.json   (20 
 npm run once       # heard once    data.geojson            -> once.json     (1 KB)
 npm run senses     # chapter IX    both surveys            -> senses.json   (20 KB)
 ```
-
-`npm run basemap` needs a raster library that the project deliberately does not
-depend on — platform binaries every install would otherwise pay for, for a script
-that runs by hand and rarely:
-
-```
-npm install --no-save sharp
-```
-
-Note that on npm 10 `--no-save` prunes other extraneous packages, so if you also
-installed Playwright by hand, reinstall the two together.
 
 The heatmap for `npm run overlap` is the third embedded image on slide 7 of the
 Every1Counts deck; extract it with any PDF tool that can pull raw images.
@@ -938,14 +924,14 @@ reintroduce:
    numbers mean something completely different — a 0.02 shadow lift becomes 25%
    of the visible range instead of 2%.
 
-Four more that cost real time during the build:
+Three more that cost real time during the build:
 
 4. **Anything that covers the frame must stay under the bloom threshold.** A
    full-frame layer with any brightness at all is a bloom problem — the
    five-level mip chain smears it into soft cells that look exactly like a bug in
-   a particle system. Chapter I's photographic grade ends in a shoulder for this
-   reason: the winery roofs are already clipped in the source imagery, and
-   without the roll-off they drive the bright-pass on their own.
+   a particle system. The light of Chapter I ends in a shoulder for this reason
+   (`finish` in `estateLight.ts`): without the roll-off a whitewashed wall in a low
+   sun drives the bright-pass on its own.
 5. **Animation timing runs on wall-clock, simulation on the clamped delta.** The
    frame loop clamps delta to 1/20 s so a stall cannot slingshot the motion. The
    chapter dissolve deliberately does *not* use that clamp: driving a 1.4 s
@@ -953,13 +939,9 @@ Four more that cost real time during the build:
    rendering at two frames a second — while it was drawing two chapters at once.
 6. **Anything that changes per frame has to bypass the readout gate.** React only
    re-renders when the readout object's *identity* changes, which is what keeps
-   the DOM out of the frame budget — but it also means the scale bar froze at the
-   value it held when the chapter was entered. The marker and the scale bar are
-   both written straight to the DOM from the frame callback instead.
-7. **A map with edges needs the frustum clamped, not the centre.** Clamping the
-   look-at point to the imagery still lets the corners of a tilted frustum run off
-   it. `clampToMap` derives both the altitude ceiling and the pan limits from the
-   same reach constants, so the two cannot disagree.
+   the DOM out of the frame budget — but it also means anything tied to the camera
+   would freeze at the value it held when the chapter was entered. The marker and
+   the names are written straight to the DOM from the frame callback instead.
 
 Also: `active`, `filter`, `input`, `output` and `sample` are reserved words in
 GLSL ES and will fail to compile. And a backtick inside a shader comment ends the
