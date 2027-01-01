@@ -62,7 +62,7 @@ interface Props {
   gain: React.MutableRefObject<number>;
   /** Written with the patch of sky the flock crosses between stages. */
   via: Vector3;
-  /** Middle of the wine in the nearest glass. */
+  /** Middle of the berry that the way out of «Мера» goes through. */
   bowl: Vector3;
   /** What the camera leans in to. */
   focus: React.MutableRefObject<Focus>;

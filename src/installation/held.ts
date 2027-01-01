@@ -140,7 +140,7 @@ export function heldLine(archive: Archive, t: Trace, act: ActKey): string {
         ? `На пластинке светится его единственный день — ${formatDate(archive, t.first)}.`
         : `На пластинке светятся его дни и часы: с ${formatDate(archive, t.first)} по ${formatDate(archive, t.last)}, больше всего ${formatDate(archive, t.best)} — ${nf.format(t.days[t.best])}.`;
     case 'choir':
-      return choirSeats(archive).seats.has(t.species) && t.heard
+      return choirSeats(archive).has(t.species) && t.heard
         ? `В хоре поёт он один: его голос вплавлен в стекло, ${records(t.heard)} голосом.`
         : 'В хоре его нет: вид только снимали, голоса не записано.';
     case 'tail':
@@ -152,7 +152,7 @@ export function heldLine(archive: Archive, t: Trace, act: ActKey): string {
         : 'В охранных списках Молдовы, Европы и мира этого вида нет: ему пока ничто не грозит.';
     }
     case 'index':
-      return `В бокалах светится его слой: вид есть на ${plural(t.places, 'станции', 'станциях', 'станциях')} из ${all}.`;
+      return `В гроздьях светятся его ягоды: вид записан на ${plural(t.places, 'станции', 'станциях', 'станциях')} из ${all}.`;
     default:
       return '';
   }

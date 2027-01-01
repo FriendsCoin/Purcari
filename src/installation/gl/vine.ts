@@ -88,10 +88,10 @@ function girthAt(share: number, bend: number): number {
 }
 
 /** A little noise along a line. */
-const waver = (x: number) =>
+export const waver = (x: number) =>
   Math.sin(x * 1.7) * 0.5 + Math.sin(x * 3.1 + 1.3) * 0.3 + Math.sin(x * 5.3 + 4.1) * 0.2;
 
-interface Mould {
+export interface Mould {
   position: number[];
   normal: number[];
   /** Height of the relief 0–1, length along it, place in the order it grows, warmth. */
@@ -100,7 +100,7 @@ interface Mould {
 }
 
 /** Sweeps a round of varying girth along a line, with bark on it where it is old. */
-function sweep(
+export function sweep(
   out: Mould,
   line: Vector3[],
   around: number,
@@ -170,8 +170,11 @@ function sweep(
     }
 }
 
-/** A vine leaf by its edge: how far it reaches at an angle from the midrib. */
-export function leafEdge(angle: number): number {
+/**
+ * A vine leaf by its edge: how far it reaches at an angle from the midrib. `whole` fills in
+ * the bays between its lobes: a leaf cut in metal has none of it, a living one a good half.
+ */
+export function leafEdge(angle: number, whole = 0): number {
   const a = Math.abs(angle);
   const lobes: Array<[at: number, long: number, wide: number]> = [
     [0, 1, 0.42],
@@ -183,13 +186,17 @@ export function leafEdge(angle: number): number {
     const x = (a - at) / wide;
     r = Math.max(r, long * Math.exp(-0.62 * Math.abs(x) ** 1.7));
   }
+  if (whole) {
+    const heart = (0.93 - 0.115 * a) * Math.min(1, 0.25 + (Math.PI - a) / 0.55);
+    r += Math.max(0, heart - r) * whole;
+  }
   // Toothed, coarser at the tips.
   const tooth = Math.abs(((((a * 5.6) % 1) + 1) % 1) - 0.5) * 2;
-  return r * (0.93 + 0.1 * tooth);
+  return r * (0.93 + (0.1 + 0.05 * whole) * tooth);
 }
 
 /** The blade, lying in the plane of x and y with its stalk at the origin and its tip at y = 1. */
-function leafBlade(fine: boolean): InstancedBufferGeometry {
+export function leafBlade(fine: boolean, whole = 0): InstancedBufferGeometry {
   const [spokes, rings] = fine ? [112, 7] : [64, 4];
   const p: number[] = [];
   const blade: number[] = [];
@@ -198,7 +205,7 @@ function leafBlade(fine: boolean): InstancedBufferGeometry {
     for (let i = 0; i <= spokes; i += 1) {
       const a = (i / spokes) * Math.PI * 2 - Math.PI;
       const share = j / rings;
-      const r = leafEdge(a) * share;
+      const r = leafEdge(a, whole) * share;
       const [x, y] = [Math.sin(a) * r, Math.cos(a) * r];
       // The blade is quilted between its veins, and its tips turn down.
       const quilt = Math.cos(a * 6.8) * -0.045 * share;

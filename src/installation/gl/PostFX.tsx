@@ -1,7 +1,7 @@
 /**
  * Glow, tone, a little grain. The scene is rendered in linear HDR with real
  * antialiasing, and the grain is there to stop dark skies banding on a projector.
- * Once in the piece the lens also goes under the surface of a glass of wine.
+ * Once in the piece the lens also goes into a berry, and is under its juice.
  */
 
 import { useCallback, useEffect, useMemo, useRef } from 'react';
@@ -69,7 +69,7 @@ const Finish = {
   uniforms: {
     tDiffuse: { value: null },
     uTime: { value: 0 },
-    /** Height of the wine in the frame, how much it hides, what still runs down the lens. */
+    /** Height of the juice in the frame, how much it hides, what still runs down the lens. */
     uWine: { value: new Vector3(DRY, 0, 0) },
     uAspect: { value: 1.6 },
     /** One pixel of the picture as it was drawn, and how much crispness to give it back. */
@@ -119,7 +119,7 @@ const Finish = {
       vec3 c = texture2D(tDiffuse, clamp(bent, 0.002, 0.998)).rgb;
       float light = folds(q * 5.0) * exp(-below * 2.2) + 0.45 * folds(q * 2.6 + 9.0);
       float gloom = exp(-max(below, 0.0) * 1.5);
-      // The nearest glass is all voices, and voices are white wine.
+      // It is a golden berry, and what comes of those is white wine.
       vec3 wine = mix(vec3(0.15, 0.06, 0.01), vec3(0.62, 0.34, 0.07), gloom) + vec3(0.8, 0.52, 0.18) * light * 0.34 * (0.35 + 0.65 * gloom);
       // Fine bubbles, rising.
       vec2 b = vec2(q.x * 26.0, q.y * 26.0 - uTime * (3.0 + 2.0 * hash(vec2(floor(q.x * 26.0), 1.0))));
@@ -129,7 +129,7 @@ const Finish = {
       vec3 through = c * vec3(0.98, 0.7, 0.3) + vec3(0.03, 0.013, 0.0);
       vec3 gold = mix(through, wine, clamp(max(uWine.y, 0.55 * (1.0 - exp(-below * 2.4))), 0.0, 1.0));
       c = mix(c, gold, inside);
-      // The skin of the wine climbs the glass and catches the light.
+      // The skin of it climbs the lens and catches the light.
       c += vec3(1.0, 0.86, 0.62) * exp(-below * below * 36100.0) * 0.5;
       c *= 1.0 - 0.45 * exp(-(below - 0.014) * (below - 0.014) * 5625.0);
       return c;

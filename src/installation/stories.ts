@@ -15,8 +15,7 @@ import {
   type Species,
   type Station,
 } from './data';
-import { GLASS } from './glassModel';
-import { cellar, choirSeats, singerHeight, stringHeight, tailAt } from './layouts';
+import { choirSeats, harvest, isRed, singerHeight, stringHeight, tailAt } from './layouts';
 import { firesOf } from './rareModel';
 import { CATEGORY, leftOf, redNoteOf, redOf, warning, type Category } from './red';
 import { INK, hourColor } from './theme';
@@ -210,32 +209,53 @@ function ofStation(a: Archive, id: number, key: string): Story {
   };
 }
 
-/** A glass: its beams are who lives there, the commonest first. */
-function ofGlass(a: Archive, station: number, key: string): Story {
-  const m = cellar(a).find(x => x.station === station);
+/** A bunch: its beams are who was recorded there, the commonest first. */
+function ofBunch(a: Archive, station: number, key: string): Story {
+  const m = harvest(a).find(x => x.station === station);
   const s = a.stations[station];
-  const layers = [...(m?.layers ?? [])].sort((x, y) => y.count - x.count);
-  if (!m || !layers.length)
-    return {
-      key,
-      name: `Станция ${s.id}`,
-      also: `${s.alt} м над морем${fate(s)}`,
-      tell: 'Бокал сухой: отсюда не пришло ни одной записи.',
-      beams: [],
-      station,
-    };
-  const [first, second] = layers;
-  return {
+  const place = {
     key,
     name: `Станция ${s.id}`,
     also: `${s.alt} м над морем${fate(s)}`,
-    tell: `${kinds(m.kinds)}, индекс Шеннона ${m.index.toFixed(2).replace('.', ',')}. Он растёт, когда видов много и ни один не заглушает остальных. Чаще всех ${lower(first.species.ru)} (${nf.format(first.count)})${second ? ` и ${lower(second.species.ru)} (${nf.format(second.count)})` : ''}.`,
-    beams: layers.map(l => ({
-      size: l.count / first.count,
-      tone: l.seen ? tones.ember : tones.lamp,
-      says: `${l.species.ru}: ${l.count}`,
-    })),
     station,
+  };
+  if (!m?.berries.length)
+    return { ...place, tell: 'Голая лоза: отсюда не пришло ни одной записи.', beams: [] };
+  const [first, second] = m.berries;
+  const silent = m.berries.every(b => !b.heard);
+  return {
+    ...place,
+    tell: `${kinds(m.kinds)}, индекс Шеннона ${m.index.toFixed(2).replace('.', ',')}. ${
+      silent
+        ? 'Голосов отсюда нет ни одного, только снимки: записано здесь мало, а сколько живёт на самом деле, по ним не сказать.'
+        : 'Он растёт, когда видов много и ни один не заглушает остальных.'
+    } Чаще всех ${lower(first.species.ru)} (${nf.format(first.count)})${second ? ` и ${lower(second.species.ru)} (${nf.format(second.count)})` : ''}.`,
+    beams: m.berries.map(b => ({
+      size: b.count / first.count,
+      tone: isRed(b) ? tones.ember : tones.lamp,
+      says: `${b.species.ru}: ${b.count}`,
+    })),
+  };
+}
+
+/** A berry: one species, as one station knew it. */
+function ofBerry(a: Archive, station: number, species: number, key: string): Story | null {
+  const m = harvest(a).find(x => x.station === station);
+  const b = m?.berries.find(x => x.species.id === species);
+  if (!b) return null;
+  const { id } = a.stations[station];
+  const here = tally(a, i => a.sp[i] === species && a.st[i] === station);
+  const { count } = b.species;
+  return {
+    ...ofSpecies(a, species, key),
+    tell: `${both(b.heard, b.seen)} на ${id}${
+      count > b.count
+        ? ` из ${outOf(count, 'записи', 'записей')} вида.`
+        : b.count > 1
+          ? ': больше вид нигде не записан.'
+          : ': единственная запись вида.'
+    }`,
+    beams: dayOf(here.heard, here.seen),
   };
 }
 
@@ -489,33 +509,35 @@ export function storyOf(a: Archive, key: string): Story | null {
   return story && { ...story, tell: story.tell.replace(/(\d) (?=[а-я])/g, '$1\u00a0') };
 }
 function read(a: Archive, key: string): Story | null {
-  const [what, id] = key.split(':');
+  const [what, id, kind] = key.split(':');
   const n = Number(id);
   if (id === undefined) return TOLD[what]?.(a, key) ?? null;
   if (what === 'species' && a.species[n]) return ofSpecies(a, n, key);
   if (what === 'record' && n < a.count) return ofRecord(a, n, key);
   if (what === 'station' && a.stations[n]) return ofStation(a, n, key);
   if (what === 'fires') return ofFires(a, n, key);
-  if (what === 'glass' && a.stations[n]) return ofGlass(a, n, key);
+  if (what === 'bunch' && a.stations[n]) return ofBunch(a, n, key);
+  if (what === 'berry') return ofBerry(a, n, Number(kind), key);
   if (what === 'moon' && n < a.meta.days) return ofMoon(a, n, key);
   return null;
 }
 
 /** Where a story stands that no name in the scene is pinned to; a record flies about. */
 export function standOf(a: Archive, act: ActKey, key: string): P3 | null {
-  const [what, id] = key.split(':');
+  const [what, id, kind] = key.split(':');
   const n = Number(id);
   if (what === 'species' && act === 'choir') {
-    const seat = choirSeats(a).seats.get(n);
+    const seat = choirSeats(a).get(n);
     return seat ? [seat.x, singerHeight(a.species[n]) + 1.1, seat.z] : null;
   }
   if (what === 'species' && act === 'tail') {
     const [x, z, foot] = tailAt(a, n);
     return [x, foot + stringHeight(a.species[n]) + 1, z];
   }
-  if (what === 'glass') {
-    const m = cellar(a).find(x => x.station === n);
-    return m ? [m.x, GLASS.height + 1.2, m.z] : null;
+  if (what === 'bunch' || what === 'berry') {
+    const m = harvest(a).find(x => x.station === n);
+    if (!m || what === 'bunch') return m ? [m.x, m.tip - 0.6, m.z] : null;
+    return m.berries.find(b => b.species.id === Number(kind))?.at ?? null;
   }
   return null;
 }

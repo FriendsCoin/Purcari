@@ -6,7 +6,7 @@ import { widen, type Landscape, type Payload } from '../data';
 import {
   dayAt,
   dialAt,
-  glassAt,
+  berryAt,
   onRing,
   petalOn,
   singerAt,
@@ -17,7 +17,7 @@ import {
 import {
   CHOIR_STEP,
   DIAL,
-  cellar,
+  harvest,
   FIGURE,
   PETAL,
   SEASON,
@@ -47,7 +47,6 @@ import {
   tipBack,
   turnAbout,
 } from '../layouts';
-import { FIELD, glassField, innerRadius } from '../glassModel';
 import { reliefOf } from '../relief';
 import { ribbonOf } from '../gl/singers';
 import { RECORDINGS, recordingOf } from '../voices';
@@ -141,7 +140,7 @@ describe('touch', () => {
       expect(Math.min(...shape)).toBeGreaterThan(0.55);
     }
     expect(new Set(shapes.map(s => s.map(v => v.toFixed(2)).join())).size).toBe(SECTIONS.length);
-    for (const { species } of choirSeats(archive).seats.values()) {
+    for (const { species } of choirSeats(archive).values()) {
       const tall = singerHeight(species);
       expect(girthAt(species, tall * 0.5)).toBeGreaterThan(0.2);
       expect(girthAt(species, tall + 0.01)).toBe(0);
@@ -189,31 +188,28 @@ describe('touch', () => {
     }
   });
 
-  it('knows which way the wall of a glass faces, without facets', () => {
-    const field = glassField();
-    const at = (r: number, y: number) => {
-      const i = Math.floor((r / FIELD.r) * FIELD.w);
-      const j = Math.floor(((y - FIELD.y0) / (FIELD.y1 - FIELD.y0)) * FIELD.h);
-      return field.subarray((j * FIELD.w + i) * 4, (j * FIELD.w + i) * 4 + 4);
-    };
-    let last = 0;
-    for (let y = 13; y < 24; y += 0.04) {
-      const inside = at(innerRadius(y) - 0.02, y);
-      // The inner wall looks at the axis.
-      expect(inside[2]).toBeLessThan(-0.5);
-      expect(Math.hypot(inside[2], inside[3])).toBeCloseTo(1, 1);
-      if (last) expect(Math.abs(inside[3] - last)).toBeLessThan(0.04);
-      last = inside[3];
-    }
-  });
-
-  it('finds the glass in front and no glass between them', () => {
-    const places = cellar(archive);
+  it('finds the berry in front, a bare stalk, and nothing between the bunches', () => {
+    const row = harvest(archive);
     const eye = new Vector3(0, 15, 92);
-    places.forEach(({ x, z }, i) => {
-      expect(glassAt(ray(eye, new Vector3(x, 16, z)), places)).toBe(i);
+    const on = (x: number, y: number, z: number) => berryAt(ray(eye, new Vector3(x, y, z)), row);
+    row.forEach((m, bunch) => {
+      if (!m.berries.length) {
+        expect(on(m.x, m.tip + 2, m.z)).toEqual({ bunch, berry: -1 });
+        return;
+      }
+      // The one nearest to the eye is hidden by no other.
+      const near = (b: { at: [number, number, number]; r: number }) =>
+        new Vector3(...b.at).distanceTo(eye) - b.r;
+      const first = m.berries.reduce((a, b) => (near(b) < near(a) ? b : a));
+      expect(on(...first.at)).toEqual({ bunch, berry: m.berries.indexOf(first) });
     });
-    expect(glassAt(ray(eye, new Vector3(0, 60, 0)), places)).toBe(-1);
+    const [a, b] = row;
+    expect(on((a.x + b.x) / 2, 18, (a.z + b.z) / 2)).toBeNull();
+    expect(on(0, 60, 0)).toBeNull();
+    // A finger beside a berry still means it.
+    const [lone] = row[2].berries.slice().sort((p, q) => p.at[1] - q.at[1]);
+    const beside = new Vector3(...lone.at).add(new Vector3(0, -lone.r - 0.2, 0));
+    expect(on(beside.x, beside.y, beside.z)?.bunch).toBe(2);
   });
 
   it('names the day of the turn that is pointed at', () => {
@@ -254,7 +250,7 @@ describe('touch', () => {
 });
 
 describe('choir', () => {
-  const { seats } = choirSeats(archive);
+  const seats = choirSeats(archive);
   const stands = [...seats.values()].map(
     ({ species, x, z }): Stand => ({ species: species.id, x, z, height: singerHeight(species) })
   );

@@ -1,7 +1,7 @@
 /**
  * Everything a visitor does to the canvas: drag to swing the camera, rest on a
  * grain to hear its name, click to read its record, brush the pond, turn the day
- * by its ring, knock on a glass, strum the harp, run a finger over the summer, light
+ * by its ring, touch a berry, strum the harp, run a finger over the summer, light
  * a lantern, call the day to a petal, put up a flock.
  */
 
@@ -12,13 +12,14 @@ import type { Act } from '../acts';
 import { animalUnder } from '../rareModel';
 import type { Archive } from '../data';
 import {
-  cellar,
+  harvest,
   choirSeats,
   flocks,
   singerHeight,
   stringHeight,
   tailAt,
   type Layout,
+  type Berry,
 } from '../layouts';
 import { redOf } from '../red';
 import { flick, tick } from '../ui/gesture';
@@ -33,7 +34,7 @@ import {
   needleAt,
   dialAt,
   flockAt,
-  glassAt,
+  berryAt,
   groundUnder,
   onRing,
   petalOn,
@@ -41,6 +42,7 @@ import {
   stringAt,
   type Ray,
   type Stand,
+  type Picked,
 } from './touch';
 import { whereabouts } from './whereabouts';
 import { EARSHOT, planOf, zoneAt } from '../zones';
@@ -49,9 +51,11 @@ import { EARSHOT, planOf, zoneAt } from '../zones';
 const PLACED = new Set<string>(['map', 'red']);
 
 export interface Hover {
+  /** The record, or -1 for a berry. */
   index: number;
   x: number;
   y: number;
+  berry?: Berry & { station: number };
 }
 
 interface Props {
@@ -71,7 +75,7 @@ interface Props {
   onTouch: () => void;
   /** The day is being turned to this minute, or null when the hand lets go. */
   onTurn: (minute: number | null) => void;
-  onKnock: (glass: number) => void;
+  onBerry: (picked: Picked) => void;
   /** A stroke up (1) or down (-1) the screen. */
   onFlick: (way: -1 | 1) => void;
   /** A page of the Red Book is to be turned: on (1) or back (-1). */
@@ -102,10 +106,10 @@ export function Hands(props: Props) {
   const last = useRef({ hover: -1, scan: 0, ripple: 0, rx: 0, rz: 0, pinned: false });
   const water = useRef(new Vector3()).current;
   const v = useRef(new Vector3()).current;
-  const places = useMemo(() => cellar(archive), [archive]);
+  const bunches = useMemo(() => harvest(archive), [archive]);
   const stands = useMemo(
     () =>
-      [...choirSeats(archive).seats.values()].map(
+      [...choirSeats(archive).values()].map(
         ({ species, x, z }): Stand => ({ species: species.id, x, z, height: singerHeight(species) })
       ),
     [archive]
@@ -409,11 +413,13 @@ export function Hands(props: Props) {
           if (e && animalUnder(see.current(p.x, p.y), e.sci)) opens = `species:${e.species.id}`;
         }
         if (now.act.key === 'index') {
-          const glass = glassAt(see.current(p.x, p.y), places);
-          if (glass >= 0) {
-            now.onKnock(glass);
+          const picked = berryAt(see.current(p.x, p.y), bunches);
+          if (picked) {
+            now.onBerry(picked);
             tick(12);
-            opens = `glass:${places[glass].station}`;
+            const { station, berries } = bunches[picked.bunch];
+            const berry = berries[picked.berry];
+            opens = berry ? `berry:${station}:${berry.species.id}` : `bunch:${station}`;
           }
         }
         if (now.act.key === 'choir') {
@@ -495,7 +501,7 @@ export function Hands(props: Props) {
     controls,
     progress,
     archive,
-    places,
+    bunches,
     stands,
     strings,
     over,
@@ -582,7 +588,7 @@ export function Hands(props: Props) {
     const hit = free && petal < 0 ? find.current(p.x, p.y, act.key === 'season' ? 7 : 16) : -1;
     // A lantern is one record, and its day is all that were let go with it.
     const lamp = act.key === 'stations' ? hit : -1;
-    // Under the grains: a turn of the thread, a glass, the ring of the day.
+    // Under the grains: a turn of the thread, a berry, the ring of the day.
     const flock =
       free && act.key === 'land'
         ? hit >= 0
@@ -591,8 +597,9 @@ export function Hands(props: Props) {
         : -1;
     let under = pin || petal >= 0 || flock >= 0 ? 'pointer' : '';
     let day = -1;
-    const glass = free && act.key === 'index' ? glassAt(sight(p.x, p.y), places) : -1;
-    if (glass >= 0) under = 'pointer';
+    const picked = free && act.key === 'index' ? berryAt(sight(p.x, p.y), bunches) : null;
+    const berry = picked ? bunches[picked.bunch].berries[picked.berry] : undefined;
+    if (picked) under = 'pointer';
     if (free && hit < 0 && petal < 0) {
       const line = sight(p.x, p.y);
       if (act.key === 'season') day = dayAt(line, archive);
@@ -622,12 +629,22 @@ export function Hands(props: Props) {
     controls.current.lamp = lamp;
     controls.current.petal = petal;
     controls.current.flock = flock;
-    controls.current.glass = glass;
+    controls.current.bunch = picked?.bunch ?? -1;
+    controls.current.berry = berry?.species.id ?? -1;
     if (!handle.current.held && gl.domElement.style.cursor !== 'grabbing')
       gl.domElement.style.cursor = hit < 0 || under === 'grab' ? under : 'pointer';
-    if (hit === l.hover) return;
-    l.hover = hit;
-    latest.current.onHover(hit < 0 || !p ? null : { index: hit, x: p.x, y: p.y });
+    // A berry speaks for itself, and for the sparks on it.
+    const named = picked ? -2 - picked.bunch * 1000 - picked.berry : hit;
+    if (named === l.hover) return;
+    l.hover = named;
+    const { x, y } = p ?? { x: 0, y: 0 };
+    latest.current.onHover(
+      berry && picked
+        ? { index: -1, x, y, berry: { ...berry, station: bunches[picked.bunch].station } }
+        : hit < 0 || !p || picked
+          ? null
+          : { index: hit, x, y }
+    );
   });
 
   return null;

@@ -201,7 +201,7 @@ export interface World {
   air: number;
   /** And so does the shot, where it is taken from very far: 1, or less. */
   clear: number;
-  /** The camera goes under in a glass: height of the wine in the frame, and how opaque. */
+  /** The camera goes into a berry: height of its juice in the frame, and how opaque. */
   wine: { line: number; full: number };
   sky: Sky;
   /** Unit vector toward the sun, or toward the moon once the sun is well down. */
@@ -222,7 +222,7 @@ export interface World {
   time: number;
 }
 
-/** The wine is below the frame. */
+/** The juice is below the frame. */
 export const DRY = -0.2;
 
 export const makeWorld = (hour: number, stage: Stage): World => {
@@ -262,7 +262,7 @@ const MOON = new Vector3(-0.45, 0.62, 0.55).normalize();
 export const LAKE_MOON = new Vector3(-0.19, 0.11, -0.975).normalize();
 /** The same moon as it is seen, which may have gone down; its light keeps the old direction. */
 export const SEEN_MOON = LAKE_MOON.clone();
-/** By daybreak it has gone on westward, rad; in «Мера» it then looks out between two glasses. */
+/** By daybreak it has gone on westward, rad; in «Мера» it then looks out between two bunches. */
 const MOON_WEST = 0.094;
 const BEARING = Math.atan2(LAKE_MOON.x, -LAKE_MOON.z);
 const OPPOSITE = new Vector3();

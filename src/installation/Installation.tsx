@@ -25,7 +25,7 @@ import { Soundscape } from './audio';
 import { clock, formatDate, nf, plural, type Archive, type Species } from './data';
 import {
   SECTIONS,
-  cellar,
+  harvest,
   choirSeats,
   flocks,
   heardOf,
@@ -36,11 +36,11 @@ import {
   stringHeight,
   stringPeg,
   tailAt,
-  wineY,
+  wayIn,
   type Layout,
+  type Berry,
 } from './layouts';
 import { PHRASE, SWELL_STEPS, swellOf } from './voices';
-import { GLASS, levelOf } from './glassModel';
 import { bodiesFor, labelsFor } from './labels';
 import { heldFigures, heldLine, traceOf, type Trace } from './held';
 import { LAKE_PHASE, moonStory, phaseAt, towards, type MoonStory } from './moon';
@@ -55,6 +55,7 @@ import { Estate } from './gl/Estate';
 import { CHANTS } from './gl/harp';
 import { drop, makeRipples } from './gl/ripples';
 import { Hands, type Hover } from './gl/Hands';
+import type { Picked } from './gl/touch';
 import { Lake } from './gl/Lake';
 import { Labels, type Insets, type LabelNodes, type Plate } from './gl/Labels';
 import { Lights } from './gl/Lights';
@@ -410,6 +411,15 @@ function Words({
   );
 }
 
+/** What a berry is made of, in words. */
+const tally = ({ heard, seen }: Pick<Berry, 'heard' | 'seen'>) =>
+  [
+    heard && plural(heard, 'голос', 'голоса', 'голосов'),
+    seen && plural(seen, 'снимок', 'снимка', 'снимков'),
+  ]
+    .filter(Boolean)
+    .join(' и ');
+
 /**
  * Name of whoever is under the hand. In a flock that is somebody else every moment, which
  * is nothing the rest of the page has to hear about.
@@ -425,13 +435,15 @@ function Tip({
 }) {
   const [hover, setHover] = useState<Hover | null>(null);
   show.current = setHover;
-  if (!hover || except === hover.index) return null;
+  if (!hover || (except === hover.index && !hover.berry)) return null;
+  const { berry } = hover;
   return (
     <div className="tip" style={{ transform: `translate(${hover.x + 16}px, ${hover.y + 14}px)` }}>
-      {archive.species[archive.sp[hover.index]].ru}
+      {(berry?.species ?? archive.species[archive.sp[hover.index]]).ru}
       <small>
-        {archive.src[hover.index] === 1 ? 'увидено' : 'услышано'}{' '}
-        {formatDate(archive, archive.day[hover.index])}, {clock(archive.minute[hover.index])}
+        {berry
+          ? `${archive.stations[berry.station].id}, ${tally(berry)}`
+          : `${archive.src[hover.index] === 1 ? 'увидено' : 'услышано'} ${formatDate(archive, archive.day[hover.index])}, ${clock(archive.minute[hover.index])}`}
       </small>
     </div>
   );
@@ -562,10 +574,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     route: 'orbit',
     next: { route: 'orbit', seconds: 5 },
   });
-  const bowl = useMemo(() => {
-    const [nearest] = cellar(archive);
-    return new Vector3(nearest.x, wineY(nearest, 1), nearest.z);
-  }, [archive]);
+  const bowl = useMemo(() => new Vector3(...wayIn(archive).at), [archive]);
   const progress = useRef(0);
   const gain = useRef(1);
   const hourOverride = useRef<number | null>(null);
@@ -609,10 +618,11 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     baton: new Vector4(),
     gaze: new Vector2(),
     spin: 0,
-    wine: archive.stations.map(() => new Vector4()),
-    poured: 0,
+    hang: archive.stations.map(() => new Vector4()),
+    ripe: 0,
     raised: archive.stations.map(() => 0),
-    glass: -1,
+    bunch: -1,
+    berry: -1,
     knock: -1,
     swing: 0,
     dayPoint: -1,
@@ -709,7 +719,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   }, [sound, archive]);
   useEffect(() => () => void (scape.current?.ctx as AudioContext | undefined)?.close(), []);
 
-  const seats = useMemo(() => choirSeats(archive).seats, [archive]);
+  const seats = useMemo(() => choirSeats(archive), [archive]);
   const singer = useRef<HTMLDivElement>(null);
   const plate = useMemo(
     (): Plate => ({
@@ -1014,19 +1024,17 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     [chant, world]
   );
 
-  const knock = useCallback(
-    (glass: number) => {
-      const { x, z, index: rich, layers } = cellar(archive)[glass];
-      controls.current.knock = glass;
-      drop(ripples.current, x, z, world.time, 1.4);
-      const fill = (levelOf(rich) - GLASS.bottom) / (GLASS.height - GLASS.bottom);
-      const pan = Math.max(-1, x / 60);
-      scape.current?.ring(fill, pan);
-      // And then whoever is commonest in it.
-      const [first] = layers.filter(l => !l.seen);
-      if (first) scape.current?.sing(first.species, pan, 0.8, scape.current.ctx.currentTime + 0.9);
+  /** A berry touched: the bunch swings, and the bird the berry stands for is heard. */
+  const touchBerry = useCallback(
+    ({ bunch, berry }: Picked) => {
+      const { x, berries } = harvest(archive)[bunch];
+      controls.current.knock = bunch;
+      const own = berries[berry];
+      scape.current?.pluck(own ? Math.min(1, own.count / 160) ** 0.3 : 0, Math.max(-1, x / 60));
+      // An animal only ever photographed has no voice to give.
+      if (own?.heard) chant(own.species.id, 0.85);
     },
-    [archive, world]
+    [archive, chant]
   );
 
   /** A lantern is heard first, and after it a few of those let go with it, as they came. */
@@ -1239,7 +1247,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     (delta: number, now: Act) => {
       const { key } = now;
       const ctl = controls.current;
-      // The wine finds its level when the phone is tipped.
+      // The bunches hang straight down however the phone is tipped.
       ctl.swing += tilt.follow(delta) * 0.9;
       // On the way there the clock belongs to the flight: two hands on it at once would
       // send the sun round for another day.
@@ -1463,13 +1471,17 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         const { id, total } = archive.stations[ctl.flock];
         readout = `${id} · ${plural(total, 'запись', 'записи', 'записей')}`;
       }
-      if (key === 'index' && ctl.glass >= 0) {
-        const { station, kinds, layers } = cellar(archive)[ctl.glass];
-        const { id, alt } = archive.stations[station];
-        const most = [...layers].sort((a, b) => b.count - a.count)[0];
-        readout = most
-          ? `${id}, ${alt} м над морем: ${plural(kinds, 'вид', 'вида', 'видов')}, чаще всего ${most.species.ru.toLowerCase()}`
-          : `${id}, ${alt} м над морем: ни одной записи`;
+      if (key === 'index' && ctl.bunch >= 0) {
+        const row = harvest(archive);
+        const { id, alt } = archive.stations[row[ctl.bunch].station];
+        // The berry names itself by the hand; here is where else it has ripened.
+        const own = row.filter(m => m.berries.some(b => b.species.id === ctl.berry)).length;
+        readout =
+          ctl.berry < 0
+            ? `${id}, ${alt} м над морем: ни одной записи`
+            : own === 1
+              ? `Только в этой грозди из ${row.length}`
+              : `В ${own} гроздьях из ${row.length}`;
       }
       // Now and then something puts up a flock without anyone's help.
       if (key === 'land' && arrived) {
@@ -1756,7 +1768,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           onTurn={minute => {
             turned.current = minute;
           }}
-          onKnock={knock}
+          onBerry={touchBerry}
           onFlick={turnPage}
           onNeedle={at => {
             touch();

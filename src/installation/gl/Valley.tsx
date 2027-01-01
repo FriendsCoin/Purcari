@@ -43,6 +43,7 @@ import { COVER, buildClouds, coverUniforms } from './clouds';
 import { AERIAL, HAZE, MIST, beyond, dusk, hazeUniforms, hazed, lanes, pool } from './haze';
 import { Grove, KIND, lightGrove } from './grove';
 import { REACH, loadHorizon, type Horizon } from './horizon';
+import { inRiver, riverOf } from './river';
 import { valleyLeft } from './routes';
 
 /** The château stands several times life size here, the way a landmark does on a map. */
@@ -118,6 +119,9 @@ function rows(poly: P2[], spacing: number): Array<[number, number, number, numbe
   return out;
 }
 
+/** How wide a slope the water has to rise and fall on: metres either way, and in how many steps. */
+const BANK = { river: 20, pond: 9, steps: 12 };
+
 function paintGround(p: Projection, land: Landscape, done: (x: CanvasRenderingContext2D) => void) {
   const W = 1520;
   const H = 2080;
@@ -181,15 +185,29 @@ function paintGround(p: Projection, land: Landscape, done: (x: CanvasRenderingCo
     m.strokeStyle = '#fff';
     m.lineCap = 'round';
     m.lineJoin = 'round';
-    for (const body of land.water) {
-      trace(m, ring(p, body));
-      m.fill();
-    }
-    for (const river of land.rivers) {
-      if (river.kind !== 'river') continue;
-      trace(m, ring(p, river));
-      m.lineWidth = (p.metresToUnits(RIVER) / width) * W;
-      m.stroke();
+    // Not a line but a slope: it goes from dry to wet over the width of a bank, and where
+    // exactly the water stands on it is for the shader to say.
+    const metre = (p.metresToUnits(1) / width) * W;
+    for (let k = 1; k <= BANK.steps; k += 1) {
+      const dry = 1 - k / BANK.steps;
+      m.strokeStyle = m.fillStyle = `rgb(${Array(3).fill(Math.round(255 * (1 - dry)))})`;
+      for (const body of land.water) {
+        trace(m, [...ring(p, body), ring(p, body)[0]]);
+        m.lineWidth = BANK.pond * 2 * dry * metre;
+        m.stroke();
+        if (!dry) m.fill();
+      }
+      for (const run of riverOf(p, land))
+        run.slice(1).forEach((to, i) => {
+          const from = run[i];
+          trace(m, [
+            [from.x, from.z],
+            [to.x, to.z],
+          ]);
+          m.lineWidth =
+            ((from.half + to.half) / width) * W + BANK.river * 2 * (2 * dry - 1) * metre;
+          m.stroke();
+        });
     }
   }
   const water = new CanvasTexture(mask);
@@ -326,9 +344,19 @@ function terrainMaterial(
         // A lamp close by burns dry grass out sooner than the sun does.
         paint *= mix(vec3(0.74, 0.88, 0.74), vec3(1.0), uBound);
         diffuseColor.rgb = paint * max(1.0 + tone * 0.85, 0.25);
-        float wet = smoothstep(0.35, 0.65, texture2D(uWater, vMapUv).r);
+        // Bays and spits by the same noise as the ground, down to the last tussock in the water.
+        float shore = texture2D(uWater, vMapUv).r;
+        if (shore > 0.0 && shore < 1.0)
+          shore += (k0.z - 0.5) * 0.34 + (k1.z - 0.5) * 0.3 + (k2.z - 0.5) * 0.13 * near + (k3.z - 0.5) * 0.06 * close;
+        float soft = max(fwidth(shore), 0.03);
+        float wet = smoothstep(0.5 - soft, 0.5 + soft, shore);
+        // Mud where it has just been, and the green of reeds above that.
+        float mud = smoothstep(0.24, 0.46, shore) * (1.0 - wet);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.37, 0.34), mud);
         #ifndef OUTER
-          if (give > 0.0) wet = mix(wet, smoothstep(0.35, 0.65, texture2D(uFarWater, out2).r), give);
+          // The coarse water is a blot: it is let in only where the two grounds meet.
+          float far = smoothstep(0.94, 0.995, rim) * step(0.001, uFar);
+          if (far > 0.0) wet = mix(wet, smoothstep(0.35, 0.65, texture2D(uFarWater, out2).r), far);
         #endif
         wetness = wet;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.02, 0.022), wet);`
@@ -572,11 +600,23 @@ function leafTint(c: Color, rnd: () => number, dry = 0.2) {
   return c.setRGB(v * (0.86 + w * 0.8), v * (1.04 + w * 0.15), v * (0.84 - w * 0.4));
 }
 
+/** Whether something planted at a place would stand in the river or in a backwater of it. */
+function afloat(p: Projection, land: Landscape) {
+  const river = inRiver(riverOf(p, land));
+  const pools = land.water.map(w => {
+    const poly = ring(p, w);
+    return { poly, b: bounds(poly) };
+  });
+  return (x: number, z: number) =>
+    river(x, z) ||
+    pools.some(({ poly, b }) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && inside(poly, x, z));
+}
+
 /** Woods, windbreaks, village gardens and vine rows, from the map. */
 function buildPlanting(p: Projection, land: Landscape, grove: Grove) {
   const rnd = mulberry32(361);
   const c = new Color();
-  const wet = inRiver(p, land);
+  const wet = afloat(p, land);
   const stand = (
     x: number,
     z: number,
@@ -654,13 +694,25 @@ function buildPlanting(p: Projection, land: Landscape, grove: Grove) {
       }
     }
   }
-  for (const river of land.rivers) {
-    for (const [x, z] of ring(p, river)) {
-      const a = rnd() * 6.283;
-      if (rnd() < 0.5)
-        stand(x + Math.cos(a) * 1.15, z + Math.sin(a) * 1.15, KIND.willow, 0.4 + rnd() * 0.25, 0.1);
-    }
-  }
+  // Willows along both banks, in clumps, with gaps to come down to the water by.
+  for (const run of riverOf(p, land))
+    run.forEach(({ x, z, half, nx, nz }, i) => {
+      for (const side of [-1, 1]) {
+        const thick = 0.5 + 0.5 * Math.sin(i * 0.31 + side * 2) * Math.sin(i * 0.113 + side);
+        for (let k = 0; k < 3; k += 1) {
+          if (rnd() > thick * 0.8) continue;
+          const out = half * (1.16 + rnd() * rnd() * 0.9);
+          const along = (rnd() - 0.5) * half;
+          stand(
+            x + nx * side * out - nz * along,
+            z + nz * side * out + nx * along,
+            KIND.willow,
+            0.24 + rnd() * 0.3,
+            0.1
+          );
+        }
+      }
+    });
   for (const parcel of land.vineyards) {
     const { angle } = longAxis(ring(p, parcel));
     const dir: [number, number] = [Math.cos(angle), Math.sin(angle)];
@@ -683,30 +735,6 @@ function buildPlanting(p: Projection, land: Landscape, grove: Grove) {
   }
 }
 
-/** Width of the Dniester here, metres. */
-const RIVER = 88;
-/** Whether something planted at a place would stand in the river. */
-function inRiver(p: Projection, land: Landscape) {
-  const reach = p.metresToUnits(RIVER) * 0.53;
-  const runs = land.rivers
-    .filter(r => r.kind === 'river')
-    .flatMap(r => {
-      const line = ring(p, r);
-      return line.slice(1).map((to, i) => [line[i], to] as const);
-    });
-  return (x: number, z: number) =>
-    runs.some(([[ax, az], [bx, bz]]) => {
-      if (x < Math.min(ax, bx) - reach || x > Math.max(ax, bx) + reach) return false;
-      if (z < Math.min(az, bz) - reach || z > Math.max(az, bz) + reach) return false;
-      const [dx, dz] = [bx - ax, bz - az];
-      const t = Math.min(
-        1,
-        Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))
-      );
-      return Math.hypot(x - ax - dx * t, z - az - dz * t) < reach;
-    });
-}
-
 /** Vine rows are drawn twice life spacing, or they are a haze from up here. */
 const ROW = 17;
 
@@ -726,7 +754,7 @@ function buildMeadow(
   const { width, depth } = p.extent;
   const bare = [...land.water, ...land.vineyards, ...land.farmland].map(r => ring(p, r));
   const pools = bare.map(poly => ({ poly, b: bounds(poly) }));
-  const wet = inRiver(p, land);
+  const wet = inRiver(riverOf(p, land));
   const rnd = mulberry32(2016);
   const c = new Color();
   for (let i = 0; i < count; i += 1) {

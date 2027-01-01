@@ -96,7 +96,7 @@ export function buildSingers(
 ) {
   const group = new Group();
   // Farthest first: glass in front has to be laid over the glass behind it.
-  const seats = [...choirSeats(archive).seats.values()]
+  const seats = [...choirSeats(archive).values()]
     .filter(s => heardOf(s.species) > 0)
     .sort((a, b) => a.z - b.z);
 

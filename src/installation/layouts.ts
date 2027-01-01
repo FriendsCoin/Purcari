@@ -14,7 +14,7 @@ import { lookOf, spread } from './plumage';
 import { redOf } from './red';
 import { aloft } from './aloft';
 import { reliefOf } from './relief';
-import { GLASS, innerRadius, levelOf } from './glassModel';
+import { armAt, berryOf, pack } from './bunches';
 import type { Guide } from './flock';
 import { ISLETS, herdOf } from './herd';
 import { INK, grainColor } from './theme';
@@ -594,7 +594,13 @@ export interface Seat {
 /** The singers stand a little way out; the listeners keep the near water. */
 export const CHOIR_Z = -9;
 
-export function choirSeats(archive: Archive): { seats: Map<number, Seat>; arcs: number[] } {
+/**
+ * The bow they stand in, open to the shore: where it begins, how far round it goes in half
+ * turns, how near its first row comes, and how much wider than deep it is.
+ */
+const ARC = { from: 0.865, over: 0.755, near: 16, wide: 1.15 };
+
+export function choirSeats(archive: Archive): Map<number, Seat> {
   // Tall singers at the back, as in any choir.
   const members = SECTIONS.map(sec =>
     archive.species
@@ -605,17 +611,15 @@ export function choirSeats(archive: Archive): { seats: Map<number, Seat>; arcs: 
   const weight = members.map(m => Math.sqrt(m.length) + 0.9);
   const total = weight.reduce((a, b) => a + b, 0);
   const seats = new Map<number, Seat>();
-  const arcs: number[] = [];
-  let from = Math.PI * 1.04;
+  let from = Math.PI * ARC.from;
   members.forEach((group, section) => {
-    const span = (weight[section] / total) * Math.PI * 1.08;
-    arcs.push(from - span / 2);
+    const span = (weight[section] / total) * Math.PI * ARC.over;
     let row = 0;
     let placed = 0;
     while (placed < group.length) {
-      const r = 14 + row * 3.9;
+      const r = ARC.near + row * 3.9;
       const usable = span * 0.86;
-      const fit = Math.max(1, Math.floor((usable * r) / 3.4));
+      const fit = Math.max(1, Math.floor((usable * r * ARC.wide) / 3.4));
       const here = Math.min(fit, group.length - placed);
       for (let k = 0; k < here; k += 1) {
         const a = from - span / 2 + (here > 1 ? (k / (here - 1) - 0.5) * usable : 0);
@@ -623,7 +627,7 @@ export function choirSeats(archive: Archive): { seats: Map<number, Seat>; arcs: 
         seats.set(species.id, {
           species,
           section,
-          x: Math.cos(a) * r,
+          x: Math.cos(a) * r * ARC.wide,
           y: 0,
           z: CHOIR_Z - Math.sin(a) * r,
         });
@@ -634,7 +638,31 @@ export function choirSeats(archive: Archive): { seats: Map<number, Seat>; arcs: 
     from -= span;
   });
   stepApart([...seats.values()]);
-  return { seats, arcs };
+  return seats;
+}
+
+/** Half the angle a section's name takes up, and how far before the nearest glass it lies. */
+const NAME = { half: 0.08, before: 3.4 };
+/**
+ * Where the name of each section lies for an eye at `from`: on clear water, in line with
+ * its own singers, nearer than any glass in that direction.
+ */
+export function choirNames(archive: Archive, [ex, , ez]: [number, number, number]) {
+  const all = [...choirSeats(archive).values()].map(s => ({
+    section: s.section,
+    turn: Math.atan2(s.x - ex, ez - s.z),
+    far: Math.hypot(s.x - ex, s.z - ez),
+    // The tall ones are what a section is known by.
+    weight: singerHeight(s.species),
+  }));
+  return SECTIONS.map((_, i): [number, number, number] => {
+    const own = all.filter(s => s.section === i);
+    const turn =
+      own.reduce((n, s) => n + s.turn * s.weight, 0) / (own.reduce((n, s) => n + s.weight, 0) || 1);
+    const line = all.filter(s => Math.abs(s.turn - turn) < NAME.half);
+    const far = Math.min(...(line.length ? line : own).map(s => s.far)) - NAME.before;
+    return [ex + Math.sin(turn) * far, 0, ez - Math.cos(turn) * far];
+  });
 }
 
 /** Room left between two singers' glass, for the voices that fly there. */
@@ -725,7 +753,7 @@ export function layoutChoir(ctx: LayoutContext): Layout {
   const { archive } = ctx;
   const out = start(ctx, 0.5);
   const rnd = mulberry32(7717);
-  const { seats } = choirSeats(archive);
+  const seats = choirSeats(archive);
   const all = [...seats.values()];
   const around = new Map(
     all.map(s => [s, all.filter(o => o !== s && Math.hypot(o.x - s.x, o.z - s.z) < 5.5)])
@@ -913,80 +941,104 @@ export const SITE_RU: Record<string, string> = {
   'Peri-urban area': 'Пригород',
 };
 
-/** One species as one of the two networks knew it. */
-export interface Layer {
+/** A species at one station: a berry, as big as it was often recorded there. */
+export interface Berry {
   species: Species;
-  /** Photographed, or else heard. */
-  seen: boolean;
+  /** By the camera, and by the microphone. */
+  seen: number;
+  heard: number;
   count: number;
-  /** Shares of the wine's depth. */
-  from: number;
-  to: number;
+  /** Its middle when the bunch hangs still, and its radius. */
+  at: [number, number, number];
+  r: number;
 }
+/** The camera knew it better than the microphone did: it is a red berry, and else a golden. */
+export const isRed = (b: Berry) => b.seen > b.heard;
 
-/** A glass for a place where something watched or listened. */
-export interface Measure {
+/** The bunch of a place where something watched or listened. */
+export interface Bunch {
   station: number;
+  /** What it hangs by. */
   x: number;
+  y: number;
   z: number;
   /** Shannon's index of everything recorded there. */
   index: number;
   kinds: number;
-  layers: Layer[];
+  /** The commonest first. */
+  berries: Berry[];
+  /** Height of its lowest point. */
+  tip: number;
 }
 
-const poured = new WeakMap<Archive, Measure[]>();
+/** What is left on the vine where nothing was recorded: a bare stalk this long. */
+export const BARE = 7.5;
+
+const picked = new WeakMap<Archive, Bunch[]>();
 /**
- * Every station has its glass, from the river up the slope: what its camera saw is red
- * and lies at the bottom, what its microphone heard is gold and lies on that, the
- * commonest species lowest in each. How evenly it divides is what the index measures.
+ * Every station has its place on the vine, from the river up the slope, and every species
+ * recorded there is a berry. Many berries, and none of them much bigger than the others,
+ * is what the index measures.
  */
-export function cellar(archive: Archive): Measure[] {
-  const known = poured.get(archive);
+export function harvest(archive: Archive): Bunch[] {
+  const known = picked.get(archive);
   if (known) return known;
-  const own = archive.stations.map(() => [new Map<number, number>(), new Map<number, number>()]);
+  const own = archive.stations.map(() => new Map<number, [seen: number, heard: number]>());
   for (let i = 0; i < archive.count; i += 1) {
-    const m = own[archive.st[i]][archive.src[i] === 1 ? 0 : 1];
-    m.set(archive.sp[i], (m.get(archive.sp[i]) ?? 0) + 1);
+    const of = own[archive.st[i]];
+    const tally = of.get(archive.sp[i]) ?? [0, 0];
+    tally[archive.src[i] === 1 ? 0 : 1] += 1;
+    of.set(archive.sp[i], tally);
   }
   const row = archive.stations.map((_, i) => i);
   row.sort((a, b) => archive.stations[a].alt - archive.stations[b].alt);
-  const out = row.map((station, k): Measure => {
-    const total = archive.stations[station].total;
-    const both = new Map<number, number>();
-    const layers: Layer[] = [];
-    let from = 0;
-    own[station].forEach((counts, network) => {
-      [...counts]
-        .sort((a, b) => b[1] - a[1] || a[0] - b[0])
-        .forEach(([id, count]) => {
-          const to = from + count / total;
-          const species = archive.species[id];
-          both.set(id, (both.get(id) ?? 0) + count);
-          layers.push({ species, seen: network === 0, count, from, to });
-          from = to;
-        });
+  const out = row.map((station, k): Bunch => {
+    const { total } = archive.stations[station];
+    const [x, y, z] = armAt(k / (row.length - 1));
+    const kinds = [...own[station]]
+      .map(([id, [seen, heard]]) => ({
+        species: archive.species[id],
+        seen,
+        heard,
+        count: seen + heard,
+      }))
+      .sort((a, b) => b.count - a.count || a.species.id - b.species.id);
+    const radii = kinds.map(b => berryOf(b.count));
+    const at = pack(radii, mulberry32(905 + station));
+    // It is turned so that the berry of its commonest species looks at the visitor.
+    const turn = kinds.length ? Math.atan2(at[0], at[2]) - Math.atan2(-x * 0.6, 92 - z) : 0;
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    const berries = kinds.map((b, i): Berry => {
+      const [u, v, w] = at.subarray(i * 3, i * 3 + 3);
+      return { ...b, at: [x + u * cos - w * sin, y + v, z + u * sin + w * cos], r: radii[i] };
     });
-    const index = [...both.values()].reduce((h, n) => h - (n / total) * Math.log(n / total), 0);
-    // The river is by the viewer; the slope goes off into the mist.
-    const t = k / (row.length - 1);
-    const [x, z] = [38 - 142 * t ** 1.08, 4 - 100 * t];
-    return { station, x, z, index, kinds: both.size, layers };
+    return {
+      station,
+      x,
+      y,
+      z,
+      index: kinds.reduce((h, { count: n }) => h - (n / total) * Math.log(n / total), 0),
+      kinds: kinds.length,
+      berries,
+      tip: Math.min(y - BARE, ...berries.map(b => b.at[1] - b.r)),
+    };
   });
-  poured.set(archive, out);
+  picked.set(archive, out);
   return out;
 }
 
-/** Height of a point in the wine, given as a share of its depth. */
-export const wineY = (m: Measure, share: number) =>
-  GLASS.bottom + (levelOf(m.index) - GLASS.bottom) * share;
+/** The golden berry nearest to the visitor that is big enough to go into. */
+export function wayIn(archive: Archive): Berry {
+  const [{ berries }] = harvest(archive);
+  return berries.find(b => !isRed(b)) ?? berries[0];
+}
 
 /** Birds in one wedge at most; a commoner species goes in several. */
 const WEDGE = 46;
 /**
- * Up from behind the woods on the left, over the glasses, and away past the viewer. Once
+ * Up from behind the woods on the left, over the vine, and away past the viewer. Once
  * they are up they come nearer and lower at once, so that to the eye they keep to one
- * band of the sky, above the names of the glasses.
+ * band of the sky, above the vine.
  */
 const AWAY = { from: [-185, 8, -150], to: [150, 40, -6], crest: 62, length: 366 };
 
@@ -1062,30 +1114,38 @@ export function skeinGuide(archive: Archive): Guide {
 }
 
 /**
- * A photograph is a spark in its station's glass, at the height of its species. The voices
- * rise through the wine as bubbles, which are drawn with it, and leave as birds.
+ * A photograph is a spark on the berry of its species, like dew on the side that is looked
+ * at. The voices leave as birds.
  */
 export function layoutIndex(ctx: LayoutContext): Layout {
   const { archive } = ctx;
   const out = start(ctx, 0.5);
-  const rnd = mulberry32(5150);
-  const glass = new Map(cellar(archive).map(m => [m.station, m]));
+  const berries = new Map(
+    harvest(archive).flatMap(m => m.berries.map(b => [`${m.station}:${b.species.id}`, b] as const))
+  );
   out.guide = skeinGuide(archive);
   const grown = archive.species.map(spread);
   settle(out, out.guide);
-  const seen = new Map<Layer, number>();
+  const seen = new Map<Berry, number>();
   for (let i = 0; i < archive.count; i += 1) {
-    const m = glass.get(archive.st[i]);
-    const layer =
-      archive.src[i] === 1 ? m?.layers.find(l => l.seen && l.species.id === archive.sp[i]) : null;
-    if (m && layer) {
-      const j = seen.get(layer) ?? 0;
-      seen.set(layer, j + 1);
-      const y = wineY(m, layer.from + ((layer.to - layer.from) * (j + 0.5)) / layer.count);
-      const a = j * 2.39996 + layer.from * 40;
-      const r = innerRadius(y) * 0.9 * Math.sqrt(rnd());
-      put(out, i, m.x + Math.cos(a) * r, y, m.z + Math.sin(a) * r);
-      out.size[i] = 0.62;
+    const berry =
+      archive.src[i] === 1 ? berries.get(`${archive.st[i]}:${archive.sp[i]}`) : undefined;
+    if (berry) {
+      const j = seen.get(berry) ?? 0;
+      seen.set(berry, j + 1);
+      // Sown evenly over the near side, from its middle out.
+      const off = Math.acos(1 - (0.72 * (j + 0.5)) / berry.seen);
+      const a = j * 2.39996 + berry.species.id;
+      const r = berry.r * 1.02;
+      const [x, y, z] = berry.at;
+      put(
+        out,
+        i,
+        x + Math.cos(a) * Math.sin(off) * r,
+        y + Math.sin(a) * Math.sin(off) * r,
+        z + Math.cos(off) * r
+      );
+      out.size[i] = 0.4;
       continue;
     }
     out.size[i] = grown[archive.sp[i]];

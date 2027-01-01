@@ -3,6 +3,7 @@ import landscape from '../../../public/landscape.json';
 import { ACTS } from '../acts';
 import { widen, type Landscape, type Payload } from '../data';
 import { labelsFor } from '../labels';
+import { harvest } from '../layouts';
 import { storyOf } from '../stories';
 
 const a = widen(payload as unknown as Payload, landscape as unknown as Landscape);
@@ -40,8 +41,11 @@ describe('stories', () => {
     for (const s of a.species) expect(count(`species:${s.id}`)).toBe(s.count);
     a.stations.forEach((s, i) => {
       expect(count(`station:${i}`)).toBe(s.total);
-      expect(count(`glass:${i}`)).toBe(s.total);
+      expect(count(`bunch:${i}`)).toBe(s.total);
     });
+    // A berry is one species at one place.
+    for (const m of harvest(a))
+      for (const b of m.berries) expect(count(`berry:${m.station}:${b.species.id}`)).toBe(b.count);
     expect(count('sound')).toBe(a.meta.acoustic);
     expect(count('cams')).toBe(a.meta.camera);
   });

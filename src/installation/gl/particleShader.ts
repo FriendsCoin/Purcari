@@ -4,6 +4,7 @@
  * Both collapse to points of light once they are too small to have a shape.
  */
 
+import { CORDON } from '../bunches';
 import { PETAL } from '../layouts';
 import { LEAN } from './corolla';
 import { SYNODIC } from '../moon';
@@ -84,8 +85,8 @@ uniform vec2 uSung[8];
 uniform vec3 uPointer, uVia;
 uniform float uCross, uMirror;
 uniform float uWing; // birds have wings of their own here, and fly on them
-uniform vec4 uWine[STATIONS]; // each station's glass: x, z, slope of the wine
-uniform float uPoured;
+uniform vec4 uHang[STATIONS]; // each station's bunch: how far it leans, where it hangs
+uniform float uRipe;
 uniform float uBeads; // here they are beads in a tube, and the sun falls on them
 uniform float uRaised[STATIONS];
 
@@ -173,11 +174,11 @@ void place(){
     going = vec3(-arm.y, 0.0, arm.x) * aAxis.z * stands;
   }
 
-  // Grains in the wine lean with it.
-  if (uPoured > 0.0) {
-    vec4 glass = uWine[int(aStation + 0.5)];
-    vec2 inBowl = pos.xz - glass.xy;
-    pos.y += dot(inBowl, glass.zw) * uPoured * smoothstep(10.0, 20.0, pos.y) * step(length(inBowl), 8.0);
+  // A spark on a berry swings with its bunch.
+  if (uRipe > 0.0) {
+    vec4 hang = uHang[int(aStation + 0.5)];
+    float on = uRipe * step(length(pos.xz - hang.zw), 8.5) * step(pos.y, ${CORDON.height.toFixed(1)});
+    pos.xz += hang.xy * (${CORDON.height.toFixed(1)} - pos.y) * on;
   }
 
   pos.y += uRaised[int(aStation + 0.5)] * uBeads;

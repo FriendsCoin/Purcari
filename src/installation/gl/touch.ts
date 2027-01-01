@@ -1,10 +1,10 @@
 /**
- * What a finger lands on: the ring of the day, a glass, a turn of the summer.
+ * What a finger lands on: the ring of the day, a berry, a turn of the summer.
  * Everything here is a ray against a plain solid, so it needs no meshes.
  */
 
 import type { Vector3 } from 'three';
-import { GLASS } from '../glassModel';
+import { SLACK } from '../bunches';
 import type { Archive } from '../data';
 import {
   DIAL,
@@ -15,6 +15,7 @@ import {
   seasonAt,
   seasonDish,
   tipBack,
+  type Bunch,
   type Flock,
   type Pose,
 } from '../layouts';
@@ -114,15 +115,40 @@ function cylinder({ from, along }: Ray, x: number, r: number, y0: number, y1: nu
   return null;
 }
 
-/** Which of the glasses standing at `places` the ray meets first, or −1. */
-export function glassAt(ray: Ray, places: Array<{ x: number; z: number }>): number {
-  let best = -1;
+/** What of the vine is under the ray: a bunch by its place in the row, and which berry of it. */
+export interface Picked {
+  bunch: number;
+  /** Index of the berry, or −1 on a bare stalk. */
+  berry: number;
+}
+
+/** The berry the ray meets first, or the one it only just misses; or a bare stalk. */
+export function berryAt({ from, along }: Ray, row: Bunch[]): Picked | null {
+  let best: Picked | null = null;
   let near = Infinity;
-  places.forEach(({ x, z }, i) => {
-    const hit = cylinder(ray, x, 7.2, GLASS.bottom - 1, GLASS.height, z);
-    if (hit && hit.t < near) {
-      near = hit.t;
-      best = i;
+  /** Nothing was hit: how far off the closest was. */
+  let miss = SLACK;
+  row.forEach((m, bunch) => {
+    m.berries.forEach((b, berry) => {
+      const to = b.at.map((v, k) => v - from.getComponent(k));
+      const t = to[0] * along.x + to[1] * along.y + to[2] * along.z;
+      if (t < 0) return;
+      const off = Math.sqrt(Math.max(0, to[0] ** 2 + to[1] ** 2 + to[2] ** 2 - t * t));
+      if (off < b.r) {
+        const front = t - Math.sqrt(b.r * b.r - off * off);
+        if (front >= near) return;
+        near = front;
+        best = { bunch, berry };
+      } else if (near === Infinity && off - b.r < miss) {
+        miss = off - b.r;
+        best = { bunch, berry };
+      }
+    });
+    if (m.berries.length) return;
+    const bare = cylinder({ from, along }, m.x, 2.2, m.tip - 0.5, m.y, m.z);
+    if (bare && bare.t < near) {
+      near = bare.t;
+      best = { bunch, berry: -1 };
     }
   });
   return best;

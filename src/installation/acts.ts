@@ -7,7 +7,7 @@
 
 import { SKY_DAY, clock, formatDate, nf, plural, skyOf, type Archive } from './data';
 import {
-  cellar,
+  harvest,
   layoutChoir,
   layoutDial,
   layoutEstate,
@@ -331,11 +331,12 @@ export const ACTS: Act[] = [
     stage: 'lake',
     // What rises before the sun there is the last of an old moon.
     moon: 0.9,
-    // Down on the water, so the singers stand against the sky and the moon looks on.
-    shot: { eye: [-6, 5, 30], at: [5.5, 7.4, -20], fov: 41 },
+    // Low over the water, so the loud ones stand against the sky and the moon looks on, and
+    // just high enough for the small ones to be seen row by row.
+    shot: { eye: [-6, 7, 30], at: [5.5, 7.4, -20], fov: 41 },
     // Upright they are seen along the row, which leaves room for the loudest four.
     tall: { eye: [23, 5, 12], at: [21.6, 8, -28], fov: 48 },
-    shift: [0.07, 0.02],
+    shift: [0.1, 0.02],
     sway: 0.1,
     reach: [0.7, 0.3],
     creature: 0.8,
@@ -347,9 +348,9 @@ export const ACTS: Act[] = [
     key: 'index',
     title: 'Мера',
     line: () =>
-      'Бокал — одна точка, от Днестра вверх по склону: чем разнообразнее там жизнь, тем он полнее. Красное увидели камеры, золотое услышали микрофоны.',
+      'Гроздь — одна точка, от Днестра вверх по склону. Ягода — вид, и она тем крупнее, чем чаще его записывали: золотые слышали микрофоны, красные видели камеры. Где только красные, голосов нет ни одного: там меньше услышано, а не меньше живёт.',
     figures: a => {
-      const row = cellar(a);
+      const row = harvest(a);
       const best = row.reduce((m, x) => (x.index > m.index ? x : m));
       const { id } = a.stations[best.station];
       return [
@@ -358,14 +359,13 @@ export const ACTS: Act[] = [
         [String(row.filter(m => !m.kinds).length), 'точки без записей'],
       ];
     },
-    // The sun is just up, straight behind the row: it stands in the empty half of a glass,
-    // on the wine, and the sway never takes it out of that bowl.
+    // The sun is just up, straight behind the vine, and comes through the fruit.
     hour: 6.08,
     moon: 0.9,
     // Looked at against the sun, everything but the light itself goes deep.
     exposure: 0.5,
     stage: 'lake',
-    shot: { eye: [-2.6, 15, 92], at: [0, 11, 0], fov: 38, sway: 0.028 },
+    shot: { eye: [-2.6, 15, 92], at: [0, 13.6, 0], fov: 38, sway: 0.028 },
     // Upright the row goes up the frame from corner to corner, seen from above.
     tall: { eye: [46, 34, 92], at: [-7, 6, -34], fov: 42 },
     shift: [0.03, 0.03],

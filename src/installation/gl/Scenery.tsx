@@ -26,7 +26,8 @@ import type { Stage, World } from '../world';
 import type { FieldControls } from './ParticleField';
 import type { Flight } from './Director';
 import { buildDial } from './dial';
-import { buildGlasses } from './glass';
+import { buildGrapes } from './grapes';
+import { drop } from './ripples';
 import { STANDS } from './routes';
 import { buildEyes } from './eyes';
 import { buildHarp } from './harp';
@@ -87,14 +88,14 @@ export function Scenery({
   controls: React.MutableRefObject<FieldControls>;
   flight: React.MutableRefObject<Flight>;
   ripples: React.MutableRefObject<Vector4[]>;
-  /** Enough GPU for the longer ray walks through the glass. */
+  /** Enough GPU for rounder glass and fruit. */
   fine: boolean;
 }) {
   const set = useMemo(() => {
     const dial = buildDial(archive);
     const spiral = buildSpiral(archive, fine);
     const harp = buildHarp(archive, world, controls.current.chant, swellTexture(archive), fine);
-    const glasses = buildGlasses(archive, world, fine);
+    const grapes = buildGrapes(archive, world, fine);
     const singers = buildSingers(
       archive,
       world,
@@ -117,18 +118,18 @@ export function Scenery({
     shoreline.add(eyes.points);
     const watch = piece(shoreline, 'lake', 'season');
     const row = piece(harp.group, 'lake', 'tail');
-    const cups = piece(glasses.group, 'lake', 'index');
+    const vine = piece(grapes.group, 'lake', 'index');
     const choir = piece(singers.group, 'lake', 'choir');
     const rare = buildRare(archive, world, fine);
     const animals = piece(rare.group, 'lake', 'red');
     // One species in hand is the same choice for everything that stands in the scenes.
     const only = new Choice();
-    for (const u of [strung.uniforms, spiral.uniforms, glasses.uniforms]) u.uOnly.value = only;
+    for (const u of [strung.uniforms, spiral.uniforms, grapes.uniforms]) u.uOnly.value = only;
     return {
       only,
       /** The species whose days, hours and layers these pieces are marked with. */
       marked: { species: -1, flower: -1 },
-      pieces: [marks, lamps, round, thread, watch, choir, row, animals, cups],
+      pieces: [marks, lamps, round, thread, watch, choir, row, animals, vine],
       eyes,
       watch,
       choir,
@@ -142,10 +143,10 @@ export function Scenery({
       marks,
       round,
       thread,
-      cups,
+      vine,
       dial,
       spiral,
-      glasses,
+      grapes,
     };
   }, [archive, world, fine, controls]);
 
@@ -161,7 +162,7 @@ export function Scenery({
       set.strung.dispose();
       set.dial.corolla.dispose();
       set.spiral.dispose();
-      set.glasses.dispose();
+      set.grapes.dispose();
       set.singers.dispose();
       set.rare.dispose();
     },
@@ -174,14 +175,14 @@ export function Scenery({
       // Nothing appears until its own ground is underfoot, and cut to size.
       const ready = p !== set.round || (world.disc < 37 && world.flood < 0.4);
       const { route, t } = flight.current;
-      // The camera is on its way into the glass, or the lake is coming up to the ring.
+      // The camera is on its way into a berry, or the lake is coming up to the ring.
       const wanted =
-        (p === set.cups && route === 'wine') || (p === set.round && route === 'flood' && t < 0.4);
+        (p === set.vine && route === 'wine') || (p === set.round && route === 'flood' && t < 0.4);
       // Nobody lights a lantern by day.
       const dusk = p !== set.lamps || world.sky.elevation < 0.5;
       const goal =
         world.stage === p.stage && (wanted || (p.acts.includes(act) && ready && dusk)) ? 1 : 0;
-      if (p === set.cups && route === 'pour' && t < 1 && goal) p.level = 1;
+      if (p === set.vine && route === 'pour' && t < 1 && goal) p.level = 1;
       // A vine takes its time to grow.
       const comes = p === set.row ? 0.8 : 1.3;
       // Lanterns go out one by one, while the birds that were under them take off.
@@ -212,7 +213,6 @@ export function Scenery({
       set.marked.species = mine;
       const trace = traceOf(archive, mine);
       set.spiral.only(trace.grid);
-      set.glasses.only(mine);
     }
     // The flower folds straight from one species to the next, without opening between.
     if (c.species !== set.marked.flower) {
@@ -274,16 +274,24 @@ export function Scenery({
     choir.uBaton.value.lerp(c.baton, 1 - Math.exp(-delta * 5));
     set.singers.lit();
 
-    const cups = set.glasses.uniforms;
-    cups.uAmount.value = set.cups.level;
-    cups.uTime.value = world.time;
-    if (set.cups.group.visible) {
-      if (c.knock >= 0) set.glasses.knock(c.knock);
-      set.glasses.step(delta, camera.position, c.swing);
-      set.glasses.slopes.forEach((slope, i) => c.wine[set.glasses.stations[i]].copy(slope));
-      set.glasses.dense.value = gl.getPixelRatio();
-      c.poured = set.cups.level;
-    } else c.poured = 0;
+    const fruit = set.grapes.uniforms;
+    fruit.uAmount.value = set.vine.level;
+    fruit.uTime.value = world.time;
+    if (set.vine.group.visible) {
+      const { row: bunches, lean } = set.grapes;
+      if (c.knock >= 0) set.grapes.knock(c.knock, c.gaze.x * 0.12);
+      set.grapes.step(delta, c.swing, (x, z) => drop(ripples.current, x, z, world.time, 0.5));
+      bunches.forEach((m, i) => c.hang[m.station].copy(lean[i]));
+      c.ripe = set.vine.level;
+      const over = fruit.uOver.value;
+      // The last one touched goes out before the next one lights up.
+      if (c.berry >= 0 && (over.z < 0.05 || (over.x === c.bunch && over.y === c.berry)))
+        over.set(c.bunch, c.berry, over.z);
+      const on = c.berry >= 0 && over.x === c.bunch && over.y === c.berry ? 1 : 0;
+      over.z += (on - over.z) * (1 - Math.exp(-delta * 12));
+      const [last] = [...c.chant].sort((a, b) => b.y - a.y);
+      fruit.uVoice.value.copy(last);
+    } else c.ripe = 0;
     c.knock = -1;
     c.swing = 0;
     thread.uPoint.value.follow(c.dayPoint, delta);
@@ -295,9 +303,8 @@ export function Scenery({
     eyes.uTime.value = world.time;
     eyes.uDense.value = gl.getPixelRatio();
     const lens = (camera as PerspectiveCamera).projectionMatrix.elements[5];
-    cups.uPixel.value = 2 / (lens * size.height);
-    harp.uPixel.value = cups.uPixel.value;
-    eyes.uPixel.value = cups.uPixel.value;
+    harp.uPixel.value = 2 / (lens * size.height);
+    eyes.uPixel.value = harp.uPixel.value;
   });
 
   return (
