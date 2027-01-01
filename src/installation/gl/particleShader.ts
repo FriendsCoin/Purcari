@@ -252,6 +252,11 @@ void place(){
   hot *= 1.0 - 0.8 * over;
   // While someone conducts, the rest of the choir holds back.
   alpha *= mix(1.0, 0.55 + 0.6 * max(lifted, voiced), uBaton.w * stands);
+  // Passing before the glass they let what is written on it be read.
+  if (stands > 0.0) {
+    vec2 near = normalize(pos.xz - aAxis.xy + 1e-4), eye = normalize(cameraPosition.xz - aAxis.xy);
+    alpha *= 1.0 - 0.72 * stands * smoothstep(0.55, 0.92, dot(near, eye));
+  }
   size *= 1.0 + hot * 0.45 + roll * 0.18;
 
   if (uPicked >= 0.0 && abs(aIndex - uPicked) < 0.5) {

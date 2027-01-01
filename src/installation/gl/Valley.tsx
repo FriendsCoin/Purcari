@@ -349,7 +349,14 @@ function terrainMaterial(
         vec3 toEye = normalize(EYE - vW);
         // Far off the ripples are finer than a pixel and only widen the glint.
         float calm = 1.0 - smoothstep(35.0, 120.0, eye);
-        vec3 wave = normalize(vec3(n2(vW.xz * 5.0 + uTime * 0.7) * 0.05 * calm, 1.0, n2(vW.zx * 6.1 - uTime * 0.6) * 0.05 * calm));
+        vec3 wave = vec3(0.0, 1.0, 0.0);
+        if (wetness > 0.01 && calm > 0.0) {
+          // Two winds across one another, or the noise would show the grid it is made on.
+          vec2 one = mat2(0.83, 0.56, -0.56, 0.83) * vW.xz, two = mat2(0.42, -0.91, 0.91, 0.42) * vW.xz;
+          vec2 chop = vec2(n2(one * vec2(3.1, 6.7) + uTime * 0.7), n2(two * vec2(6.1, 3.7) - uTime * 0.6)) - 0.5;
+          chop += 0.6 * (vec2(n2(two * 11.3 - uTime * 1.1), n2(one * 12.7 + uTime * 0.9)) - 0.5);
+          wave = normalize(vec3(chop.x * 0.06 * calm, 1.0, chop.y * 0.06 * calm));
+        }
         vec3 r = reflect(-toEye, wave);
         vec3 skyward = mix(haze(r), uMid, smoothstep(0.0, 0.5, r.y));
         float glint = pow(max(dot(r, uSun), 0.0), mix(26.0, 90.0, calm)) * step(-0.02, uSun.y);

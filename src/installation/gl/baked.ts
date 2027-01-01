@@ -11,6 +11,7 @@ import {
   LinearMipmapLinearFilter,
   SRGBColorSpace,
   Texture,
+  Vector3,
 } from 'three';
 import data from '../assets/estate/estate.json';
 import { arrived, country, door, insist } from '../arrive';
@@ -41,6 +42,22 @@ function geometry(part: Part, index: Uint16Array): BufferGeometry {
   return g;
 }
 
+/** Which way each wall looks; no two of them share a corner unless they lie in one plane. */
+function faces(walls: BufferGeometry): Int8Array {
+  const at = walls.attributes.position;
+  const index = walls.index!.array;
+  const out = new Int8Array(at.count * 3);
+  const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+  for (let i = 0; i < index.length; i += 3) {
+    a.fromBufferAttribute(at, index[i]);
+    b.fromBufferAttribute(at, index[i + 1]).sub(a);
+    c.fromBufferAttribute(at, index[i + 2]).sub(a);
+    const look = b.cross(c).normalize().multiplyScalar(127).round();
+    for (let k = 0; k < 3; k += 1) look.toArray(out, index[i + k] * 3);
+  }
+  return out;
+}
+
 /** The three shapes the estate is made of, from what scripts/bake wrote down. */
 export function shapesOf({ cards, ground, facade }: Shape) {
   const plants = geometry(cards, Uint16Array.from(unsqueeze(cards.index)));
@@ -62,6 +79,7 @@ export function shapesOf({ cards, ground, facade }: Shape) {
     'aRoom',
     new BufferAttribute(Uint8Array.from(unsqueeze(facade.room)), 1, true)
   );
+  walls.setAttribute('aFace', new BufferAttribute(faces(walls), 3, true));
   return { cards: plants, lawn: geometry(ground, gridIndex(ground.grids)), facade: walls };
 }
 

@@ -19,8 +19,8 @@ import {
   type Vector4,
 } from 'three';
 import type { ActKey } from '../acts';
-import { ISLES } from '../herd';
-import { ISLETS, MODEL, mulberry32 } from '../layouts';
+import { ISLES, ISLETS } from '../herd';
+import { MODEL, mulberry32 } from '../layouts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LAKE_MOON, moonlight, type World } from '../world';
 import { Grove, KIND, lightGrove } from './grove';

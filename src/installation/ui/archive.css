@@ -128,6 +128,14 @@
     linear-gradient(to bottom, rgba(8, 9, 18, 0.42), transparent 13%);
 }
 
+/* A dark blue veil over a golden sky comes out as smoke. */
+.is-morning .shade {
+  background:
+    radial-gradient(ellipse 62% 66% at 0% 100%, rgba(8, 9, 18, 0.78), transparent 72%),
+    linear-gradient(to top, rgba(8, 9, 18, 0.6), transparent 17%),
+    linear-gradient(to bottom, rgba(104, 50, 26, 0.5), transparent 13%);
+}
+
 /* ------------------------------------------------------------------- top */
 
 .top {
@@ -654,11 +662,11 @@
 
 /* Black round the words is soot on a morning sky: there their shade is warm, as its own are. */
 .is-morning .label {
-  --shade: 92, 50, 46;
+  --shade: 116, 62, 38;
   text-shadow:
-    0 0 18px rgba(var(--shade), 0.7),
-    0 0 7px rgba(74, 38, 32, 0.85),
-    0 0 2px rgba(48, 22, 20, 0.95);
+    0 0 14px rgba(var(--shade), 0.85),
+    0 0 6px rgba(96, 48, 30, 0.95),
+    0 0 2px rgba(58, 27, 18, 1);
 }
 
 .is-morning .label small {
@@ -689,6 +697,10 @@
     rgba(var(--shade, 16, 13, 24), 0.36),
     rgba(var(--shade, 16, 13, 24), 0)
   );
+}
+
+.is-morning .label::before {
+  opacity: 0.85;
 }
 
 .label small {

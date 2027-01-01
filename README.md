@@ -51,7 +51,7 @@ without its words, 1200×630, with the château inside the middle square that so
 | 4   | Станции       | 21:12       | A string of paper lanterns over each station, one per day, as tall as that day's records, a hoop for every 25; voices cross the vines as rings of light                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | 5   | Сутки         | sweeps 24 h | A model of the valley inside a ring of the sky of 4 August; the sun rides the hand and lights it. Voices are 24 petals, as long as their hour was loud, opening as the hand comes (Linnaeus's flower clock); photographs are the stamens                                                                                                                                                                                                                                                                                                                                                                                          |
 | 6   | Лето          | night       | A record of cast glass standing in the lake, clear until the summer is poured into its groove from the middle out: a turn a day for 80 days, each in the colours of its own sky (midnight at the top), as bright as it was full and raised where the records crowd (log scale), a flat of the rim for every quarter of an hour, with the real phases of the moon down the midnight side. The moon in the sky can be dragged round its phases: the nights it stood like that stay lit on the record, eyes open on the far shore (a pair for every frame the cameras took in the dark of those nights), and the caption counts them |
-| 7   | Хор           | night       | 115 bird species in solid glass on a lake, a core in the colours of the hours cased in clear, seated by kind of voice: as tall as the species was heard often, as wide at each height as it sang at that hour (03:00 at the foot, the next night at the crown). The animals listen from the reeds                                                                                                                                                                                                                                                                                                                                 |
+| 7   | Хор           | night       | 115 bird species as vessels of clear glass on a lake, each with its own voice written into the wall: a reassigned spectrogram of the phrase it sings, time round the glass and pitch upwards, wound up it line over line. As tall as the species was heard often, in a shape for each kind of voice, in the colour of the hour it was heard in most. A glass that sings turns like the barrel of a musical box, so that what is heard goes by in front white-hot and cools behind. The animals listen from grassy islets                                                                                                          |
 | 8   | Арфа          | night       | Rank abundance as a harp grown from an old vine in gilt bronze: the trunk comes up out of the lake, bends over into the neck and runs down the abundance curve, with a string for each of the 126 species, as long as its records are many and as thick, the small hours at the water and the evening on top. A leaf of enamel over each string has the colour of the hour the species was recorded in most. The 62 species recorded five times or fewer hang in the tendril as glass berries, one for each record. Whoever sings shakes the string and lights the leaf, and the name stands over it for as long                  |
 | 9   | Красная книга | 03:42       | One animal at a time out of the 21 species that a red list names, most endangered first, alive over the night lake as 120 000 strokes of light. A lantern under the hand lights it and its shadow falls on itself; it turns its head after the flame. On the water burns a light for every pair left in the country, four for the eagle owl and six hundred for the stork, with a dead one for each that was there before. Asked for the next, it goes to sparks and that one gathers out of them                                                                                                                                 |
 | 10  | Мера          | 06:05       | Sunrise, seen against the light: the sun stands in the empty half of a glass, on the wine. A wine glass for each of the ten stations, from the river up the slope, filled to the Shannon index of its own records: what the cameras saw is red, what the microphones heard is gold, a layer of liquid to a species, and each lays a streak of its colour on the water. Two stations sent nothing and stand empty. The voices leave in wedges, one species to each                                                                                                                                                                 |
@@ -165,6 +165,7 @@ pip install bpy scipy pillow fonttools
 cd scripts/bake
 python stage.py all OUT --rich --gpu --ppd 52 --spp 256 --atlas 4096x3072 --bakespp 384
 python pack.py OUT ../../src/installation/assets/estate
+python penumbra.py
 python impostors.py ../../src/installation/assets/trees.webp ../../src/installation/assets/trees-normal.webp
 python crowns.py ../../src/installation/assets/trees.webp
 ```
@@ -177,6 +178,9 @@ of view, which is why the camera only leans in that scene.
 `crowns.py` evens the light across each crown on the sheet of trees, so that from far off
 a tree is a tree and not a dark blot with a bright line round it. Run it once, on a sheet
 fresh from `impostors.py`.
+
+`penumbra.py` softens the shadow of the gable where it ends by the sign. It too is for a fresh
+`pack.py` only.
 
 The wire sign on the wall is set in Monsieur La Doulaise (SIL Open Font License),
 drawn to an image by `sign.py`.
@@ -195,6 +199,7 @@ fifteen WebAudio patches in `audio.ts`.
 python scripts/voices/find.py <work>    # look the recordings up and fetch them, slowly
 python scripts/voices/score.py <work>   # BirdNET finds where in each its bird is clearest
 python scripts/voices/cut.py <work>     # one phrase each, cleaned and levelled
+python scripts/voices/write.py          # the phrases as the glasses of «Хор» have them written
 ```
 
 `find.py` honours the pauses the servers ask for, so it can take hours; it picks up where it left
@@ -252,7 +257,7 @@ body in the Red Book.
 `gl/grove.ts` plants the valley, `gl/horizon.ts` is the country beyond it, `gl/Lake.tsx` is the night the last four scenes
 share, `gl/glass.ts` traces light through the wine glasses, `gl/routes.ts` flies the
 camera between scenes, `gl/touch.ts` finds what a finger lands on, `relief.ts` raises
-the hills of the summer, `gl/plate.ts` casts the glass of the record and `gl/spiral.ts` pours the summer into it, `gl/harp.ts` strings the species, `gl/lanterns.ts` lights the stations and `gl/calls.ts` the vines around them, `gl/corolla.ts` is the flower of hours, `gl/singers.ts` turns the choir, `gl/crystal.ts` is the night that glass has to show, `herd.ts` says which animals have come out of the dark and `gl/Beasts.tsx` stands them on their bank, the rest of `gl/` renders and `ui/` is the page around it. Built on `three` through `@react-three/fiber`.
+the hills of the summer, `gl/plate.ts` casts the glass of the record and `gl/spiral.ts` pours the summer into it, `gl/harp.ts` strings the species, `gl/lanterns.ts` lights the stations and `gl/calls.ts` the vines around them, `gl/corolla.ts` is the flower of hours, `gl/singers.ts` blows the choir and `writing.ts` has what is written on it, `gl/crystal.ts` is the night that glass has to show, `herd.ts` says which animals have come out of the dark and `gl/Beasts.tsx` stands them on their bank, the rest of `gl/` renders and `ui/` is the page around it. Built on `three` through `@react-three/fiber`.
 
 ### Even motion
 

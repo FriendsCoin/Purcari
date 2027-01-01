@@ -5,6 +5,7 @@
 
 import type { ActKey } from './acts';
 import { clock, dateOf, formatDate, nf, plural, skyOf, type Archive } from './data';
+import { ISLETS } from './herd';
 import {
   cellar,
   CHOIR_STEP,
@@ -17,7 +18,6 @@ import {
   harpTo,
   heardOf,
   hourAngle,
-  ISLETS,
   LIFT,
   moonAt,
   moons,
@@ -244,7 +244,8 @@ function estate(a: Archive): Label[] {
   const birds: number[] = [];
   for (let i = 0; i < a.count; i += 1) if (a.src[i] === 0 && i % 331 === 7) birds.push(i);
   return [
-    { id: 'house', at: [-8, 20.4, 0], text: 'Усадьба', lifts: [6, 30], opens: 'house' },
+    // Over the stepped gable: the flock goes round the tower.
+    { id: 'house', at: [-0.6, 12, 2], text: 'Усадьба', lifts: [6, 30], opens: 'house' },
     {
       id: 'flock',
       at: [9, 24, -6],
