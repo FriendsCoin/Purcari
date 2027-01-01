@@ -11,6 +11,7 @@ import {
   Vector2,
   Vector3,
 } from 'three';
+import type { Ambience } from '../engine/Ambience';
 import { ADDITIVE } from '../engine/blending';
 import {
   CURL,
@@ -22,11 +23,18 @@ import {
   SPRITE,
   TOUCH_UNIFORMS,
 } from '../engine/glsl';
-import { color, guildColorArray, guildCss, guildIndex, PALETTE } from '../engine/palette';
+import {
+  BIRD_LEGEND,
+  color,
+  guildColorArray,
+  guildCss,
+  guildIndex,
+  PALETTE,
+} from '../engine/palette';
 import { speciesSelection } from '../engine/selection';
 import type { Block, ChapterId, FrameContext, Readout } from '../engine/Scene';
 import { atlas, points, VOICES } from '../data/atlas';
-import { KINDS } from '../data/cast';
+import { CAST, KINDS } from '../data/cast';
 import { beastSize } from '../data/bestiary';
 import { passages, type PassageSpecies } from '../data/passages';
 import { CHATEAU, METRES_PER_UNIT } from '../data/place';
@@ -44,6 +52,7 @@ import { arrange, type Box, type Circle } from './estateLayout';
 import { DIAL, Mark, Marks, radius, RADIUS } from './estateMarks';
 import { relief, Tract } from './estateRelief';
 import { createSky } from './estateSky';
+import { Speaker } from './estateVoice';
 
 /**
  * One day over the estate, seconds against the hour. It opens in the last of the
@@ -86,6 +95,8 @@ const VIEWS: Record<'wall' | 'tall' | 'phone', View> = {
   tall: { eye: [3, 39, 108], turn: 0, tip: 18.5, fov: 54, shift: [0, -0.115] },
   phone: { eye: [3, 43, 104], turn: 0, tip: 22, fov: 54, shift: [0, -0.005] },
 };
+/** A phone on its side has its type on the left, as the wall has, and less height. */
+const LYING: View = { eye: [1, 42, 105], turn: 0, tip: 21, fov: 50, shift: [0.11, -0.02] };
 
 /** How near a pinch brings it. */
 const CLOSEST = 2.6;
@@ -116,6 +127,20 @@ const POST_TAP_RADIUS = 0.075;
 
 /** The lens everything but the whole estate is looked at through. */
 const DIVE_FOV = 34;
+
+/**
+ * Left alone, the map goes and shows somebody: it comes down at a camera, has two
+ * of its animals step forward and speak, and goes up again; and at every third
+ * stop it is a recorder, and the birds it heard. In seconds: how long the map is
+ * given first when somebody has just opened it, and when nobody is there; after
+ * the last touch, on the map and down at a place; and between one stop and the
+ * next.
+ */
+const PATIENCE = { opened: 13, alone: 6, map: 15, place: 32, between: 4.5 };
+/** How loud: whoever is held, and whoever calls from among the others. */
+const LEVEL = { held: 0.85, greeting: 0.5 };
+/** How many of its company step forward at a stop. */
+const SPEAKERS = { seen: 2, heard: 3 };
 
 type Focus =
   | { kind: 'place'; index: number }
@@ -282,8 +307,8 @@ export class TerroirScene extends ChapterBase {
   /** What an upright screen leaves for the picture, from the top, in shares of it. */
   private readonly gapTarget = new Vector2(0.15, 0.55);
   private readonly gap = new Vector2(0.15, 0.55);
-  /** The animals on the stage: the back of them, the front, and the tallest at the back. */
-  private readonly company = new Vector3();
+  /** The animals on the stage: where the back row stands, and the tallest of it. */
+  private readonly company = new Vector2();
   private readonly probeLens = new PerspectiveCamera();
   private readonly labels: NonNullable<Readout['labels']> = [];
 
@@ -325,11 +350,28 @@ export class TerroirScene extends ChapterBase {
   /** Every species each station heard, as that station heard it. */
   private readonly postList: PostSpecies[][] = [];
 
+  private readonly speaker = new Speaker();
+  /** Whoever is calling at the moment. */
+  private calling: Creature | null = null;
+  /** Has the company that came last said anything yet. */
+  private greeted = true;
+  /** The bird on the filament that is held, and about how high the last one sat. */
+  private singer: Creature | null = null;
+  private perch = 1;
+
+  /** Where the map goes by itself, one after the other, and where it is in that. */
+  private readonly stops = itinerary();
+  private stop = 0;
+  /** Seconds until it does the next thing by itself; none are left until it has one. */
+  private patience = Infinity;
+  /** It came down here by itself, and how far it has got with showing the place. */
+  private guided = false;
+  private step = 0;
+
   private cachedReadout: Readout;
   private readoutKey = '';
   private readonly probe = new Vector3();
   private readonly spot = new Vector3();
-  private marker: { x: number; y: number } | undefined;
 
   constructor() {
     super(DIVE_FOV);
@@ -395,10 +437,7 @@ export class TerroirScene extends ChapterBase {
       // The two surveys hung their instruments on the same posts, so a place is
       // one circle that opens both. Two rings on one spot was a target nobody
       // could hit twice.
-      const station = atlas.stations.find(s => {
-        const p = standing(s.lon, s.lat);
-        return s.heard > 0 && Math.hypot(p.x - c.x, p.z - c.z) * METRES_PER_UNIT < 40;
-      });
+      const station = recorderAt(i);
       const host = new Creature(mostSeen(i).scientific, {
         size: 1,
         touch: this.touch,
@@ -449,7 +488,8 @@ export class TerroirScene extends ChapterBase {
     // What is over the picture on an upright screen, and what is under it.
     this.gapTarget.set(0, 1);
     for (const t of type)
-      if (t.y1 < height * 0.45) this.gapTarget.x = Math.max(this.gapTarget.x, t.y1 / height);
+      if (this.lying && t.x1 < width * 0.46) continue;
+      else if (t.y1 < height * 0.45) this.gapTarget.x = Math.max(this.gapTarget.x, t.y1 / height);
       else this.gapTarget.y = Math.min(this.gapTarget.y, t.y0 / height);
     if (this.focus || this.down > 0.01 || this.visit > 0.01) return;
     this.type = type;
@@ -770,6 +810,10 @@ export class TerroirScene extends ChapterBase {
     this.scene.add(cloud);
   }
 
+  setAmbience(ambience: Ambience): void {
+    this.speaker.ambience = ambience;
+  }
+
   /** Opens a chapter, when one of its circles is touched. */
   setNavigator(go: (id: ChapterId) => void): void {
     this.navigate = go;
@@ -779,12 +823,14 @@ export class TerroirScene extends ChapterBase {
   setMode(id: string): void {
     const place = this.focus?.kind === 'place' ? this.places[this.focus.index] : null;
     if (!place || place.station === null) return;
+    this.guided = false;
+    this.patience = PATIENCE.place;
     if (id === 'heard' && this.trap !== null) {
       this.dismissCast();
       this.enterPost(place.station);
     } else if (id === 'seen' && this.post !== null) {
+      this.holdVoice(null);
       this.post = null;
-      this.postSpecies = null;
       this.enterTrap(place.camera);
     }
   }
@@ -817,6 +863,7 @@ export class TerroirScene extends ChapterBase {
     this.trap = index;
     this.trapSpecies = null;
     this.trapElapsed = 0;
+    this.greeted = false;
     this.raiseCast(index, site.x, site.z);
     this.land(site.x, site.z, this.stageAltitude);
   }
@@ -828,6 +875,7 @@ export class TerroirScene extends ChapterBase {
 
   /** Lets the animals go back to the dust they gathered from. */
   private dismissCast(): void {
+    this.hush();
     for (const { creature } of this.cast) {
       creature.form = 0;
       creature.formSeconds = 1.6;
@@ -900,12 +948,11 @@ export class TerroirScene extends ChapterBase {
         this.cast.push({ species: entry.species, here: entry.count, creature, cue: 0 });
       });
     }
-    this.company.set(Infinity, -Infinity, 0);
+    this.company.set(Infinity, 0);
     for (const { creature } of this.cast) {
       const z = creature.object.position.z;
-      if (z < this.company.x - 0.5) this.company.set(z, this.company.y, creature.height);
-      else if (z < this.company.x + 0.5) this.company.z = Math.max(this.company.z, creature.height);
-      this.company.y = Math.max(this.company.y, z);
+      if (z < this.company.x - 0.5) this.company.set(z, creature.height);
+      else if (z < this.company.x + 0.5) this.company.y = Math.max(this.company.y, creature.height);
     }
     // Most-seen first onto the stage.
     [...this.cast]
@@ -960,6 +1007,127 @@ export class TerroirScene extends ChapterBase {
     this.scene.add(this.trapSparks);
   }
 
+  // ---------------------------------------------------------------- voices --
+
+  private call(creature: Creature, level: number): number {
+    this.hush();
+    const seconds = this.speaker.say(creature.scientific, level);
+    if (seconds > 0) this.calling = creature;
+    return seconds;
+  }
+
+  private hush(): void {
+    this.speaker.stop();
+    if (this.calling) this.calling.voice = 0;
+    this.calling = null;
+  }
+
+  /** Brings one of the company forward, and it speaks; or lets it go back. */
+  private hold(member: number | null): number {
+    this.greeted = true;
+    this.trapSpecies = member;
+    if (member !== null) return this.call(this.cast[member].creature, LEVEL.held);
+    this.hush();
+    return 0;
+  }
+
+  /** Takes hold of a filament: the bird it is the voice of sits on top of it, and sings. */
+  private holdVoice(local: number | null): number {
+    this.hush();
+    if (this.singer) {
+      this.singer.form = 0;
+      this.singer.formSeconds = 0.9;
+      this.departed.push(this.singer);
+      this.singer = null;
+    }
+    this.postSpecies = local;
+    if (local === null || this.post === null) return 0;
+    const entry = this.postList[this.post][local];
+    const { scientific } = CAST[entry.species];
+    if (!scientific) return 0;
+    const bird = new Creature(scientific, {
+      size: 0.56,
+      touch: this.touch,
+      tint: guildCss(atlas.species[entry.species].guild),
+      shadow: false,
+    });
+    const { x, y, z } = entry.position;
+    bird.object.position.set(x, y + 0.14, z);
+    bird.setSources([0.15, 0.45, 0.8].map(t => new Vector3(x, y * t, z)));
+    bird.cut(0, 1);
+    bird.form = 1;
+    bird.formSeconds = 1.1;
+    this.scene.add(bird.object);
+    this.singer = bird;
+    return this.call(bird, LEVEL.held);
+  }
+
+  // --------------------------------------------------------- left to itself --
+
+  /** What it does when nobody does anything. */
+  private stroll(ctx: FrameContext): void {
+    const up = this.trap === null && this.post === null && !this.focus;
+    // A short tap is over before the frame that hears of it, however slow that is.
+    const touched = ctx.pointer.activeCount > 0 || ctx.pointer.idleTime <= ctx.delta + 0.05;
+    if (touched || this.leaving) {
+      this.guided = false;
+      this.patience = up ? PATIENCE.map : PATIENCE.place;
+      return;
+    }
+    if (this.patience === Infinity)
+      this.patience = ctx.idle > 0.5 ? PATIENCE.alone : PATIENCE.opened;
+    this.patience -= ctx.delta;
+    if (this.patience > 0) return;
+
+    if (up) {
+      if (this.down > 0.03 || this.visit > 0.03) return;
+      const { place, heard } = this.stops[this.stop];
+      this.stop = (this.stop + 1) % this.stops.length;
+      this.focus = this.markers[place].focus;
+      this.guided = true;
+      this.step = 0;
+      const { camera, station } = this.places[place];
+      if (heard && station !== null) this.enterPost(station);
+      else this.enterTrap(camera);
+      this.patience = heard ? 3 : 5.4;
+      return;
+    }
+
+    const who = this.guided ? this.speakers() : [];
+    const turn = this.step >> 1;
+    if (turn >= who.length) {
+      this.goUp();
+      this.patience = PATIENCE.between;
+      return;
+    }
+    if (this.step % 2 === 0) {
+      const seconds = this.post !== null ? this.holdVoice(who[turn]) : this.hold(who[turn]);
+      this.patience = clamp(seconds + 1.2, 3.4, 6.5);
+    } else {
+      if (this.post !== null) this.holdVoice(null);
+      else this.hold(null);
+      this.patience = turn + 1 < who.length ? 0.7 : 1.6;
+    }
+    this.step += 1;
+  }
+
+  /** Who steps forward at this stop, the most met first. */
+  private speakers(): number[] {
+    if (this.post !== null)
+      return this.postList[this.post].slice(0, SPEAKERS.heard).map((_, i) => i);
+    return this.cast
+      .map((_, i) => i)
+      .sort((a, b) => this.cast[b].here - this.cast[a].here)
+      .slice(0, SPEAKERS.seen);
+  }
+
+  /** Back to the map, from wherever it is. */
+  private goUp(): void {
+    if (this.trap !== null) this.leaveTrap();
+    else if (this.post !== null) this.leavePost();
+    this.focus = null;
+  }
+
   private pickCast(ndcX: number, ndcY: number): number | null {
     let best: number | null = null;
     let bestDistance = 1;
@@ -976,15 +1144,15 @@ export class TerroirScene extends ChapterBase {
   private enterPost(index: number): void {
     const station = atlas.stations[index];
     const site = standing(station.lon, station.lat);
+    this.holdVoice(null);
     this.post = index;
-    this.postSpecies = null;
     this.land(site.x, site.z, POST_ALTITUDE);
   }
 
   /** Back up over the estate. */
   private leavePost(): void {
+    this.holdVoice(null);
     this.post = null;
-    this.postSpecies = null;
     this.focus = null;
   }
 
@@ -1025,10 +1193,12 @@ export class TerroirScene extends ChapterBase {
     this.focus = null;
     this.focusStrength = 0;
     this.pinchPrevious = 0;
+    this.holdVoice(null);
     this.post = null;
     this.postStrength = 0;
-    this.postSpecies = null;
     this.postSelectStrength = 0;
+    this.guided = false;
+    this.patience = Infinity;
     this.postOrbit = 0;
     this.postOrbitTarget = 0;
     this.dismissCast();
@@ -1047,6 +1217,12 @@ export class TerroirScene extends ChapterBase {
     if (house) this.uniforms.uHouseAt.value.copy(house.position).x += 1.2;
   }
 
+  exit(): void {
+    super.exit();
+    this.hush();
+    this.speaker.ambience?.follow(null);
+  }
+
   update(ctx: FrameContext): void {
     this.syncTouchUniforms(ctx);
     this.uniforms.uTime.value = ctx.time;
@@ -1059,10 +1235,10 @@ export class TerroirScene extends ChapterBase {
         // back up to the map.
         const hit = this.pickCast(tap.ndc.x, tap.ndc.y);
         if (hit !== null) {
-          this.trapSpecies = this.trapSpecies === hit ? null : hit;
+          this.hold(this.trapSpecies === hit ? null : hit);
           speciesSelection.set(this.trapSpecies === null ? null : this.cast[hit].species.fr);
         } else if (this.trapSpecies !== null) {
-          this.trapSpecies = null;
+          this.hold(null);
           speciesSelection.clear();
         } else {
           speciesSelection.clear();
@@ -1075,7 +1251,7 @@ export class TerroirScene extends ChapterBase {
         // instrument is the way back up to the map.
         const filament = this.pickFilament(tap.ndc.x, tap.ndc.y);
         if (filament !== null) {
-          this.postSpecies = this.postSpecies === filament ? null : filament;
+          this.holdVoice(this.postSpecies === filament ? null : filament);
           const entry = this.postList[this.post][filament];
           speciesSelection.set(
             this.postSpecies === null ? null : atlas.species[entry.species].name
@@ -1122,6 +1298,7 @@ export class TerroirScene extends ChapterBase {
     } else {
       this.handleNavigation(ctx);
     }
+    this.stroll(ctx);
     this.updateCast(ctx);
 
     // The day goes by over the estate, and waits for whoever has come down.
@@ -1129,6 +1306,8 @@ export class TerroirScene extends ChapterBase {
     const hour = hourAt(CLOCK, this.clock) % 24;
     light(this.uniforms, hour);
     this.uniforms.uHour.value = hour;
+    // Down among the animals it is night, whatever it was over the estate.
+    this.speaker.ambience?.follow(this.trap !== null ? 23 : hour);
 
     this.focusStrength = damp(this.focusStrength, this.focus ? 1 : 0, 3.2, ctx.delta);
     if (this.focus)
@@ -1138,7 +1317,7 @@ export class TerroirScene extends ChapterBase {
     this.updateCamera(ctx);
     this.groundTouches();
     this.updateMarks(ctx);
-    this.updateOverlayAnchors();
+    this.updateLabels();
     this.refreshReadout();
   }
 
@@ -1172,6 +1351,17 @@ export class TerroirScene extends ChapterBase {
       if (!held) creature.face(this.camera, ctx.time, ctx.delta);
       creature.update(ctx.time, ctx.delta);
     });
+    if (this.trap !== null && !this.greeted && this.trapElapsed > 3.4) {
+      // The one that came most often says that they are here.
+      this.greeted = true;
+      const first = this.speakers()[0];
+      if (!this.guided && first !== undefined) this.call(this.cast[first].creature, LEVEL.greeting);
+    }
+    if (this.singer) {
+      this.singer.face(this.camera, ctx.time, ctx.delta, 0.3);
+      this.singer.update(ctx.time, ctx.delta);
+    }
+    if (this.calling) this.calling.voice = this.speaker.level;
     for (let i = this.departed.length - 1; i >= 0; i -= 1) {
       this.departed[i].update(ctx.time, ctx.delta);
       if (this.departed[i].formed > 0) continue;
@@ -1237,9 +1427,14 @@ export class TerroirScene extends ChapterBase {
     );
   }
 
+  /** A phone held on its side: as short as a phone, and as wide as a wall. */
+  private get lying(): boolean {
+    return this.layout === 'phone' && this.frame.x > this.frame.y;
+  }
+
   /** The view of the whole estate, moved by as much as the visitor has moved it. */
   private survey(ctx: FrameContext | null, out: Pose): void {
-    const view = VIEWS[this.layout];
+    const view = this.lying ? LYING : VIEWS[this.layout];
     const turn = MathUtils.degToRad(view.turn);
     const tip = MathUtils.degToRad(view.tip);
     out.look.set(Math.sin(turn) * Math.cos(tip), -Math.sin(tip), -Math.cos(turn) * Math.cos(tip));
@@ -1289,7 +1484,12 @@ export class TerroirScene extends ChapterBase {
     const eased = smooth(this.postStrength);
     const staged = smooth(this.stageStrength);
     const share = staged / Math.max(1e-3, eased + staged);
-    const tilt = MathUtils.degToRad(MathUtils.lerp(POST_TILT_DEGREES, this.stageTilt, share));
+    // A bird is not looked at from above: with one on a filament the eye comes
+    // down to it.
+    const level = smooth(this.postSelectStrength) * (1 - share);
+    const tilt = MathUtils.degToRad(
+      MathUtils.lerp(MathUtils.lerp(POST_TILT_DEGREES, 66, level), this.stageTilt, share)
+    );
     const back = this.altitude * Math.tan(tilt);
     const swing = this.postOrbit;
     const drift = this.altitude * 0.012;
@@ -1313,15 +1513,17 @@ export class TerroirScene extends ChapterBase {
       this.centre.x + Math.cos(swing) * aside,
       // Looking a little above the ground inside a post, so the filaments stand
       // in the frame rather than pointing out of the top of it.
-      (narrow ? -0.7 : 0.7) * (1 - share) + (this.stageLook - (narrow ? 0 : 0.03 * across)) * share,
+      MathUtils.lerp(narrow ? -0.7 : 0.7, this.perch - (narrow ? 0.55 : 0), level) * (1 - share) +
+        (this.stageLook - (narrow ? 0 : 0.03 * across)) * share,
       this.centre.z - Math.sin(swing) * aside
     );
     out.fov = DIVE_FOV;
-    out.shift.set(0, 0);
-    if (!narrow || this.cast.length === 0) return;
+    // A phone on its side has the type in the left half of it, top to bottom.
+    out.shift.set(this.lying ? 0.12 * share : 0, 0);
+    if (!(narrow || this.lying) || this.cast.length === 0) return;
 
-    // Upright, the company has what the type leaves it and no more: it is seen
-    // from as far back as that takes, and set in the middle of it.
+    // On a phone and on a tall panel the company has what the type leaves it and
+    // no more: it is seen from as far back as that takes, and set in the middle.
     const held = this.trapSpecies === null ? null : this.cast[this.trapSpecies].creature;
     const at = held?.object.position;
     const lens = this.probeLens;
@@ -1341,8 +1543,14 @@ export class TerroirScene extends ChapterBase {
       lens.updateMatrixWorld();
       const site = this.uniforms.uStageAt.value;
       top =
-        at && held ? down(at.x, held.height, at.z) : down(site.x, this.company.z, this.company.x);
-      foot = at ? down(at.x, 0, at.z + 0.3) : down(site.x, 0, this.company.y + 0.15);
+        at && held ? down(at.x, held.height, at.z) : down(site.x, this.company.y, this.company.x);
+      foot = 0;
+      if (at) foot = down(at.x, 0, at.z + 0.3);
+      else
+        for (const { creature } of this.cast) {
+          const { x, z } = creature.object.position;
+          foot = Math.max(foot, down(x, 0, z + 0.15));
+        }
       foot += (42 * this.unit) / this.frame.y;
       const pull = MathUtils.lerp(1, Math.max(1, (foot - top) / room), share);
       if (pass === 0) out.eye.sub(out.look).multiplyScalar(pull).add(out.look);
@@ -1356,7 +1564,17 @@ export class TerroirScene extends ChapterBase {
     const held = this.trapSpecies === null ? null : this.cast[this.trapSpecies].creature;
     const landed = this.post !== null || this.trap !== null;
     if (landed) {
-      this.altitude = damp(this.altitude, this.altitudeTarget * (held ? 0.56 : 1), 2.4, ctx.delta);
+      if (this.post !== null) {
+        const site = this.uniforms.uStageAt.value;
+        this.centreTarget.copy(site);
+        if (this.singer) {
+          const at = this.singer.object.position;
+          this.centreTarget.lerp(this.probe.set(at.x, 0, at.z), 0.75);
+          this.perch = damp(this.perch, at.y + 0.1, 2.4, ctx.delta);
+        }
+      }
+      const near = held ? 0.56 : this.singer ? 0.58 : 1;
+      this.altitude = damp(this.altitude, this.altitudeTarget * near, 2.4, ctx.delta);
       this.centre.lerp(this.centreTarget, 1 - Math.exp(-2.6 * ctx.delta));
     }
     const ease = (now: number, on: boolean, rise: number, fall: number): number =>
@@ -1536,15 +1754,6 @@ export class TerroirScene extends ChapterBase {
     return best;
   }
 
-  /** What is written over the picture, and the ring round a held filament. */
-  private updateOverlayAnchors(): void {
-    this.updateLabels();
-    this.marker = undefined;
-    if (this.post === null || this.postSpecies === null) return;
-    this.probe.copy(this.postList[this.post][this.postSpecies].position).project(this.camera);
-    this.marker = { x: (this.probe.x + 1) / 2, y: (1 - this.probe.y) / 2 };
-  }
-
   /**
    * Names, written where the things are. On the map each circle says what it
    * is; on a stage each animal says who it is and how many came.
@@ -1629,7 +1838,6 @@ export class TerroirScene extends ChapterBase {
                 : this.overviewReadout();
     }
     this.cachedReadout.labels = this.labels;
-    this.cachedReadout.marker = this.marker;
   }
 
   /** Three numbers and a sentence; the theatre carries the rest. */
@@ -1638,7 +1846,7 @@ export class TerroirScene extends ChapterBase {
     return {
       eyebrow: 'Piège photo',
       title: camera.code,
-      body: 'Touchez un animal.',
+      body: 'Tous ceux qu’elle a vus passer. Chacun a sa voix.',
       hint: { gesture: 'tap', text: 'Touchez un animal' },
       modes: this.instruments('seen'),
       stats: [
@@ -1646,6 +1854,7 @@ export class TerroirScene extends ChapterBase {
         { label: 'Espèces', value: String(camera.species) },
         { label: 'La nuit', value: `${Math.round(camera.nightShare * 100)} %` },
       ],
+      legend: [],
       period: '29 mai — 16 août 2025',
       source: `Every1Counts · pièges photo`,
       accent: PALETTE.ember,
@@ -1664,6 +1873,7 @@ export class TerroirScene extends ChapterBase {
         { label: 'La nuit', value: `${Math.round(cast.species.nightShare * 100)} %` },
       ],
       spark: cast.species.hourly.map(v => v / Math.max(1, ...cast.species.hourly)),
+      legend: [],
       period: '29 mai — 16 août 2025',
       source: `Every1Counts · pièges photo`,
       accent: PALETTE.ember,
@@ -1677,6 +1887,7 @@ export class TerroirScene extends ChapterBase {
       eyebrow: 'Sur le domaine',
       title: chapter?.name,
       hint: null,
+      legend: [],
       period: '29 mai — 16 août 2025',
       accent: PALETTE.bone,
     };
@@ -1726,6 +1937,7 @@ export class TerroirScene extends ChapterBase {
         { label: 'Ses espèces', value: String(nearest.station.species) },
       ],
       hint: { gesture: 'drag', text: 'Faites passer le jour' },
+      legend: [],
       accent: PALETTE.bone,
       source: `Every1Counts & BirdNET`,
     };
@@ -1758,6 +1970,7 @@ export class TerroirScene extends ChapterBase {
       ],
       spark: normalise(station.hourly),
       accent: PALETTE.gold,
+      legend: BIRD_LEGEND,
       source: `Every1Counts & BirdNET · ${list.length} espèces représentées`,
     };
   }
@@ -1792,11 +2005,13 @@ export class TerroirScene extends ChapterBase {
         { label: 'Ici', value: String(entry.count) },
         { label: 'Part du poste', value: `${((entry.count / station.heard) * 100).toFixed(1)} %` },
         { label: 'Dans le relevé', value: String(species.heard) },
-        { label: 'Stations', value: `${species.stations.length} / ${atlas.meta.stationCount}` },
+        { label: 'Micros', value: `${species.stations.length} / ${atlas.meta.recorderCount}` },
       ],
       spark: normalise(hourly),
       accent: guildCss(species.guild),
+      legend: BIRD_LEGEND,
       source: `Every1Counts & BirdNET`,
+      hint: null,
     };
   }
 
@@ -1845,6 +2060,30 @@ function createUniforms(touch: TouchUniforms) {
     uDusk: { value: color(PALETTE.dusk) },
     ...(touch as TouchUniforms & Record<string, IUniform>),
   };
+}
+
+/**
+ * Every camera, the one with the most to show first, and after every second of
+ * them a recorder.
+ */
+function itinerary(): { place: number; heard: boolean }[] {
+  const seen = passages.cameras
+    .map((camera, place) => ({ place, heard: false, rank: camera.species }))
+    .sort((a, b) => b.rank - a.rank);
+  const heard = seen.filter(({ place }) => recorderAt(place)).reverse();
+  return seen.flatMap((stop, i) => {
+    const post = i % 2 === 1 ? heard[i >> 1] : undefined;
+    return post ? [stop, { ...post, heard: true }] : [stop];
+  });
+}
+
+/** The recorder that hung on a camera's post, if there was one. */
+function recorderAt(camera: number): (typeof atlas.stations)[number] | undefined {
+  const c = standing(passages.cameras[camera].lon, passages.cameras[camera].lat);
+  return atlas.stations.find(s => {
+    const p = standing(s.lon, s.lat);
+    return s.heard > 0 && Math.hypot(p.x - c.x, p.z - c.z) * METRES_PER_UNIT < 40;
+  });
 }
 
 function smooth(t: number): number {

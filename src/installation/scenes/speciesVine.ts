@@ -15,8 +15,7 @@ import {
   RGBAFormat,
   ShaderMaterial,
 } from 'three';
-import { atlas, points } from '../data/atlas';
-import { solarDay } from '../data/solar';
+import { KIND, meetings } from '../data/kinds';
 import { POINT_SIZE } from '../engine/glsl';
 import { color, PALETTE } from '../engine/palette';
 import { hash, SKY_NOISE } from './callSky';
@@ -24,7 +23,7 @@ import type { LandUniforms } from './chorusLand';
 import { type Arrangement, bunchPlaces, GRAPE, GROUND, SAMPLES, SHOOTS } from './vineLayout';
 
 /**
- * The vine of species, as things to be drawn: 119 shoots laid together into one
+ * The vine of species, as things to be drawn: 126 shoots laid together into one
  * trunk, the leaves along them, and 2,665 grapes, one to a voice or a picture.
  *
  * Where a shoot runs is read from a texture that holds every arrangement of the
@@ -454,26 +453,21 @@ void main(){
 // ------------------------------------------------------------------ grapes --
 
 /**
- * The grapes, one to a detection. In August a bunch is half turned: here the ones
- * sung in the dark have coloured, and the ones sung in the sun are still gold.
+ * The grapes, one to a voice and one to an animal a camera saw. In August a bunch
+ * is half turned: here the ones of the dark have coloured, and the ones of the
+ * sun are still gold.
  */
 export function createGrapes(uniforms: VineUniforms): Points {
-  const suns = atlas.days.map(({ date }) =>
-    solarDay(date, atlas.meta.origin.lat, atlas.meta.origin.lon)
-  );
-  const places = bunchPlaces(atlas.species[0].count);
-  const hung = new Float32Array(points.count * 3);
-  const about = new Float32Array(points.count * 4);
+  const all = meetings();
+  const places = bunchPlaces(KIND[0].count);
+  const hung = new Float32Array(all.length * 3);
+  const about = new Float32Array(all.length * 4);
   const taken = new Array<number>(SHOOTS).fill(0);
-  for (let i = 0; i < points.count; i += 1) {
-    const shoot = points.species[i];
-    const sun = suns[points.day[i]];
-    const minute = points.minute[i];
-    places[taken[shoot]].toArray(hung, i * 3);
-    taken[shoot] += 1;
-    const dark = minute < sun.sunrise || minute > sun.sunset ? 1 : 0;
-    about.set([shoot, dark, hash(i * 1.71), hash(i * 4.93)], i * 4);
-  }
+  all.forEach(({ kind, dark }, i) => {
+    places[taken[kind]].toArray(hung, i * 3);
+    taken[kind] += 1;
+    about.set([kind, dark ? 1 : 0, hash(i * 1.71), hash(i * 4.93)], i * 4);
+  });
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(hung, 3));
   geometry.setAttribute('aAbout', new BufferAttribute(about, 4));

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Engine } from './engine/Engine';
 import type { Block, ChapterId, Readout as ReadoutData } from './engine/Scene';
-import { GUILD_COLORS, GUILD_ORDER, guildLabel } from './engine/palette';
+import { GUILD_LEGEND } from './engine/palette';
 import { CallScene } from './scenes/CallScene';
 import { ChorusScene } from './scenes/ChorusScene';
 import { CircadianScene } from './scenes/CircadianScene';
@@ -42,12 +42,6 @@ const HINT_AFTER = 1.6;
 const HINT_AGAIN = 12;
 
 const EMPTY_READOUT: ReadoutData = { eyebrow: '', title: '' };
-
-/** The key to the colours wherever a chapter does not bring one of its own. */
-const GUILD_LEGEND = GUILD_ORDER.filter(id => id !== 'unknown').map(id => ({
-  label: guildLabel(id),
-  color: GUILD_COLORS[id],
-}));
 
 /**
  * The installation shell.

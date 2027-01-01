@@ -203,11 +203,16 @@ void main(){
 const LAND_VERTEX = /* glsl */ `
 varying vec3 vAt;
 varying vec3 vNormal;
+varying vec2 vTouched;
 ${LIE}
+${TOUCH_UNIFORMS}
+${RIPPLE_UNIFORMS}
 void main(){
   vec3 at = vec3(position.x, lie(position.xz, position.y), position.z);
   vAt = at;
   vNormal = mix(normal, vec3(0.0, 1.0, 0.0), uFlat * smoothstep(11.0, 5.5, distance(at.xz, uStageAt.xz)));
+  // Rings and glows are wider than the sheet's mesh, so they are worked out on it.
+  vTouched = vec2(rippleField(at, 9.0, 2.6, 1.5), touchGlow(at, 5.0));
   gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
 }
 `;
@@ -225,9 +230,8 @@ uniform vec3 uHouseAt;
 uniform float uHouseRing;
 varying vec3 vAt;
 varying vec3 vNormal;
+varying vec2 vTouched;
 ${SKY_NOISE}
-${TOUCH_UNIFORMS}
-${RIPPLE_UNIFORMS}
 ${LIT}
 
 void main(){
@@ -237,10 +241,16 @@ void main(){
   float wet = smoothstep(0.35, 0.65, paint.a);
 
   // The paint is thick, and light from the side finds the edge of every stroke.
-  vec2 e = 1.6 / vec2(textureSize(tCanvas, 0));
+  // How steep it is there is read off the neighbours on the screen: to ask the
+  // canvas twice more for it was a third of what this whole sheet costs.
   float here = dot(paint.rgb, vec3(0.5));
-  vec2 ridge = vec2(dot(texture2D(tCanvas, uv + vec2(e.x, 0.0)).rgb, vec3(0.5)) - here,
-                    dot(texture2D(tCanvas, uv + vec2(0.0, e.y)).rgb, vec3(0.5)) - here);
+  vec2 texel = 1.6 / vec2(textureSize(tCanvas, 0));
+  vec2 ux = dFdx(uv), uy = dFdy(uv);
+  vec2 rise = vec2(dFdx(here), dFdy(here));
+  float turn = ux.x * uy.y - ux.y * uy.x;
+  vec2 ridge = vec2(rise.x * uy.y - rise.y * ux.y, rise.y * ux.x - rise.x * uy.x)
+             * texel / (abs(turn) < 1e-12 ? 1e-12 : turn);
+  ridge = clamp(ridge, -0.4, 0.4);
   vec3 n = normalize(vNormal - vec3(ridge.x, 0.0, ridge.y) * 1.5);
 
   vec3 shade = texture2D(tShade, uv).rgb;
@@ -270,6 +280,10 @@ void main(){
     vec3 water = c * (uSkyLight * 1.5 + uLampLight * 0.5) + sky * glance * 1.5;
     water += uSunLight * pow(max(0.0, dot(back, uSun)), 40.0) * 1.6 * smoothstep(0.35, 0.8, fine);
     water *= 0.72 + 0.56 * swell;
+    // On a stage the estate has gone to night, and so has what a pond looks at.
+    vec3 dark = vec3(0.020, 0.034, 0.062) * (0.7 + 2.2 * glance * swell)
+              + uGold * 0.22 * smoothstep(0.66, 0.86, fine) * swell;
+    water = mix(water, dark, uStage);
     lit = mix(lit, water * mix(0.55, 1.0, shade.r), wet);
   }
 
@@ -288,8 +302,7 @@ void main(){
     lit += uGold * (ring_ * (0.34 + 0.9 * runner) + stroke * 0.26 + wave * 0.22) * uHouseRing;
   }
 
-  float ripple = rippleField(vAt, 9.0, 2.6, 1.5);
-  lit += (uGold * ripple * 0.12 + uBone * touchGlow(vAt, 5.0) * 0.07) * (1.0 - uStage);
+  lit += (uGold * vTouched.x * 0.12 + uBone * vTouched.y * 0.07) * (1.0 - uStage);
   gl_FragColor = vec4(finish(lit, vAt), 1.0);
 }
 `;

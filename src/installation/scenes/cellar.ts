@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { atlas, points, tally } from '../data/atlas';
+import { atlas, points } from '../data/atlas';
 import { beast } from '../data/bestiary';
 import { CAST } from '../data/cast';
 import once from '../data/once.json';
@@ -48,20 +48,18 @@ export const STANDS = { out: 3.1, apart: 1.18, scale: 0.56 };
 const TOWARD = 0.72;
 /** Animals are a little larger here than their casks would have them. */
 const LARGER = 1.66;
-/** All there is to keep: a bottle to a voice, and to a picture of the never heard. */
-const BOTTLES = atlas.species.reduce((sum, each) => sum + tally(each), 0);
+/** All there is to keep: a bottle to a voice. Whoever was only ever pictured has none. */
+const BOTTLES = atlas.meta.heard;
 
 export interface Place {
+  /** Its rank, from the door. */
   index: number;
   name: string;
-  /** Null for the two pictures nobody could put a name to. */
   scientific: string | null;
   guild: string;
   count: number;
   hourly: number[];
   kind: 'cask' | 'bottles' | 'single';
-  /** Heard, or caught on a picture. */
-  seen: boolean;
   /** Its cask, or the middle of its bottles; and which way that is turned. */
   at: Vector3;
   turn: number;
@@ -107,9 +105,11 @@ export function layCellar(): Cellar {
   const marks: Cellar['marks'] = [];
   let sum = 0;
 
-  atlas.species.forEach((each, index) => {
-    const { scientific } = CAST[index];
-    const count = tally(each);
+  atlas.species.forEach((each, species) => {
+    const count = each.heard;
+    if (count === 0) return;
+    const index = places.length;
+    const { scientific } = CAST[species];
     const { size: natural, drop } = scientific ? measure(scientific) : { size: 0.4, drop: 0 };
     const size = Math.min(1.7, natural * LARGER);
     const sits = scientific ? kindOf(scientific, natural) : 'branch';
@@ -121,7 +121,6 @@ export function layCellar(): Cellar {
       count,
       hourly: each.hourly,
       kind: count === 1 ? 'single' : count <= 6 ? 'bottles' : 'cask',
-      seen: each.heard === 0,
       at: new Vector3(),
       turn: 0,
       scale: Math.cbrt(count / BARREL),
@@ -137,7 +136,7 @@ export function layCellar(): Cellar {
 
     if (place.kind === 'single') {
       const score = (once as Record<string, number>)[each.name] ?? 0;
-      place.once = { ...minuteOf(index), sure: score };
+      place.once = { ...minuteOf(species), sure: score };
       return;
     }
 

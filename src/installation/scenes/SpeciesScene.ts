@@ -5,9 +5,10 @@ import { guildLabel, PALETTE } from '../engine/palette';
 import type { FrameContext, Readout } from '../engine/Scene';
 import { speciesSelection } from '../engine/selection';
 import { loudness, sing, type Song, SONGS } from '../engine/songs';
-import { atlas, formatDay, formatHour, PICTURES, tally, VOICES } from '../data/atlas';
+import { formatDay, formatHour, VOICES } from '../data/atlas';
 import { beastSize } from '../data/bestiary';
-import { CAST } from '../data/cast';
+import { KIND, kindNamed, PLACES } from '../data/kinds';
+import { passages } from '../data/passages';
 import { ChapterBase, clamp, damp } from './ChapterBase';
 import { hash } from './callSky';
 import { aim, createLand, createLandUniforms, lend, setHour, summer } from './chorusLand';
@@ -86,7 +87,7 @@ interface Shoot {
  * Chapter III — Espèces.
  *
  * One old vine with a shoot for every species the recorders heard. The trunk is
- * nothing but the 119 shoots laid together; on the end of each sits its animal,
+ * nothing but the 126 shoots laid together; on the end of each sits its animal,
  * and under the animal hangs a bunch with exactly as many grapes as it was heard
  * times, or pictured: 2,649 voices and 16 pictures. They are half turned, as they are in August: the dark
  * ones were sung before sunrise or after sunset, the gold ones by daylight.
@@ -180,11 +181,11 @@ export class SpeciesScene extends ChapterBase {
       createLeaves(this.uniforms),
       createGrapes(this.uniforms)
     );
-    this.shoots = CAST.map(({ scientific }, species) => {
-      const creature = scientific ? this.sit(scientific, species) : null;
+    this.shoots = KIND.map(({ scientific }, species) => {
+      const creature = this.sit(scientific, species);
       return {
         creature,
-        song: scientific ? (SONGS[scientific] ?? null) : null,
+        song: SONGS[scientific] ?? null,
         delay: hash(species * 2.17) * STRAGGLE,
         moved: 1,
         push: new Vector3(),
@@ -193,7 +194,7 @@ export class SpeciesScene extends ChapterBase {
         lit: 0,
         loud: 0,
         folded: 0,
-        high: creature?.height ?? 0,
+        high: creature.height,
         tip: new Vector3(),
         seat: new Vector3(),
       };
@@ -210,7 +211,7 @@ export class SpeciesScene extends ChapterBase {
     const { height, length } = beastSize(scientific);
     // Neither to scale nor all alike: a heron is large here and a wren is not lost.
     const large = clamp((Math.max(height, length) - 0.12) / 0.8, 0, 1);
-    const often = atlas.species[species].count / atlas.species[0].count;
+    const often = KIND[species].count / KIND[0].count;
     const creature = new Creature(scientific, {
       size: 0.6 + 0.34 * Math.sqrt(large) + 0.1 * Math.sqrt(often),
       touch: this.touch,
@@ -324,7 +325,7 @@ export class SpeciesScene extends ChapterBase {
   private keepGoing(ctx: FrameContext): void {
     const { idleTime } = ctx.pointer;
     if (this.wanted && this.open > GROWING + 0.8) {
-      const found = CAST.findIndex(({ name, scientific }) => name === this.wanted && scientific);
+      const found = kindNamed(this.wanted);
       if (found >= 0 && idleTime < FORGET) this.choose(found);
       this.wanted = null;
     }
@@ -376,7 +377,7 @@ export class SpeciesScene extends ChapterBase {
       const { creature } = shoot;
       const body = creature?.object.visible ? creature.hit(ndc.x, ndc.y, this.camera) : Infinity;
       // The grapes are the bird's own, and as good a handle where no other bird is.
-      const deep = 0.12 + 0.075 * Math.cbrt(atlas.species[i].count);
+      const deep = 0.12 + 0.075 * Math.cbrt(KIND[i].count);
       this.probe.copy(shoot.tip).setY(shoot.tip.y - deep);
       const unit =
         1 /
@@ -410,7 +411,7 @@ export class SpeciesScene extends ChapterBase {
   private choose(i: number): void {
     this.chosen = i;
     this.held = 0;
-    if (CAST[i].scientific) speciesSelection.set(CAST[i].name);
+    speciesSelection.set(KIND[i].name);
     this.startSong(i);
     this.readoutKey = '';
   }
@@ -513,7 +514,7 @@ export class SpeciesScene extends ChapterBase {
       away = MathUtils.lerp(4.1, 4.6, this.narrow);
       x = seat.x;
       z = seat.z;
-      at = CAST[this.chosen].grounded ? (seat.y + tip.y) / 2 + 0.25 : seat.y + 0.3;
+      at = KIND[this.chosen].grounded ? (seat.y + tip.y) / 2 + 0.25 : seat.y + 0.3;
       up = 0.2;
     }
     this.distance = MathUtils.lerp(this.distance, away, share);
@@ -627,7 +628,7 @@ export class SpeciesScene extends ChapterBase {
         this.probe.z += c * 0.42;
         stage.copy(raw).add(this.probe);
         // Down on the ground it is company down there that it needs.
-        if (CAST[i].grounded) stage.copy(shoot.seat).setY(shoot.seat.y + 0.2);
+        if (KIND[i].grounded) stage.copy(shoot.seat).setY(shoot.seat.y + 0.2);
       } else if (c > 0.001 && this.chosen !== null && seatIn >= 0) {
         const [dx, dy, dz] = (this.narrow > 0.5 ? BESIDE_PHONE : BESIDE)[seatIn];
         this.probe.x += (stage.x + dx - raw.x) * c;
@@ -715,7 +716,7 @@ export class SpeciesScene extends ChapterBase {
 
     this.shoots.forEach((shoot, i) => {
       const { creature } = shoot;
-      const grounded = CAST[i].grounded;
+      const grounded = KIND[i].grounded;
       if (grounded) this.standUnder(i, shoot.seat);
       else shoot.seat.copy(shoot.tip);
       shoot.loud = damp(shoot.loud, this.loudOf(i), 16, delta);
@@ -879,7 +880,7 @@ export class SpeciesScene extends ChapterBase {
       this.company[this.chosen].forEach(i => {
         const { called, high, seat } = this.shoots[i];
         if (called > 0.86)
-          put(CAST[i].name, this.spare.copy(seat).setY(seat.y + high + 0.1), false);
+          put(KIND[i].name, this.spare.copy(seat).setY(seat.y + high + 0.1), false);
       });
       return;
     }
@@ -893,7 +894,7 @@ export class SpeciesScene extends ChapterBase {
       });
     if (this.singer !== null && this.shoots[this.singer].creature) {
       const { high, seat } = this.shoots[this.singer];
-      put(CAST[this.singer].name, this.spare.copy(seat).setY(seat.y + high + 0.12), true);
+      put(KIND[this.singer].name, this.spare.copy(seat).setY(seat.y + high + 0.12), true);
     }
   }
 
@@ -917,11 +918,11 @@ export class SpeciesScene extends ChapterBase {
     return {
       eyebrow: 'Chapitre III',
       title: 'Espèces',
-      body: 'Un seul pied de vigne, un sarment par espèce. Chaque grain est une voix ou une photo.',
+      body: 'Un seul pied de vigne, un sarment par espèce. Chaque grain est une voix ou un passage.',
       stats: [
-        { label: 'Espèces', value: String(atlas.species.length) },
+        { label: 'Espèces', value: String(SHOOTS) },
         { label: 'Voix', value: VOICES },
-        { label: 'Photos', value: PICTURES },
+        { label: 'Passages', value: String(passages.meta.total) },
       ],
       legend: GRAPES,
       source: SOURCE,
@@ -932,7 +933,7 @@ export class SpeciesScene extends ChapterBase {
 
   private partReadout(): Readout {
     const { shape } = this;
-    const several = atlas.species.filter(s => s.stations.length > 1).length;
+    const several = KIND.filter(({ places }) => places.length > 1).length;
     return {
       eyebrow: 'Chapitre III',
       title: shape.label,
@@ -940,13 +941,13 @@ export class SpeciesScene extends ChapterBase {
       stats:
         shape.id === 'stations'
           ? [
-              { label: 'Stations', value: String(shape.stocks.length) },
-              { label: 'Entendues à plusieurs', value: String(several) },
+              { label: 'Lieux', value: String(shape.stocks.length) },
+              { label: 'À plusieurs endroits', value: String(several) },
             ]
           : shape.id === 'guilds'
             ? [
                 { label: 'Groupes', value: String(shape.stocks.length) },
-                { label: 'Espèces', value: String(atlas.species.length) },
+                { label: 'Espèces', value: String(SHOOTS) },
               ]
             : shape.stocks.map(({ label, members }) => ({ label, value: String(members.length) })),
       legend: GRAPES,
@@ -957,24 +958,21 @@ export class SpeciesScene extends ChapterBase {
   }
 
   private speciesReadout(i: number): Readout {
-    const { name, scientific } = CAST[i];
-    const { heard, guild, stations, hourly, firstDay } = atlas.species[i];
-    const count = tally(atlas.species[i]);
+    const { name, heard, seen, count, guild, places, hourly, first } = KIND[i];
     const peak = hourly.indexOf(Math.max(...hourly));
-    const friends = this.company[i].map(k => CAST[k].name);
+    const friends = this.company[i].map(k => KIND[k].name);
     const body =
       count === 1
-        ? `Entendu une seule fois, le ${formatDay(atlas.days[firstDay].date)} à ${formatHour(peak)}.`
-        : scientific
-          ? `Aux mêmes heures : ${friends.join(', ')}.`
-          : 'Deux photos où personne n’a reconnu l’animal.';
+        ? `${heard ? 'Entendu' : 'Vu'} une seule fois, le ${formatDay(first)} à ${formatHour(peak)}.`
+        : `Aux mêmes heures : ${friends.join(', ')}.`;
     return {
       eyebrow: guildLabel(guild),
       title: name,
       body,
       stats: [
-        { label: heard ? 'Voix' : 'Photos', value: String(count) },
-        { label: 'Stations', value: `${stations.length} / ${atlas.stations.length}` },
+        ...(heard ? [{ label: 'Voix', value: String(heard) }] : []),
+        ...(seen ? [{ label: 'Passages', value: String(seen) }] : []),
+        { label: 'Lieux', value: `${places.length} / ${PLACES.length}` },
         { label: 'Heure de pointe', value: formatHour(peak) },
       ],
       legend: GRAPES,
@@ -1033,8 +1031,8 @@ const SCATTER = [
 ] as const;
 
 const GRAPES = [
-  { label: 'Chanté de jour', color: '#d9b23f' },
-  { label: 'Chanté dans le noir', color: '#7a5fc0' },
+  { label: 'De jour', color: '#d9b23f' },
+  { label: 'De nuit', color: '#7a5fc0' },
 ];
 
 const SOURCE = 'Every1Counts & BirdNET · chants imités au synthétiseur';
@@ -1044,12 +1042,12 @@ const DAWN = 5.98;
 
 const PARTED: Record<string, string> = {
   guilds: 'La même vigne, un pied par groupe.',
-  stations: 'Un pied par poste : chaque espèce pousse là où on l’a le plus relevée.',
+  stations: 'Un pied par lieu : chaque espèce pousse là où on l’a le plus rencontrée.',
   daynight: 'Un pied pour les espèces du jour, un pied pour celles de la nuit.',
 };
 
 function skyFor(species: number): number {
-  const { hourly } = atlas.species[species];
+  const { hourly } = KIND[species];
   return hourly.indexOf(Math.max(...hourly)) + 0.5;
 }
 
@@ -1078,7 +1076,7 @@ function pull(
  * enough to have hours of their own are anybody's company.
  */
 function keepingCompany(): number[][] {
-  const days = atlas.species.map(({ hourly }) => {
+  const days = KIND.map(({ hourly }) => {
     const soft = hourly.map((n, h) => n + 0.5 * (hourly[(h + 1) % 24] + hourly[(h + 23) % 24]));
     const size = Math.hypot(...soft);
     return soft.map(v => v / size);
@@ -1086,13 +1084,7 @@ function keepingCompany(): number[][] {
   return days.map((day, i) =>
     days
       .map((other, k) => ({ k, alike: other.reduce((sum, v, h) => sum + v * day[h], 0) }))
-      .filter(
-        ({ k }) =>
-          k !== i &&
-          atlas.species[k].count >= 5 &&
-          CAST[k].scientific !== null &&
-          CAST[k].scientific !== CAST[i].scientific
-      )
+      .filter(({ k }) => k !== i && KIND[k].count >= 5)
       .sort((a, b) => b.alike - a.alike)
       .slice(0, COMPANY)
       .map(({ k }) => k)

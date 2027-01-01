@@ -25,6 +25,8 @@ export interface Readout {
   eyebrow?: string;
   /** Large display-type line. */
   title?: string;
+  /** On a wall the picture comes close to the type: the name is set in two lines sooner. */
+  slim?: boolean;
   /** Supporting sentence. */
   body?: string;
   /** Label/value pairs rendered as a compact table. */

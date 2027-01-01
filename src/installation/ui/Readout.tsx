@@ -12,12 +12,13 @@ const LONG = 18;
 /** Letters in one word of it from which a wall sets it smaller, clear of the picture. */
 const WIDE = 12;
 
-function titleClass(title: string): string {
+function titleClass(title: string, slim = false): string {
   const wide = title.split(/[\s-]/).some(word => word.length >= WIDE);
   return [
     'readout__title',
     title.length > LONG && 'readout__title--long',
     wide && 'readout__title--wide',
+    slim && 'readout__title--slim',
   ]
     .filter(Boolean)
     .join(' ');
@@ -33,7 +34,7 @@ export function Readout({ data, onMode }: ReadoutProps): JSX.Element {
     <div className="readout" style={data.accent ? ({ '--accent': data.accent } as React.CSSProperties) : undefined}>
       {data.eyebrow && <p className="readout__eyebrow">{data.eyebrow}</p>}
       {data.title && (
-        <h1 className={titleClass(data.title)}>
+        <h1 className={titleClass(data.title, data.slim)}>
           {data.title}
         </h1>
       )}

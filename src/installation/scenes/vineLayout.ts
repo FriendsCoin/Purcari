@@ -1,17 +1,16 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
-import { atlas, points } from '../data/atlas';
-import { CAST } from '../data/cast';
+import { KIND, PLACES } from '../data/kinds';
 import { GUILD_ORDER, type GuildId, guildLabel } from '../engine/palette';
 import { hash } from './callSky';
 import { clamp } from './ChapterBase';
 
 /**
- * How the vine of species grows: where each of its 119 shoots ends, and the way
+ * How the vine of species grows: where each of its 126 shoots ends, and the way
  * it takes to get there. One vine, or the same shoots parted into several, by
  * whatever the survey can be parted by. Nothing here draws anything.
  */
 
-export const SHOOTS = atlas.species.length;
+export const SHOOTS = KIND.length;
 
 /** Points a shoot is described by, root to tip. */
 export const SAMPLES = 30;
@@ -27,7 +26,7 @@ const RISE = 0.66;
 export interface Stock {
   /** What the vine is made of, for the label over it. French; empty for the whole. */
   label: string;
-  /** Species on it, as indices into the atlas. */
+  /** Species on it, as indices into `KIND`. */
   members: number[];
   /** Where it stands among the others: right of the middle, and toward the visitor. */
   x: number;
@@ -53,8 +52,8 @@ export interface Arrangement {
   seats: Vector3[];
 }
 
-/** The hour a species is heard at on average, taken round the clock. */
-export const MEAN_HOUR = atlas.species.map(({ hourly }) => {
+/** The hour a species is met at on average, taken round the clock. */
+export const MEAN_HOUR = KIND.map(({ hourly }) => {
   let x = 0;
   let y = 0;
   hourly.forEach((n, h) => {
@@ -64,17 +63,9 @@ export const MEAN_HOUR = atlas.species.map(({ hourly }) => {
   return ((Math.atan2(y, x) / Math.PI) * 12 + 24) % 24;
 });
 
-/** The recorder that heard each species most. */
-export const HOME_STATION = atlas.species.map((_, species) => {
-  const heard = new Array<number>(atlas.stations.length).fill(0);
-  for (let i = 0; i < points.count; i += 1)
-    if (points.species[i] === species) heard[points.station[i]] += 1;
-  return heard.indexOf(Math.max(...heard));
-});
-
 /** Thickness of a shoot: by how much is hanging from it. */
 function girth(species: number): number {
-  return 0.014 + 0.036 * Math.sqrt(atlas.species[species].count / atlas.species[0].count);
+  return 0.014 + 0.036 * Math.sqrt(KIND[species].count / KIND[0].count);
 }
 
 /** Rings of a crown that reaches `reach`, bottom first: their radii. */
@@ -106,8 +97,8 @@ interface Tip {
 
 /** Grows one vine out of its members: the loudest low down, the rarest on top. */
 function grow(label: string, members: number[], paths: Float32Array, seats: Vector3[]): Stock {
-  const perched = members.filter(s => !CAST[s].grounded);
-  const afoot = members.filter(s => CAST[s].grounded);
+  const perched = members.filter(s => !KIND[s].grounded);
+  const afoot = members.filter(s => KIND[s].grounded);
 
   let reach = 0.32;
   let rings = ringsOf(reach);
@@ -195,10 +186,10 @@ function grow(label: string, members: number[], paths: Float32Array, seats: Vect
         (s < 0.5 ? between(1.75, 1, Math.sqrt(s / 0.5)) : between(1, 0.42, (s - 0.5) / 0.5));
       paths.set([p.x, p.y, p.z, Math.max(0.0095, wide)], (species * SAMPLES + k) * 4);
     }
-    seats[species] = CAST[species].grounded
+    seats[species] = KIND[species].grounded
       ? new Vector3(Math.sin(angle), 0, Math.cos(angle)).multiplyScalar(mound * 0.62)
       : p.clone();
-    if (CAST[species].grounded) seats[species].y = moundAt(mound * 0.62, mound);
+    if (KIND[species].grounded) seats[species].y = moundAt(mound * 0.62, mound);
   });
 
   return {
@@ -239,7 +230,7 @@ function arrange(id: string, label: string, over: number, parts: Part[]): Arrang
   return { id, label, over, stocks, stockOf, paths, seats };
 }
 
-const everyone = atlas.species.map((_, i) => i);
+const everyone = KIND.map((_, i) => i);
 const by = (test: (species: number) => boolean): number[] => everyone.filter(test);
 
 /** The large vine at the back, and the small ones where they do not hide it. */
@@ -253,15 +244,18 @@ const GUILD_PLACES: Record<GuildId, readonly [number, number]> = {
 };
 
 /**
- * The recorders in the order they stand in on the ground, seen from the south:
- * three kilometres of the estate, with the far end of it at the back.
+ * The posts in the order they stand in on the ground, seen from the south: three
+ * kilometres of the estate, with the far end of it at the back. CT43 is nobody's
+ * favourite place.
  */
 const STATION_PLACES: Record<string, readonly [number, number]> = {
   'AU-05': [-2.05, -3.2],
-  ct47: [1.55, -3.4],
-  'AU-03': [2.75, 0.3],
-  ct48: [-1.5, 1.0],
-  ct45: [0.95, 3.5],
+  CT47: [1.55, -3.4],
+  CT41: [0.15, -0.7],
+  'AU-03': [3.0, 0.1],
+  CT49: [1.25, 2.3],
+  CT48: [-1.7, 1.0],
+  CT45: [-0.15, 4.0],
 };
 
 /** The vine as it stands, and the three ways it comes apart. */
@@ -272,25 +266,25 @@ export function arrangements(): Arrangement[] {
       'guilds',
       'Groupes',
       0.17,
-      GUILD_ORDER.map(guild => ({
+      GUILD_ORDER.filter(guild => KIND.some(each => each.guild === guild)).map(guild => ({
         label: guildLabel(guild),
-        members: by(s => atlas.species[s].guild === guild),
+        members: by(s => KIND[s].guild === guild),
         at: GUILD_PLACES[guild],
       }))
     ),
     arrange(
       'stations',
-      'Stations',
+      'Lieux',
       0.24,
-      atlas.stations.map(({ id, code }) => ({
-        label: code,
-        members: by(s => HOME_STATION[s] === id),
-        at: STATION_PLACES[code],
-      }))
+      PLACES.map((label, place) => ({
+        label,
+        members: by(s => KIND[s].home === place),
+        at: STATION_PLACES[label],
+      })).filter(({ members }) => members.length > 0)
     ),
     arrange('daynight', 'Jour et nuit', 0.13, [
-      { label: 'Jour', members: by(s => atlas.species[s].nocturnality <= 0.5), at: [-0.95, -1.2] },
-      { label: 'Nuit', members: by(s => atlas.species[s].nocturnality > 0.5), at: [2.75, 1.5] },
+      { label: 'Jour', members: by(s => KIND[s].nocturnality <= 0.5), at: [-0.95, -1.2] },
+      { label: 'Nuit', members: by(s => KIND[s].nocturnality > 0.5), at: [2.75, 1.5] },
     ]),
   ];
 }

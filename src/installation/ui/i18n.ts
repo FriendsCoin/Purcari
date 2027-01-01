@@ -168,28 +168,25 @@ const EXACT: Record<string, Pair> = {
   // -- the vine of the species ----------------------------------------------
   Ensemble: { en: 'Whole', ru: 'Вместе' },
   'Jour et nuit': { en: 'Day and night', ru: 'День и ночь' },
-  'Entendues à plusieurs': { en: 'Heard at several', ru: 'Слышали на нескольких' },
-  'Chanté de jour': { en: 'Sung by day', ru: 'Пели днём' },
-  'Chanté dans le noir': { en: 'Sung in the dark', ru: 'Пели в темноте' },
-  'Un seul pied de vigne, un sarment par espèce. Chaque grain est une voix ou une photo.': {
-    en: 'One vine, one shoot for every species. Each grape is a voice or a picture.',
-    ru: 'Одна лоза, у каждого вида свой побег. Каждая ягода — голос или снимок.',
+  Lieux: { en: 'Places', ru: 'Места' },
+  'À plusieurs endroits': { en: 'In several places', ru: 'В нескольких местах' },
+  'De jour': { en: 'By day', ru: 'Днём' },
+  'De nuit': { en: 'By night', ru: 'Ночью' },
+  'Un seul pied de vigne, un sarment par espèce. Chaque grain est une voix ou un passage.': {
+    en: 'One vine, one shoot for every species. Each grape is a voice heard or an animal seen.',
+    ru: 'Одна лоза, у каждого вида свой побег. Каждая ягода — чей-то голос или проход.',
   },
   'La même vigne, un pied par groupe.': {
     en: 'The same vine, a stock for every group.',
     ru: 'Та же лоза, для каждой группы свой куст.',
   },
-  'Un pied par poste : chaque espèce pousse là où on l’a le plus relevée.': {
-    en: 'A stock for every post: each species grows where it was recorded most.',
-    ru: 'У каждого поста свой куст: вид растёт там, где его отмечали чаще всего.',
+  'Un pied par lieu : chaque espèce pousse là où on l’a le plus rencontrée.': {
+    en: 'A stock for every place: each species grows where it was met most.',
+    ru: 'У каждого места свой куст: вид растёт там, где его встречали чаще всего.',
   },
   'Un pied pour les espèces du jour, un pied pour celles de la nuit.': {
     en: 'One stock for the species of the day, one for those of the night.',
     ru: 'Один куст для дневных видов, другой для ночных.',
-  },
-  'Deux photos où personne n’a reconnu l’animal.': {
-    en: 'Two pictures in which nobody could tell the animal.',
-    ru: 'Два снимка, на которых зверя никто не узнал.',
   },
   // -- the seventeen boats ---------------------------------------------------
   Micros: { en: 'Microphones', ru: 'Микрофоны' },
@@ -223,9 +220,9 @@ const EXACT: Record<string, Pair> = {
     en: 'At nine minutes past midnight AU-05 hears its last voice.',
     ru: 'В девять минут первого AU-05 слышит свой последний голос.',
   },
-  'Une lanterne de moins. À 11 h 08, ct47 se tait à son tour.': {
-    en: 'One lantern fewer. At 11:08 ct47 goes silent in its turn.',
-    ru: 'Одним фонарём меньше. В 11:08 замолкает и ct47.',
+  'Une lanterne de moins. À 11 h 08, CT47 se tait à son tour.': {
+    en: 'One lantern fewer. At 11:08 CT47 goes silent in its turn.',
+    ru: 'Одним фонарём меньше. В 11:08 замолкает и CT47.',
   },
   'Deux lanternes de moins, et pourtant AU-03 entend 29 espèces : dix de plus que le premier jour entier.':
     {
@@ -370,7 +367,7 @@ const EXACT: Record<string, Pair> = {
   Capteur: { en: 'Sensor', ru: 'Сенсор' },
   // -- what a hand can do ---------------------------------------------------
   'Touchez : la nuée se pose sur la carte': {
-    en: 'Touch: the flock comes down on the map',
+    en: 'Touch to bring the flock down',
     ru: 'Коснитесь: стая опустится на карту',
   },
   'Touchez un cercle': { en: 'Touch a circle', ru: 'Коснитесь круга' },
@@ -415,7 +412,11 @@ const EXACT: Record<string, Pair> = {
   },
   'Touchez un oiseau': { en: 'Touch a bird', ru: 'Коснитесь птицы' },
   'Faites tourner la salle': { en: 'Turn the hall', ru: 'Поверните зал' },
-  'Glissez le ciel vers une nuée': { en: 'Drag the sky to a flock', ru: 'Ведите небо к стае' },
+  'Touchez une nuée': { en: 'Touch a flock', ru: 'Коснитесь стаи' },
+  'Glissez sur les tuyaux du nai': {
+    en: 'Slide along the pipes',
+    ru: 'Проведите по трубкам ная',
+  },
   'Tournez sur vous-même': { en: 'Turn on the spot', ru: 'Поворачивайтесь вокруг себя' },
   // -- eyebrow segments -----------------------------------------------------
   'Piège photo': { en: 'Camera trap', ru: 'Фотоловушка' },
@@ -516,17 +517,17 @@ const EXACT: Record<string, Pair> = {
     en: 'In this cellar every voice is a bottle of wine. Eight casks hold half of them all.',
     ru: 'В этом погребе каждый голос — бутылка вина. Половина всех голосов — в восьми бочках.',
   },
-  'Huit espèces ont rempli la moitié de la cave. Les cent onze autres se partagent le reste.': {
-    en: 'Eight species filled half of the cellar. The other hundred and eleven share the rest.',
-    ru: 'Восемь видов заполнили полпогреба. Остальные сто одиннадцать делят другую половину.',
+  'Huit oiseaux ont rempli la moitié de la cave. Les cent sept autres se partagent le reste.': {
+    en: 'Eight birds filled half of the cellar. The other hundred and seven share the rest.',
+    ru: 'Восемь птиц заполнили полпогреба. Остальные сто семь делят другую половину.',
   },
   'Douze tonneaux de plus, et les trois quarts des voix sont derrière vous.': {
     en: 'Twelve more casks, and three quarters of the voices are behind you.',
     ru: 'Ещё двенадцать бочек — и три четверти голосов у вас за спиной.',
   },
-  'Restent quatre-vingts espèces, et quelques bouteilles pour chacune.': {
-    en: 'Eighty species are still to come, with a few bottles each.',
-    ru: 'Впереди ещё восемьдесят видов, и у каждого — считаные бутылки.',
+  'Restent soixante-dix-sept oiseaux, et quelques bouteilles pour chacun.': {
+    en: 'Seventy-seven birds are still to come, with a few bottles each.',
+    ru: 'Впереди ещё семьдесят семь птиц, и у каждой — считаные бутылки.',
   },
   'Vingt-neuf oiseaux, une bouteille chacun. Touchez-en un : on l’ouvre.': {
     en: 'Twenty-nine birds, one bottle each. Touch one, and it is opened.',
@@ -554,10 +555,7 @@ const EXACT: Record<string, Pair> = {
   'pièges photographiques': { en: 'camera traps', ru: 'фотоловушки' },
   UICN: { en: 'IUCN', ru: 'МСОП' },
   'Cartea Roșie a Republicii Moldova': { en: 'Red Book of Moldova', ru: 'Красная книга Молдовы' },
-  '3 pièges photo, 4 enregistreurs': {
-    en: '3 camera traps, 4 recorders',
-    ru: '3 фотоловушки, 4 рекордера',
-  },
+  '4 enregistreurs': { en: '4 recorders', ru: '4 рекордера' },
   '8 pièges photo, 4 enregistreurs': {
     en: '8 camera traps, 4 recorders',
     ru: '8 фотоловушек, 4 рекордера',
@@ -614,9 +612,9 @@ const BODIES: { starts: string; en: string; ru: string }[] = [
     ru: 'Каждый круг — это место: коснитесь, и те, кто там прошёл, вернутся.',
   },
   {
-    starts: 'Touchez un animal.',
-    en: 'Touch an animal.',
-    ru: 'Коснитесь животного.',
+    starts: 'Tous ceux qu’elle a vus passer',
+    en: 'Everyone it saw go by. Each has a voice.',
+    ru: 'Все, кто прошёл перед ней. У каждого свой голос.',
   },
   {
     starts: 'Chaque filament est une voix',
@@ -670,31 +668,31 @@ const BODIES: { starts: string; en: string; ru: string }[] = [
   },
   {
     starts:
-      'Tout autour, une journée entière. Visez une nuée : l’oiseau se rassemble et chante. Glissez le ciel, ou touchez une nuée.',
-    en: 'A whole day, all the way round you. Aim at a flock: it closes into the bird, and the bird sings. Drag the sky, or touch a flock.',
-    ru: 'Вокруг вас — целые сутки. Наведите прицел на стаю: она соберётся в птицу, и птица запоёт. Двигайте небо пальцем или коснитесь стаи.',
+      'Une nuée par espèce, à son heure. Appelez-la : l’oiseau se pose sur le nai, la flûte de Pan moldave, et chante. Touchez une nuée, ou glissez le ciel.',
+    en: 'One flock to a species, at its own hour. Call it: the bird lands on the nai, the pan flute of Moldova, and sings. Touch a flock, or drag the sky.',
+    ru: 'Каждая стая — один вид в свой час. Позовите её: птица сядет на най, молдавскую флейту Пана, и запоёт. Коснитесь стаи или ведите небо пальцем.',
   },
   {
     starts:
-      'Tout autour, une journée entière. Visez une nuée : l’oiseau se rassemble et chante. Tournez sur vous-même : le téléphone vise.',
-    en: 'A whole day, all the way round you. Aim at a flock: it closes into the bird, and the bird sings. Turn on the spot: the phone is the sight.',
-    ru: 'Вокруг вас — целые сутки. Наведите прицел на стаю: она соберётся в птицу, и птица запоёт. Поворачивайтесь: телефон и есть прицел.',
+      'Une nuée par espèce, à son heure. Appelez-la : l’oiseau se pose sur le nai, la flûte de Pan moldave, et chante. Tournez sur vous-même : le téléphone vise.',
+    en: 'One flock to a species, at its own hour. Call it: the bird lands on the nai, the pan flute of Moldova, and sings. Turn on the spot: the phone is the sight.',
+    ru: 'Каждая стая — один вид в свой час. Позовите её: птица сядет на най, молдавскую флейту Пана, и запоёт. Поворачивайтесь: телефон и есть прицел.',
   },
   {
     starts:
-      'Tout autour, une journée entière. Visez une nuée : l’oiseau se rassemble et chante. Le capteur est refusé : le doigt vise.',
-    en: 'A whole day, all the way round you. Aim at a flock: it closes into the bird, and the bird sings. The sensor was refused: aim with a finger.',
-    ru: 'Вокруг вас — целые сутки. Наведите прицел на стаю: она соберётся в птицу, и птица запоёт. Доступ к датчику закрыт: наводите пальцем.',
+      'Une nuée par espèce, à son heure. Appelez-la : l’oiseau se pose sur le nai, la flûte de Pan moldave, et chante. Le capteur est refusé : touchez une nuée, ou glissez le ciel.',
+    en: 'One flock to a species, at its own hour. Call it: the bird lands on the nai, the pan flute of Moldova, and sings. The sensor was refused: touch a flock, or drag the sky.',
+    ru: 'Каждая стая — один вид в свой час. Позовите её: птица сядет на най, молдавскую флейту Пана, и запоёт. Доступ к датчику закрыт: коснитесь стаи или ведите небо пальцем.',
   },
   {
-    starts: 'Chant imité au synthétiseur. Un point',
-    en: 'Sung by a synthesiser. One dot for each voice, at its hour.',
-    ru: 'Песня сыграна на синтезаторе. Каждая точка — голос в свой час.',
+    starts: 'Chant imité au synthétiseur. Un oiseau',
+    en: 'Sung by a synthesiser. Each bird in the flock is one voice heard.',
+    ru: 'Песня сыграна на синтезаторе. Каждая птица в стае — один услышанный голос.',
   },
   {
     starts: 'Chant imité au synthétiseur',
-    en: 'A song imitated on a synthesiser, note by note: the survey kept no sound. Round the bird, its hours — one dot per detection.',
-    ru: 'Песня сыграна на синтезаторе, нота за нотой: звук при наблюдениях не сохраняли. Вокруг птицы — её часы: одна точка на каждую запись.',
+    en: 'A song imitated on a synthesiser, note by note: the survey kept no sound. The flock has as many birds as voices were heard.',
+    ru: 'Песня сыграна на синтезаторе, нота за нотой: звук при наблюдениях не сохраняли. В стае столько птиц, сколько голосов услышали.',
   },
 ];
 
@@ -826,10 +824,11 @@ const PATTERNS: { match: RegExp; en: string; ru: string }[] = [
     ru: '$1 {голос|голоса|голосов} — это $2 {бутылка|бутылки|бутылок}.',
   },
   {
-    match: /^(\d+) photos, (\d+) bouteilles\.$/,
-    en: '$1 pictures, $2 bottles.',
-    ru: '$1 {снимок|снимка|снимков} — это $2 {бутылка|бутылки|бутылок}.',
+    match: /^Vu une seule fois, le (.+) à (.+)\.$/,
+    en: 'Seen only once, on $1 at $2.',
+    ru: 'Увидели один раз: $1, $2.',
   },
+  { match: /^(\d+) oiseaux$/, en: '$1 birds', ru: '$1 {птица|птицы|птиц}' },
   { match: /^([\d,]+) l$/, en: '$1 l', ru: '$1 л' },
   { match: /^Moins de (.+)$/, en: 'Less than $1', ru: 'Меньше $1' },
   {
@@ -865,7 +864,7 @@ const MONTHS: Record<string, Pair> = {
 const DATE = new RegExp(`^(\\d{1,2})(?:er)? (${Object.keys(MONTHS).join('|')})$`);
 
 /** Recorders by their numbers: ct47, or ct47 + AU-05. The same in any language. */
-const CODES = /^(ct|AU-)\d+( \+ (ct|AU-)\d+)*$/;
+const CODES = /^(ct|CT|AU-)\d+( \+ (ct|CT|AU-)\d+)*$/;
 
 /** Species are written in lower case in the middle of a French sentence. */
 const LOWER = new Map(Object.entries(NAMES).map(([name, pair]) => [name.toLowerCase(), pair]));

@@ -81,6 +81,8 @@ export function createLandUniforms() {
     uBig: { value: 1 },
     /** 1 for a picture with no type over it, which nothing has to make room for. */
     uPlain: { value: 0 },
+    /** Which way the visitor has turned, where that can be any way: see `round`. */
+    uFacing: { value: 0 },
   };
 }
 
@@ -231,6 +233,9 @@ export function aim(u: LandUniforms, camera: PerspectiveCamera): void {
  * With `water` the way is a river instead, and the sky is in it, and the boats:
  * see `River` and `Mirror`. With `split` the way is the edge of the night, and
  * beside it lie two floors to dance on: see `Clearing`.
+ *
+ * `round` is for a chapter that can be looked at all the way about: behind the
+ * visitor are the same hills as before them, without the house.
  */
 export function createLand(
   uniforms: LandUniforms,
@@ -238,7 +243,8 @@ export function createLand(
   lit = { value: 1 },
   road?: { map: DataTexture; scale: [number, number, number] },
   water?: Mirror,
-  split?: Record<string, IUniform>
+  split?: Record<string, IUniform>,
+  round = false
 ): Mesh {
   const land = wholeScreen(
     new ShaderMaterial({
@@ -251,7 +257,10 @@ export function createLand(
             uRoad: { value: road.scale },
           }
         : uniforms,
-      defines: road ? { [water ? 'RIVER' : 'ROAD']: '', WAY: '', ...(split && { SPLIT: '' }) } : {},
+      defines: {
+        ...(road && { [water ? 'RIVER' : 'ROAD']: '', WAY: '', ...(split && { SPLIT: '' }) }),
+        ...(round && { ROUND: '' }),
+      },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       depthTest: false,
@@ -416,6 +425,9 @@ uniform float uNight;
 uniform float uSummer;
 uniform float uHouse;
 uniform float uBig;
+#ifdef ROUND
+uniform float uFacing;
+#endif
 varying vec2 vScreen;
 #ifdef SPLIT
 // Night and day at once. What is one number everywhere else is here a question
@@ -616,7 +628,15 @@ void main(){
   sunHere = uSunNow * side;
   float dawn = 4.0 * side * (1.0 - side);
 #else
+#ifdef ROUND
+  // East stays on the left however far one has turned, and the hills run on
+  // behind as they came.
+  float side = smoothstep(-0.62, 0.62, mod(az - uFacing + 3.14159265, 6.2831853) - 3.14159265);
+  float back = step(1.5707963, abs(az));
+  az = mix(az, sign(az) * 3.14159265 - az, back);
+#else
   float side = smoothstep(-0.62, 0.62, az);
+#endif
 #endif
   vec3 low = mix(uLow[0], uLow[1], side);
   vec3 high = mix(uHigh[0], uHigh[1], side);
@@ -693,11 +713,17 @@ void main(){
   float woods = ring(vec2(a2 * 60.0 + 300.0, 2.0), 512.0) * 0.010 + ring(vec2(a2 * 150.0 + 40.0, 5.0), 512.0) * 0.005;
   // The house has a level shoulder of the hill to stand on.
   float shelf = smoothstep(0.26, 0.10, abs(az - uHouse));
+#ifdef ROUND
+  shelf *= 1.0 - back;
+#endif
   float r2 = mix(0.018 + 0.013 * sin(a2 * 2.3 + 2.2) + 0.007 * sin(a2 * 5.0) + woods, 0.026, shelf);
   vec3 near = mix(vec3(0.010, 0.013, 0.022), mist, 0.20);
 
   float big = mix(0.074, 0.060, uNarrow) * uBig;
   vec2 p = vec2(az - uHouse, el - 0.020) / big;
+#ifdef ROUND
+  p.y += back * 9.0;
+#endif
   float soft = px / big;
   // Poplars either side, then the house itself.
   float trees = 0.0;

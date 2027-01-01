@@ -1,144 +1,151 @@
-import {
-  BufferAttribute,
-  BufferGeometry,
-  Color,
-  DoubleSide,
-  Group,
-  Matrix4,
-  Mesh,
-  PlaneGeometry,
-  Points,
-  ShaderMaterial,
-  type Vector2,
-  Vector3,
-  MathUtils,
-} from 'three';
-import { atlas, formatHour, points } from '../data/atlas';
+import { Color, Group, MathUtils, Matrix4, PerspectiveCamera, type Vector2, Vector3 } from 'three';
+import { atlas, formatHour } from '../data/atlas';
 import { beast } from '../data/bestiary';
 import { SINGERS } from '../data/singers';
 import type { Ambience } from '../engine/Ambience';
-import { ADDITIVE } from '../engine/blending';
 import { type Gaze, gazeFrom, turnTo } from '../engine/gaze';
-import { POINT_SIZE, TOUCH_UNIFORMS } from '../engine/glsl';
 import { motion, screenAngle } from '../engine/motion';
-import {
-  color,
-  guildColor,
-  guildColorArray,
-  guildCss,
-  guildIndex,
-  PALETTE,
-} from '../engine/palette';
+import { BIRD_LEGEND, guildColor, guildCss, PALETTE } from '../engine/palette';
+import type { TouchPoint } from '../engine/Pointer';
 import type { FrameContext, Readout } from '../engine/Scene';
 import { speciesSelection } from '../engine/selection';
-import { loudness, pitchAt, sing, type Song, SONGS } from '../engine/songs';
-import { type Bearing, createDome, Day, hash, toward, UNDER_TYPE } from './callSky';
-import { ChapterBase, clamp, damp, type TouchUniforms } from './ChapterBase';
+import { loudness, sing, type Song, SONGS } from '../engine/songs';
+import {
+  CALLED,
+  createFlocks,
+  createFlockUniforms,
+  type Flocks,
+  type Home,
+  STAGE,
+  stationOf,
+} from './callFlocks';
+import { Day, hash } from './callSky';
+import { ChapterBase, clamp, damp } from './ChapterBase';
+import { aim, createLand, createLandUniforms, gild, lend, setHour, summer } from './chorusLand';
 import { Creature } from './creature';
+import { createNaiUniforms, Nai } from './nai';
+import { type Breath, NaiSound } from './naiSound';
 
-/** How far out the flocks hang, and how near a bird comes when it is called. */
-const SHELL = 40;
-const STAGE = 10;
+/** How far the mouths of the canes are under the middle of the bird, in its radii. */
+const RIM = 0.85;
 
 /** Angles from the sight, in radians, at which a flock answers and lets go. */
 const CATCH = 0.17;
 const LOSE = 0.25;
+/** The same where the whole sky is turned past, and only the hour counts. */
+const PASSING = 0.1;
 /** The sight has to rest, not sweep: radians per second. */
 const STEADY = 1.5;
 
-/** Seconds for a flock to become a bird, and to scatter again. */
-const GATHER = 1.5;
-const SCATTER = 0.5;
+/** Seconds for a flock to become a bird, and to fly home again. */
+const GATHER = 1.7;
+const SCATTER = 1.5;
 
 /** Seconds of quiet between two phrases. */
 const PAUSE = 4.2;
+/** Seconds the bird waits, after the last note of a hand, before it answers. */
+const MANNERS = 1.0;
 
-/** Seconds an unattended bird is kept before the sight moves on. */
+/** Seconds an unattended bird is kept before the day moves on. */
 const STAY = 12;
 
-/** Motes that fill a flock out. The brighter sparks among them are the record. */
-const MOTES = 64;
-
-const WAVES = 6;
-
-/** The first bird a visitor meets: gold, beside the risen sun, with a song to remember. */
+/** The first bird a visitor meets: gold, in a risen sun, with a song to remember. */
 const OPENING = 'Oriolus oriolus';
 
 /** They hoot with the head down, and an owl with its face to the sky is a post. */
 const OWLS = /^(Strix|Otus|Athene|Bubo|Tyto) /;
 
-const LOWEST_GAZE = -0.16;
-const HIGHEST_GAZE = 1.12;
+const POLE = new Vector3(0.1, 0.62, -0.78).normalize();
+const DAYLIGHT = new Vector3(-0.5, 0.62, 0.6);
+const LANTERN = new Vector3(0.82, 0.12, 0.56);
+const LAMPLIGHT = new Color(1.12, 0.74, 0.42);
 
-interface Bird extends Bearing {
+interface Bird extends Home {
   species: number;
   name: string;
   scientific: string;
-  direction: Vector3;
   song: Song;
   peak: number;
 }
 
-/** A bird out of its flock: on its own ground, and gone when it has dissolved. */
+/** A bird out of its flock, and gone when it has dissolved. */
 interface Performer {
   bird: number;
   creature: Creature;
   group: Group;
 }
 
+/** A finger on the canes. */
+interface Hand {
+  cane: number;
+  slot: number;
+  breath: Breath;
+}
+
 /**
  * Chapter X — L'appel.
  *
- * The whole record, hung round the visitor as a day. Turning is time: dawn is
- * one way, dusk another, midnight behind. Every singer of the estate waits at
- * its own hour as a flock of sparks; hold the sight on one and the flock closes
- * into the bird itself, sculpted and in its colours, and it sings. Its
- * detections settle round it as a dial, one dot each, at the hour it was heard.
+ * A nai, the pan flute of Moldova, hangs in the trellis in front of the house.
+ * Over the vines goes the whole record as a day: a flock to a species, a bird in
+ * it to every time it was heard, rising in the east at its own hour and setting
+ * in the west. Call one and it comes down, and out of it comes the bird itself,
+ * sculpted and in its colours, and perches on the nai and sings; and every note
+ * leaves as light through the cane of its pitch. The canes can be played by
+ * hand, too, and the bird answers.
  *
  * **The songs are played, not played back.** The survey kept detections and no
  * audio, so each phrase is written out from the way that species sings and
- * performed on a synthesiser, and the chapter says so under every bird. The
- * line of light below it is the same score, note for note.
+ * performed on a synthesiser, and the chapter says so under every bird.
  *
- * The sight is the phone, where it has a sense of direction and the visitor
- * lends it; a finger everywhere else; and on a wall with nobody at it, the
- * chapter walks through the day by itself.
+ * A finger takes hold of the sky and turns the day. A phone, where it has a
+ * sense of direction and the visitor lends it, is a window instead: the day is
+ * then all the way round, and the visitor turns. And on a wall with nobody at
+ * it, the chapter walks through the day by itself.
  */
 export class CallScene extends ChapterBase {
   readonly id = 'call' as const;
   readonly look = {
     exposure: 1.06,
-    bloom: 0.7,
-    grain: 0.022,
-    aberration: 0.8,
-    vignette: 0.86,
-    trail: 0.35,
+    bloom: 0.46,
+    grain: 0.02,
+    aberration: 0.5,
+    vignette: 0.8,
+    trail: 0.12,
   };
 
   private readonly birds: Bird[] = [];
   private readonly day: Day;
-  /** The hours written along the horizon: as many as fit without touching. */
-  private readonly hours: number[] = [0];
-  private readonly uniforms: ReturnType<typeof createUniforms>;
-  private readonly halos: BufferAttribute;
-  private readonly nimbus: Mesh;
-  private readonly score: Mesh<BufferGeometry, ShaderMaterial>;
-  /** Carries the dial and the score, square on to the visitor. */
-  private readonly stage = new Group();
+  private readonly land = createLandUniforms();
+  private readonly air = new Color(1, 1, 1);
+  private readonly coat = new Color(1, 1, 1);
+  private readonly mist = new Color();
+  private readonly lit = { value: 1 };
+  private readonly flockUniforms: ReturnType<typeof createFlockUniforms>;
+  private readonly naiUniforms: ReturnType<typeof createNaiUniforms>;
+  private readonly flocks: Flocks;
+  private readonly nai: Nai;
+  private readonly sound = new NaiSound(() => this.ambience);
+  /** Which way the land is looked at. The scene's own camera never moves. */
+  private readonly eye = new PerspectiveCamera();
+  private readonly turned = new Matrix4();
 
   private ambience: Ambience | null = null;
 
   // -- the sight -------------------------------------------------------------
-  private yaw = 0;
-  private pitch = 0;
+  /** How far the day has gone round, and how far the visitor has turned in it. */
+  private turn = 0;
+  private lookYaw = 0;
+  private lookPitch = 0;
   private roll = 0;
-  private yawSpeed = 0;
-  private pitchSpeed = 0;
+  private speed = 0;
+  /** Where the visitor looks when it is left to the piece. */
+  private level = 0.2;
   /** Smoothed speed of the sight across the sky. */
   private sweep = 0;
-  private readonly forward = new Vector3(0, 0, -1);
   /** The bird the sight has been sent to. */
   private bound: number | null = null;
+  private hour = 7;
+  private shownHour = -1;
 
   private sensor = false;
   /** The visitor put the phone's own aim away. Otherwise, a phone that aims, aims. */
@@ -151,11 +158,7 @@ export class CallScene extends ChapterBase {
   private readonly stopReading: () => void;
 
   // -- the bird ----------------------------------------------------------------
-  /** The bird in the sight, and the one the uniforms are still showing. */
   private held: number | null = null;
-  private shown: number | null = null;
-  private gather = 0;
-  private dial = 0;
   private performer: Performer | null = null;
   private readonly leaving: Performer[] = [];
   private readonly met = new Set<number>();
@@ -165,16 +168,23 @@ export class CallScene extends ChapterBase {
   private heldFor = 0;
   private phrases = 0;
   private voice = 0;
-  private lastNote = -1;
   private hush: (() => void) | null = null;
+
+  // -- the hands -----------------------------------------------------------------
+  private readonly hands = new Map<TouchPoint, Hand>();
+  private readonly known = new WeakSet<TouchPoint>();
+  /** Whether the last finger to come down took hold of the sky. */
+  private steering = true;
+  private playedAt: number | null = null;
+  private hasPlayed = false;
 
   // -- framing -----------------------------------------------------------------
   private narrow = false;
   private radius = 2;
   private readonly centre = { x: 0.5, y: 0.5 };
   private readonly probe = new Vector3();
-  private readonly labels: NonNullable<Readout['labels']> = [];
 
+  private readonly born = performance.now();
   private started = false;
   private cachedReadout: Readout;
   private readoutKey = '';
@@ -188,49 +198,64 @@ export class CallScene extends ChapterBase {
       const species = atlas.species.findIndex(s => s.name === name);
       return species < 0 ? [] : [{ species, name, scientific }];
     });
-    const hours = singers.map(s => meanHour(atlas.species[s.species].hourly));
+    const peaks = singers.map(({ species }) => {
+      const { hourly } = atlas.species[species];
+      return hourly.indexOf(Math.max(...hourly));
+    });
+    // Many share an hour; each is let in at its own moment of it.
+    const hours = peaks.map((peak, i) => peak + 0.12 + 0.76 * hash(i * 3.3 + 1));
     this.day = new Day(hours);
-    const spots = this.day.settle(
-      singers.map((s, i) => ({
-        hour: hours[i],
-        night: atlas.species[s.species].nocturnality,
-        // The first bird stands just over the hills, so the first picture has
-        // an estate in it and not only sky.
-        pin: s.scientific === OPENING ? 0.17 : undefined,
-      }))
-    );
+    const places = singers.map((s, i) => ({
+      hour: hours[i],
+      night: atlas.species[s.species].nocturnality,
+    }));
+    const low = this.day.settle(places, 0.2, [0.14, 0.56]);
+    const tall = this.day.settle(places);
     singers.forEach((s, i) => {
-      const { hourly } = atlas.species[s.species];
       this.birds.push({
         ...s,
-        ...spots[i],
-        direction: toward(spots[i].yaw, spots[i].pitch),
+        yaw: low[i].yaw,
+        low: low[i].pitch,
+        tallYaw: tall[i].yaw,
+        tall: tall[i].pitch,
         song: SONGS[s.scientific],
-        peak: hourly.indexOf(Math.max(...hourly)),
+        peak: peaks[i],
       });
     });
 
-    for (let hour = 1; hour < 24; hour += 1) {
-      const yaw = this.day.yawOf(hour);
-      const last = this.day.yawOf(this.hours[this.hours.length - 1]);
-      if (yaw - last > 0.21 && Math.PI * 2 - yaw > 0.21) this.hours.push(hour);
-    }
-
-    this.uniforms = createUniforms(this.touch);
-    this.scene.add(createDome(this.day, this.uniforms));
-
-    const halos = this.buildHalos();
-    this.halos = halos.geometry.getAttribute('aMet') as BufferAttribute;
-    this.scene.add(halos, this.buildFlocks());
-
-    this.nimbus = new Mesh(new PlaneGeometry(2, 2), this.glow(NIMBUS_VERTEX, NIMBUS_FRAGMENT));
-    this.nimbus.position.z = -0.8;
-    this.score = new Mesh(new BufferGeometry(), this.glow(SCORE_VERTEX, SCORE_FRAGMENT));
-    this.score.material.depthTest = false;
-    this.score.renderOrder = 5;
-    for (const part of [this.nimbus, this.score]) part.frustumCulled = false;
-    this.stage.add(this.nimbus, this.score);
-    this.scene.add(this.stage);
+    const time = this.land.uTime;
+    const { uReveal, uNarrow, uNight, uSunLight } = this.land;
+    this.flockUniforms = createFlockUniforms({
+      uTime: time,
+      uReveal,
+      uNarrow,
+      uNight,
+      uHalfHeight: this.touch.uHalfHeight,
+    });
+    this.naiUniforms = createNaiUniforms({
+      uReveal,
+      uNarrow,
+      uNight,
+      uSunLight,
+      uAir: { value: this.air },
+      uMist: { value: this.mist },
+      uTime: time,
+      uAccent: { value: new Color() },
+      uSides: this.flockUniforms.uSides,
+    });
+    this.flocks = createFlocks(
+      this.birds.map(b => b.species),
+      this.birds,
+      hour => this.day.yawOf(hour),
+      this.flockUniforms
+    );
+    this.nai = new Nai(this.naiUniforms);
+    this.scene.add(
+      createLand(this.land, 0.8, this.lit, undefined, undefined, undefined, true),
+      this.flocks.birds,
+      this.flocks.rings,
+      this.nai.object
+    );
 
     this.stopReading = motion.read(event => {
       this.reading = gazeFrom(event.alpha ?? 0, event.beta ?? 0, event.gamma ?? 0, screenAngle());
@@ -242,200 +267,33 @@ export class CallScene extends ChapterBase {
     this.ambience = ambience;
   }
 
-  // ------------------------------------------------------------------- build --
-
-  private glow(vertexShader: string, fragmentShader: string): ShaderMaterial {
-    return new ShaderMaterial({
-      uniforms: this.uniforms,
-      vertexShader,
-      fragmentShader,
-      side: DoubleSide,
-      transparent: true,
-      depthWrite: false,
-      ...ADDITIVE,
-    });
-  }
-
-  /** A breath of light where each bird waits, gold once it has been met. */
-  private buildHalos(): Points {
-    const geometry = new BufferGeometry();
-    const place = new Float32Array(this.birds.length * 3);
-    const who = new Float32Array(this.birds.length * 2);
-    this.birds.forEach((bird, i) => {
-      bird.direction.toArray(place, i * 3);
-      who.set([i, guildIndex(atlas.species[bird.species].guild)], i * 2);
-    });
-    geometry.setAttribute('position', new BufferAttribute(place, 3));
-    geometry.setAttribute('aWho', new BufferAttribute(who, 2));
-    geometry.setAttribute('aMet', new BufferAttribute(new Float32Array(this.birds.length), 1));
-    const halos = new Points(geometry, this.glow(HALO_VERTEX, HALO_FRAGMENT));
-    halos.frustumCulled = false;
-    return halos;
-  }
-
-  /**
-   * The flocks. Three kinds of spark: the detections of a bird that can be
-   * called, which know their place on its dial; the motes that give its flock a
-   * body; and every other detection of the survey, far off at its own hour.
-   */
-  private buildFlocks(): Points {
-    const place: number[] = [];
-    const orbit: number[] = [];
-    const ring: number[] = [];
-    const who: number[] = [];
-    const birdOf = new Map(this.birds.map((bird, i) => [bird.species, i]));
-
-    // How many detections share each half hour, for stacking them outward.
-    const heights = this.birds.map(() => new Uint16Array(48));
-    for (let i = 0; i < points.voices; i += 1) {
-      const bird = birdOf.get(points.species[i]);
-      if (bird !== undefined) heights[bird][Math.floor(points.minute[i] / 30)] += 1;
-    }
-    const step = heights.map(h => Math.min(0.05, 0.27 / Math.max(...h)));
-    const filled = this.birds.map(() => new Uint16Array(48));
-
-    const spread = (bird: number): number =>
-      0.036 + Math.min(0.034, Math.log(atlas.species[this.birds[bird].species].count + 1) * 0.0068);
-
-    const far = new Vector3();
-    for (let i = 0; i < points.voices; i += 1) {
-      const species = points.species[i];
-      const guild = guildIndex(atlas.species[species].guild);
-      const seed = hash(i * 1.37);
-      const bird = birdOf.get(species);
-      if (bird === undefined) {
-        const yaw = this.day.yawOf(points.minute[i] / 60) + (hash(i * 2.3) - 0.5) * 0.1;
-        toward(yaw, 0.04 + hash(i * 5.1) * 1.1, far).toArray(place, place.length);
-        orbit.push(seed * 6.28, 0.004, seed, 0.2);
-        ring.push(0, 0, 1, 0);
-        who.push(-1, guild, 2);
-        continue;
-      }
-      const slot = Math.floor(points.minute[i] / 30);
-      this.birds[bird].direction.toArray(place, place.length);
-      orbit.push(
-        hash(i * 3.11) * 6.28,
-        Math.sqrt(hash(i * 5.77)) * spread(bird),
-        seed,
-        (0.35 + hash(i * 9.1) * 0.5) * (bird % 2 ? 1 : -1)
-      );
-      // Midnight at the top, clockwise, as on every dial in the piece.
-      ring.push(
-        Math.PI / 2 - ((slot + 0.5) / 48) * Math.PI * 2,
-        1.05 + filled[bird][slot] * step[bird],
-        // A crowd shares its light out, or it is one white blot.
-        Math.min(1, (38 / atlas.species[species].count) ** 0.6),
-        step[bird]
-      );
-      filled[bird][slot] += 1;
-      who.push(bird, guild, 1);
-    }
-    this.birds.forEach((bird, b) => {
-      const guild = guildIndex(atlas.species[bird.species].guild);
-      for (let k = 0; k < MOTES; k += 1) {
-        const n = b * MOTES + k;
-        bird.direction.toArray(place, place.length);
-        orbit.push(
-          hash(n * 2.71) * 6.28,
-          Math.sqrt(hash(n * 4.33)) * spread(b) * 1.15,
-          hash(n * 1.91),
-          (0.3 + hash(n * 6.7) * 0.7) * (b % 2 ? 1 : -1)
-        );
-        ring.push(0, 0, 1, 0);
-        who.push(b, guild, 0);
-      }
-    });
-
-    const geometry = new BufferGeometry();
-    geometry.setAttribute('position', new BufferAttribute(Float32Array.from(place), 3));
-    geometry.setAttribute('aOrbit', new BufferAttribute(Float32Array.from(orbit), 4));
-    geometry.setAttribute('aRing', new BufferAttribute(Float32Array.from(ring), 4));
-    geometry.setAttribute('aWho', new BufferAttribute(Float32Array.from(who), 3));
-    const flocks = new Points(geometry, this.glow(FLOCK_VERTEX, FLOCK_FRAGMENT));
-    flocks.frustumCulled = false;
-    return flocks;
-  }
-
-  /** Writes a phrase out as ribbons: time runs right, pitch runs up. */
-  private writeScore(song: Song): void {
-    const all = song.notes.flatMap(note => note.hz);
-    const low = Math.log2(Math.min(...all));
-    const high = Math.log2(Math.max(...all));
-    // A bird that holds one note draws one line, not a line blown up to fill.
-    const span = Math.max(1.1, high - low);
-    const middle = (low + high) / 2;
-    const wide = 2.0;
-    const tall = 0.4;
-
-    const position: number[] = [];
-    const across: number[] = [];
-    const note: number[] = [];
-    const index: number[] = [];
-    const cuts = 14;
-    for (const n of song.notes) {
-      const at = (t: number): [number, number] => [
-        ((n.at + t * n.for) / song.length - 0.5) * wide,
-        ((Math.log2(pitchAt(n, t)) - middle) / span) * tall,
-      ];
-      const first = position.length / 3;
-      const thick = 0.012 + 0.01 * n.level + 0.03 * n.air;
-      for (let c = 0; c <= cuts; c += 1) {
-        const t = c / cuts;
-        const [x, y] = at(t);
-        const [x0, y0] = at(Math.max(0, t - 0.04));
-        const [x1, y1] = at(Math.min(1, t + 0.04));
-        const long = Math.hypot(x1 - x0, y1 - y0) || 1;
-        // A note opens and closes; a pen does too.
-        const body = thick * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, t * 1.25 + 0.06)));
-        for (const side of [-1, 1]) {
-          position.push(
-            x - ((y1 - y0) / long) * body * side,
-            y + ((x1 - x0) / long) * body * side,
-            0
-          );
-          across.push(side);
-          note.push(n.at + t * n.for, n.level, n.beat * n.for > 1.5 ? n.beat : 0, n.air);
-        }
-        if (c < cuts) {
-          const a = first + c * 2;
-          index.push(a, a + 1, a + 2, a + 2, a + 1, a + 3);
-        }
-      }
-    }
-    const geometry = new BufferGeometry();
-    geometry.setAttribute('position', new BufferAttribute(Float32Array.from(position), 3));
-    geometry.setAttribute('aSide', new BufferAttribute(Float32Array.from(across), 1));
-    geometry.setAttribute('aNote', new BufferAttribute(Float32Array.from(note), 4));
-    geometry.setIndex(index);
-    this.score.geometry.dispose();
-    this.score.geometry = geometry;
-    // Pulses finer than the eye can part are drawn at the finest it can.
-    this.uniforms.uFinest.value = 62 / song.length;
-  }
-
   // ------------------------------------------------------------------ framing --
 
   resize(width: number, height: number): void {
     const aspect = width / height;
     this.narrow = aspect < 0.9;
-    // The sight sits where the picture is free: above the type on a phone, and
-    // between the type and the chapter list on a wall. `reach` is the radius of
-    // the dial, as a share of the height; `under` is how many of them the score
-    // hangs below its middle.
-    let reach = this.narrow ? aspect * 0.375 : 0.255;
-    let under = this.narrow ? 1.53 : 1.5;
-    this.centre.x = this.narrow ? 0.5 : 0.52;
-    this.centre.y = this.narrow ? 0.385 : 0.43;
+    /** A phone on its side: the words have the whole left half of it. */
+    const lying = aspect > 1 && height <= 480;
+    // The bird stands where the picture is free: above the type on a phone, and
+    // between the type and the chapter list on a wall. `reach` is its radius as
+    // a share of the height, `long` the longest cane in those radii, and
+    // `horizon` how far down the frame the hills are.
+    let reach = this.narrow ? aspect * 0.345 : lying ? 0.245 : 0.232;
+    let long = this.narrow ? 0.74 : lying ? 0.9 : 1.02;
+    let horizon = this.narrow ? 0.475 : 0.62;
+    this.centre.x = this.narrow ? 0.5 : lying ? 0.685 : 0.565;
+    this.centre.y = this.narrow ? 0.375 : lying ? 0.4 : 0.405;
     super.resize(width, height);
     if (this.standing) {
-      // On a tall panel the type is all there, so the dial and the score share
-      // what is left between the hint and the name of the bird.
+      // On a tall panel the type is all there, so the two of them share what is
+      // left between the hint and the name of the bird.
       const squat = clamp((aspect - 0.5625) / 0.1875, 0, 1);
       const top = MathUtils.lerp(0.157, 0.196, squat);
       const foot = MathUtils.lerp(0.553, 0.46, squat);
-      under = 1.45;
-      reach = Math.min(reach, (foot - top) / (1 + under + 0.2));
+      long = 0.86;
+      reach = Math.min(reach, (foot - top) / (1 + RIM + long + 0.06));
       this.centre.y = top + reach;
+      horizon = this.centre.y + reach * 0.5;
     }
     this.camera.setViewOffset(
       width,
@@ -446,13 +304,27 @@ export class CallScene extends ChapterBase {
       height
     );
 
-    const tall = 2 * STAGE * Math.tan((this.camera.fov / 360) * Math.PI);
-    this.radius = tall * reach;
-    this.stage.children.forEach(part => part.scale.setScalar(this.radius));
-    this.nimbus.scale.setScalar(this.radius * 1.7);
-    this.score.position.y = -this.radius * under;
-    this.uniforms.uRadius.value = this.radius;
-    this.uniforms.uNarrow.value = this.narrow ? 1 : 0;
+    const half = Math.tan((this.camera.fov / 360) * Math.PI);
+    this.radius = 2 * STAGE * half * reach;
+    this.level = Math.atan((horizon - this.centre.y) * 2 * half);
+    const wide = half * aspect;
+    const nai = this.naiUniforms;
+    nai.uLong.value = long;
+    nai.uPosts.value = this.narrow ? [this.standing ? 1.5 : 1.3, -long - 0.62] : [1.34, -9];
+    this.nai.object.position.set(0, -RIM * this.radius, -STAGE);
+    this.nai.object.scale.setScalar(this.radius);
+    const f = this.flockUniforms;
+    f.uRadius.value = this.radius;
+    f.uWheel.value = this.narrow ? 1.12 : 1.62;
+    f.uArc.value = this.narrow
+      ? [Math.atan(wide) * 0.5, Math.atan(wide) * 1.5]
+      : [Math.atan(wide) * 0.5, Math.atan(wide) * 1.12];
+    f.uSides.value = lying ? [-0.06, 1.2] : [-0.34, 0.72];
+
+    this.land.uNarrow.value = this.narrow ? 1 : 0;
+    // The house stands beside the nai, never behind it.
+    this.land.uHouse.value = this.narrow ? Math.atan(wide * 0.66) : lying ? 0.4 : 0.235;
+    this.land.uBig.value = this.narrow ? 0.9 : 1.1;
 
     // A bird is built to its size, so one built for the old frame starts over.
     this.letGo();
@@ -463,40 +335,45 @@ export class CallScene extends ChapterBase {
 
   enter(): void {
     super.enter();
-    this.uniforms.uReveal.value = 0;
+    this.land.uReveal.value = 0;
     this.readoutKey = '';
     this.wanted = false;
     this.sensor = false;
     this.bound = null;
-    if (!this.started) {
-      this.started = true;
-      // Beside the first bird rather than on it, and drawn to it: the first
-      // thing to happen shows what the sight does.
-      const first = Math.max(
-        0,
-        this.birds.findIndex(b => b.scientific === OPENING)
-      );
-      this.yaw = this.birds[first].yaw - 0.34;
-      this.pitch = this.birds[first].pitch + 0.05;
-      this.bound = first;
-    }
-    this.yawSpeed = 0;
-    this.pitchSpeed = 0;
-    this.aim();
+    this.speed = 0;
+    this.lookYaw = 0;
+    this.lookPitch = this.level;
+    if (this.started) return;
+    this.started = true;
+    // A little before the first bird rather than on it: the first thing to
+    // happen shows what the sky does.
+    const first = Math.max(
+      0,
+      this.birds.findIndex(b => b.scientific === OPENING)
+    );
+    this.turn = this.birds[first].yaw - 0.42;
+    this.hour = this.day.hourAt(this.turn);
+    this.bound = first;
   }
 
   exit(): void {
     super.exit();
+    for (const hand of this.hands.values()) hand.breath.stop();
+    this.hands.clear();
+    this.playedAt = null;
     this.letGo();
     while (this.leaving.length) this.dismiss(this.leaving.pop()!);
-    this.shown = null;
-    this.gather = 0;
-    this.dial = 0;
+    this.flockUniforms.uCalled.value.fill(-1);
+    this.flockUniforms.uGather.value.fill(0);
   }
 
   /** The chips: a finger, or the phone's own sense of where it is pointed. */
   setMode(id: string): void {
     if (id === 'finger') {
+      // The day keeps the hour it was seen at, and comes round to the front.
+      if (this.sensor) this.turn -= this.lookYaw;
+      this.lookYaw = 0;
+      this.speed = 0;
       this.sensor = false;
       this.wanted = false;
       this.byHand = true;
@@ -514,16 +391,20 @@ export class CallScene extends ChapterBase {
     this.sensor = true;
     this.wanted = false;
     this.bound = null;
-    this.zeroYaw = this.yaw - this.reading.yaw;
-    this.zeroPitch = clamp(this.pitch - this.reading.pitch, -0.25, 0.7);
+    this.zeroYaw = this.lookYaw - this.reading.yaw;
+    this.zeroPitch = clamp(this.lookPitch - this.reading.pitch, -0.25, 0.7);
     this.readoutKey = '';
+  }
+
+  /** Seconds on the clock the songs and the canes keep between them. */
+  private get now(): number {
+    return (performance.now() - this.born) / 1000;
   }
 
   update(ctx: FrameContext): void {
     this.syncTouchUniforms(ctx);
-    const u = this.uniforms;
-    u.uTime.value = ctx.time;
-    u.uReveal.value = damp(u.uReveal.value, 1, 1.1, ctx.delta);
+    this.land.uTime.value = ctx.time;
+    this.land.uReveal.value = damp(this.land.uReveal.value, 1, 1.1, ctx.delta);
 
     if (!this.sensor && !this.byHand && motion.state === 'live') this.useSensor();
     if (this.wanted && (motion.state === 'refused' || motion.state === 'absent')) {
@@ -531,118 +412,188 @@ export class CallScene extends ChapterBase {
       this.readoutKey = '';
     }
 
+    this.play(ctx);
     for (const tap of ctx.pointer.consumeTaps()) this.tap(tap.ndc);
     this.steer(ctx);
     this.choose(ctx);
+    this.paint(ctx);
     this.perform(ctx);
-    this.place(ctx);
     this.refreshReadout();
   }
 
-  /** A tap sends the sight to a flock, or asks the bird in it to sing again. */
-  private tap(ndc: Vector2): void {
-    const way = this.probe.set(ndc.x, ndc.y, 0.5).unproject(this.camera).normalize();
-    if (this.held !== null && (this.sensor || this.birds[this.held].direction.dot(way) > 0.98)) {
-      if (this.performer && this.performer.creature.formed > 0.9) this.startSong();
-      return;
-    }
-    const near = this.nearest(way);
-    if (near.angle < 0.24) {
-      this.bound = near.bird;
-      this.readoutKey = '';
-    }
+  // -------------------------------------------------------------- the canes --
+
+  /** Which cane is under a place on the glass. */
+  private caneUnder(ndc: Vector2, anywhere = false): number | null {
+    this.probe.set(ndc.x, ndc.y, 0.5).unproject(this.camera);
+    this.probe.multiplyScalar(-STAGE / this.probe.z);
+    const { position } = this.nai.object;
+    const x = (this.probe.x - position.x) / this.radius;
+    const y = (this.probe.y - position.y) / this.radius;
+    // A finger already playing may slip off below or above and play on.
+    return this.nai.caneAt(x, anywhere ? Math.min(-0.1, Math.max(-0.2, y)) : y);
   }
 
-  private nearest(way: Vector3): { bird: number; angle: number } {
-    let bird = 0;
-    let best = -2;
-    this.birds.forEach((b, i) => {
-      const dot = b.direction.dot(way);
-      if (dot > best) {
-        best = dot;
-        bird = i;
+  /** Every finger that came down on the canes blows the one it is on. */
+  private play(ctx: FrameContext): void {
+    for (const touch of ctx.pointer.touches.values()) {
+      let hand = this.hands.get(touch);
+      if (!this.known.has(touch)) {
+        this.known.add(touch);
+        const cane = this.caneUnder(touch.startNdc);
+        this.steering = cane === null;
+        if (cane === null) continue;
+        hand = this.pick(touch, cane);
       }
+      if (!hand) continue;
+      const cane = this.caneUnder(touch.ndc, true);
+      if (touch.down && cane !== null && cane !== hand.cane) {
+        hand.breath.stop();
+        hand = this.pick(touch, cane);
+      }
+      if (touch.down) {
+        this.nai.hold(hand.slot, this.now);
+        this.playedAt = this.now;
+      } else {
+        this.nai.hold(hand.slot, Math.max(this.now, this.playedAt ?? 0));
+        hand.breath.stop();
+        this.hands.delete(touch);
+      }
+    }
+    for (const [touch, hand] of this.hands)
+      if (ctx.pointer.touches.get(touch.id) !== touch) {
+        hand.breath.stop();
+        this.hands.delete(touch);
+      }
+
+    // It was being played to. It waits for the end, and then it answers.
+    if (this.playedAt === null || this.hands.size > 0 || this.now - this.playedAt < MANNERS) return;
+    if (this.performer) {
+      if (this.performer.creature.formed < 0.95) return;
+      this.startSong();
+    }
+    this.playedAt = null;
+  }
+
+  private pick(touch: TouchPoint, cane: number): Hand {
+    if (this.sungAt !== null) this.stopSong();
+    this.ambience?.duck(1.6, 0.3);
+    const hand = { cane, slot: this.nai.blow(cane, this.now), breath: this.sound.blow(cane) };
+    this.hands.set(touch, hand);
+    this.playedAt = this.now;
+    if (!this.hasPlayed) {
+      this.hasPlayed = true;
+      this.readoutKey = '';
+    }
+    return hand;
+  }
+
+  // -------------------------------------------------------------- the sight --
+
+  /** A tap calls a flock, or asks the bird that came to sing again. */
+  private tap(ndc: Vector2): void {
+    if (this.caneUnder(ndc) !== null) return;
+    if (this.performer && this.performer.creature.hit(ndc.x, ndc.y, this.camera) < 1) {
+      if (this.performer.creature.formed > 0.9) this.startSong();
+      return;
+    }
+    const way = new Vector3(ndc.x, ndc.y, 0.5).unproject(this.camera).normalize();
+    let near: number | null = null;
+    let least = this.sensor ? 0.24 : 0.16;
+    this.birds.forEach((bird, i) => {
+      if (i === this.held) return;
+      const angle = stationOf(bird, this.flockUniforms, this.probe).angleTo(way);
+      if (angle >= least) return;
+      least = angle;
+      near = i;
     });
-    return { bird, angle: Math.acos(clamp(best, -1, 1)) };
+    if (near === null) return;
+    this.bound = near;
+    // Through a phone it is the visitor who turns. Here it comes at once.
+    if (!this.sensor) this.take(near);
+  }
+
+  /** How far the day has to go round to bring a bird before the visitor. */
+  private off(bird: number): number {
+    return turnTo(this.turn - this.lookYaw, this.birds[bird].yaw);
+  }
+
+  /** How far a bird is from the sight: in the sky, or only in the day. */
+  private away(bird: number): number {
+    if (!this.sensor) return Math.abs(this.off(bird));
+    stationOf(this.birds[bird], this.flockUniforms, this.probe);
+    return Math.acos(clamp(-this.probe.z, -1, 1));
+  }
+
+  private nearest(): { bird: number; angle: number } {
+    let bird = 0;
+    let angle = Infinity;
+    this.birds.forEach((_, i) => {
+      const away = this.away(i);
+      if (away >= angle) return;
+      angle = away;
+      bird = i;
+    });
+    return { bird, angle };
   }
 
   /** Where the sight is pointed: the phone, the finger, or the day going by. */
   private steer(ctx: FrameContext): void {
     const { delta, pointer } = ctx;
-    const wasYaw = this.yaw;
-    const wasPitch = this.pitch;
+    const was = this.turn - this.lookYaw;
+    const wasPitch = this.lookPitch;
     const drag = this.sensor ? pointer.drag : pointer.dragWithInertia;
+    const free = this.steering && this.hands.size === 0;
     // The sky is taken hold of: it goes where the finger goes, a little faster.
     const half = Math.tan((this.camera.fov / 360) * Math.PI) * 1.3;
-    const dx = -drag.x * half * this.camera.aspect;
-    const dy = -drag.y * half;
+    const dx = free ? drag.x * half * this.camera.aspect : 0;
+    const dy = free ? -drag.y * half : 0;
 
     if (this.sensor && this.reading) {
-      this.zeroYaw += dx;
+      this.turn += dx;
       this.zeroPitch = clamp(this.zeroPitch + dy, -1.2, 1.2);
       const follow = 1 - Math.exp(-14 * delta);
-      this.yaw += turnTo(this.yaw, this.reading.yaw + this.zeroYaw) * follow;
-      this.pitch += (clamp(this.reading.pitch + this.zeroPitch, -1.2, 1.4) - this.pitch) * follow;
+      this.lookYaw += turnTo(this.lookYaw, this.reading.yaw + this.zeroYaw) * follow;
+      const pitch = clamp(this.reading.pitch + this.zeroPitch, -1.2, 1.4);
+      this.lookPitch += (pitch - this.lookPitch) * follow;
       this.roll += turnTo(this.roll, this.reading.roll) * follow;
     } else {
-      const moved = Math.hypot(dx, dy);
-      this.yaw += dx;
-      this.pitch = clamp(this.pitch + dy, LOWEST_GAZE, HIGHEST_GAZE);
+      this.lookYaw = 0.012 * Math.sin(ctx.time * 0.13);
+      this.lookPitch = damp(this.lookPitch, this.level, 3, delta);
       this.roll = damp(this.roll, 0, 4, delta);
-      if (moved > 0.002) {
+      this.turn += dx;
+      if (Math.abs(dx) > 0.0015) {
         this.bound = null;
-        this.yawSpeed = 0;
-        this.pitchSpeed = 0;
-      } else if (pointer.activeCount === 0) {
-        if (this.bound === null) {
-          const near = this.nearest(this.forward);
-          if (near.angle < 0.26) this.bound = near.bird;
-        }
+        this.speed = 0;
+      } else if (pointer.activeCount === 0 || this.hands.size > 0) {
+        if (this.bound === null) this.bound = this.nearest().bird;
         // Nobody there: stay for a phrase or two, then on to the next hour.
         if (pointer.idleTime > STAY && this.heldFor > STAY && this.phrases > 0) {
           this.bound = this.following(this.held);
           this.heldFor = 0;
         }
-        const to = this.bound === null ? null : this.birds[this.bound];
-        if (to) this.glide(to, delta);
-        else this.yaw += delta * ctx.idle * 0.06;
+        this.glide(this.bound, delta);
       }
     }
 
-    const speed =
-      Math.hypot(turnTo(wasYaw, this.yaw) * Math.cos(this.pitch), this.pitch - wasPitch) / delta;
-    this.sweep = damp(this.sweep, speed, 8, delta);
-    this.aim();
+    const now = this.turn - this.lookYaw;
+    const rate = Math.hypot(turnTo(was, now), this.lookPitch - wasPitch) / delta;
+    this.sweep = damp(this.sweep, rate, 8, delta);
   }
 
   /** A critically damped pull: it sets off gently and arrives without a bounce. */
-  private glide(to: Bearing, delta: number): void {
+  private glide(bird: number, delta: number): void {
     const steps = Math.ceil(delta / 0.02);
     const dt = delta / steps;
     for (let i = 0; i < steps; i += 1) {
-      this.yawSpeed += (turnTo(this.yaw, to.yaw) * 7.3 - this.yawSpeed * 5.4) * dt;
-      this.pitchSpeed += ((to.pitch - this.pitch) * 7.3 - this.pitchSpeed * 5.4) * dt;
-      this.yaw += this.yawSpeed * dt;
-      this.pitch += this.pitchSpeed * dt;
+      this.speed += (this.off(bird) * 7.3 - this.speed * 5.4) * dt;
+      this.turn += this.speed * dt;
     }
   }
 
-  private aim(): void {
-    toward(this.yaw, this.pitch, this.forward);
-    this.camera.position.set(0, 0, 0);
-    this.camera.up.set(0, 1, 0);
-    this.camera.lookAt(this.forward);
-    this.camera.rotateZ(-this.roll);
-    this.camera.updateMatrixWorld();
-    this.uniforms.uForward.value.copy(this.forward);
-    // Fingers land on the bird, whichever way it is.
-    this.interactionPlane.normal.copy(this.forward).negate();
-    this.interactionPlane.constant = STAGE;
-  }
-
-  /** The next bird clockwise: later in the day. */
+  /** The next bird round: later in the day. */
   private following(from: number | null): number {
-    const here = from === null ? this.yaw : this.birds[from].yaw;
+    const here = from === null ? this.turn - this.lookYaw : this.birds[from].yaw;
     let next = 0;
     let least = Infinity;
     this.birds.forEach((bird, i) => {
@@ -656,49 +607,65 @@ export class CallScene extends ChapterBase {
   }
 
   private choose(ctx: FrameContext): void {
-    const near = this.nearest(this.forward);
+    const near = this.nearest();
     if (this.held !== null) {
-      const angle = Math.acos(clamp(this.birds[this.held].direction.dot(this.forward), -1, 1));
+      const angle = this.away(this.held);
+      const coming = this.bound === this.held;
       const passed = near.bird !== this.held && near.angle < angle * 0.55;
-      if (angle > LOSE || passed) this.letGo();
+      const gone = this.sensor ? angle > LOSE || passed : angle > PASSING && passed;
+      const sent = this.bound !== null && !coming;
+      if ((gone && !coming) || sent) this.letGo();
       else this.heldFor += ctx.delta;
     }
-    if (
-      this.held === null &&
-      near.angle < CATCH &&
-      this.sweep < STEADY &&
-      (this.bound === null || this.bound === near.bird)
-    ) {
-      this.held = near.bird;
-      this.heldFor = 0;
-      this.phrases = 0;
-      this.readoutKey = '';
+    if (this.held === null) {
+      const within = near.angle < (this.sensor ? CATCH : PASSING);
+      const rests = this.sweep < (ctx.pointer.activeCount > 0 && !this.sensor ? 0.12 : STEADY);
+      if (within && rests && (this.bound === null || this.bound === near.bird))
+        this.take(near.bird);
     }
 
-    // The uniforms follow one flock at a time, so the last one finishes
-    // scattering before the next one closes.
-    if (this.held !== null && this.shown === this.held)
-      this.gather = Math.min(1, this.gather + ctx.delta / GATHER);
-    else {
-      this.gather = Math.max(0, this.gather - ctx.delta / SCATTER);
-      if (this.gather === 0) {
-        this.shown = this.held;
-        if (this.held !== null) this.summon(this.held);
-      }
-    }
+    const { uCalled, uGather, uHush } = this.flockUniforms;
+    uGather.value.forEach((gather, i) => {
+      const here = uCalled.value[i] === this.held;
+      const to = clamp(gather + (here ? ctx.delta / GATHER : -ctx.delta / SCATTER), 0, 1);
+      uGather.value[i] = to;
+      if (!here && to === 0) uCalled.value[i] = -1;
+    });
+    uHush.value = damp(uHush.value, this.held === null ? 0 : 1, 2.4, ctx.delta);
 
     // The held bird travels to the other chapters like any other selection.
-    const name = this.held !== null && this.gather > 0.5 ? this.birds[this.held].name : null;
+    const name =
+      this.performer && this.performer.creature.formed > 0.5 ? this.birds[this.held!].name : null;
     if (speciesSelection.name !== name) speciesSelection.set(name);
+  }
+
+  // --------------------------------------------------------------- the bird --
+
+  private take(bird: number): void {
+    if (this.held === bird) return;
+    this.letGo();
+    this.held = bird;
+    this.heldFor = 0;
+    this.phrases = 0;
+    this.readoutKey = '';
+    // The flock that has been home longest gives up its place to this one.
+    const { uCalled, uGather } = this.flockUniforms;
+    let slot = uCalled.value.indexOf(bird);
+    if (slot < 0) {
+      slot = uGather.value.indexOf(Math.min(...uGather.value.slice(0, CALLED)));
+      uCalled.value[slot] = bird;
+      uGather.value[slot] = 0;
+    }
+    this.summon(bird);
   }
 
   private summon(index: number): void {
     const bird = this.birds[index];
-    const { lo, hi, yaw } = beast(bird.scientific)!;
+    const { lo, hi, yaw, perch } = beast(bird.scientific)!;
     const long = hi[0] - lo[0];
     const tall = hi[1] - lo[1];
-    // As large as the dial allows, whether it is all height or all length.
-    const fit = Math.min(1.92 / long, 1.66 / tall) * this.radius;
+    // As large as there is room for, whether it is all height or all length.
+    const fit = Math.min(1.78 / long, 1.6 / tall) * this.radius;
     const creature = new Creature(bird.scientific, {
       size: fit * Math.max(tall, long * 0.78),
       touch: this.touch,
@@ -713,34 +680,28 @@ export class CallScene extends ChapterBase {
     creature.turn = yaw;
 
     const group = new Group();
-    const perch = new Group();
-    perch.position.y = -creature.centre(this.probe).y;
-    perch.add(creature.object);
-    group.add(perch);
-    this.seat(group, bird.direction);
+    group.add(creature.object);
+    // One that was modelled on its branch has that laid on the mouths of the canes,
+    // and whatever hangs lower than the branch hangs before them.
+    const under = perch === undefined ? 0 : (perch - Math.max(0, lo[1])) * fit;
+    group.position.set(0, (0.02 - RIM) * this.radius - under, -STAGE);
     group.updateMatrixWorld();
-    // It is made of its flock: the marks come in from where the sparks were.
+    // It is made of its flock: the marks come in from where that was.
+    const from = stationOf(bird, this.flockUniforms, new Vector3()).multiplyScalar(STAGE * 1.3);
     creature.setSources(
       Array.from({ length: 5 }, (_, i) => {
-        const turn = (i / 5) * Math.PI * 2 + index;
-        const out = this.radius * (0.5 + 0.35 * hash(index * 3.1 + i));
-        return group.localToWorld(
-          new Vector3(Math.cos(turn) * out, Math.sin(turn) * out * 0.7, (hash(i + index) - 0.5) * 2)
+        const t = 0.25 + 0.75 * hash(index * 3.1 + i);
+        const out = this.radius * 1.3;
+        return new Vector3(
+          from.x * t + (hash(i + index) - 0.5) * out,
+          from.y * t + (hash(i * 2.3 + index) - 0.5) * out,
+          MathUtils.lerp(-STAGE, from.z, t)
         );
       })
     );
     this.scene.add(group);
     this.performer = { bird: index, creature, group };
-    this.stage.position.copy(group.position);
-    this.stage.quaternion.copy(group.quaternion);
-    this.uniforms.uAccent.value.copy(guildColor(atlas.species[bird.species].guild));
-    this.writeScore(bird.song);
-  }
-
-  /** Sets a group down at the stage's distance, square on to the visitor. */
-  private seat(group: Group, way: Vector3): void {
-    group.position.copy(way).multiplyScalar(STAGE);
-    group.lookAt(0, 0, 0);
+    this.naiUniforms.uAccent.value.copy(guildColor(atlas.species[bird.species].guild));
   }
 
   private letGo(): void {
@@ -749,6 +710,7 @@ export class CallScene extends ChapterBase {
     this.readoutKey = '';
     if (!this.performer) return;
     this.performer.creature.form = 0;
+    this.performer.creature.formSeconds = SCATTER * 0.6;
     this.performer.creature.voice = 0;
     this.leaving.push(this.performer);
     this.performer = null;
@@ -762,10 +724,11 @@ export class CallScene extends ChapterBase {
   private startSong(): void {
     if (!this.performer) return;
     this.stopSong();
-    this.sungAt = performance.now();
+    this.sungAt = this.now;
     this.phrases += 1;
-    this.lastNote = -1;
     const { song } = this.birds[this.performer.bird];
+    // The sound is put forty milliseconds ahead; the picture waits for it.
+    this.nai.write(song, this.sungAt + 0.04);
     const bus = this.ambience?.bus;
     if (!bus) return;
     this.hush = sing(bus.context, bus.destination, song);
@@ -776,118 +739,116 @@ export class CallScene extends ChapterBase {
     this.hush?.();
     this.hush = null;
     this.sungAt = null;
+    this.nai.hush(this.now);
   }
 
   /** The bird itself: closing up, waking, and singing its phrase. */
   private perform(ctx: FrameContext): void {
+    const reveal = this.land.uReveal.value;
     for (let i = this.leaving.length - 1; i >= 0; i -= 1) {
       const gone = this.leaving[i];
-      gone.creature.update(ctx.time, ctx.delta);
+      gone.creature.update(ctx.time, ctx.delta, reveal);
       if (gone.creature.formed > 0.002) continue;
       this.dismiss(gone);
       this.leaving.splice(i, 1);
     }
 
-    const waves = this.uniforms.uWaves.value;
-    for (let i = 0; i < WAVES; i += 1) waves[i] += ctx.delta;
-
     let loud = 0;
-    let clock = -1;
     if (this.performer) {
-      const { creature, bird, group } = this.performer;
-      const { song, direction } = this.birds[bird];
+      const { creature, bird } = this.performer;
+      const { song } = this.birds[bird];
       if (creature.formed > 0.5) creature.wake = 1;
       if (creature.formed > 0.97 && !this.met.has(bird)) this.meet(bird);
 
       if (this.sungAt === null) {
-        if (creature.formed > 0.97) this.startSong();
+        if (creature.formed > 0.97 && this.playedAt === null) this.startSong();
       } else {
-        // The sound was put forty milliseconds ahead; the picture waits for it.
-        clock = (performance.now() - this.sungAt) / 1000 - 0.04;
+        const clock = this.now - this.sungAt - 0.04;
         if (clock > song.length + PAUSE) this.startSong();
         loud = loudness(song, clock);
-        this.strike(song, clock);
       }
 
-      // The called bird leans into the sight, so a hand that is not quite
-      // steady still has it in the middle.
-      this.probe
-        .copy(direction)
-        .lerp(this.forward, 0.5 * this.gather)
-        .normalize();
-      this.probe.multiplyScalar(STAGE);
-      group.position.lerp(this.probe, 1 - Math.exp(-6 * ctx.delta));
-      group.lookAt(0, 0, 0);
-      this.stage.position.copy(group.position);
-      this.stage.quaternion.copy(group.quaternion);
-
+      const night = this.land.uNight.value;
+      creature.air = this.coat.copy(this.air).lerp(LAMPLIGHT, night * 0.72);
+      creature.lamp = this.probe.copy(DAYLIGHT).lerp(LANTERN, night);
       creature.face(this.camera, ctx.time, ctx.delta, 0.3);
       creature.voice = this.voice;
-      creature.update(ctx.time, ctx.delta);
+      creature.update(ctx.time, ctx.delta, reveal);
     }
     this.voice = damp(this.voice, loud, loud > this.voice ? 26 : 11, ctx.delta);
-
-    const ready = this.performer !== null && this.gather > 0.7;
-    this.dial = ready
-      ? Math.min(1, this.dial + ctx.delta / 1.1)
-      : Math.max(0, this.dial - ctx.delta / 0.35);
-    this.uniforms.uNow.value = clock;
-    this.uniforms.uVoice.value = this.voice;
-  }
-
-  /** Every note that starts sends a ring out, unless one has just gone. */
-  private strike(song: Song, clock: number): void {
-    const waves = this.uniforms.uWaves.value;
-    while (this.lastNote + 1 < song.notes.length && song.notes[this.lastNote + 1].at <= clock) {
-      this.lastNote += 1;
-      if (Math.min(...waves) < 0.16) continue;
-      waves[waves.indexOf(Math.max(...waves))] = 0;
-    }
+    this.nai.update(this.now, ctx.delta);
   }
 
   private meet(bird: number): void {
     this.met.add(bird);
-    this.halos.setX(bird, 1);
-    this.halos.needsUpdate = true;
+    this.flocks.meet(bird);
     this.readoutKey = '';
   }
 
-  private place(ctx: FrameContext): void {
-    const u = this.uniforms;
-    this.stage.updateMatrixWorld();
-    u.uStage.value.copy(this.stage.matrixWorld);
-    u.uHeld.value = this.shown ?? -1;
-    u.uGather.value = this.gather;
-    u.uDial.value = this.dial;
-    u.uHush.value = damp(u.uHush.value, this.held === null ? 0 : 1, 2.4, ctx.delta);
+  // --------------------------------------------------------------- the land --
 
-    this.labels.length = 0;
-    if (this.dial > 0.9) {
-      for (const hour of [0, 12]) {
-        const turn = Math.PI / 2 - (hour / 24) * Math.PI * 2;
-        this.probe
-          .set(Math.cos(turn), Math.sin(turn), 0)
-          .multiplyScalar(this.radius * (hour === 12 ? 0.8 : 0.86))
-          .applyMatrix4(this.stage.matrixWorld);
-        this.label(`${hour} h`);
-      }
-    } else if (this.held === null) {
-      // The horizon says what time it is over there.
-      for (const hour of this.hours) {
-        toward(this.day.yawOf(hour), 0.085, this.probe).multiplyScalar(STAGE);
-        this.label(`${hour} h`);
-      }
-    }
+  /** The hour on the horizon; or the held bird's own, which it brings with it. */
+  private paint(ctx: FrameContext): void {
+    const wanted =
+      this.held === null
+        ? this.day.hourAt(this.turn - this.lookYaw)
+        : this.birds[this.held].peak + 0.5;
+    const off = ((((wanted - this.hour + 12) % 24) + 24) % 24) - 12;
+    this.hour = (this.hour + off * (1 - Math.exp(-2.2 * ctx.delta)) + 24) % 24;
+    const { land, hour } = this;
+    setHour(land, hour);
+    summer(land, hour, 0.06);
+    gild(land, hour);
+    this.ambience?.follow(hour);
+    lend(land, this.air, this.mist);
+    this.setMoon(hour);
+
+    this.eye.rotation.order = 'YXZ';
+    this.eye.rotation.set(this.lookPitch, -this.lookYaw, -this.roll);
+    this.eye.projectionMatrix.copy(this.camera.projectionMatrix);
+    aim(land, this.eye);
+    land.uFacing.value = this.lookYaw;
+
+    const f = this.flockUniforms;
+    f.uTurn.value = this.turn;
+    f.uTall.value = damp(f.uTall.value, this.sensor ? 1 : 0, 2.2, ctx.delta);
+    f.uLook.value.setFromMatrix4(this.turned.copy(this.eye.matrixWorld).invert());
+    f.uSky.value.set(this.air.r, this.air.g, this.air.b);
+    this.naiUniforms.uHung.value = damp(
+      this.naiUniforms.uHung.value,
+      this.sensor ? 0 : 1,
+      3,
+      ctx.delta
+    );
+    // One voice at a time: the day lowers its light a little for it.
+    this.lit.value = damp(this.lit.value, this.held === null ? 0.9 : 0.72, 2.4, ctx.delta);
+
+    // Fingers land where the bird is.
+    this.interactionPlane.normal.set(0, 0, 1);
+    this.interactionPlane.constant = STAGE;
   }
 
-  /** Writes a word over the point in `probe`, if that is in the picture. */
-  private label(text: string): void {
-    if (this.probe.dot(this.forward) <= 0) return;
-    const at = this.probe.project(this.camera);
-    const x = (at.x + 1) / 2;
-    const y = (1 - at.y) / 2;
-    if (x < 0.02 || x > 0.98 || y < 0.08 || y > (this.narrow ? 0.66 : 0.9)) return;
-    this.labels.push({ text, x, y, strong: false });
+  /** The moon crosses while the sun is away. Both go before whoever turns. */
+  private setMoon(hour: number): void {
+    const night = clamp(((((hour - 20) % 24) + 24) % 24) / 9.3, 0, 1);
+    const up = -0.08 + (this.narrow ? 0.36 : 0.44) * Math.sin(night * Math.PI);
+    const across = MathUtils.lerp(-0.42, 0.5, night) * (this.narrow ? 0.42 : 1);
+    this.land.uMoon.value
+      .set(Math.sin(across) * Math.cos(up), Math.sin(up), -Math.cos(across) * Math.cos(up))
+      .normalize();
+    const { uSun, uMoon, uWheel } = this.land;
+    for (const light of [uSun.value, uMoon.value]) {
+      this.probe.copy(light);
+      const c = Math.cos(this.lookYaw);
+      const s = Math.sin(this.lookYaw);
+      light.set(
+        this.probe.x * c - this.probe.z * s,
+        this.probe.y,
+        this.probe.x * s + this.probe.z * c
+      );
+    }
+    this.turned.makeRotationAxis(POLE, (hour / 24) * Math.PI * 2);
+    uWheel.value.setFromMatrix4(this.turned);
   }
 
   // ----------------------------------------------------------------- readout --
@@ -907,39 +868,51 @@ export class CallScene extends ChapterBase {
   }
 
   private refreshReadout(): void {
-    const key = [this.held ?? 'sky', this.met.size, this.sensor, this.wanted, motion.state].join();
+    const key = [
+      this.held ?? Math.floor(this.hour) - 100,
+      this.met.size,
+      this.sensor,
+      this.wanted,
+      this.hasPlayed,
+      motion.state,
+    ].join();
     if (key !== this.readoutKey) {
       this.readoutKey = key;
+      this.shownHour = Math.floor(this.hour);
       this.cachedReadout =
         this.held === null ? this.overviewReadout() : this.birdReadout(this.birds[this.held]);
     }
-    // The sight is the overlay's own ring; the bird, once it comes, is its own.
-    this.cachedReadout.marker = this.held === null ? this.centre : undefined;
-    this.cachedReadout.labels = this.labels;
+    // Through a phone there is a sight, which is the overlay's own ring.
+    this.cachedReadout.marker = this.held === null && this.sensor ? this.centre : undefined;
   }
 
   private count(): { label: string; value: string } {
     return { label: 'Oiseaux appelés', value: `${this.met.size} / ${this.birds.length}` };
   }
 
+  /** What to try next. Each goes once it has been done. */
+  private hint(): Readout['hint'] {
+    if (this.met.size > 0 && this.held !== null)
+      return this.hasPlayed ? null : { gesture: 'drag', text: 'Glissez sur les tuyaux du nai' };
+    // A turning body never touches the glass, so the first bird puts it away.
+    if (this.met.size > 0) return null;
+    return this.sensor ? { gesture: 'turn', text: 'Tournez sur vous-même' } : undefined;
+  }
+
   private overviewReadout(): Readout {
     const how = this.sensor
       ? 'Tournez sur vous-même : le téléphone vise.'
       : motion.state === 'refused'
-        ? 'Le capteur est refusé : le doigt vise.'
-        : 'Glissez le ciel, ou touchez une nuée.';
+        ? 'Le capteur est refusé : touchez une nuée, ou glissez le ciel.'
+        : 'Touchez une nuée, ou glissez le ciel.';
     return {
       eyebrow: 'Chapitre X',
       title: 'L’appel',
-      body: `Tout autour, une journée entière. Visez une nuée : l’oiseau se rassemble et chante. ${how}`,
+      body: `Une nuée par espèce, à son heure. Appelez-la : l’oiseau se pose sur le nai, la flûte de Pan moldave, et chante. ${how}`,
       modes: this.modes(),
-      // A turning body never touches the glass, so the first bird puts it away.
-      hint: this.sensor
-        ? this.met.size > 0
-          ? null
-          : { gesture: 'turn', text: 'Tournez sur vous-même' }
-        : undefined,
-      stats: [this.count()],
+      hint: this.hint(),
+      stats: [{ label: 'Heure', value: formatHour(Math.max(0, this.shownHour)) }, this.count()],
+      legend: BIRD_LEGEND,
       accent: PALETTE.gold,
     };
   }
@@ -949,16 +922,19 @@ export class CallScene extends ChapterBase {
     return {
       eyebrow: bird.scientific,
       title: species.name,
+      slim: true,
       // The one thing this chapter must never leave unsaid.
       body: this.standing
-        ? 'Chant imité au synthétiseur. Un point par voix, à son heure.'
-        : 'Chant imité au synthétiseur, note à note : le relevé n’a pas gardé de son. Autour de l’oiseau, ses heures — un point par détection.',
+        ? 'Chant imité au synthétiseur. Un oiseau dans la nuée par voix relevée.'
+        : 'Chant imité au synthétiseur, note à note : le relevé n’a pas gardé de son. Autant d’oiseaux dans la nuée que de voix relevées.',
       modes: this.modes(),
+      hint: this.hint(),
       stats: [
         { label: 'Voix', value: String(species.heard) },
         { label: 'Heure de pointe', value: formatHour(bird.peak) },
         this.count(),
       ],
+      legend: BIRD_LEGEND,
       accent: guildCss(species.guild),
     };
   }
@@ -974,252 +950,3 @@ export class CallScene extends ChapterBase {
     super.dispose();
   }
 }
-
-function createUniforms(touch: TouchUniforms) {
-  return {
-    uTime: { value: 0 },
-    uReveal: { value: 0 },
-    uNarrow: { value: 0 },
-    /** 0..1: how far the rest of the day has lowered its light. */
-    uHush: { value: 0 },
-    uForward: { value: new Vector3(0, 0, -1) },
-    uHeld: { value: -1 },
-    uGather: { value: 0 },
-    uDial: { value: 0 },
-    uStage: { value: new Matrix4() },
-    uRadius: { value: 1 },
-    uVoice: { value: 0 },
-    uNow: { value: -1 },
-    uFinest: { value: 30 },
-    uWaves: { value: new Array<number>(WAVES).fill(99) },
-    uAccent: { value: new Color() },
-    uGuildColors: { value: guildColorArray() },
-    uBone: { value: color(PALETTE.bone) },
-    uGold: { value: color(PALETTE.gold) },
-    ...touch,
-  };
-}
-
-/** The middle of a species' day, going round midnight the short way. */
-function meanHour(hourly: number[]): number {
-  let x = 0;
-  let y = 0;
-  hourly.forEach((weight, hour) => {
-    const angle = ((hour + 0.5) / 24) * Math.PI * 2;
-    x += weight * Math.cos(angle);
-    y += weight * Math.sin(angle);
-  });
-  return ((Math.atan2(y, x) / (Math.PI * 2)) * 24 + 24) % 24;
-}
-
-// ------------------------------------------------------------------- shaders --
-
-const SKY_PARS = /* glsl */ `
-uniform float uTime;
-uniform float uReveal;
-uniform float uHush;
-uniform float uNarrow;
-uniform vec3 uForward;
-uniform float uHeld;
-uniform float uGather;
-uniform vec3 uGuildColors[6];
-uniform vec3 uBone;
-uniform vec3 uGold;
-const float SHELL = ${SHELL.toFixed(1)};
-const float STAGE = ${STAGE.toFixed(1)};
-${UNDER_TYPE}
-`;
-
-const FLOCK_VERTEX = /* glsl */ `
-attribute vec4 aOrbit;
-attribute vec4 aRing;
-attribute vec3 aWho;
-uniform mat4 uStage;
-uniform float uRadius;
-uniform float uDial;
-varying vec3 vColor;
-
-${SKY_PARS}
-${TOUCH_UNIFORMS}
-${POINT_SIZE}
-
-void main(){
-  float seed = aOrbit.z;
-  float mote = 1.0 - step(0.5, aWho.z);
-  float stray = step(1.5, aWho.z);
-  float held = step(abs(aWho.x - uHeld), 0.5) * (1.0 - stray);
-
-  // A flock at evening: everyone on their own ellipse, the whole of it folding
-  // over itself and wandering a little about its place.
-  float a = aOrbit.x + uTime * aOrbit.w;
-  float r = aOrbit.y * (0.72 + 0.28 * sin(uTime * 0.6 + seed * 6.28));
-  vec2 off = vec2(cos(a) * r, sin(a) * r * 0.55 + sin(a * 2.0 + uTime * 0.5 + aWho.x) * r * 0.42);
-  off += 0.010 * vec2(sin(uTime * 0.31 + aWho.x * 2.0), cos(uTime * 0.23 + aWho.x * 1.7)) * (1.0 - stray);
-  vec3 right = normalize(cross(position, vec3(0.0, 1.0, 0.0)));
-  vec3 up = cross(right, position);
-
-  // Called, it closes on the bird; the detections go on past it to the dial.
-  float g = held * smoothstep(seed * 0.45, seed * 0.45 + 0.55, uGather);
-  float air = g * (1.0 - g) * 4.0;
-  vec3 seat = (uStage * vec4(cos(aRing.x) * aRing.y * uRadius, sin(aRing.x) * aRing.y * uRadius, -0.3, 1.0)).xyz;
-  vec3 heart = (uStage * vec4(off * 9.0, -0.2, 1.0)).xyz;
-  vec3 goal = mix(seat, heart, mote);
-  off = mat2(cos(g * 2.4), sin(g * 2.4), -sin(g * 2.4), cos(g * 2.4)) * off * (1.0 + air * 1.6);
-  vec3 dir = normalize(mix(normalize(position + right * off.x + up * off.y), normalize(goal), g));
-  float away = mix(SHELL, length(goal), g);
-
-  float sight = max(0.0, dot(dir, uForward));
-  float pool = pow(sight, 60.0);
-  vec3 tint = uGuildColors[int(aWho.y + 0.5)];
-  vec3 c = mix(tint, uBone, 0.30 * (1.0 - mote) + 0.15 * pool);
-  c = mix(c, mix(uGold, tint, 0.35), g * (1.0 - mote) * 0.7);
-
-  float shine = mix(0.62, 0.20, mote) * mix(1.0, 0.5, stray);
-  shine *= 0.62 + 0.38 * sin(uTime * (0.7 + seed) + seed * 40.0);
-  shine *= 0.8 + pool * 0.5;
-  shine *= mix(aRing.z, 0.62, g);
-  shine *= mix(1.0, mix(0.35, 1.25, held), uHush);
-  // The motes become the bird's own marks; the detections stay as its hours.
-  shine *= 1.0 - g * mote;
-  vColor = c * shine * uReveal;
-
-  float size = mix(mix(0.0084, 0.0050, mote), 0.0052, stray) * (0.75 + 0.5 * seed);
-  // Never wider than its place in the stack: one dot, one detection.
-  size = mix(size, min(0.0074, aRing.w * uRadius / STAGE * 1.02), g * (1.0 - mote));
-  vec4 mv = viewMatrix * vec4(dir * away, 1.0);
-  gl_PointSize = pointSizeFor(size * away * 1.7, mv.z);
-  gl_Position = projectionMatrix * mv;
-  float clear = underType(gl_Position.xy / gl_Position.w, uNarrow);
-  vColor *= clear * clear;
-}
-`;
-
-const FLOCK_FRAGMENT = /* glsl */ `
-varying vec3 vColor;
-void main(){
-  float d = length(gl_PointCoord - 0.5) * 2.0;
-  float a = (1.0 - smoothstep(0.28, 0.62, d)) + exp(-d * 3.2) * 0.22 * (1.0 - smoothstep(0.7, 1.0, d));
-  if (a < 0.004) discard;
-  gl_FragColor = vec4(vColor * a, a);
-}
-`;
-
-const HALO_VERTEX = /* glsl */ `
-attribute vec2 aWho;
-attribute float aMet;
-varying vec3 vColor;
-varying float vMet;
-
-${SKY_PARS}
-${TOUCH_UNIFORMS}
-${POINT_SIZE}
-
-void main(){
-  float held = step(abs(aWho.x - uHeld), 0.5);
-  float near = pow(max(0.0, dot(position, uForward)), 40.0);
-  vec3 tint = uGuildColors[int(aWho.y + 0.5)];
-  vMet = aMet;
-  vColor = mix(tint, uGold, aMet * 0.7) * (0.055 + 0.015 * sin(uTime * 0.9 + aWho.x) + 0.05 * near);
-  vColor *= uReveal * (1.0 - held * uGather) * mix(1.0, 0.4, uHush);
-  vec4 mv = viewMatrix * vec4(position * SHELL, 1.0);
-  gl_PointSize = pointSizeFor(0.15 * SHELL, mv.z);
-  gl_Position = projectionMatrix * mv;
-  float clear = underType(gl_Position.xy / gl_Position.w, uNarrow);
-  vColor *= clear * clear;
-}
-`;
-
-const HALO_FRAGMENT = /* glsl */ `
-varying vec3 vColor;
-varying float vMet;
-void main(){
-  float d = length(gl_PointCoord - 0.5) * 2.0;
-  float a = pow(max(0.0, 1.0 - d), 2.2);
-  a += vMet * 2.4 * smoothstep(0.035, 0.0, abs(d - 0.62));
-  gl_FragColor = vec4(vColor * a, a);
-}
-`;
-
-const NIMBUS_VERTEX = /* glsl */ `
-varying vec2 vAt;
-void main(){
-  vAt = position.xy * 1.7;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`;
-
-/** The dial behind the bird, in radii: its ring, its hours, the sound going out. */
-const NIMBUS_FRAGMENT = /* glsl */ `
-uniform float uReveal;
-uniform float uGather;
-uniform float uDial;
-uniform float uVoice;
-uniform float uWaves[${WAVES}];
-uniform vec3 uAccent;
-uniform vec3 uGold;
-varying vec2 vAt;
-
-void main(){
-  float r = length(vAt);
-  float turn = atan(vAt.x, vAt.y) / 6.2831853;
-  if (turn < 0.0) turn += 1.0;
-  float px = fwidth(r);
-
-  float drawn = smoothstep(uDial * 1.02, uDial * 1.02 - 0.03, turn) * step(0.001, uDial);
-  float line = smoothstep(px * 1.4, 0.0, abs(r - 1.0)) * drawn;
-  float hour = abs(fract(turn * 24.0 + 0.5) - 0.5) / 24.0 * 6.2831853 * r;
-  float six = step(abs(fract(turn * 4.0 + 0.5) - 0.5), 0.02);
-  float tick = smoothstep(px * 1.4, 0.0, hour) * smoothstep(0.955 - six * 0.02, 0.965 - six * 0.02, r)
-             * step(r, 1.0) * drawn;
-
-  float glow = exp(-r * r * 2.6) * (0.10 + 0.20 * uVoice) * uGather;
-  vec3 c = mix(uGold, uAccent, 0.4) * (line * 0.34 + tick * (0.30 + six * 0.3)) + mix(uAccent, uGold, 0.3) * glow;
-
-  float sound = 0.0;
-  for (int i = 0; i < ${WAVES}; i++) {
-    float age = uWaves[i];
-    float front = 0.42 + age * 1.15;
-    float band = (r - front) / (0.035 + age * 0.05);
-    sound += exp(-band * band) * exp(-age * 2.6) * smoothstep(1.7, 1.25, r);
-  }
-  c += mix(uGold, uAccent, 0.5) * sound * 0.26 * uGather;
-  gl_FragColor = vec4(c * uReveal, 1.0);
-}
-`;
-
-const SCORE_VERTEX = /* glsl */ `
-attribute float aSide;
-attribute vec4 aNote;
-varying float vSide;
-varying vec4 vNote;
-void main(){
-  vSide = aSide;
-  vNote = aNote;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`;
-
-const SCORE_FRAGMENT = /* glsl */ `
-uniform float uReveal;
-uniform float uDial;
-uniform float uNow;
-uniform float uFinest;
-uniform vec3 uAccent;
-uniform vec3 uBone;
-uniform vec3 uGold;
-varying float vSide;
-varying vec4 vNote;
-
-void main(){
-  float edge = 1.0 - smoothstep(0.55, 1.0, abs(vSide));
-  float pulse = 1.0;
-  if (vNote.z > 0.0) pulse = 0.42 + 0.58 * smoothstep(0.25, 0.65, 0.5 + 0.5 * cos(vNote.x * min(vNote.z, uFinest) * 6.2831853));
-  float since = uNow - vNote.x;
-  float sung = smoothstep(-0.02, 0.03, since);
-  float fresh = sung * exp(-max(0.0, since) * 3.2);
-  // The whole phrase is there in pencil before it is sung.
-  float shine = 0.13 + sung * 0.42 + fresh * 1.5;
-  vec3 c = mix(mix(uAccent, uBone, 0.35), mix(uGold, uBone, 0.5), fresh);
-  gl_FragColor = vec4(c * shine * edge * pulse * (0.55 + 0.45 * vNote.y) * uDial * uReveal, 1.0);
-}
-`;

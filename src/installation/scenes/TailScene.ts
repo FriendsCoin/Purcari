@@ -1,5 +1,5 @@
 import { Color, MathUtils, Vector3, type Vector2 } from 'three';
-import { atlas, formatDay, formatHour, PICTURES, VOICES } from '../data/atlas';
+import { atlas, formatDay, formatHour, VOICES } from '../data/atlas';
 import type { Ambience } from '../engine/Ambience';
 import { PALETTE } from '../engine/palette';
 import type { FrameContext, Readout } from '../engine/Scene';
@@ -929,7 +929,9 @@ export class TailScene extends ChapterBase {
       if (besideType(this.probe.x, this.probe.y, this.narrow, this.foot) < 0.5) return false;
       const x = (this.probe.x + 1) / 2;
       const y = (1 - this.probe.y) / 2;
-      if (x < 0.02 || x > 0.98 || y < 0.03 || y > 0.97) return false;
+      // The date hangs lower where the screen is narrow.
+      const top = MathUtils.lerp(0.03, 0.09, this.narrow);
+      if (x < 0.02 || x > 0.98 || y < top || y > 0.97) return false;
       // Capitals set wide: half of one is about this many pixels.
       const half = text.length * 4.7 + 8;
       const near = this.labels.some(
@@ -1041,8 +1043,7 @@ export class TailScene extends ChapterBase {
 
   private chapterFrame(): Readout {
     return {
-      source:
-        '119 espèces · BirdNET · 3 pièges photo, 4 enregistreurs · chants imités au synthétiseur',
+      source: '115 oiseaux · BirdNET · 4 enregistreurs · chants imités au synthétiseur',
       legend: [],
       labels: this.labels,
       accent: PALETTE.gold,
@@ -1105,9 +1106,8 @@ export class TailScene extends ChapterBase {
       ...this.chapterFrame(),
       eyebrow: place.scientific ?? undefined,
       title: place.name,
-      body: place.seen
-        ? `${count} photos, ${count} bouteilles.`
-        : place.kind === 'cask'
+      body:
+        place.kind === 'cask'
           ? `${count} voix, donc ${count} bouteilles : un tonneau de ${Math.round(litres)} litres.`
           : `${count} voix, donc ${count} bouteilles.`,
       stats: [
@@ -1152,7 +1152,7 @@ export class TailScene extends ChapterBase {
 }
 
 /** The first of those heard once, in the order of the cellar. */
-const FIRST_SINGLE = 90;
+const FIRST_SINGLE = 86;
 
 const SHARES: Record<number, string> = {
   0.5: 'La moitié des voix',
@@ -1176,14 +1176,13 @@ const WAY: Words[] = [
     'Dans cette cave, une voix est une bouteille. Huit tonneaux en gardent la moitié.',
     [
       { label: 'Voix', value: VOICES },
-      { label: 'Photos', value: PICTURES },
-      { label: 'Espèces', value: '119' },
+      { label: 'Oiseaux', value: '115' },
       { label: 'Une seule fois', value: '29' },
     ],
   ],
   [
     'Les huit',
-    'Huit espèces ont rempli la moitié de la cave. Les cent onze autres se partagent le reste.',
+    'Huit oiseaux ont rempli la moitié de la cave. Les cent sept autres se partagent le reste.',
     [
       { label: 'Voix', value: VOICES },
       { label: 'Les huit', value: '52 %' },
@@ -1193,15 +1192,15 @@ const WAY: Words[] = [
     'Les trois quarts',
     'Douze tonneaux de plus, et les trois quarts des voix sont derrière vous.',
     [
-      { label: 'Espèces', value: '20 / 119' },
+      { label: 'Oiseaux', value: '20 / 115' },
       { label: 'Voix', value: '75 %' },
     ],
   ],
   [
     'Neuf voix sur dix',
-    'Restent quatre-vingts espèces, et quelques bouteilles pour chacune.',
+    'Restent soixante-dix-sept oiseaux, et quelques bouteilles pour chacun.',
     [
-      { label: 'Espèces', value: '39 / 119' },
+      { label: 'Oiseaux', value: '38 / 115' },
       { label: 'Voix', value: '90 %' },
     ],
   ],
@@ -1209,7 +1208,7 @@ const WAY: Words[] = [
     'Une seule fois',
     'Vingt-neuf oiseaux, une bouteille chacun. Touchez-en un : on l’ouvre.',
     [
-      { label: 'Espèces', value: '24 %' },
+      { label: 'Oiseaux', value: '25 %' },
       { label: 'Voix', value: '1 %' },
     ],
   ],

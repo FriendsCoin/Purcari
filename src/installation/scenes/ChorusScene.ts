@@ -64,7 +64,7 @@ const LANDING = 1.7;
  * All 2,649 voices are asleep in the rows as points of light. As the hour of
  * each one comes round it lifts out of the leaves, the lights run together into
  * a flock, and the flock closes into a white stork — the bird of Moldovan wine,
- * and one of the 119 species in the record — which carries the day across the
+ * and one of the 115 birds in the record — which carries the day across the
  * estate. At dusk it comes apart and the lights go back down into the vines.
  *
  * A touch brings the flock down early, onto the map: this is the way in.
@@ -384,7 +384,7 @@ export class ChorusScene extends ChapterBase {
         'cigogne, l’oiseau du vin moldave.',
       stats: [
         { label: 'Voix', value: VOICES },
-        { label: 'Espèces', value: String(atlas.meta.heardSpecies) },
+        { label: 'Oiseaux', value: String(atlas.meta.heardSpecies) },
         { label: 'Heure', value: formatHour(hour) },
       ],
       accent: PALETTE.gold,

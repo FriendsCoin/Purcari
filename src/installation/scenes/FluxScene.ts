@@ -871,7 +871,7 @@ const REMARKS: Record<number, string> = {
   5: 'La barque la plus pleine : 63 espèces.',
   7: 'Vingt espèces de ce jour n’ont été entendues que par AU-05.',
   8: 'Neuf minutes après minuit, AU-05 entend sa dernière voix.',
-  9: 'Une lanterne de moins. À 11 h 08, ct47 se tait à son tour.',
+  9: 'Une lanterne de moins. À 11 h 08, CT47 se tait à son tour.',
   10: 'Deux lanternes de moins, et pourtant AU-03 entend 29 espèces : dix de plus que le premier jour entier.',
   12: 'À 9 h 07, AU-03 se tait.',
   13: 'Un seul micro écoute encore. Huit voix, toutes avant le lever du soleil.',

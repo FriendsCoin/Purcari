@@ -196,6 +196,10 @@ body {
   .readout__title--wide {
     font-size: 3.7rem;
   }
+
+  .readout__title--slim {
+    max-width: 5em;
+  }
 }
 
 .readout__body {
@@ -925,6 +929,8 @@ body {
     margin: 0 calc(var(--edge) * -1) calc(var(--edge) * -0.4);
     padding: 1.1rem var(--edge) 0.5rem;
     background: linear-gradient(to top, rgba(6, 6, 8, 0.94) 45%, rgba(6, 6, 8, 0));
+    /* The same ground goes on under the chapters, with no step where it ends. */
+    box-shadow: 0 5rem 0 rgba(6, 6, 8, 0.94);
     transition: background 420ms ease;
   }
 
@@ -1136,9 +1142,51 @@ body {
    a narrow column in the corner and the chapter rail keeps the full width. */
 @media (max-height: 480px) and (min-aspect-ratio: 1/1) {
   .sheet {
+    align-self: flex-start;
+    min-width: 15rem;
     max-width: 46%;
     margin-bottom: 0;
     padding-bottom: 0.2rem;
+    /* A floor the width of the page has no sides. Half as wide it has one, and
+       a straight edge down the middle of the picture: here the ground is a pool
+       in the corner instead, gone before it gets to anything. */
+    position: relative;
+    isolation: isolate;
+    background: none;
+    box-shadow: none;
+  }
+
+  .sheet::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -5rem -11rem -6rem 0;
+    background: radial-gradient(ellipse 100% 100% at 0 100%, rgba(6, 6, 8, 0.9) 30%, rgba(6, 6, 8, 0.55) 66%, rgba(6, 6, 8, 0));
+    pointer-events: none;
+    transition: opacity 420ms ease;
+  }
+
+  .stage--sheet .sheet {
+    max-width: 56%;
+    background: none;
+  }
+
+  .stage--sheet .sheet::before {
+    inset: -1.2rem -5rem -5rem 0;
+    background: linear-gradient(to right, rgba(6, 6, 8, 0.92) 78%, rgba(6, 6, 8, 0));
+    -webkit-mask-image: linear-gradient(to top, #000 86%, transparent);
+    mask-image: linear-gradient(to top, #000 86%, transparent);
+  }
+
+  .stage--sheet .footer {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Over the type, not over the picture. */
+  .hint {
+    left: var(--edge);
+    transform: none;
   }
 
   .readout__title {
@@ -1146,7 +1194,7 @@ body {
   }
 
   .stage--sheet .readout {
-    max-height: 40vh;
+    max-height: 47vh;
   }
 
   .footer {

@@ -92,3 +92,12 @@ export function guildIndex(guild: string): number {
   const i = GUILD_ORDER.indexOf(guild as GuildId);
   return i < 0 ? GUILD_ORDER.length - 1 : i;
 }
+
+const keyOf = (ids: readonly GuildId[]): { label: string; color: string }[] =>
+  ids.map(id => ({ label: guildLabel(id), color: GUILD_COLORS[id] }));
+
+/** The key to the colours wherever a chapter does not bring one of its own. */
+export const GUILD_LEGEND = keyOf(GUILD_ORDER.filter(id => id !== 'unknown'));
+
+/** The same where only the recorders speak: nothing with fur was heard. */
+export const BIRD_LEGEND = keyOf(GUILD_ORDER.filter(id => id !== 'unknown' && id !== 'mammal'));

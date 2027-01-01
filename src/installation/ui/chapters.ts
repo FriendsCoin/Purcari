@@ -78,6 +78,6 @@ export const CHAPTERS: ChapterEntry[] = [
     id: 'call',
     numeral: 'X',
     name: 'L’appel',
-    hint: { gesture: 'drag', text: 'Glissez le ciel vers une nuée' },
+    hint: { gesture: 'tap', text: 'Touchez une nuée' },
   },
 ];
