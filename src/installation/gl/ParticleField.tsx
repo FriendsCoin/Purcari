@@ -72,13 +72,14 @@ export interface FieldControls {
   gaze: Vector2;
   /** Seconds the columns of this act have been turning. */
   spin: number;
-  /** For each station: where its glass stands (x, z) and the slope of the wine in it. */
-  wine: Vector4[];
-  /** How much of the glasses is there, 0–1. */
-  poured: number;
-  /** Glass under the hand, or -1. */
-  glass: number;
-  /** Glass just knocked on, or -1, and how hard the camera was just swung. */
+  /** For each station: how far its bunch leans (x, z), and where it hangs (x, z). */
+  hang: Vector4[];
+  /** How much of the vine is there, 0–1. */
+  ripe: number;
+  /** Bunch under the hand, or -1, and the species of the berry. */
+  bunch: number;
+  berry: number;
+  /** Bunch just touched, or -1, and how hard the phone was just tipped. */
   knock: number;
   swing: number;
   /** Day of the summer a visitor is pointing at, or -1. */
@@ -155,7 +156,7 @@ const SOARING: Record<Route, number> = {
   shrink: 0.4,
   inlay: 1,
   outlay: 1,
-  // The valley brings its own, and grains of wine stay grains.
+  // The valley brings its own, and sparks on the fruit stay sparks.
   unfurl: 0,
   wine: 0,
   pour: 0,
@@ -297,8 +298,8 @@ export function ParticleField({
         uSung: { value: controls.current.sung },
         uChant: { value: controls.current.chant },
         uSwell: { value: swellTexture(archive) },
-        uWine: { value: controls.current.wine },
-        uPoured: { value: 0 },
+        uHang: { value: controls.current.hang },
+        uRipe: { value: 0 },
         uBeads: { value: 0 },
         uRaised: { value: controls.current.raised },
         uDayPoint: { value: new Choice() },
@@ -441,7 +442,7 @@ export function ParticleField({
       crossing: route === 'sky' || low,
       spread: low ? 0.45 : 1,
       aloft: SOARING[route],
-      // Nothing leaves the glass until the camera is down among the grains.
+      // Nothing leaves the vine until the camera is inside the berry.
       hold: route === 'wine' ? 0.42 : 0,
       loan: route === 'unfurl',
     };
@@ -545,7 +546,7 @@ export function ParticleField({
     gaze.y += (c.gaze.y - gaze.y) * turn;
     gaze.z += (here - gaze.z) * ease(2.2);
     u.uAspect.value = size.width / size.height;
-    u.uPoured.value = c.poured;
+    u.uRipe.value = c.ripe;
     // Over the map the last of them lands as a bead and not as a light.
     const solid = layout.beads && f.t > 0.9 ? 1 : 0;
     u.uBeads.value += (solid - u.uBeads.value) * ease(solid ? 5 : 9);

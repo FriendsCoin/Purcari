@@ -559,42 +559,43 @@ export class Soundscape {
   }
 
   /**
-   * A knuckle on a wine glass. The more there is in it the lower it rings, so the
-   * four of them sound the index they show; `fill` is 0–1.
+   * A berry touched in a wet bunch: the leaves brush, the berry gives, and a drop of dew
+   * goes into the lake after it. `size` is 0–1, and the bigger the berry the lower it is.
    */
-  ring(fill: number, pan = 0, strength = 1) {
+  pluck(size: number, pan = 0) {
     const t = this.ctx.currentTime;
-    const root = 1046 * Math.pow(2, -fill * 1.15);
-    const p = this.ctx.createStereoPanner();
-    p.pan.value = pan;
-    const send = this.ctx.createGain();
-    send.gain.value = 0.9;
-    p.connect(this.dry);
-    p.connect(send).connect(this.wet);
-    // A glass rings in the ratios of a bell, not of a string, and each mode is a
-    // pair a hair apart, because no rim is perfectly round.
-    for (const [ratio, level, seconds] of [
-      [1, 0.2, 4.2],
-      [2.32, 0.085, 2.1],
-      [4.25, 0.045, 1],
-      [6.63, 0.022, 0.5],
-    ]) {
-      for (const off of [-0.45, 0.45]) {
-        const o = this.ctx.createOscillator();
-        o.frequency.value = root * ratio + off * ratio;
-        const g = this.ctx.createGain();
-        g.gain.setValueAtTime(0, t);
-        g.gain.linearRampToValueAtTime(level * strength * 0.5, t + 0.004);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
-        o.connect(g).connect(p);
-        o.start(t);
-        o.stop(t + seconds + 0.05);
-      }
-    }
-    globalThis.setTimeout(() => {
-      p.disconnect();
-      send.disconnect();
-    }, 5200);
+    const at = this.stand(pan, 0.7, 0.9);
+    const brush = this.ctx.createBufferSource();
+    brush.buffer = this.noise;
+    const band = this.ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.setValueAtTime(5200, t);
+    band.frequency.exponentialRampToValueAtTime(2600, t + 0.3);
+    band.Q.value = 0.8;
+    const soft = this.ctx.createGain();
+    soft.gain.setValueAtTime(0, t);
+    soft.gain.linearRampToValueAtTime(0.05, t + 0.05);
+    soft.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+    brush.connect(band).connect(soft).connect(at.level);
+    brush.start(t, Math.random());
+    brush.stop(t + 0.45);
+    // A drop is heard as the bubble it shuts in: a short note that slides up.
+    const drip = (when: number, hertz: number, level: number) => {
+      const o = this.ctx.createOscillator();
+      o.frequency.setValueAtTime(hertz, when);
+      o.frequency.exponentialRampToValueAtTime(hertz * 1.9, when + 0.11);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0, when);
+      g.gain.linearRampToValueAtTime(level, when + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, when + 0.17);
+      o.connect(g).connect(at.level);
+      o.start(when);
+      o.stop(when + 0.2);
+    };
+    const low = 620 * 2 ** (-1.3 * size);
+    drip(t, low, 0.22);
+    drip(t + 0.95, low * 1.7, 0.09);
+    at.leave(t + 1.3);
   }
 
   /** A flock going up: a hundred wings that start together and fall out of step. */

@@ -99,7 +99,7 @@ describe('passages', () => {
     const a = model && from === 'stations' ? toModel(shot(from)) : shot(from);
     const b = model && to === 'stations' ? toModel(shot(to)) : shot(to);
     const w = makeWorld(12, act(from).stage);
-    const bowl = new Vector3(28.5, 18, 0);
+    const bowl = new Vector3(35.5, 24, 9);
     const now = pose();
     const last = pose();
     fly(last, route, 0, a, b, bowl, w);
@@ -108,7 +108,7 @@ describe('passages', () => {
     for (let i = 1; i <= 400; i += 1) {
       fly(now, route, i / 400, a, b, bowl, w);
       const cut = (route === 'wine' || route === 'pour') && Math.abs(i / 400 - 0.5) < 0.004;
-      // The only cut is taken with the lens full of wine.
+      // The only cut is taken with the lens full of juice.
       if (cut) expect(w.wine.full).toBeGreaterThan(0.9);
       else expect(now.eye.distanceTo(last.eye)).toBeLessThan(length * 0.02);
       last.eye.copy(now.eye);

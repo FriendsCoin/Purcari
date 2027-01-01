@@ -2,8 +2,7 @@ import payload from '../../../public/installation.json';
 import { widen, type Landscape, type Payload } from '../data';
 import { ACTS } from '../acts';
 import { labelsFor } from '../labels';
-import { GLASS, levelOf } from '../glassModel';
-import { cellar, moons, stringHeight, stringPeg, tailAt, wineY } from '../layouts';
+import { harvest, moons, stringHeight, stringPeg, tailAt } from '../layouts';
 import landscape from '../../../public/landscape.json';
 
 const archive = widen(payload as unknown as Payload, landscape as unknown as Landscape);
@@ -77,47 +76,17 @@ describe('labels', () => {
   });
 });
 
-describe('glasses', () => {
-  const row = cellar(archive);
-
-  it('are one for every station, from the river up', () => {
-    expect(row.map(m => m.station).sort((a, b) => a - b)).toEqual(
-      archive.stations.map((_, i) => i)
-    );
-    const heights = row.map(m => archive.stations[m.station].alt);
-    expect(heights).toEqual([...heights].sort((a, b) => a - b));
-  });
-
-  it('fill to the index without spilling, and stay dry where nothing was recorded', () => {
-    for (const m of row) {
-      expect(levelOf(m.index)).toBeLessThan(GLASS.height - 1);
-      const { total, richness } = archive.stations[m.station];
-      expect(m.kinds).toBe(richness);
-      expect(m.layers.length > 0).toBe(total > 0);
-      if (total) expect(wineY(m, 1)).toBeCloseTo(levelOf(m.index));
+describe('bunches', () => {
+  it('are named under their lowest berry, and the bare ones are said to be bare', () => {
+    const names = labelsFor(archive, 'index');
+    for (const m of harvest(archive)) {
+      const { id, total } = archive.stations[m.station];
+      const name = names.find(l => l.id === id)!;
+      expect(name.at[1]).toBeLessThan(m.tip);
+      expect(name.opens).toBe(`bunch:${m.station}`);
+      if (!total) expect(name.note).toBe('пусто');
+      else expect(name.note).toMatch(new RegExp(`^${m.berries.length}.вид`));
     }
-  });
-
-  it('hold every record of their station, the photographs under the voices', () => {
-    for (const { station, layers } of row) {
-      const { audio, camera } = archive.stations[station];
-      const sum = (seen: boolean) =>
-        layers.filter(l => l.seen === seen).reduce((n, l) => n + l.count, 0);
-      expect([sum(true), sum(false)]).toEqual([camera, audio]);
-      layers.forEach((l, i) => {
-        expect(l.from).toBeCloseTo(i ? layers[i - 1].to : 0);
-        if (i) expect(Number(l.seen)).toBeLessThanOrEqual(Number(layers[i - 1].seen));
-      });
-      if (layers.length) expect(layers[layers.length - 1].to).toBeCloseTo(1);
-    }
-  });
-
-  it('stand clear of one another', () => {
-    row.forEach((a, i) =>
-      row.slice(i + 1).forEach(b => {
-        expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(GLASS.reach * 2);
-      })
-    );
   });
 });
 

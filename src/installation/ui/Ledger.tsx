@@ -6,7 +6,7 @@
 import { useMemo, useState } from 'react';
 import type { Act } from '../acts';
 import { clock, dateOf, nf, plural, skyOf, type Archive, type Species } from '../data';
-import { SITE_RU, cellar } from '../layouts';
+import { SITE_RU, harvest } from '../layouts';
 import { CATEGORY, redOf, type RedEntry } from '../red';
 import { Seal } from './Seal';
 
@@ -266,8 +266,8 @@ function Days({ archive, onPlaySummer }: Pick<Props, 'archive' | 'onPlaySummer'>
 
 const dec = (n: number) => n.toFixed(2).replace('.', ',');
 
-/** The glasses as numbers, in the order they stand: from the river up. */
-function Glasses({ archive, onPeek }: Pick<Props, 'archive' | 'onPeek'>) {
+/** The bunches as numbers, in the order they hang: from the river up. */
+function Bunches({ archive, onPeek }: Pick<Props, 'archive' | 'onPeek'>) {
   return (
     <table className="table">
       <thead>
@@ -279,7 +279,7 @@ function Glasses({ archive, onPeek }: Pick<Props, 'archive' | 'onPeek'>) {
         </tr>
       </thead>
       <tbody>
-        {cellar(archive).map(({ station, index, kinds }) => {
+        {harvest(archive).map(({ station, index, kinds }) => {
           const s = archive.stations[station];
           return (
             <tr
@@ -385,7 +385,7 @@ export function Ledger(props: Props) {
         {act.key === 'season' && <Days {...props} />}
         {act.key === 'index' && (
           <>
-            <Glasses {...props} />
+            <Bunches {...props} />
             <h3>Соседние площадки сети</h3>
             <Sites archive={archive} />
           </>

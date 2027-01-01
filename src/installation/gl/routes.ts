@@ -10,7 +10,8 @@
  * - `inlay`: the living valley draws in toward the château, and where it has been the
  *   scale model is left lying.
  * - `flood`: a lake rises round the model and the model goes down into it.
- * - `wine`: the camera goes under in the nearest glass and comes up in the pond.
+ * - `wine`: the camera goes into the biggest berry of the nearest bunch, where the wine
+ *   is, and comes up in the pond.
  * - `sky`: any other jump. It looks up until only sky is left and the flock with
  *   it, and comes down somewhere else.
  *
@@ -286,17 +287,23 @@ function overhead(out: Pose, a: Pose, b: Pose, t: number) {
   out.fov = lerp(a.fov, b.fov, t) + up * 10;
 }
 
-/** From the shore, up over the rim of the glass and down into it. `x` runs 0–1. */
-function dive(out: Pose, a: Pose, bowl: Vector3, x: number) {
-  c1.set(lerp(a.eye.x, bowl.x, 0.55), bowl.y + 15, a.eye.z * 0.62);
-  c2.set(bowl.x, bowl.y + 22, bowl.z + 6);
-  end.set(bowl.x, bowl.y - 2.6, bowl.z + 1.2);
+/** A berry the camera can go into is at least this big round. */
+export const BERRY = 2;
+/** From the shore across the water and straight into the berry. `x` runs 0–1. */
+function dive(out: Pose, a: Pose, berry: Vector3, x: number) {
+  // It comes at it a little from above, in the line it was first seen in.
+  v.subVectors(a.eye, berry).setY(0).normalize();
+  c1.set(lerp(a.eye.x, berry.x, 0.5), berry.y + 3, lerp(a.eye.z, berry.z, 0.45));
+  c2.copy(berry).addScaledVector(v, 13);
+  c2.y += 4;
+  end.copy(berry);
   bezier(out.eye, a.eye, c1, c2, end, x);
-  // Eyes on the wine, until it is close enough to come level with it.
-  v.copy(bowl).lerp(a.look, 1 - smoothstep(x, 0.02, 0.6));
-  out.look.copy(v);
-  v.set(bowl.x, bowl.y - 1.2, bowl.z - 9);
-  out.look.lerp(v, smoothstep(x, 0.55, 0.96));
+  const sight = v.clone();
+  out.look.copy(berry).lerp(a.look, 1 - smoothstep(x, 0.02, 0.6));
+  // Once in, it looks on through it at the dawn behind.
+  v.copy(berry).addScaledVector(sight, -9);
+  v.y -= 0.6;
+  out.look.lerp(v, smoothstep(x, 0.5, 0.94));
   out.fov = lerp(a.fov, 58, smoothstep(x, 0.35, 0.95));
 }
 
@@ -313,7 +320,7 @@ function surface(out: Pose, b: Pose, x: number) {
 
 /**
  * A body going into a liquid: fast through the air, slow through the skin of it. Without
- * this the wine would cross the whole frame between one picture and the next.
+ * this the juice would cross the whole frame between one picture and the next.
  */
 export function plunge(x: number): number {
   const [at, y, m0, m1, m2] = [0.62, 0.936, 1.1, 0.34, 0.12];
@@ -323,10 +330,10 @@ export function plunge(x: number): number {
   return a + (b - a) * s + w * t * (1 - t) * (p * (1 - t) - q * t);
 }
 
-/** Height of the wine in the frame and how much it hides, for an eye in the bowl. */
-function under(w: World, height: number) {
-  w.wine.line = lerp(DRY, 1.25, smoothstep(-height, -1.7, 1.5));
-  w.wine.full = smoothstep(-height, 0.2, 2.2);
+/** Height of the juice in the frame and how much it hides, for an eye this deep in the berry. */
+function under(w: World, deep: number) {
+  w.wine.line = lerp(DRY, 1.25, smoothstep(deep, -1.3, 0.9));
+  w.wine.full = smoothstep(deep, 0.1, BERRY * 0.9);
 }
 
 /**
@@ -339,6 +346,7 @@ export function fly(
   t: number,
   a: Pose,
   b: Pose,
+  /** Middle of the berry it goes into. */
   bowl: Vector3,
   w: World
 ): void {
@@ -348,13 +356,12 @@ export function fly(
   if (route === 'sky') overhead(out, a, b, t);
   else if (route === 'wine' || route === 'pour') {
     const x = route === 'wine' ? t * 2 : 2 - t * 2;
-    const [glass, pond] = route === 'wine' ? [a, b] : [b, a];
+    const [shore, pond] = route === 'wine' ? [a, b] : [b, a];
     if (x <= 1) {
       const deep = plunge(x);
-      dive(out, glass, bowl, deep);
-      // From the shore the eye is lower than the wine as well, and quite dry.
-      if (deep > 0.6) under(w, out.eye.y - bowl.y);
-      out.shift.copy(glass.shift).multiplyScalar(1 - smoothstep(deep, 0.2, 0.8));
+      dive(out, shore, bowl, deep);
+      under(w, BERRY - out.eye.distanceTo(bowl));
+      out.shift.copy(shore.shift).multiplyScalar(1 - smoothstep(deep, 0.2, 0.8));
     } else {
       surface(out, pond, x - 1);
       w.wine.line = lerp(1.25, DRY, smoothstep(x, 1.16, 1.5));
@@ -369,7 +376,7 @@ export function fly(
 
 /** How far the clock has run at `t`. Hours that would only flicker pass unseen. */
 export const hoursAt = (route: Route, t: number) => {
-  // The eye is all the way under only for a moment on the glass's side of the cut.
+  // The eye is all the way under only for a moment on the vine's side of the cut.
   if (route === 'wine') return smoothstep(t, 0.495, 0.535);
   return route === 'pour' ? smoothstep(t, 0.465, 0.505) : t;
 };

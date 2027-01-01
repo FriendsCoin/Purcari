@@ -108,7 +108,7 @@ export function Beasts({
   calm: boolean;
 }) {
   const { gl, scene, camera, size } = useThree();
-  const seats = useMemo(() => choirSeats(archive).seats, [archive]);
+  const seats = useMemo(() => choirSeats(archive), [archive]);
 
   /** The page as it was opened: the grass is sown as wide as that. */
   const frame = useRef<[number, number]>([size.width, size.height]);
