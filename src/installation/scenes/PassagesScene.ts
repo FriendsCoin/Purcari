@@ -64,7 +64,7 @@ interface Troop {
  *
  * The other half of the survey. While the microphones listened for seventeen
  * days, eight camera traps watched for eighty, and photographed the animals no
- * recorder ever hears: 367 of them, fox and hare, jackal, boar, badger, roe.
+ * recorder ever hears: 258 of them, fox and hare, jackal, boar, badger, roe.
  *
  * Here they all come by. The road runs down from the house through the vines,
  * and on it walks the whole survey, one after another in the order the pictures
@@ -855,19 +855,19 @@ export class PassagesScene extends ChapterBase {
 /** Something true of each, and short. The figures are the cameras' own. */
 const REMARKS: Record<string, string> = {
   'Vulpes vulpes': 'Personne ne passe plus souvent.',
-  'Lepus europaeus': 'Surtout avant l’aube et le soir.',
+  'Lepus europaeus': 'Surtout à l’aube et le soir.',
   'Phasianus colchicus': 'Un animal du plein jour.',
   'Canis aureus': 'Parfois à deux.',
   'Sus scrofa': 'Une nuit de juin, ils étaient quatre.',
-  'Meles meles': 'Presque jamais avant la nuit.',
+  'Meles meles': 'Jamais avant le coucher du soleil.',
   'Capreolus capreolus': 'Surtout entre minuit et l’aube.',
   'Canis lupus': 'Un matin d’août, ils étaient trois.',
   'Parus major': 'Toujours devant le même piège.',
   'Martes martes': 'Une semaine de juin, puis plus rien.',
   'Lanius collurio': 'Elle ne passe que le jour.',
-  'Felis catus': 'Vu un seul jour.',
+  'Felis catus': 'Passé une seule fois.',
   'Equus caballus': 'Deux matins de suite.',
-  'Felis silvestris': 'Deux rencontres, toutes deux la nuit.',
+  'Felis silvestris': 'Deux rencontres, toutes deux avant le lever du soleil.',
   'Erithacus rubecula': 'Passé une seule fois.',
 };
 

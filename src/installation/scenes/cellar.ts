@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { atlas, points } from '../data/atlas';
+import { atlas, points, tally } from '../data/atlas';
 import { beast } from '../data/bestiary';
 import { CAST } from '../data/cast';
 import once from '../data/once.json';
@@ -48,8 +48,8 @@ export const STANDS = { out: 3.1, apart: 1.18, scale: 0.56 };
 const TOWARD = 0.72;
 /** Animals are a little larger here than their casks would have them. */
 const LARGER = 1.66;
-/** What the machine never heard: these were taken by the camera traps. */
-const PICTURED = new Set(['Renard', 'Lievre', 'Chien', 'Inconnu']);
+/** All there is to keep: a bottle to a voice, and to a picture of the never heard. */
+const BOTTLES = atlas.species.reduce((sum, each) => sum + tally(each), 0);
 
 export interface Place {
   index: number;
@@ -109,6 +109,7 @@ export function layCellar(): Cellar {
 
   atlas.species.forEach((each, index) => {
     const { scientific } = CAST[index];
+    const count = tally(each);
     const { size: natural, drop } = scientific ? measure(scientific) : { size: 0.4, drop: 0 };
     const size = Math.min(1.7, natural * LARGER);
     const sits = scientific ? kindOf(scientific, natural) : 'branch';
@@ -117,13 +118,13 @@ export function layCellar(): Cellar {
       name: each.name,
       scientific,
       guild: each.guild,
-      count: each.count,
+      count,
       hourly: each.hourly,
-      kind: each.count === 1 ? 'single' : each.count <= 6 ? 'bottles' : 'cask',
-      seen: PICTURED.has(each.name),
+      kind: count === 1 ? 'single' : count <= 6 ? 'bottles' : 'cask',
+      seen: each.heard === 0,
       at: new Vector3(),
       turn: 0,
-      scale: Math.cbrt(each.count / BARREL),
+      scale: Math.cbrt(count / BARREL),
       bottles: [],
       stand: new Vector3(),
       size,
@@ -132,7 +133,7 @@ export function layCellar(): Cellar {
       once: null,
     };
     places.push(place);
-    sum += each.count;
+    sum += count;
 
     if (place.kind === 'single') {
       const score = (once as Record<string, number>)[each.name] ?? 0;
@@ -158,10 +159,10 @@ export function layCellar(): Cellar {
         reach[key] = from - Math.max(cask, width) - 0.34;
       }
     } else {
-      const cluster = Math.ceil(each.count / 2) * 0.2;
+      const cluster = Math.ceil(count / 2) * 0.2;
       place.stand.set(side * 2.36, VAULT.step, from - width / 2);
       place.at.set(side * 1.98, VAULT.step, from - width - cluster / 2);
-      for (let i = 0; i < each.count; i += 1)
+      for (let i = 0; i < count; i += 1)
         place.bottles.push(
           new Vector3(
             side * (1.9 + 0.2 * (i % 2)),
@@ -174,7 +175,7 @@ export function layCellar(): Cellar {
     place.candle.set(side * (VAULT.ledge + 0.2), VAULT.step, reach[key] + 0.12);
 
     for (const share of [0.5, 0.75, 0.9])
-      if (sum / atlas.meta.total >= share && !marks.some(mark => mark.share === share))
+      if (sum / BOTTLES >= share && !marks.some(mark => mark.share === share))
         marks.push({ share, z: Math.min(reach.left, reach.right) + 0.1, place: index });
   });
 

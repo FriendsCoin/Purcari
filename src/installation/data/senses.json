@@ -814,60 +814,60 @@
   "Vulpes vulpes": [
    {
     "post": "CT48",
-    "day": "2025-07-16",
-    "minute": 1219
+    "day": "2025-07-21",
+    "minute": 199
    },
    {
     "post": "CT48",
-    "day": "2025-07-22",
-    "minute": 154
+    "day": "2025-07-01",
+    "minute": 235
    },
    {
-    "post": "CT45",
-    "day": "2025-08-15",
-    "minute": 1090
+    "post": "CT48",
+    "day": "2025-07-25",
+    "minute": 217
+   },
+   {
+    "post": "CT48",
+    "day": "2025-07-23",
+    "minute": 1343
    },
    {
     "post": "CT48",
     "day": "2025-06-01",
-    "minute": 180
+    "minute": 174
    },
    {
     "post": "CT48",
-    "day": "2025-06-04",
-    "minute": 65
-   },
-   {
-    "post": "CT48",
-    "day": "2025-06-11",
-    "minute": 1299
+    "day": "2025-06-01",
+    "minute": 755
    }
   ],
   "Lepus europaeus": [
    {
     "post": "CT48",
-    "day": "2025-07-23",
-    "minute": 969
+    "day": "2025-07-11",
+    "minute": 268
    },
    {
-    "post": "CT41",
-    "day": "2025-06-30",
-    "minute": 966
+    "post": "CT48",
+    "day": "2025-06-29",
+    "minute": 1346
+   },
+   {
+    "post": "CT43",
+    "day": "2025-06-10",
+    "minute": 265
    },
    {
     "post": "CT45",
     "day": "2025-06-06",
-    "minute": 254
+    "minute": 987
    },
    {
     "post": "CT45",
-    "day": "2025-06-03",
-    "minute": 1200
-   },
-   {
-    "post": "CT48",
-    "day": "2025-06-21",
-    "minute": 264
+    "day": "2025-06-05",
+    "minute": 590
    },
    {
     "post": "CT45",
@@ -877,41 +877,41 @@
   ],
   "Phasianus colchicus": [
    {
-    "post": "CT45",
+    "post": "CT48",
     "day": "2025-07-02",
-    "minute": 720
-   },
-   {
-    "post": "CT49",
-    "day": "2025-06-11",
-    "minute": 361
+    "minute": 927
    },
    {
     "post": "CT48",
-    "day": "2025-06-03",
-    "minute": 814
+    "day": "2025-07-01",
+    "minute": 1159
    },
    {
     "post": "CT48",
-    "day": "2025-06-04",
-    "minute": 887
+    "day": "2025-06-07",
+    "minute": 976
+   },
+   {
+    "post": "CT41",
+    "day": "2025-05-30",
+    "minute": 1036
    },
    {
     "post": "CT48",
-    "day": "2025-06-09",
-    "minute": 816
+    "day": "2025-06-16",
+    "minute": 687
    },
    {
-    "post": "CT44",
-    "day": "2025-06-15",
-    "minute": 866
+    "post": "CT48",
+    "day": "2025-06-18",
+    "minute": 340
    }
   ],
   "Canis aureus": [
    {
-    "post": "CT48",
-    "day": "2025-07-24",
-    "minute": 91
+    "post": "CT44",
+    "day": "2025-07-04",
+    "minute": 476
    },
    {
     "post": "CT44",
@@ -925,8 +925,8 @@
    },
    {
     "post": "CT44",
-    "day": "2025-06-04",
-    "minute": 461
+    "day": "2025-06-15",
+    "minute": 580
    },
    {
     "post": "CT48",
@@ -934,26 +934,26 @@
     "minute": 174
    },
    {
-    "post": "CT49",
-    "day": "2025-06-20",
-    "minute": 1124
+    "post": "CT48",
+    "day": "2025-06-11",
+    "minute": 284
    }
   ],
   "Sus scrofa": [
    {
     "post": "CT49",
+    "day": "2025-06-20",
+    "minute": 1294
+   },
+   {
+    "post": "CT48",
+    "day": "2025-06-05",
+    "minute": 1227
+   },
+   {
+    "post": "CT49",
     "day": "2025-06-19",
-    "minute": 129
-   },
-   {
-    "post": "CT49",
-    "day": "2025-06-14",
-    "minute": 44
-   },
-   {
-    "post": "CT49",
-    "day": "2025-06-13",
-    "minute": 1343
+    "minute": 224
    },
    {
     "post": "CT49",
@@ -962,35 +962,35 @@
    },
    {
     "post": "CT49",
-    "day": "2025-06-23",
-    "minute": 136
-   },
-   {
-    "post": "CT49",
-    "day": "2025-06-23",
-    "minute": 1218
-   }
-  ],
-  "Meles meles": [
-   {
-    "post": "CT48",
-    "day": "2025-07-27",
-    "minute": 1240
-   },
-   {
-    "post": "CT49",
-    "day": "2025-06-26",
-    "minute": 141
+    "day": "2025-06-14",
+    "minute": 23
    },
    {
     "post": "CT49",
     "day": "2025-06-19",
-    "minute": 141
+    "minute": 250
+   }
+  ],
+  "Meles meles": [
+   {
+    "post": "CT44",
+    "day": "2025-07-02",
+    "minute": 1307
    },
    {
     "post": "CT46",
-    "day": "2025-05-31",
-    "minute": 260
+    "day": "2025-06-02",
+    "minute": 163
+   },
+   {
+    "post": "CT49",
+    "day": "2025-06-26",
+    "minute": 261
+   },
+   {
+    "post": "CT49",
+    "day": "2025-06-27",
+    "minute": 46
    },
    {
     "post": "CT46",
@@ -1003,16 +1003,53 @@
     "minute": 267
    }
   ],
+  "Canis lupus": [
+   {
+    "post": "CT45",
+    "day": "2025-08-06",
+    "minute": 610
+   },
+   {
+    "post": "CT45",
+    "day": "2025-07-26",
+    "minute": 1144
+   },
+   {
+    "post": "CT45",
+    "day": "2025-08-06",
+    "minute": 411
+   },
+   {
+    "post": "CT48",
+    "day": "2025-06-03",
+    "minute": 305
+   },
+   {
+    "post": "CT43",
+    "day": "2025-06-06",
+    "minute": 294
+   },
+   {
+    "post": "CT48",
+    "day": "2025-06-08",
+    "minute": 21
+   }
+  ],
   "Capreolus capreolus": [
    {
-    "post": "CT49",
-    "day": "2025-06-08",
-    "minute": 1406
+    "post": "CT48",
+    "day": "2025-07-10",
+    "minute": 274
    },
    {
     "post": "CT49",
-    "day": "2025-06-20",
-    "minute": 310
+    "day": "2025-06-10",
+    "minute": 186
+   },
+   {
+    "post": "CT44",
+    "day": "2025-06-24",
+    "minute": 377
    },
    {
     "post": "CT49",
@@ -1021,62 +1058,20 @@
    },
    {
     "post": "CT49",
-    "day": "2025-05-31",
-    "minute": 1151
+    "day": "2025-06-12",
+    "minute": 282
    },
    {
     "post": "CT49",
     "day": "2025-05-31",
-    "minute": 146
-   },
-   {
-    "post": "CT48",
-    "day": "2025-06-02",
-    "minute": 284
-   }
-  ],
-  "Canis lupus": [
-   {
-    "post": "CT45",
-    "day": "2025-08-06",
-    "minute": 490
-   },
-   {
-    "post": "CT45",
-    "day": "2025-08-06",
-    "minute": 291
-   },
-   {
-    "post": "CT48",
-    "day": "2025-06-03",
-    "minute": 305
-   },
-   {
-    "post": "CT48",
-    "day": "2025-06-07",
-    "minute": 1340
-   },
-   {
-    "post": "CT43",
-    "day": "2025-06-06",
-    "minute": 174
-   },
-   {
-    "post": "CT48",
-    "day": "2025-06-08",
-    "minute": 21
+    "minute": 1271
    }
   ],
   "Parus major": [
    {
     "post": "CT47",
     "day": "2025-08-03",
-    "minute": 348
-   },
-   {
-    "post": "CT47",
-    "day": "2025-06-22",
-    "minute": 852
+    "minute": 468
    },
    {
     "post": "CT47",
@@ -1092,38 +1087,6 @@
     "post": "CT47",
     "day": "2025-06-24",
     "minute": 330
-   },
-   {
-    "post": "CT47",
-    "day": "2025-06-24",
-    "minute": 210
-   }
-  ],
-  "Martes martes": [
-   {
-    "post": "CT49",
-    "day": "2025-06-10",
-    "minute": 1215
-   },
-   {
-    "post": "CT49",
-    "day": "2025-06-10",
-    "minute": 1335
-   },
-   {
-    "post": "CT49",
-    "day": "2025-06-08",
-    "minute": 1302
-   },
-   {
-    "post": "CT49",
-    "day": "2025-06-03",
-    "minute": 1366
-   },
-   {
-    "post": "CT49",
-    "day": "2025-06-03",
-    "minute": 1246
    }
   ],
   "Lanius collurio": [
@@ -1148,28 +1111,33 @@
     "minute": 656
    }
   ],
-  "Felis catus": [
+  "Martes martes": [
    {
-    "post": "CT41",
-    "day": "2025-06-02",
-    "minute": 373
+    "post": "CT49",
+    "day": "2025-06-10",
+    "minute": 1335
    },
    {
-    "post": "CT41",
-    "day": "2025-06-02",
-    "minute": 133
+    "post": "CT49",
+    "day": "2025-06-08",
+    "minute": 1302
+   },
+   {
+    "post": "CT49",
+    "day": "2025-06-03",
+    "minute": 1366
    }
   ],
   "Equus caballus": [
    {
     "post": "CT48",
     "day": "2025-07-29",
-    "minute": 516
+    "minute": 636
    },
    {
     "post": "CT48",
     "day": "2025-07-30",
-    "minute": 405
+    "minute": 525
    }
   ],
   "Felis silvestris": [
@@ -1182,6 +1150,13 @@
     "post": "CT49",
     "day": "2025-06-16",
     "minute": 278
+   }
+  ],
+  "Felis catus": [
+   {
+    "post": "CT41",
+    "day": "2025-06-02",
+    "minute": 373
    }
   ],
   "Erithacus rubecula": [

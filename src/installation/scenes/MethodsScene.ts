@@ -1,5 +1,6 @@
 import { Color, MathUtils, Vector2, Vector3 } from 'three';
 import { beast } from '../data/bestiary';
+import { KINDS, SHARED } from '../data/cast';
 import senses from '../data/senses.json';
 import { formatPassageDate, passages } from '../data/passages';
 import type { Ambience } from '../engine/Ambience';
@@ -12,7 +13,7 @@ import { hash } from './callSky';
 import { ChapterBase, clamp, damp } from './ChapterBase';
 import { aim, createLand, createLandUniforms, setHour } from './chorusLand';
 import { Creature } from './creature';
-import { EYE, gather, Glade, type Member, SHARED, sitDown } from './glade';
+import { EYE, gather, Glade, type Member, sitDown } from './glade';
 import { createFrame } from './moonlets';
 import { createOak, STUMP } from './oak';
 import { EYES } from './procession';
@@ -980,7 +981,7 @@ export class MethodsScene extends ChapterBase {
       stats: [
         { label: 'Entendues', value: String(Object.keys(HEARD).length) },
         { label: 'Vues', value: String(passages.species.length) },
-        { label: 'Les deux', value: String(SHARED.length) },
+        { label: 'Les deux', value: String(SHARED) },
       ],
     };
   }
@@ -1019,9 +1020,9 @@ export class MethodsScene extends ChapterBase {
       stats: [
         {
           label: 'Espèces en tout',
-          value: String(Object.keys(HEARD).length + passages.species.length - SHARED.length),
+          value: String(KINDS),
         },
-        { label: 'Les deux', value: String(SHARED.length) },
+        { label: 'Les deux', value: String(SHARED) },
       ],
     };
   }

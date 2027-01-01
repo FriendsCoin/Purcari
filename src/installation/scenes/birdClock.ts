@@ -111,7 +111,7 @@ const LISTENED = 10;
  * count: the ring is a histogram, and it is made of nothing but the record.
  */
 export function createFlock(uniforms: ClockUniforms): Flock {
-  const count = points.count;
+  const count = points.voices;
   const seat = new Float32Array(count * 3);
   const seed = new Float32Array(count * 3);
   const gilt = new Float32Array(count);

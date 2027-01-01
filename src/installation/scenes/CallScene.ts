@@ -286,7 +286,7 @@ export class CallScene extends ChapterBase {
 
     // How many detections share each half hour, for stacking them outward.
     const heights = this.birds.map(() => new Uint16Array(48));
-    for (let i = 0; i < points.count; i += 1) {
+    for (let i = 0; i < points.voices; i += 1) {
       const bird = birdOf.get(points.species[i]);
       if (bird !== undefined) heights[bird][Math.floor(points.minute[i] / 30)] += 1;
     }
@@ -297,7 +297,7 @@ export class CallScene extends ChapterBase {
       0.036 + Math.min(0.034, Math.log(atlas.species[this.birds[bird].species].count + 1) * 0.0068);
 
     const far = new Vector3();
-    for (let i = 0; i < points.count; i += 1) {
+    for (let i = 0; i < points.voices; i += 1) {
       const species = points.species[i];
       const guild = guildIndex(atlas.species[species].guild);
       const seed = hash(i * 1.37);
@@ -937,7 +937,7 @@ export class CallScene extends ChapterBase {
       body: 'Chant imité au synthétiseur, note à note : le relevé n’a pas gardé de son. Autour de l’oiseau, ses heures — un point par détection.',
       modes: this.modes(),
       stats: [
-        { label: 'Détections', value: String(species.count) },
+        { label: 'Voix', value: String(species.heard) },
         { label: 'Heure de pointe', value: formatHour(bird.peak) },
         this.count(),
       ],

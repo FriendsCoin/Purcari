@@ -2400,7 +2400,7 @@ const quail = () =>
 
 /** Turned differently from the rest of the cast. */
 const TURNED = {
-  // Three dabs for every one of the 2,665 detections it is gathered from.
+  // Three dabs for every one of the 2,649 voices it is gathered from.
   'Ciconia ciconia volans': { dabs: 8000 },
   'Strix aluco': { yaw: -1.08 },
   'Otus scops': { yaw: -1.05 },

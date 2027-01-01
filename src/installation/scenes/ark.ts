@@ -58,8 +58,10 @@ export interface Boat {
   voices: number;
   species: number;
   passengers: Passenger[];
-  /** Voices by recorder. */
+  /** Voices and pictures by recorder. */
   heard: number[];
+  /** Of them, the pictures. */
+  pictures: number[];
   /** How many kinds nobody but this recorder heard. */
   alone: number[];
 }
@@ -188,10 +190,11 @@ export function embark(): Boat[] {
     day: i,
     date: day.date,
     hour: 0,
-    voices: day.count,
+    voices: 0,
     species: day.species,
     passengers: [],
     heard: new Array<number>(RECORDERS).fill(0),
+    pictures: new Array<number>(RECORDERS).fill(0),
     alone: new Array<number>(RECORDERS).fill(0),
   }));
 
@@ -199,6 +202,8 @@ export function embark(): Boat[] {
     const boat = boats[points.day[i]];
     const by = 1 << points.station[i];
     boat.heard[points.station[i]] += 1;
+    if (i < points.voices) boat.voices += 1;
+    else boat.pictures[points.station[i]] += 1;
     hours[boat.day][Math.floor(points.minute[i] / 60)] += 1;
     const scientific = CAST[points.species[i]]?.scientific;
     if (!scientific) continue;

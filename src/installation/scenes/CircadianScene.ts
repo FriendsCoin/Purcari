@@ -114,7 +114,7 @@ interface Leaving {
  * one to an hour; on each a bird that was heard in that hour, cast in bronze
  * until its hour comes round, and then alive and singing. The posts are as tall
  * as their hours are loud, the wire between them is the curve of the day, and on
- * the wires sits the whole survey: 2,665 small birds, each at the minute it was
+ * the wires sits all that was heard: 2,649 small birds, each at the minute it was
  * recorded. When an hour faces the visitor its birds take off.
  *
  * The sky is the hour's own, and it turns with the ring. That is the chapter's
@@ -634,7 +634,7 @@ function remark(hour: number): string | undefined {
 }
 
 function speciesIn(hour: number): number {
-  return atlas.species.filter(s => s.hourly[hour] > 0).length;
+  return atlas.species.filter(s => s.heard > 0 && s.hourly[hour] > 0).length;
 }
 
 /** The birds of every hour that have a body and a song, its own bird first. */

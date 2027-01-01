@@ -10,23 +10,34 @@
  * never hear — fox, hare, jackal, boar, badger — and record them as *passages*,
  * a body crossing a lens at a moment.
  *
- * Three decisions worth keeping:
+ * Four decisions worth keeping:
  *
- * 1. **Timestamps are local time, used as-is.** The export carries no offset.
- *    Read raw, the badger peaks at 02:00 and is 91 % nocturnal, the pheasant
- *    peaks at 14:00 and is 4 % nocturnal — both exactly right for the species.
- *    Shifting by Moldova's +3 would put the badger's peak at 05:00, around
- *    sunrise, when it is already back in the sett. The acoustic atlas reached
- *    the same conclusion for the same site and the same operator.
+ * 1. **One trigger is one record.** A camera takes a picture and, eleven seconds
+ *    later, a film. Until 29 June the export lists the two apart, and the film
+ *    is stamped two hours after the picture (four at CT41): read raw, 108 of
+ *    the 350 records are the same animal told twice. From 29 June on, the
+ *    picture and its film already share a record.
  *
- * 2. **The day grid spans the whole deployment, empty days included.** Sixty-nine
- *    of the eighty days carry a passage. The eleven that do not are not missing
- *    data — nothing walked past — and Chapter VI draws them as the dark rows
- *    they are.
+ * 2. **The films keep Moldovan time; the pictures run two hours behind it.** At
+ *    the pictures' hour a pheasant walks at 03:40, in the dark; at the films' it
+ *    is 05:40, just after sunrise. The pictures' own day-and-night flag in
+ *    `data.geojson` agrees with the sun sixteen times out of sixteen once two
+ *    hours are added, and twelve times as written. So a pair keeps its film's
+ *    time, and what only has a picture's time is moved onto the same clock.
+ *    Records of the first month with no twin are films that saw an animal the
+ *    picture had missed: as written, every badger and wildcat among them is in
+ *    the dark and every bird in the light, and with two hours more they are not.
+ *    Whether CT41 was still four hours behind after 29 June cannot be told from
+ *    its last five records. It is taken to have been.
  *
- * 3. **`detection_count` is honoured.** Fourteen records carry more than one
- *    animal, 367 passages across 350 records. Totals use the count; the event
- *    list carries it too, so a group crossing reads heavier than a single fox.
+ * 3. **The day grid spans the whole deployment, empty days included.** The days
+ *    without a passage are not missing data — nothing walked past — and Chapter
+ *    VI keeps them on the road as a moon with nobody behind it.
+ *
+ * 4. **`detection_count` is honoured.** Where picture and film counted a
+ *    different number of animals, the larger is kept: they were all there.
+ *    Totals use the count; the event list carries it too, so a group crossing
+ *    reads heavier than a single fox.
  */
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -97,7 +108,8 @@ const RAD = Math.PI / 180;
 const EARTH_R = 6378137;
 
 /** Same origin and projection as the acoustic atlas, so the two surveys agree. */
-const ORIGIN = JSON.parse(readFileSync(resolve(ROOT, 'src/installation/data/atlas.json'), 'utf8')).meta.origin;
+const ORIGIN = JSON.parse(readFileSync(resolve(ROOT, 'src/installation/data/atlas.json'), 'utf8'))
+  .meta.origin;
 
 function lonLatToMetres(lon, lat) {
   return {
@@ -106,15 +118,65 @@ function lonLatToMetres(lon, lat) {
   };
 }
 
-/** Local wall-clock parts of a `YYYY-MM-DD HH:MM:SS` stamp, without a timezone in sight. */
-function parseLocal(stamp) {
-  const [date, clock = '00:00:00'] = stamp.trim().split(' ');
-  const [hh, mm] = clock.split(':').map(Number);
-  return { date, hour: hh, minute: hh * 60 + mm };
+/** Seconds of a `YYYY-MM-DD HH:MM:SS` stamp, without a timezone in sight. */
+function seconds(stamp) {
+  return Date.parse(`${stamp.trim().replace(' ', 'T')}Z`) / 1000;
+}
+
+/** The date, the hour and the minute of the day, of such seconds. */
+function wallClock(time) {
+  const stamp = new Date(time * 1000).toISOString();
+  const hour = Number(stamp.slice(11, 13));
+  return { date: stamp.slice(0, 10), hour, minute: hour * 60 + Number(stamp.slice(14, 16)) };
+}
+
+/** From here on the export keeps a picture and its film in one record. */
+const TOGETHER = seconds('2025-06-29 12:00:00');
+
+/** Seconds the pictures of a camera run behind its films, and behind the sun. */
+function behind(camera) {
+  return (camera === 'CT41' ? 4 : 2) * 3600;
+}
+
+/**
+ * The export with every trigger told once, and on the one clock.
+ *
+ * A film starts ten to thirteen seconds after its picture, or after the last of
+ * a burst. Where a burst was cut differently in the two, the same species in
+ * front of the same camera within the minute is still the same visit.
+ */
+function onceEach(rows) {
+  const lag = (picture, film, from) => film.start - picture[from] - behind(picture.camera);
+  const exactly = (picture, film) =>
+    ['start', 'end'].some(from => lag(picture, film, from) >= 10 && lag(picture, film, from) <= 13);
+  const nearly = (picture, film) =>
+    picture.name === film.name &&
+    lag(picture, film, 'start') > -60 &&
+    lag(picture, film, 'end') < 60;
+
+  const role = new Map();
+  const told = new Set();
+  for (const same of [exactly, nearly])
+    for (const film of rows)
+      for (const picture of rows) {
+        if (film === picture || film.camera !== picture.camera) continue;
+        if (role.get(film) === 'picture' || role.get(picture) === 'film') continue;
+        if (role.has(film) && role.has(picture)) continue;
+        if (!same(picture, film)) continue;
+        // The film is the one kept, unless the picture was told by another.
+        told.add(role.has(picture) ? film : picture);
+        film.count = Math.max(film.count, picture.count);
+        role.set(picture, 'picture').set(film, 'film');
+      }
+  return rows
+    .filter(row => !told.has(row))
+    .map(row => (row.start < TOGETHER ? row : { ...row, start: row.start + behind(row.camera) }));
 }
 
 function dayIndex(date, start) {
-  return Math.round((Date.parse(`${date}T12:00:00Z`) - Date.parse(`${start}T12:00:00Z`)) / 86400000);
+  return Math.round(
+    (Date.parse(`${date}T12:00:00Z`) - Date.parse(`${start}T12:00:00Z`)) / 86400000
+  );
 }
 
 function addDays(date, days) {
@@ -128,29 +190,40 @@ const lines = readFileSync(source, 'utf8').trim().split(/\r?\n/);
 const header = lines[0].split(',').map(h => h.trim());
 const columns = Object.fromEntries(header.map((name, i) => [name, i]));
 
-for (const required of ['Common Name', 'Hotspot', 'startdate', 'latitude', 'longitude', 'detection_count']) {
+for (const required of [
+  'Common Name',
+  'Hotspot',
+  'startdate',
+  'enddate',
+  'latitude',
+  'longitude',
+  'detection_count',
+]) {
   if (columns[required] === undefined) throw new Error(`${source}: missing column "${required}"`);
 }
 
-const records = lines.slice(1).map(line => {
+const rows = lines.slice(1).map(line => {
   const cells = line.split(',');
   return {
     name: cells[columns['Common Name']].trim(),
     camera: cells[columns.Hotspot].trim(),
     scientific: cells[columns['Scientific name']]?.trim() ?? '',
-    start: cells[columns.startdate].trim(),
+    start: seconds(cells[columns.startdate]),
+    end: seconds(cells[columns.enddate]),
     lat: Number(cells[columns.latitude]),
     lon: Number(cells[columns.longitude]),
     count: Number(cells[columns.detection_count]) || 1,
   };
 });
 
-const unnamed = [...new Set(records.map(r => r.name))].filter(name => !FRENCH[name]);
+const unnamed = [...new Set(rows.map(r => r.name))].filter(name => !FRENCH[name]);
 if (unnamed.length > 0) throw new Error(`No French name for: ${unnamed.join(', ')}`);
+
+const records = onceEach(rows);
 
 // ---------------------------------------------------------------- aggregate --
 
-const dates = records.map(r => parseLocal(r.start).date).sort();
+const dates = records.map(r => wallClock(r.start).date).sort();
 const firstDate = dates[0];
 const lastDate = dates[dates.length - 1];
 const dayCount = dayIndex(lastDate, firstDate) + 1;
@@ -171,7 +244,7 @@ let total = 0;
 let night = 0;
 
 for (const record of records) {
-  const { date, hour, minute } = parseLocal(record.start);
+  const { date, hour, minute } = wallClock(record.start);
   const day = dayIndex(date, firstDate);
   const isNight = hour >= NIGHT_START || hour < NIGHT_END;
 
@@ -265,7 +338,9 @@ const speciesList = [...species.values()]
     kind: taxon.kind,
     count: taxon.count,
     hourly: taxon.hourly,
-    cameras: [...taxon.cameras].map(code => cameraList.findIndex(c => c.code === code)).sort((a, b) => a - b),
+    cameras: [...taxon.cameras]
+      .map(code => cameraList.findIndex(c => c.code === code))
+      .sort((a, b) => a - b),
     nightShare: round(taxon.night / taxon.count, 4),
     firstDay: taxon.firstDay,
     lastDay: taxon.lastDay,
@@ -308,7 +383,7 @@ writeFileSync(TARGET, JSON.stringify(atlas));
 
 const kb = (Buffer.byteLength(JSON.stringify(atlas)) / 1024).toFixed(1);
 console.log(
-  `passages.json  ${kb} KB — ${total} passages, ${records.length} records, ` +
+  `passages.json  ${kb} KB — ${total} passages, ${records.length} triggers in ${rows.length} records, ` +
     `${speciesList.length} species, ${cameraList.length} cameras, ` +
     `${atlas.meta.activeDays}/${dayCount} days with a passage, ` +
     `${Math.round(atlas.meta.nightShare * 100)} % at night`

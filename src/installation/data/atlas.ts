@@ -6,6 +6,8 @@ export interface AtlasMeta {
   stationCount: number;
   /** Of the total, those a microphone took. The others are pictures. */
   heard: number;
+  /** Of the species, those a microphone took. The others were only pictured. */
+  heardSpecies: number;
   /** Of the stations, those with a microphone. */
   recorderCount: number;
   start: string;
@@ -28,7 +30,9 @@ export interface AtlasStation {
   total: number;
   /** Of them, sounds. None at the one place that had only a camera. */
   heard: number;
+  /** Species heard there, or pictured where there was no microphone. */
   species: number;
+  /** Its voices by the hour, or its pictures where there was no microphone. */
   hourly: number[];
 }
 
@@ -36,6 +40,9 @@ export interface AtlasSpecies {
   name: string;
   guild: string;
   count: number;
+  /** Of them, voices. None for the four that were only ever pictured. */
+  heard: number;
+  /** Its voices by the hour, or its pictures if it was never heard. */
   hourly: number[];
   stations: number[];
   firstDay: number;
@@ -73,6 +80,8 @@ export const atlas = raw as unknown as Atlas;
 /** Detections, as typed arrays — every scene builds its buffers from these. */
 export const points = {
   count: atlas.points.station.length,
+  /** The first of them are voices; the sixteen after those are pictures. */
+  voices: atlas.meta.heard,
   station: Uint8Array.from(atlas.points.station),
   species: Uint8Array.from(atlas.points.species),
   minute: Uint16Array.from(atlas.points.minute),
@@ -126,6 +135,17 @@ export function formatDay(date: string): string {
 export function formatHour(hour: number): string {
   return `${String(hour).padStart(2, '0')}:00`;
 }
+
+/** How often a species was met: its voices, or its pictures if it has none. */
+export function tally({ heard, count }: AtlasSpecies): number {
+  return heard || count;
+}
+
+/** 2 649, as the French write it. */
+export const VOICES = atlas.meta.heard.toLocaleString('fr-FR');
+
+/** And the pictures that came in the same export. */
+export const PICTURES = String(atlas.meta.total - atlas.meta.heard);
 
 /** Species recorded at a given station, most abundant first. */
 export function speciesAtStation(stationId: number, limit = 6): AtlasSpecies[] {

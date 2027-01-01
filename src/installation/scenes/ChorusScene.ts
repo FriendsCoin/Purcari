@@ -15,7 +15,7 @@ import { HASH, POINT_SIZE, SPRITE, TOUCH_UNIFORMS } from '../engine/glsl';
 import { color, guildColorArray, guildIndex, PALETTE } from '../engine/palette';
 import type { ChapterId, FrameContext, Readout } from '../engine/Scene';
 import { sing, SONGS } from '../engine/songs';
-import { atlas, formatHour, points } from '../data/atlas';
+import { atlas, formatHour, points, VOICES } from '../data/atlas';
 import { beast, beastGeometry } from '../data/bestiary';
 import { SINGERS } from '../data/singers';
 import { ChapterBase, clamp, damp, type TouchUniforms } from './ChapterBase';
@@ -24,9 +24,6 @@ import { aim, createLand, createLandUniforms, LAND, setHour } from './chorusLand
 
 /** The bird the record is gathered into, as `npm run bestiary` fired it. */
 const STORK = 'Ciconia ciconia volans';
-
-/** Brush marks a detection is worth, once it is a part of the bird. */
-const STROKES = 3;
 
 /**
  * One day, and what the flock does with it. Seconds against the hour: dawn and
@@ -56,7 +53,7 @@ const LANDING = 1.7;
  * Prologue — Le chœur.
  *
  * The attract state, and the first thing anyone sees: dawn over the vineyard.
- * All 2,665 detections are asleep in the rows as points of light. As the hour of
+ * All 2,649 voices are asleep in the rows as points of light. As the hour of
  * each one comes round it lifts out of the leaves, the lights run together into
  * a flock, and the flock closes into a white stork — the bird of Moldovan wine,
  * and one of the 119 species in the record — which carries the day across the
@@ -122,12 +119,13 @@ export class ChorusScene extends ChapterBase {
   }
 
   /**
-   * Every detection holds three marks of the bird. Asleep and in the flock the
-   * three are one spark; it is only in the bird that they part, into feathers.
+   * Every voice holds three marks of the bird, and the first few a fourth, so that
+   * none of it is missing. Asleep and in the flock the three are one spark; it is
+   * only in the bird that they part, into feathers.
    */
   private buildFlock(shared: BufferGeometry): void {
-    const voices = points.count;
-    const count = Math.min(voices * STROKES, shared.getAttribute('position').count);
+    const { voices } = points;
+    const { count } = shared.getAttribute('position');
     const rest = new Float32Array(count * 3);
     const body = new Float32Array(count * 3);
     const voice = new Float32Array(count * 4);
@@ -374,11 +372,11 @@ export class ChorusScene extends ChapterBase {
       eyebrow: 'Château Purcari · Biodiversité',
       title: 'Le chœur',
       body:
-        'Des voix entendues ici en dix-sept jours. Elles se lèvent des vignes et deviennent ' +
+        'Des voix entendues ici en quatorze jours. Elles se lèvent des vignes et deviennent ' +
         'cigogne, l’oiseau du vin moldave.',
       stats: [
-        { label: 'Voix', value: atlas.meta.total.toLocaleString('fr-FR') },
-        { label: 'Espèces', value: String(atlas.meta.speciesCount) },
+        { label: 'Voix', value: VOICES },
+        { label: 'Espèces', value: String(atlas.meta.heardSpecies) },
         { label: 'Heure', value: formatHour(hour) },
       ],
       accent: PALETTE.gold,

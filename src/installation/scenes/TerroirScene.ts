@@ -24,7 +24,8 @@ import {
 import { color, guildColorArray, guildCss, guildIndex, PALETTE } from '../engine/palette';
 import { speciesSelection } from '../engine/selection';
 import type { ChapterId, FrameContext, Readout } from '../engine/Scene';
-import { atlas, points } from '../data/atlas';
+import { atlas, points, VOICES } from '../data/atlas';
+import { KINDS } from '../data/cast';
 import { beastSize } from '../data/bestiary';
 import { passages, type PassageSpecies } from '../data/passages';
 import { basemap, CHATEAU, lonLatToScene, mapExtent, METRES_PER_UNIT } from '../data/basemap';
@@ -409,9 +410,9 @@ export class TerroirScene extends ChapterBase {
     if (atHome) this.centreTarget.copy(this.home);
   }
 
-  /** One mote per detection, rising from the recorder that logged it. */
+  /** One mote per voice, rising from the recorder that logged it. */
   private buildMotes(): void {
-    const count = points.count;
+    const count = points.voices;
     const position = new Float32Array(count * 3);
     const seed = new Float32Array(count);
     const phase = new Float32Array(count);
@@ -475,7 +476,7 @@ export class TerroirScene extends ChapterBase {
       () => new Map<number, { n: number; sx: number; sy: number }>()
     );
 
-    for (let i = 0; i < points.count; i += 1) {
+    for (let i = 0; i < points.voices; i += 1) {
       const station = points.station[i];
       const species = points.species[i];
       let entry = tally[station].get(species);
@@ -1472,9 +1473,9 @@ export class TerroirScene extends ChapterBase {
       title: 'Terroir',
       body: 'Chaque cercle est un lieu : touchez-le, et ceux qui y sont passés reviennent.',
       stats: [
-        { label: 'Stations', value: String(atlas.meta.stationCount) },
-        { label: 'Détections', value: atlas.meta.total.toLocaleString('fr-FR') },
-        { label: 'Espèces', value: String(atlas.meta.speciesCount) },
+        { label: 'Voix', value: VOICES },
+        { label: 'Passages', value: String(passages.meta.total) },
+        { label: 'Espèces', value: String(KINDS) },
       ],
       accent: PALETTE.gold,
       // Nothing on the map is coloured by guild.
@@ -1508,7 +1509,7 @@ export class TerroirScene extends ChapterBase {
           value: `${Math.round(elevationAtLonLat(CHATEAU.lon, CHATEAU.lat))} m`,
         },
         { label: 'Station la plus proche', value: nearest.station.code.toUpperCase() },
-        { label: 'Ses détections', value: nearest.station.total.toLocaleString('fr-FR') },
+        { label: 'Ses détections', value: nearest.station.heard.toLocaleString('fr-FR') },
         { label: 'Ses espèces', value: String(nearest.station.species) },
       ],
       accent: PALETTE.bone,
@@ -1528,17 +1529,17 @@ export class TerroirScene extends ChapterBase {
 
     return {
       eyebrow: `Poste d’écoute ${station.code.toUpperCase()} · ${elevation} m`,
-      title: `${station.total.toLocaleString('fr-FR')} détections`,
+      title: `${station.heard.toLocaleString('fr-FR')} voix`,
       modes: this.instruments('heard'),
       body: 'Chaque filament est une voix entendue ici, dressée à l’heure où elle chante. Touchez-en un.',
       hint: { gesture: 'tap', text: 'Touchez un filament' },
       stats: [
         { label: 'Espèces', value: String(station.species) },
         { label: 'Heure de pointe', value: `${String(peak).padStart(2, '0')}:00` },
-        { label: 'La nuit', value: `${Math.round((night / Math.max(1, station.total)) * 100)} %` },
+        { label: 'La nuit', value: `${Math.round((night / Math.max(1, station.heard)) * 100)} %` },
         {
           label: 'Part du corpus',
-          value: `${((station.total / atlas.meta.total) * 100).toFixed(1)} %`,
+          value: `${((station.heard / atlas.meta.heard) * 100).toFixed(1)} %`,
         },
       ],
       spark: normalise(station.hourly),
@@ -1560,7 +1561,7 @@ export class TerroirScene extends ChapterBase {
     const species = atlas.species[entry.species];
 
     const hourly = new Array<number>(24).fill(0);
-    for (let i = 0; i < points.count; i += 1) {
+    for (let i = 0; i < points.voices; i += 1) {
       if (points.station[i] === index && points.species[i] === entry.species) {
         hourly[Math.floor(points.minute[i] / 60)] += 1;
       }
@@ -1571,13 +1572,12 @@ export class TerroirScene extends ChapterBase {
       eyebrow: `${guild?.label ?? 'Espèce'} · ${station.code.toUpperCase()}`,
       title: species.name,
       body:
-        `${entry.count} détection${entry.count > 1 ? 's' : ''} à ce poste, ` +
-        `sur ${species.count} dans tout le relevé. ` +
+        `${entry.count} voix à ce poste, sur ${species.heard} dans tout le relevé. ` +
         `Ici, son heure moyenne est ${String(Math.round(entry.meanHour) % 24).padStart(2, '0')}:00.`,
       stats: [
         { label: 'Ici', value: String(entry.count) },
-        { label: 'Part du poste', value: `${((entry.count / station.total) * 100).toFixed(1)} %` },
-        { label: 'Dans le relevé', value: String(species.count) },
+        { label: 'Part du poste', value: `${((entry.count / station.heard) * 100).toFixed(1)} %` },
+        { label: 'Dans le relevé', value: String(species.heard) },
         { label: 'Stations', value: `${species.stations.length} / ${atlas.meta.stationCount}` },
       ],
       spark: normalise(hourly),

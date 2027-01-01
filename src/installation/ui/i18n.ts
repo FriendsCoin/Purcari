@@ -24,9 +24,9 @@ const EXACT: Record<string, Pair> = {
   'Entendues à plusieurs': { en: 'Heard at several', ru: 'Слышали на нескольких' },
   'Chanté de jour': { en: 'Sung by day', ru: 'Пели днём' },
   'Chanté dans le noir': { en: 'Sung in the dark', ru: 'Пели в темноте' },
-  'Un seul pied de vigne, un sarment par espèce. Chaque grain est une voix entendue.': {
-    en: 'One vine, one shoot for every species. Each grape is a voice we heard.',
-    ru: 'Одна лоза, у каждого вида свой побег. Каждая ягода — услышанный голос.',
+  'Un seul pied de vigne, un sarment par espèce. Chaque grain est une voix ou une photo.': {
+    en: 'One vine, one shoot for every species. Each grape is a voice or a picture.',
+    ru: 'Одна лоза, у каждого вида свой побег. Каждая ягода — голос или снимок.',
   },
   'La même vigne, un pied par groupe.': {
     en: 'The same vine, a stock for every group.',
@@ -40,15 +40,17 @@ const EXACT: Record<string, Pair> = {
     en: 'One stock for the species of the day, one for those of the night.',
     ru: 'Один куст для дневных видов, другой для ночных.',
   },
-  'Une voix que personne n’a reconnue.': {
-    en: 'A voice that nobody recognised.',
-    ru: 'Голос, который никто не узнал.',
+  'Deux photos où personne n’a reconnu l’animal.': {
+    en: 'Two pictures in which nobody could tell the animal.',
+    ru: 'Два снимка, на которых зверя никто не узнал.',
   },
   // -- the seventeen boats ---------------------------------------------------
   Micros: { en: 'Microphones', ru: 'Микрофоны' },
   Jours: { en: 'Days', ru: 'Дни' },
   'Voix ce jour': { en: 'Voices that day', ru: 'Голосов в этот день' },
   'Voix en tout': { en: 'Voices in all', ru: 'Голосов всего' },
+  'Photos ce jour': { en: 'Pictures that day', ru: 'Снимков в этот день' },
+  'Photos en tout': { en: 'Pictures in all', ru: 'Снимков всего' },
   'Sans ces postes, nous ne saurions rien de ce jour.': {
     en: 'Without these posts we would know nothing of this day.',
     ru: 'Без этих постов мы ничего не знали бы об этом дне.',
@@ -151,6 +153,7 @@ const EXACT: Record<string, Pair> = {
   // -- stat labels ----------------------------------------------------------
   Détections: { en: 'Detections', ru: 'Записи' },
   Voix: { en: 'Voices', ru: 'Голоса' },
+  Photos: { en: 'Pictures', ru: 'Снимки' },
   'Part du total': { en: 'Share of all', ru: 'Доля от всех' },
   'Avant le lever': { en: 'Before sunrise', ru: 'До восхода' },
   'Lever · coucher': { en: 'Sunrise · sunset', ru: 'Восход · закат' },
@@ -311,9 +314,9 @@ const EXACT: Record<string, Pair> = {
     en: 'Nobody comes by more often.',
     ru: 'Никто не проходит чаще.',
   },
-  'Surtout avant l’aube et le soir.': {
-    en: 'Mostly before dawn and in the evening.',
-    ru: 'Чаще всего перед рассветом и вечером.',
+  'Surtout à l’aube et le soir.': {
+    en: 'Mostly at dawn and in the evening.',
+    ru: 'Чаще всего на рассвете и вечером.',
   },
   'Un animal du plein jour.': { en: 'An animal of broad daylight.', ru: 'Ходит средь бела дня.' },
   'Parfois à deux.': { en: 'Sometimes two together.', ru: 'Иногда идут вдвоём.' },
@@ -321,9 +324,9 @@ const EXACT: Record<string, Pair> = {
     en: 'One night in June there were four of them.',
     ru: 'Однажды июньской ночью их было четверо.',
   },
-  'Presque jamais avant la nuit.': {
-    en: 'Hardly ever before dark.',
-    ru: 'До темноты почти не выходит.',
+  'Jamais avant le coucher du soleil.': {
+    en: 'Never before sunset.',
+    ru: 'До заката не выходит никогда.',
   },
   'Surtout entre minuit et l’aube.': {
     en: 'Mostly between midnight and dawn.',
@@ -342,13 +345,12 @@ const EXACT: Record<string, Pair> = {
     ru: 'Одна неделя в июне — и больше ни разу.',
   },
   'Elle ne passe que le jour.': { en: 'Only ever by day.', ru: 'Только днём.' },
-  'Vu un seul jour.': { en: 'Seen on a single day.', ru: 'Только в один-единственный день.' },
   'Deux matins de suite.': { en: 'Two mornings running.', ru: 'Два утра подряд.' },
-  'Deux rencontres, toutes deux la nuit.': {
-    en: 'Two encounters, both at night.',
-    ru: 'Две встречи, и обе ночью.',
+  'Deux rencontres, toutes deux avant le lever du soleil.': {
+    en: 'Two encounters, both before sunrise.',
+    ru: 'Две встречи, и обе до восхода солнца.',
   },
-  'Passé une seule fois.': { en: 'Came by just once.', ru: 'Прошла всего один раз.' },
+  'Passé une seule fois.': { en: 'Came by just once.', ru: 'Всего один раз за лето.' },
   'chants imités au synthétiseur': {
     en: 'songs imitated on a synthesiser',
     ru: 'песни сыграны на синтезаторе',
@@ -447,9 +449,9 @@ const EXACT: Record<string, Pair> = {
  */
 const BODIES: { starts: string; en: string; ru: string }[] = [
   {
-    starts: 'Des voix entendues ici en dix-sept jours',
-    en: 'Voices heard here in seventeen days. They rise from the vines and become a stork, the bird of Moldovan wine.',
-    ru: 'Голоса, услышанные здесь за семнадцать дней. Они поднимаются из лоз и становятся аистом — птицей молдавского вина.',
+    starts: 'Des voix entendues ici en quatorze jours',
+    en: 'Voices heard here in fourteen days. They rise from the vines and become a stork, the bird of Moldovan wine.',
+    ru: 'Голоса, услышанные здесь за четырнадцать дней. Они поднимаются из лоз и становятся аистом — птицей молдавского вина.',
   },
   {
     starts: 'Chaque cercle est un lieu',
@@ -676,9 +678,9 @@ const PATTERNS: { match: RegExp; en: string; ru: string }[] = [
   { match: /^juin (\d+) — mars (\d+)$/, en: 'June $1 — March $2', ru: 'июнь $1 — март $2' },
   {
     match:
-      /^(\d+) détections? à ce poste, sur (\d+) dans tout le relevé\. Ici, son heure moyenne est (.+)\.$/,
-    en: '$1 of its $2 recordings were made at this post. Its average hour here is $3.',
-    ru: 'Записей на этом посту: $1 из $2. Здесь его средний час — $3.',
+      /^(\d+) voix à ce poste, sur (\d+) dans tout le relevé\. Ici, son heure moyenne est (.+)\.$/,
+    en: '$1 of its $2 voices were heard at this post. Its average hour here is $3.',
+    ru: 'Голосов на этом посту: $1 из $2. Здесь его средний час — $3.',
   },
   {
     match: /^Le domaine et ses deux étangs\. La station (.+), à (\d+) m d’ici, .+$/,

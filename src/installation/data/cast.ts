@@ -1,4 +1,5 @@
 import { atlas } from './atlas';
+import { passages } from './passages';
 import { SINGERS } from './singers';
 
 /**
@@ -93,3 +94,13 @@ export const CAST: CastMember[] = atlas.species.map(({ name }, species) => {
   const scientific = BODIES.get(name) ?? null;
   return { species, name, scientific, grounded: scientific !== null && GROUNDED.has(scientific) };
 });
+
+/** How many kinds both surveys know: heard by a recorder and seen by a camera. */
+export const SHARED = CAST.filter(
+  ({ species, scientific }) =>
+    atlas.species[species].heard > 0 &&
+    passages.species.some(each => each.scientific === scientific)
+).length;
+
+/** And how many were met on the estate at all. */
+export const KINDS = atlas.meta.heardSpecies + passages.species.length - SHARED;

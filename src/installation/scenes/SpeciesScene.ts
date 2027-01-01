@@ -5,7 +5,7 @@ import { guildLabel, PALETTE } from '../engine/palette';
 import type { FrameContext, Readout } from '../engine/Scene';
 import { speciesSelection } from '../engine/selection';
 import { loudness, sing, type Song, SONGS } from '../engine/songs';
-import { atlas, formatDay, formatHour, points } from '../data/atlas';
+import { atlas, formatDay, formatHour, PICTURES, tally, VOICES } from '../data/atlas';
 import { beastSize } from '../data/bestiary';
 import { CAST } from '../data/cast';
 import { ChapterBase, clamp, damp } from './ChapterBase';
@@ -88,7 +88,7 @@ interface Shoot {
  * One old vine with a shoot for every species the recorders heard. The trunk is
  * nothing but the 119 shoots laid together; on the end of each sits its animal,
  * and under the animal hangs a bunch with exactly as many grapes as it was heard
- * times: 2,665 of them. They are half turned, as they are in August: the dark
+ * times, or pictured: 2,649 voices and 16 pictures. They are half turned, as they are in August: the dark
  * ones were sung before sunrise or after sunset, the gold ones by daylight.
  *
  * Touch an animal and the vine turns to bring it round, the sky goes to the hour
@@ -917,10 +917,11 @@ export class SpeciesScene extends ChapterBase {
     return {
       eyebrow: 'Chapitre III',
       title: 'Espèces',
-      body: 'Un seul pied de vigne, un sarment par espèce. Chaque grain est une voix entendue.',
+      body: 'Un seul pied de vigne, un sarment par espèce. Chaque grain est une voix ou une photo.',
       stats: [
         { label: 'Espèces', value: String(atlas.species.length) },
-        { label: 'Voix', value: points.count.toLocaleString('fr-FR') },
+        { label: 'Voix', value: VOICES },
+        { label: 'Photos', value: PICTURES },
       ],
       legend: GRAPES,
       source: SOURCE,
@@ -957,7 +958,8 @@ export class SpeciesScene extends ChapterBase {
 
   private speciesReadout(i: number): Readout {
     const { name, scientific } = CAST[i];
-    const { count, guild, stations, hourly, firstDay } = atlas.species[i];
+    const { heard, guild, stations, hourly, firstDay } = atlas.species[i];
+    const count = tally(atlas.species[i]);
     const peak = hourly.indexOf(Math.max(...hourly));
     const friends = this.company[i].map(k => CAST[k].name);
     const body =
@@ -965,13 +967,13 @@ export class SpeciesScene extends ChapterBase {
         ? `Entendu une seule fois, le ${formatDay(atlas.days[firstDay].date)} à ${formatHour(peak)}.`
         : scientific
           ? `Aux mêmes heures : ${friends.join(', ')}.`
-          : 'Une voix que personne n’a reconnue.';
+          : 'Deux photos où personne n’a reconnu l’animal.';
     return {
       eyebrow: guildLabel(guild),
       title: name,
       body,
       stats: [
-        { label: 'Voix', value: String(count) },
+        { label: heard ? 'Voix' : 'Photos', value: String(count) },
         { label: 'Stations', value: `${stations.length} / ${atlas.stations.length}` },
         { label: 'Heure de pointe', value: formatHour(peak) },
       ],

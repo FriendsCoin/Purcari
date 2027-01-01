@@ -25,7 +25,7 @@ import { type Arrangement, bunchPlaces, GRAPE, GROUND, SAMPLES, SHOOTS } from '.
 
 /**
  * The vine of species, as things to be drawn: 119 shoots laid together into one
- * trunk, the leaves along them, and 2,665 grapes, one to a voice.
+ * trunk, the leaves along them, and 2,665 grapes, one to a voice or a picture.
  *
  * Where a shoot runs is read from a texture that holds every arrangement of the
  * vine at once, so the whole plant regrows from one shape into another by a

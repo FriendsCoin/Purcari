@@ -22,18 +22,20 @@ Eleven chapters, each a full-screen realtime composition. Chapters I–IV, VII a
 the attract state are drawn from the 2,665 records made between 31 July and
 16 August 2025 at five posts, 119 species in all. Sixteen of them are photographs:
 the four sound recorders made 2,649, of 115 species, all birds, in fourteen days.
+What the screens call a voice is one of those 2,649; where the pictures are counted
+as well, they are counted apart (`points.voices`, `heard` and `tally` in `data/atlas.ts`).
 Chapters V and VI come from the camera traps — a different survey, a different
 method — and say so on screen. Chapter IX puts the two side by side.
 
 | | Chapter | What it shows | Touch |
 |---|---|---|---|
-| — | **Le chœur** | Attract state, and the way in: one day over the vineyard, in forty-seven seconds. All 2,665 detections are asleep in the rows as points of light; as the hour of each comes round it lifts out of the leaves, the lights run together into a flock, and the flock closes into a white stork — the bird of Moldovan wine, and one of the 119 species met here. At dusk it comes apart again. The birds of the hour sing, one after another. | Tap, and the flock comes down onto the map; drag to look round |
+| — | **Le chœur** | Attract state, and the way in: one day over the vineyard, in forty-seven seconds. All 2,649 voices are asleep in the rows as points of light; as the hour of each comes round it lifts out of the leaves, the lights run together into a flock, and the flock closes into a white stork — the bird of Moldovan wine, and one of the 119 species met here. At dusk it comes apart again. The birds of the hour sing, one after another. | Tap, and the flock comes down onto the map; drag to look round |
 | I | **Terroir** | The estate from above, and the way into everything else. Every mark is a circle. Eight stand where an instrument stood: touching one falls to the ground there and calls up every animal its camera saw, sculpted, at the size of the company; where a microphone shared the post, *Entendus* turns the clearing into its listening post. Seven more are the other chapters, hung round the château; one touch goes through. Six of the eight posts are down the valley, off the opening view, and wait along the lower edge with an arrow. | Tap a circle; tap an animal to walk up to it, tap the ground to climb back; drag to pan, pinch to zoom |
-| II | **Circadien** | A clock made of birds, standing in the vineyard of the opening. Twenty-four posts in a ring, one to an hour, each as tall as its hour is loud; on each a sculpted bird that was heard in that hour, bronze until the hour comes round, then alive and singing. The whole survey sits on the wires between them, 2,665 small birds, and an hour's own take off when it faces the visitor. Sky, sun, moon and stars turn with the ring. The tallest posts, 04:00 and 05:00, stand where the wire is still violet: before the sun is up. | Drag to turn the hours, tap a bird to bring it round, tap the one in front for another voice of its hour |
-| III | **Espèces** | One old vine in the vineyard, with a shoot for each of the 119 species. On the end of every shoot stands its animal, sculpted; under it hangs a bunch with one grape for every time it was heard, 2,665 in all, gold for a voice of the day and dark for one of the night. The vine whole is the reference; parted by group, by recorder or by day and night it regrows, shoot by shoot, into as many vines standing side by side. See *The vine and its shapes*. | Tap a bird, or its grapes: the vine brings it round, the sky goes to its hour, it sings, and the three species that keep the same hours are carried to it. Drag to turn the vine; pick another shape; on phones, tilting the device leans the shoots |
+| II | **Circadien** | A clock made of birds, standing in the vineyard of the opening. Twenty-four posts in a ring, one to an hour, each as tall as its hour is loud; on each a sculpted bird that was heard in that hour, bronze until the hour comes round, then alive and singing. Everything heard sits on the wires between them, 2,649 small birds, and an hour's own take off when it faces the visitor. Sky, sun, moon and stars turn with the ring. The tallest posts, 04:00 and 05:00, stand where the wire is still violet: before the sun is up. | Drag to turn the hours, tap a bird to bring it round, tap the one in front for another voice of its hour |
+| III | **Espèces** | One old vine in the vineyard, with a shoot for each of the 119 species. On the end of every shoot stands its animal, sculpted; under it hangs a bunch with one grape for every time it was heard or, for four of them, photographed, 2,665 in all, gold for a voice of the day and dark for one of the night. The vine whole is the reference; parted by group, by recorder or by day and night it regrows, shoot by shoot, into as many vines standing side by side. See *The vine and its shapes*. | Tap a bird, or its grapes: the vine brings it round, the sky goes to its hour, it sings, and the three species that keep the same hours are carried to it. Drag to turn the vine; pick another shape; on phones, tilting the device leans the shoots |
 | IV | **Flux** | Seventeen days, seventeen boats, coming down the river from the house. The mast of each is an old vine, and on its branches sit the animals that were heard or photographed that day, sculpted: two on the first night, sixty-three on 4 August, one on each of the last three days. Five lanterns hang over the side, one to a post, as bright as what it noted; every one of the 2,665 detections is a flame on the water at its own minute, and the sky is the sky of the place on the river. | Pull the river to change the day; tap a passenger and it comes forward and sings; put a lantern out, by itself or by its name under the text, and whoever only that post noted goes with it; tap a boat further up and it comes; tap the water for rings |
 | V | **Chevauchement** | Two *horas*, the ring dance of this country, on two round floors before the house. The road between them is the edge of the night: on its left hand it is dark, on its right it is day, from the grass up to the sky. Seven mammals dance in the one and nine birds and a dog in the other, and everybody holds, on a garland, somebody the camera traps found keeping the same hours. Of the 41 bonds among the eighteen species none reaches over the road; the fox walks on it, and has nobody's hand. See *What Chapter V is made of*. | Tap an animal: it climbs into a tub of grapes, those who share its hours dance round it, the closest nearest, and the hour of the whole land becomes theirs. Tap a second, and the two show what they are to each other; for a boar and a pheasant the light goes from one to the other and they are never awake together. Drag to push the night over the land |
-| VI | **Passages** | The road comes down from the house through the vines, and on it walks the whole camera-trap survey: 367 animals, one after another in the order the pictures were taken. Whoever reaches the camera is photographed, under the sky of that very minute. Between one date and the next goes a small moon with the face the real one had that night. | Pull the line to run the summer forward or back; tap an animal and it comes to the front, tap it again to hear it; keep only the night, the day, or its own kind |
+| VI | **Passages** | The road comes down from the house through the vines, and on it walks the whole camera-trap survey: 258 animals, one after another in the order the pictures were taken. Whoever reaches the camera is photographed, under the sky of that very minute. Between one date and the next goes a small moon with the face the real one had that night. | Pull the line to run the summer forward or back; tap an animal and it comes to the front, tap it again to hear it; keep only the night, the day, or its own kind |
 | VII | **La traîne** | The cellar of the house, where every voice is a bottle of wine. Each species has as many bottles as it was heard times: a cask for the common ones, with the number burnt into its head and the animal sitting on it, loose bottles on the ledge for the rest. Eight casks hold half of everything. Then the vault runs on, the casks shrink, and it opens on a round hall with twenty-nine birds in it, one bottle each: those heard exactly once. Beyond its gate are the vines and the house. | Tap a cask and its voices fly up as sparks, laid round a day; tap a bird in the hall and its one bottle is opened, the one voice flies out, and the sky outside goes to that hour. *À l’aveugle*: three shadows, one song, whose is it |
 | IX | **Méthodes** | One glade at night, an old oak, and a line of light down the middle. To the left of it is the glade as the microphone has it: dark, and lit only by the rings of sound that go out from whoever sings. To the right, as the camera has it: silver, and lit by its flash. Whoever an instrument noticed is in colour on its side; whoever it missed is a shadow. Thirty birds in the boughs and on the grass, eleven mammals; four species keep their colours on both sides. | Drag the light anywhere; tap a bird and it comes to the stump and sings its score into the recorder, which grows surer of it; tap a mammal and it is photographed, tap again for its next picture; tap either instrument to have the whole glade its way |
 | VIII | **Livre rouge** | The protected animals of the estate, standing on the estate at night: the twelve species from both surveys that carry a status, cast in dark bronze, each in a circle whose colour is how threatened it is. Touch one and it wakes — the metal lifts off from the feet up, a quarter of its marks are flown in from the posts that recorded it, and the living animal looks round. Untouched, they wake one after another. Far out on the dark, the 44 species of the transcribed national list that neither instrument found here. | Tap an animal to wake it, drag to walk round it, tap a distant mark to read its entry |
@@ -83,7 +85,7 @@ clock face: half the birds sing between four and eleven, so the day is stretched
 where there is more to hear, and the birds are then eased apart to about twenty
 degrees so that one can be aimed at without its neighbour answering. On average a
 bird hangs within an hour of its own mean hour. The other
-62 species — 165 of the 2,665 detections — are the faint far sparks.
+56 species — 149 of the 2,649 voices — are the faint far sparks.
 
 **Nothing here is a recording.** The survey kept detections, not audio; the
 repository holds no sound files. `engine/songs.ts` holds one score per species,
@@ -285,8 +287,8 @@ the posts, plates, wires and the flock. The land under it is the opening's
 (`chorusLand.ts`), seen from higher up, with `summer()` over it: the opening
 hurries through the middle of the day, and this chapter stands in it.
 
-**The recorders listened for the first ten minutes of every hour.** 2,650 of the
-2,665 detections fall in minutes 00 to 09. So an hour's post stands on the hour,
+**The recorders listened for the first ten minutes of every hour.** All 2,649
+voices fall in minutes 00 to 09. So an hour's post stands on the hour,
 not at half past, its sky is the sky at the top of the hour, and the stretch of
 wire around it is those ten minutes strung out, each detection at its own. The
 voices of 05:00 were all heard by ten past, forty minutes before the sun.
@@ -358,12 +360,12 @@ misrepresent the shape of the ground that way.
 `scripts/fetch-terrain.mjs` and `terrain.json` are still here, and the elevations
 are still quoted in the readouts, where they are honest:
 
-| Station | Elevation | Detections | Species |
+| Station | Elevation | Voices | Species |
 |---|---|---|---|
-| ct45 | 157 m | 9 | 5 |
-| ct48 | 142 m | 261 | 54 |
+| ct45 | 157 m | none, 9 pictures | 4 |
+| ct48 | 142 m | 257 | 52 |
 | AU-03 | 91 m | 605 | 75 |
-| **ct47** | **27 m** | **1 082** | **65** |
+| **ct47** | **27 m** | **1 079** | **62** |
 | **AU-05** | **35 m** | **708** | **69** |
 
 The two recorders at the bottom of the drop logged more than the other two and
@@ -466,18 +468,29 @@ day (-1) to all night (1).
 
 ### What Chapter VI is made of
 
-The camera-trap export: 350 records, 367 passages (fourteen records carry more
-than one animal), 15 species, 8 traps, 29 May to 16 August 2025. Sixty-nine of
-the eighty days carry a passage; the other eleven are drawn as the empty rows
-they are, because nothing walking past a lens is data too.
+The camera-trap export: 350 records from 8 traps, 29 May to 16 August 2025, 15
+species. They are 242 passages of 258 animals (thirteen passages are of more than
+one). Seventy of the eighty days carry a passage; the other ten are kept as the
+empty nights they are, because nothing walking past a lens is data too.
 
-Timestamps carry no timezone and are used as written, the same conclusion the
-acoustic atlas reached for the same site. Read raw, the badger comes out 91 %
-nocturnal with a peak at 02:00 and the pheasant 4 % nocturnal with a peak at
-14:00 — both exactly right. Shifting by Moldova's +3 would put the badger's peak
-around sunrise, back at the sett.
+**A picture and its film are one passage.** A trap takes a picture and, eleven
+seconds later, a film. Until 29 June the export lists the two apart, and stamps the
+film two hours after the picture, four at CT41. So 108 of the 350 records tell again
+what another has told: 104 to within three seconds of that gap, and four where a burst
+was cut differently in the two but the same species stands before the same trap within
+the minute. `scripts/build-passages-atlas.mjs`
+keeps the film and the larger of the two counts. In one pair the picture was read as a
+fox and the film as two jackals (CT48, 13 June, 23:35); the film's reading stands.
 
-**The line.** `procession.ts` puts the 350 records in the order of their timestamps
+**The films have the right clock.** At the pictures' hours pheasants walk at 03:40 in
+the dark and a badger is out an hour before sunset. At the films' every badger passes
+between sunset and sunrise and every pheasant by day. Everything that only has a
+picture's time, which is all of it after 29 June, is moved onto the films' clock: two
+hours on, four at CT41. What is not certain: whether CT41 was still four hours behind
+in its last five records, and whether the 48 records of the first month without a twin
+are all films, as the sun suggests.
+
+**The line.** `procession.ts` puts the 242 passages in the order of their timestamps
 and gives each the length of road its animals need; a group walks as a group, as many
 as were counted. The eighty midnights stand between them as moons (`moonlets.ts`), and
 the phase is reckoned from the date (`data/moon.ts`). A night nobody passed is a moon
@@ -493,26 +506,13 @@ stop, where the verge is, where the wheels ran. The eye does not move; they do.
 being taken. Sunrise and sunset are computed per day with NOAA's solar position
 equations (`data/solar.ts`), and the clock of the painted sky is stretched to fit, so
 an animal that passed ten minutes before its own sunset passes here in daylight.
-“After sunset” in this chapter counts by that same sun (55 %); the `nightShare` of the
-export, which Chapter I quotes as “at night”, counts a fixed 21:00–05:00 (53 %).
+“After sunset” in this chapter counts by that same sun (59 %); the `nightShare` of the
+export, which Chapter I quotes as “at night”, counts a fixed 21:00–05:00 (56 %).
 
 **The camera.** Flash, brackets and the stamp under them are the chapter's own; the
 flash is kept to less than two a second and is a third as strong by day, when the traps
 work without one. The calls are played on a synthesiser (`engine/songs.ts`), and the
 source line says so.
-
-**An open question about the export.** 93 of the 350 records repeat another one — same
-species, same trap, same count — two hours and eleven or twelve seconds later, all of
-them between 29 May and 29 June. They look like one card read twice with two clocks.
-Nothing has been removed: every chapter still says 367. Without the repeats it would be
-257 records and 273 animals, and the order of the species would hardly change. Ask
-whoever keeps the Every1Counts export before touching it.
-
-```
-npm run bestiary   # sculpts the animals  species.mjs -> bestiary.bin (6.78 MB)
-npm run single-file # the whole piece as one page -> dist/le-choeur.html (after build, which empties dist)
-npm run passages   # camera traps  20251110_100018.csv -> passages.json (14 KB)
-```
 
 ### What Chapter IX is made of
 
@@ -793,7 +793,7 @@ src/installation/
     clearing.ts                   the floors, the road, and the edge of the night
     garland.ts                    what they hold each other by
     PassagesScene.ts              the procession: who is in front, what the camera does
-    procession.ts                 the 350 records and 80 midnights, in line
+    procession.ts                 the 242 passages and 80 midnights, in line
     road.ts                       the road they come by, and its map for the land
     moonlets.ts                   the small moons, the flash, the viewfinder
     TailScene.ts                  the cellar: where one stands, who is called, what is opened
@@ -861,11 +861,17 @@ Every1Counts deck; extract it with any PDF tool that can pull raw images.
 `npm run terrain` hits a public endpoint at one request per second and takes
 about a minute.
 
-**Timestamps.** The export carries a `Z` suffix, but the hourly histogram peaks
-at 04:00–06:00, which is the dawn chorus for Moldova in August (sunrise ~06:10).
-Reading them as UTC and shifting to UTC+3 would put the chorus at 07:00–08:00,
-well after full daylight. The recorder wrote local time; the atlas uses the hours
-as-is, and every clock in the piece is local time.
+**Timestamps.** The sound recorders' clock runs two hours behind Moldovan time, and
+chapters 0, II, III, IV, VII and X, with the listening posts of I and the ear of IX,
+still show it as written. Earlier versions of this page took it for local time. The birds say otherwise:
+if the stamps were local, 178 of 949 records of strictly diurnal birds would have been
+made in the dark; two hours later it is 2 of 949, and of 71 nightjars one is heard in
+sunshine and not 26. The picture of a fox at “03:25” on 1 August is flagged as taken by
+day. It is what comes out if a program takes the local time for that of Paris and turns
+it into UTC. Chapter VI, the traps of Chapter I, and the pictures of Chapter IX are
+already on the right clock. To put the rest there, add two hours in
+`scripts/build-installation-atlas.mjs`, then go through everything that names an hour:
+the remarks of Chapters II and IV, and which bird stands on which post (`WATCH`).
 
 ### Things worth knowing before editing a shader
 

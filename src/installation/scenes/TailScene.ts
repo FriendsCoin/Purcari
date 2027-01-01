@@ -1,5 +1,5 @@
 import { Color, MathUtils, Vector3, type Vector2 } from 'three';
-import { atlas, formatDay, formatHour } from '../data/atlas';
+import { atlas, formatDay, formatHour, PICTURES, VOICES } from '../data/atlas';
 import type { Ambience } from '../engine/Ambience';
 import { PALETTE } from '../engine/palette';
 import type { FrameContext, Readout } from '../engine/Scene';
@@ -1075,8 +1075,7 @@ export class TailScene extends ChapterBase {
   /** What the cellar says for itself, as one walks down it. */
   private wayReadout(): Readout {
     const { zone } = this;
-    const all = atlas.meta.total.toLocaleString('fr-FR');
-    const [title, body, stats] = WAY[zone](all);
+    const [title, body, stats] = WAY[zone];
     return { ...this.chapterFrame(), eyebrow: 'Chapitre VII', title, body, stats };
   }
 
@@ -1171,25 +1170,26 @@ function clock(hour: number): string {
 type Words = [title: string, body: string, stats: { label: string; value: string }[]];
 
 /** Said at the door, past each strip of brass, and in the hall. */
-const WAY: ((all: string) => Words)[] = [
-  all => [
+const WAY: Words[] = [
+  [
     'La traîne',
     'Dans cette cave, une voix est une bouteille. Huit tonneaux en gardent la moitié.',
     [
-      { label: 'Voix', value: all },
+      { label: 'Voix', value: VOICES },
+      { label: 'Photos', value: PICTURES },
       { label: 'Espèces', value: '119' },
       { label: 'Une seule fois', value: '29' },
     ],
   ],
-  all => [
+  [
     'Les huit',
     'Huit espèces ont rempli la moitié de la cave. Les cent onze autres se partagent le reste.',
     [
-      { label: 'Voix', value: all },
+      { label: 'Voix', value: VOICES },
       { label: 'Les huit', value: '52 %' },
     ],
   ],
-  () => [
+  [
     'Les trois quarts',
     'Douze tonneaux de plus, et les trois quarts des voix sont derrière vous.',
     [
@@ -1197,7 +1197,7 @@ const WAY: ((all: string) => Words)[] = [
       { label: 'Voix', value: '75 %' },
     ],
   ],
-  () => [
+  [
     'Neuf voix sur dix',
     'Restent quatre-vingts espèces, et quelques bouteilles pour chacune.',
     [
@@ -1205,7 +1205,7 @@ const WAY: ((all: string) => Words)[] = [
       { label: 'Voix', value: '90 %' },
     ],
   ],
-  () => [
+  [
     'Une seule fois',
     'Vingt-neuf oiseaux, une bouteille chacun. Touchez-en un : on l’ouvre.',
     [

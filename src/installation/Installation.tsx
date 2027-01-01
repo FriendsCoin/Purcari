@@ -14,7 +14,7 @@ import { StatusScene } from './scenes/StatusScene';
 import { TailScene } from './scenes/TailScene';
 import { TerroirScene } from './scenes/TerroirScene';
 import { takeReturn } from './engine/motion';
-import { atlas } from './data/atlas';
+import { VOICES } from './data/atlas';
 import { ChapterNav } from './ui/ChapterNav';
 import { CHAPTERS } from './ui/chapters';
 import { Diagnostics } from './ui/Diagnostics';
@@ -230,9 +230,7 @@ export function Installation(): JSX.Element {
       ...readout,
       hint: readout.hint === undefined ? own : readout.hint,
       period: readout.period ?? '31 juillet — 16 août 2025',
-      source:
-        readout.source ??
-        `${atlas.meta.total.toLocaleString('fr-FR')} détections · Every1Counts & BirdNET`,
+      source: readout.source ?? `${VOICES} voix · Every1Counts & BirdNET`,
       legend: readout.legend ?? GUILD_LEGEND,
     },
     lang

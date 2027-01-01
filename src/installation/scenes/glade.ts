@@ -50,14 +50,6 @@ const HEARD_IN_TREE = [
   'Corvus frugilegus',
 ];
 
-/** The four that both know, and the three of them that sit by themselves. */
-export const SHARED = [
-  'Phasianus colchicus',
-  'Parus major',
-  'Lanius collurio',
-  'Erithacus rubecula',
-] as const;
-
 /** On the ground: x and z in the glade's own units, and how large. */
 const ON_GROUND: [scientific: string, x: number, z: number, size: number][] = [
   ['Phasianus colchicus', 1.75, -9.7, 1.2],

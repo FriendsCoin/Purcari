@@ -9,11 +9,9 @@
  *
  *   node scripts/build-installation-atlas.mjs
  *
- * Timestamps carry a `Z` suffix but the hourly histogram peaks at 04:00-06:00,
- * which is the dawn chorus for Moldova in August (sunrise ~06:10). Treating them
- * as UTC and shifting to UTC+3 would put the chorus at 07:00-08:00, well after
- * full daylight. The recorder therefore wrote local time, and every hour in this
- * atlas is local time, used as-is.
+ * Timestamps are used as written, and as written they run two hours behind
+ * Moldovan time: see *Timestamps* in `docs/INSTALLATION.md`. The camera traps of
+ * `build-passages-atlas.mjs` are already on the right clock; these are not yet.
  */
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -111,13 +109,24 @@ for (const item of items) {
   const key = `${lon.toFixed(5)},${lat.toFixed(5)}`;
   if (!stationIndex.has(key)) {
     stationIndex.set(key, stations.length);
-    stations.push({ key, lon, lat, total: 0, heard: 0, species: new Set(), sensors: new Set(), hourly: new Array(24).fill(0) });
+    stations.push({
+      key,
+      lon,
+      lat,
+      total: 0,
+      heard: 0,
+      species: new Set(),
+      sensors: new Set(),
+      hourly: new Array(24).fill(0),
+      seen: { species: new Set(), hourly: new Array(24).fill(0) },
+    });
   }
   const station = stations[stationIndex.get(key)];
   station.total += 1;
   // The rest were taken by the camera traps, and are in the same export.
-  if (item.datatype !== 'camera') station.heard += 1;
-  station.species.add(item.title);
+  const voice = item.datatype !== 'camera';
+  if (voice) station.heard += 1;
+  (voice ? station : station.seen).species.add(item.title);
   const sensor = item.properties?.sensor?.ref;
   if (sensor) station.sensors.add(sensor);
 }
@@ -136,7 +145,9 @@ for (const item of items) {
       name,
       guild: classify(name),
       count: 0,
+      heard: 0,
       hourly: new Array(24).fill(0),
+      seen: new Array(24).fill(0),
       stations: new Set(),
       firstDay: Infinity,
       lastDay: -Infinity,
@@ -160,7 +171,13 @@ const hourly = new Array(24).fill(0);
 const guildTotals = {};
 let nightTotal = 0;
 
-for (const item of items) {
+// The sixteen pictures go last, so the voices are the first `meta.heard` points.
+const voicesFirst = [
+  ...items.filter(item => item.datatype !== 'camera'),
+  ...items.filter(item => item.datatype === 'camera'),
+];
+for (const item of voicesFirst) {
+  const voice = item.datatype !== 'camera';
   const [lon, lat] = item.geojson.coordinates;
   const st = stationIndex.get(`${lon.toFixed(5)},${lat.toFixed(5)}`);
   const sp = speciesIndex.get(item.title || 'Inconnu');
@@ -175,12 +192,13 @@ for (const item of items) {
   pointMinute.push(minute);
   pointDay.push(day);
 
-  hourly[hour] += 1;
-  stations[st].hourly[hour] += 1;
+  if (voice) hourly[hour] += 1;
+  (voice ? stations[st] : stations[st].seen).hourly[hour] += 1;
 
   const record = species[sp];
   record.count += 1;
-  record.hourly[hour] += 1;
+  if (voice) record.heard += 1;
+  (voice ? record.hourly : record.seen)[hour] += 1;
   record.stations.add(st);
   record.firstDay = Math.min(record.firstDay, day);
   record.lastDay = Math.max(record.lastDay, day);
@@ -213,6 +231,7 @@ const atlas = {
     speciesCount: sortedSpecies.length,
     stationCount: stations.length,
     heard: stations.reduce((sum, s) => sum + s.heard, 0),
+    heardSpecies: sortedSpecies.filter(s => s.heard > 0).length,
     recorderCount: stations.filter(s => s.heard > 0).length,
     start: items.reduce((min, i) => (i.startdate < min ? i.startdate : min), items[0].startdate),
     end: items.reduce((max, i) => (i.startdate > max ? i.startdate : max), items[0].startdate),
@@ -238,15 +257,16 @@ const atlas = {
       z: round(z, 1),
       total: s.total,
       heard: s.heard,
-      species: s.species.size,
-      hourly: s.hourly,
+      species: (s.heard > 0 ? s : s.seen).species.size,
+      hourly: (s.heard > 0 ? s : s.seen).hourly,
     };
   }),
   species: sortedSpecies.map(s => ({
     name: s.name,
     guild: s.guild,
     count: s.count,
-    hourly: s.hourly,
+    heard: s.heard,
+    hourly: s.heard > 0 ? s.hourly : s.seen,
     stations: [...s.stations].sort((a, b) => a - b),
     firstDay: s.firstDay,
     lastDay: s.lastDay,

@@ -1,5 +1,5 @@
 import { Color, Euler, MathUtils, Scene, Vector3, type Vector2 } from 'three';
-import { atlas, formatDay, maxDaily } from '../data/atlas';
+import { atlas, formatDay, maxDaily, PICTURES, tally, VOICES } from '../data/atlas';
 import { beast } from '../data/bestiary';
 import { formatClock } from '../data/solar';
 import type { Ambience } from '../engine/Ambience';
@@ -752,7 +752,7 @@ export class FluxScene extends ChapterBase {
       active: !this.out[s],
     }));
     return {
-      source: `${atlas.meta.heard.toLocaleString('fr-FR')} voix, ${atlas.meta.total - atlas.meta.heard} photos · ${atlas.meta.stationCount} postes · Every1Counts & BirdNET · chants imités au synthétiseur`,
+      source: `${VOICES} voix, ${PICTURES} photos · ${atlas.meta.stationCount} postes · Every1Counts & BirdNET · chants imités au synthétiseur`,
       legend: [],
       labels: this.labels,
       modes: chips,
@@ -773,7 +773,7 @@ export class FluxScene extends ChapterBase {
       title: 'Flux',
       body: 'Dix-sept jours, dix-sept barques. À bord, tous ceux qu’on a entendus ou photographiés ce jour-là ; au flanc, une lanterne par poste.',
       stats: [
-        { label: 'Voix', value: atlas.meta.total.toLocaleString('fr-FR') },
+        { label: 'Voix', value: VOICES },
         { label: 'Espèces', value: String(atlas.meta.speciesCount) },
         { label: 'Jours', value: String(this.boats.length) },
       ],
@@ -789,7 +789,8 @@ export class FluxScene extends ChapterBase {
     const aboard = boat.passengers.length;
     const kept = boat.heard.filter((_, s) => !this.out[s]);
     const listening = kept.filter(v => v > 0).length;
-    const voices = kept.reduce((sum, v) => sum + v, 0);
+    const pictures = boat.pictures.reduce((sum, v, s) => sum + (this.out[s] ? 0 : v), 0);
+    const voices = kept.reduce((sum, v) => sum + v, 0) - pictures;
     return {
       ...this.chapterFrame(),
       eyebrow: `Jour ${boat.day + 1} · ${formatClock(Math.floor(wrap(boat.hour) * 60))}`,
@@ -802,6 +803,7 @@ export class FluxScene extends ChapterBase {
           label: 'Voix',
           value: voices < boat.voices ? `${voices} / ${boat.voices}` : String(boat.voices),
         },
+        ...(pictures ? [{ label: 'Photos', value: String(pictures) }] : []),
         {
           label: 'Espèces',
           value: lost ? `${aboard - lost} / ${aboard}` : String(aboard),
@@ -819,18 +821,20 @@ export class FluxScene extends ChapterBase {
     const aboard = known.filter(Boolean).length;
     const most = Math.max(...known.map(p => p?.voices ?? 0), 1);
     const here = known[boat.day];
+    const kind = atlas.species[species];
+    const pictured = kind.heard === 0;
     const by = atlas.stations.filter((_, s) => (here?.heardBy ?? 0) & (1 << s));
     return {
       ...this.chapterFrame(),
       eyebrow: formatDay(boat.date),
-      title: atlas.species[species].name,
+      title: kind.name,
       body:
         aboard === 1
           ? `Un seul jour à bord. Relevé par ${by.map(s => s.code).join(' + ')}.`
           : `À bord ${aboard} jours sur ${this.boats.length}. Ce jour-là, relevé par ${by.map(s => s.code).join(' + ')}.`,
       stats: [
-        { label: 'Voix ce jour', value: String(here?.voices ?? 0) },
-        { label: 'Voix en tout', value: String(atlas.species[species].count) },
+        { label: pictured ? 'Photos ce jour' : 'Voix ce jour', value: String(here?.voices ?? 0) },
+        { label: pictured ? 'Photos en tout' : 'Voix en tout', value: String(tally(kind)) },
       ],
       spark: known.map(p => (p?.voices ?? 0) / most),
       sparkAt: boat.day,

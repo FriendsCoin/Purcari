@@ -41,6 +41,7 @@ export interface PassageDay {
 interface PassagesFile {
   meta: {
     total: number;
+    /** Triggers: a picture and its film are one. */
     records: number;
     speciesCount: number;
     wildSpeciesCount: number;
@@ -64,14 +65,14 @@ interface PassagesFile {
     day: number[];
     /** Minute of the local day, 0..1439. */
     minute: number[];
-    /** Animals in the record — fourteen of them carry more than one. */
+    /** Animals in the record — thirteen of them carry more than one. */
     count: number[];
   };
 }
 
 export const passages = raw as unknown as PassagesFile;
 
-/** Every record, as typed arrays. 350 of them, so the whole set is one buffer. */
+/** Every trigger, as typed arrays. 242 of them, so the whole set is one buffer. */
 export const passageEvents = {
   count: passages.events.day.length,
   species: Uint8Array.from(passages.events.species),
