@@ -21,13 +21,14 @@ import {
 import { framingOf, upright, type Act } from '../acts';
 import type { Archive } from '../data';
 import { CLIPS } from '../film/clips';
-import { clipFile, sheetFiles } from '../film/files';
+import { clipFile, printFile, sheetFiles } from '../film/files';
 import { BEFORE, MANY, PICTURE, PITCH, RATIO, STEP, lay, layFilm, wayOf } from '../film/paths';
 import { follow, keepsTo, makeShot, widen } from '../film/follow';
+import { PRINTS, hasPrint, nextPrint } from '../film/prints';
 import { LEADER, frameAt, nearestTurn, run, step, windOver } from '../film/reel';
 import type { FilmState, Hit } from '../film/state';
 import { standsIn } from '../film/stand';
-import { ClipStore, load, makeSheet, roll, unload, type Player } from '../film/store';
+import { ClipStore, PrintStore, load, makeSheet, roll, unload, type Player } from '../film/store';
 import type { Show } from '../study/show';
 import type { World } from '../world';
 import type { Flight } from './Director';
@@ -78,6 +79,10 @@ const smooth = (t: number) => MathUtils.smoothstep(t, 0, 1);
 const JUMP = 0.05;
 /** Seconds the lamp takes to come back after that. */
 const BLINK = 0.1;
+/** Seconds a photograph takes to come up over its frame. */
+const COMES = 3.4;
+/** Then the line between the two goes over it once, stands in the middle of the animal, and back. */
+const PASSES = [0.5, 2.3];
 
 export function Film({
   archive,
@@ -99,6 +104,7 @@ export function Film({
   const figure = useMemo(() => buildFigure(), []);
   const cast = useMemo(() => buildCast(small ? 220 : 460), [small]);
   const store = useMemo(() => new ClipStore(clipFile, small ? 3 : 4), [small]);
+  const prints = useMemo(() => new PrintStore(printFile), []);
   const sheet = useMemo(() => makeSheet(sheetFiles(small)), [small]);
 
   const s = useMemo(
@@ -147,6 +153,8 @@ export function Film({
       /** What was seen of the frame before. */
       past: new Vector4(0.5, 0.5, 0.5, 0.5),
       entered: -1,
+      /** The lamp goes down while a clip is wound to the moment of its photograph. */
+      lamp: 1,
       /** The windows that are kept on the animals: in the gate, under the hand, and entered. */
       eyes: [0, 1, 2].map(() => ({
         clip: -1,
@@ -188,6 +196,7 @@ export function Film({
   }, [scene, cast]);
   useEffect(() => () => gate.dispose(), [gate]);
   useEffect(() => () => store.dispose(), [store]);
+  useEffect(() => () => prints.dispose(), [prints]);
   useEffect(
     () => () => {
       unload(sheet.video);
@@ -313,6 +322,62 @@ export function Film({
     pos.set(at[0] + away[0], at[1] + away[1], at[2] + away[2]);
     s.matrix.lookAt(pos, s.look, s.up);
     turn.setFromRotationMatrix(s.matrix);
+  }
+
+  /**
+   * The photograph over the frame it was made from. The clip stands at that very moment, the
+   * photograph comes up, and there is a line between the two that can be drawn across.
+   */
+  function develop(delta: number, grown: number) {
+    const inside = film.current.inside!;
+    const u = gate.uniforms;
+    const mine = PRINTS[inside.clip];
+    const u2 = u.uDev.value;
+    if (hasPrint(inside.was) && inside.devWas > 0)
+      u.uPrintWas.value = prints.ask(inside.was).texture;
+    u2.y = inside.pulled < 1 ? inside.devWas : 0;
+    u.uLine.value.set(0, inside.lineWas);
+    let lamp = 1;
+    if (!mine) inside.dev = 0;
+    else {
+      // It is likely to be asked for, and then the one after it.
+      const print = inside.print || inside.since > 0.7 ? prints.ask(inside.clip) : null;
+      if (inside.print && inside.dev > 0.5)
+        prints.ask(nextPrint(inside.clip, 1, film.current.frames));
+      if (print) u.uPrint.value = print.texture;
+      if (inside.print) {
+        const p = store.of(inside.clip);
+        const there = p?.ready ? Math.abs(p.video.currentTime - mine.at) < 0.012 : false;
+        if (p?.ready && !there && !p.video.seeking) p.video.currentTime = mine.at;
+        const ready = there && !p!.video.seeking && print!.ready && inside.pulled >= 1;
+        // While the clip is wound to that moment the lamp is down.
+        if (!there && inside.pulled >= 1 && inside.dev === 0) lamp = 0.35;
+        if (ready && grown >= 1)
+          inside.dev = Math.min(1, inside.dev + delta / (calm ? 0.3 : COMES));
+        if (inside.dev >= 1 && inside.shown >= 0) {
+          inside.shown += delta;
+          const seen = u.uSeen.value;
+          const half = (s.eyes[2].now.x - seen.x) / seen.z / 2 + 0.5;
+          const [from, to] = PASSES;
+          if (inside.shown > to) {
+            inside.lineTo = 0;
+            inside.shown = -1;
+          } else if (inside.shown > from) inside.lineTo = MathUtils.clamp(half, 0.3, 0.7);
+        }
+      } else if (inside.dev > 0) {
+        // The line takes it off again, and the clip goes on.
+        inside.lineTo = 1;
+        inside.shown = -1;
+        if (inside.line > 0.995) [inside.dev, inside.line, inside.lineTo] = [0, 0, 0];
+      }
+    }
+    const k = calm ? 1 : 1 - Math.exp(-delta * (inside.held ? 26 : inside.print ? 4.5 : 8));
+    inside.line += (inside.lineTo - inside.line) * k;
+    if (Math.abs(inside.lineTo - inside.line) < 0.002) inside.line = inside.lineTo;
+    u2.x = inside.dev;
+    u.uLine.value.x = inside.line;
+    s.lamp += (lamp - s.lamp) * (1 - Math.exp(-delta * 16));
+    return s.lamp;
   }
 
   function place(raw: number) {
@@ -764,12 +829,16 @@ export function Film({
     const beside = portOf(size.width, size.height) < 1 ? 0 : grown * keepsTo(inside.clip);
     widen(eye.now, by, s.wide, 0.26 * beside, 0.18 * Math.abs(beside));
     const wide = size.width / (size.height * port) >= RATIO ? 1 : 1.25;
+    const lamp = develop(delta, grown);
+    // A photograph is looked at whole.
+    const whole =
+      smooth(MathUtils.clamp(inside.dev * 2, 0, 1)) * smooth(1 - (inside.print ? 0 : inside.line));
     seenOf(
       {
         // An upright page sees a narrow part of the picture, and that is kept on the animal.
         x: beside ? s.wide.x : MathUtils.lerp(s.wide.x, eye.now.x, grown),
         y: s.wide.y,
-        half: s.wide.any ? Math.max(0.27, s.wide.half * wide) : 0.5,
+        half: MathUtils.lerp(s.wide.any ? Math.max(0.27, s.wide.half * wide) : 0.5, 0.5, whole),
       },
       size.width,
       size.height * port,
@@ -781,7 +850,7 @@ export function Film({
     follow(inside.was, 0, s.wide);
     u.uAny.value.set(eye.now.any ? 1 : 0, s.wide.any ? 1 : 0);
     u.uGround.value.set(eye.now.ground, s.wide.ground);
-    u.uLamp.value = eye.lamp;
+    u.uLamp.value = eye.lamp * lamp;
     const mine = store.of(inside.clip);
     const theirs = store.of(inside.was);
     if (mine) u.uNow.value = mine.texture;
@@ -808,8 +877,8 @@ export function Film({
     // It swings there, as on an arm, and is there at once in a frame that has just been entered.
     const swing = s.entered < 0 ? 1 : 1 - Math.exp(-delta * 9);
     s.entered = inside.clip;
-    const lamp = u.uTorch.value;
-    lamp.set(lamp.x + (tx - lamp.x) * swing, lamp.y + (ty - lamp.y) * swing);
+    const torchAt = u.uTorch.value;
+    torchAt.set(torchAt.x + (tx - torchAt.x) * swing, torchAt.y + (ty - torchAt.y) * swing);
     u.uGrown.value = grown;
     u.uWay.value = inside.way;
     u.uPull.value = smooth(inside.pulled);

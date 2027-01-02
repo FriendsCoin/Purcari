@@ -25,6 +25,7 @@ import { CUTS, startOf, frameBy, framesOf, minuteAt, only } from './film/cuts';
 import { HAS_FILM } from './film/files';
 import { standsIn } from './film/stand';
 import { CLIPS, someone } from './film/clips';
+import { hasPrint, nearestPrint, nextPrint, printsOf } from './film/prints';
 import { LEADER, nearestTurn, step as stepReel } from './film/reel';
 import { makeFilm, makeInside } from './film/state';
 import { door } from './arrive';
@@ -530,6 +531,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   /** The clip in its gate, and the one that has been entered, or null. */
   const [inGate, setInGate] = useState<{ clip: number; of: number[] }>({ clip: -1, of: [] });
   const [entered, setEntered] = useState<number | null>(null);
+  /** The photograph made from it is over it. */
+  const [printed, setPrinted] = useState(false);
   const act = ACTS[index];
   const lunar = useMemo(() => (moon === null ? null : moonStory(archive, moon)), [archive, moon]);
   // The words of the scene before stay on the page while they fade.
@@ -887,10 +890,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     };
   }, []);
   /** Into a frame: it comes off the film and takes the window. */
-  const enterFrame = useCallback((clip: number) => {
+  const enterFrame = useCallback((clip: number, print = false) => {
     if (clip === LEADER) return;
     const f = reel.current;
-    f.inside = makeInside(clip);
+    f.inside = makeInside(clip, print);
     f.over = null;
     f.reel.goal = nearestTurn(f.reel.at, f.frames.indexOf(clip), f.frames.length);
     f.touched = performance.now();
@@ -899,7 +902,16 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     setOpen(null);
     setLedger(false);
     setEntered(clip);
+    setPrinted(print);
     scape.current?.shutter(0, 0.7);
+  }, []);
+  /** The photograph made from the frame one is in comes up over it, or goes off it. */
+  const develop = useCallback((on: boolean) => {
+    const i = reel.current.inside;
+    if (!i || i.print === on) return;
+    Object.assign(i, { print: on, lineTo: on ? 0 : 1, shown: on ? 0 : -1, held: false });
+    setPrinted(on);
+    if (on) scape.current?.shutter(0, 0.7);
   }, []);
   /** And out of it: it goes back to its place. */
   const leaveFrame = useCallback(() => {
@@ -918,7 +930,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       return;
     }
     const i = f.inside;
-    const next = all[(all.indexOf(i.clip) + by + all.length) % all.length];
+    // From a photograph one goes on to the next of those.
+    const next = i.print
+      ? nextPrint(i.clip, by, all)
+      : all[(all.indexOf(i.clip) + by + all.length) % all.length];
     if (next === i.clip) return;
     Object.assign(i, {
       was: i.clip,
@@ -928,6 +943,13 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       since: 0,
       pan: 0,
       torch: null,
+      devWas: i.dev,
+      lineWas: i.line,
+      dev: 0,
+      line: 0,
+      lineTo: 0,
+      held: false,
+      shown: -1,
     });
     f.reel.held = false;
     f.reel.goal = nearestTurn(f.reel.at, f.frames.indexOf(next), f.frames.length);
@@ -1570,12 +1592,18 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       if (running && arrived && s.rolling) {
         const due = dwell.current > SHOWS[0] && dwell.current < SHOWS[1];
         if (due && s.entered === null && !guided.current) {
-          enterFrame(s.gateClip);
+          // The one with a photograph, if it has only just gone by or is about to come.
+          const near = nearestPrint(s.gateClip, s.frames, 1);
+          enterFrame(near < 0 ? s.gateClip : near);
           guided.current = true;
           framed.current = 0;
-        } else if (due && guided.current && dwell.current > SHOWS[0] + 5.5 && !framed.current) {
-          stepFrame(1);
-          framed.current = 1;
+        } else if (due && guided.current && !framed.current && s.entered !== null) {
+          const print = hasPrint(s.entered);
+          if (dwell.current > SHOWS[0] + (print ? 3 : 5.5)) {
+            if (print) develop(true);
+            else stepFrame(1);
+            framed.current = 1;
+          }
         }
       }
       if (s.entered !== null && guided.current && (dwell.current > SHOWS[1] || !running))
@@ -1753,6 +1781,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     archive,
     byMinute,
     chant,
+    develop,
     enterFrame,
     flush,
     go,
@@ -1863,6 +1892,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         enterFrame,
         leaveFrame,
         stepFrame,
+        develop,
         phaseAt: (at: number) => phaseAt(archive, at),
       },
     });
@@ -1879,6 +1909,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     enterFrame,
     leaveFrame,
     stepFrame,
+    develop,
     world,
   ]);
 
@@ -2245,6 +2276,13 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           film={reel}
           calm={calm}
           covered={notes}
+          print={printed}
+          prints={printsOf(frames)}
+          onPrint={on => {
+            guided.current = false;
+            touch();
+            develop(on);
+          }}
           onStep={by => {
             guided.current = false;
             stepFrame(by);
@@ -2369,6 +2407,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
               stepFrame(by);
             }}
             onEnter={() => enterFrame(gateClip)}
+            onPrint={() => enterFrame(nearestPrint(gateClip, frames), true)}
           />
         ) : (
           <Words

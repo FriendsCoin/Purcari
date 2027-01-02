@@ -7,6 +7,7 @@ import type { Archive, Species } from '../data';
 import { CLIPS, someone } from '../film/clips';
 import { stampOf, type Cut } from '../film/cuts';
 import { whereIs } from '../film/places';
+import { hasPrint, printsOf } from '../film/prints';
 import { Where } from './Where';
 
 export function FilmWords({
@@ -20,6 +21,7 @@ export function FilmWords({
   onLet,
   onStep,
   onEnter,
+  onPrint,
 }: {
   archive: Archive;
   cut: Cut;
@@ -36,6 +38,8 @@ export function FilmWords({
   onLet?: () => void;
   onStep?: (by: -1 | 1) => void;
   onEnter?: () => void;
+  /** To the photograph made from this frame, or from the nearest that has one. */
+  onPrint?: () => void;
 }) {
   const Title = leaving ? 'p' : 'h1';
   const c = CLIPS[clip];
@@ -58,6 +62,11 @@ export function FilmWords({
         <button type="button" className="act-button" onClick={onEnter} disabled={leaving}>
           Войти в кадр
         </button>
+        {printsOf(frames).length > 0 && (
+          <button type="button" className="film__print" onClick={onPrint} disabled={leaving}>
+            {hasPrint(clip) ? 'Проявить снимок' : 'К снимкам'}
+          </button>
+        )}
         <span className="caption__turn">
           <button
             type="button"

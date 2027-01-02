@@ -37,14 +37,14 @@ const vertexShader = /* glsl */ `
 
 /** Larger than it was taken, a picture read point by point shows its squares; this does not. */
 const BICUBIC = /* glsl */ `
-  vec3 sharp(sampler2D film, vec2 at){
+  vec3 cubic(sampler2D film, vec2 at, float edge){
     vec2 size = vec2(textureSize(film, 0));
-    vec2 p = inPicture(at) * size;
+    vec2 p = at * size;
     vec2 i = floor(p - 0.5) + 0.5, f = p - i;
     vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
     vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
     vec2 w12 = w1 + w2, a = (i - 1.0) / size, b = (i + w2 / w12) / size, c = (i + 2.0) / size;
-    float edge = 1.0 - TALL + 1.0 / size.y;
+    edge += 1.0 / size.y;
     a.y = max(a.y, edge); b.y = max(b.y, edge);
     vec3 s = textureLod(film, b, 0.0).rgb * w12.x * w12.y
       + textureLod(film, vec2(b.x, a.y), 0.0).rgb * w12.x * w0.y + textureLod(film, vec2(b.x, c.y), 0.0).rgb * w12.x * w3.y
@@ -54,7 +54,7 @@ const BICUBIC = /* glsl */ `
 
 const fragmentShader = (steps: number, shade: number, fine: boolean) => /* glsl */ `
   precision highp float;
-  uniform sampler2D uNow, uWas, uSheet;
+  uniform sampler2D uNow, uWas, uSheet, uPrint, uPrintWas;
   /** Which clips these are; whether they have come; how dark each was. */
   uniform vec4 uClip;
   uniform vec2 uHave, uNight;
@@ -62,6 +62,8 @@ const fragmentShader = (steps: number, shade: number, fine: boolean) => /* glsl 
   uniform vec4 uSeen, uSeenWas;
   /** Whether there is anybody in them. */
   uniform vec2 uAny, uGround;
+  /** How far the photographs have come up over the one and the other, and where they begin. */
+  uniform vec2 uDev, uLine;
   uniform vec2 uLook, uTorch, uTile;
   uniform float uGrown, uPull, uWay, uDolly, uPort, uLight, uLamp;
   varying vec2 vPage;
@@ -73,13 +75,38 @@ const fragmentShader = (steps: number, shade: number, fine: boolean) => /* glsl 
   vec2 inPicture(vec2 p){ return vec2(clamp(p.x, 0.0015, 0.9985), 1.0 - clamp(1.0 - p.y, 0.002, 0.997) * TALL); }
   vec2 inDepth(vec2 p){ return vec2(clamp(p.x, 0.002, 0.995) * DEEP.y, 1.0 - DEEP.x - clamp(1.0 - p.y, 0.005, 0.995) * DEEP.z); }
   ${ANIMAL}
-  ${fine ? BICUBIC : 'vec3 sharp(sampler2D film, vec2 at){ return textureLod(film, inPicture(at), 0.0).rgb; }'}
+  ${fine ? BICUBIC : 'vec3 cubic(sampler2D film, vec2 at, float edge){ return textureLod(film, at, 0.0).rgb; }'}
+  vec3 sharp(sampler2D film, vec2 at){ return cubic(film, inPicture(at), 1.0 - TALL); }
   vec3 small(vec2 p, float n, float lod){
     vec2 e = 0.5 * exp2(lod) / uTile;
     vec2 t = clamp(p, e, 1.0 - e);
     return textureLod(uSheet, vec2((mod(n, N) + t.x) / N, 1.0 - (floor(n / N) + 1.0 - t.y) / N), lod).rgb;
   }
   float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+
+  float cloud(vec2 p){
+    vec2 i = floor(p), f = p - i;
+    f *= f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
+  }
+  /**
+   * The photograph as it comes up in the bath: the lamp goes out and the red one is lit, dark
+   * tones come first and light ones last, and then there is day again. It begins where the
+   * animal is, and runs from there as the bath does. \`t\`: 0 the frame, 1 the photograph.
+   */
+  vec3 develop(vec3 frame, vec3 pic, vec2 at, float near_, float t){
+    if (t >= 1.0) return pic;
+    vec2 q = at * vec2(${RATIO.toFixed(4)}, 1.0) * 2.6;
+    float late = 0.55 * (cloud(q) * 0.65 + cloud(q * 2.7 + 4.0) * 0.35) + 0.45 * (1.0 - near_);
+    float own = clamp(t * 1.7 - 0.7 * late, 0.0, 1.0);
+    const vec3 LIGHT = vec3(0.3, 0.59, 0.11);
+    float a = dot(frame, LIGHT), b = dot(pic, LIGHT);
+    float come = smoothstep(b * 0.55, b * 0.55 + 0.45, (own - 0.2) / 0.55);
+    // Wet paper: between the one and the other it is paler than either.
+    float tone = mix(a, b, come) + 0.2 * come * (1.0 - come);
+    vec3 red = vec3(0.64, 0.052, 0.045) * tone + vec3(0.03, 0.002, 0.002) + vec3(0.16, 0.05, 0.03) * tone * tone * tone;
+    return mix(mix(frame, red, smoothstep(0.0, 0.22, own)), pic, smoothstep(0.74, 1.0, own));
+  }
 
   // The sizes are given: what has been leant over has none of its own to go by. Of the relief a
   // smoothed one, or thin branches would shiver as one leans.
@@ -163,12 +190,17 @@ const fragmentShader = (steps: number, shade: number, fine: boolean) => /* glsl 
     vec2 at; float high; vec4 relief; vec3 c;
     // Before it has the window it is as flat as it was on the film.
     float deep = uGrown * uGrown;
+    // Beside the photograph the frame is as the camera gave it: no torch, and nobody put in the light.
+    vec2 plain = smoothstep(0.0, 0.12, uDev);
     if (now) {
       if (uHave.x > 0.5) {
         MEET(uNow, p, uSeen, uLook * deep, uDolly * deep, at, high)
-        c = grade(sharp(uNow, at), body(uNow, at), about(uNow, at, 5.0), uAny.x * mix(1.0, 0.5, uGrown), uGround.x);
+        vec3 raw = sharp(uNow, at);
+        float near_ = about(uNow, at, 5.0);
+        c = grade(raw, body(uNow, at), near_, uAny.x * mix(1.0, 0.5, uGrown), uGround.x);
         SLOPE(uNow, at, high, uNight.x, relief)
-        c = lit(c, at, uNight.x, relief);
+        c = mix(lit(c, at, uNight.x, relief), raw, plain.x);
+        if (uDev.x > 0.0 && p.x > uLine.x) c = develop(c, cubic(uPrint, clamp(at, 0.001, 0.999), 0.0), at, near_, uDev.x);
       } else {
         at = uSeen.xy + (p - 0.5) * 2.0 * uSeen.zw;
         c = lit(small(at, uClip.x, 0.0), at, uNight.x, vec4(0.0, 0.0, 1.0, 1.0));
@@ -176,9 +208,12 @@ const fragmentShader = (steps: number, shade: number, fine: boolean) => /* glsl 
     } else {
       if (uHave.y > 0.5) {
         MEET(uWas, p, uSeenWas, uLook * deep, uDolly * deep, at, high)
-        c = grade(sharp(uWas, at), body(uWas, at), about(uWas, at, 5.0), uAny.y * mix(1.0, 0.5, uGrown), uGround.y);
+        vec3 raw = sharp(uWas, at);
+        float near_ = about(uWas, at, 5.0);
+        c = grade(raw, body(uWas, at), near_, uAny.y * mix(1.0, 0.5, uGrown), uGround.y);
         SLOPE(uWas, at, high, uNight.y, relief)
-        c = lit(c, at, uNight.y, relief);
+        c = mix(lit(c, at, uNight.y, relief), raw, plain.y);
+        if (uDev.y > 0.0 && p.x > uLine.y) c = develop(c, cubic(uPrintWas, clamp(at, 0.001, 0.999), 0.0), at, near_, uDev.y);
       } else {
         at = uSeenWas.xy + (p - 0.5) * 2.0 * uSeenWas.zw;
         c = lit(small(at, uClip.y, 0.0), at, uNight.y, vec4(0.0, 0.0, 1.0, 1.0));
@@ -191,7 +226,7 @@ const fragmentShader = (steps: number, shade: number, fine: boolean) => /* glsl 
     }
     // Darker towards the rim, as through any lens, and a breath of grain.
     vec2 rim = (page - 0.5) * vec2(1.0, 0.86);
-    c *= mix(1.0, 1.0 - 0.4 * smoothstep(0.34, 0.86, length(rim)), uGrown);
+    c *= mix(1.0, 1.0 - mix(0.4, 0.14, now ? plain.x : plain.y) * smoothstep(0.34, 0.86, length(rim)), uGrown);
     c += (hash(gl_FragCoord.xy + fract(uLight) * 97.0) - 0.5) * 0.016;
     gl_FragColor = vec4(c, 1.0);
   }`;
@@ -220,6 +255,10 @@ export function buildGate(fine: boolean, tile: [number, number]) {
     uNow: { value: none },
     uWas: { value: none },
     uSheet: { value: none },
+    uPrint: { value: none },
+    uPrintWas: { value: none },
+    uDev: { value: new Vector2() },
+    uLine: { value: new Vector2() },
     uClip: { value: new Vector4(0, 0, 0, 0) },
     uHave: { value: new Vector2() },
     uNight: { value: new Vector2() },

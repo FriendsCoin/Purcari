@@ -146,6 +146,14 @@ frame.
   darker than in the camera's picture, less so inside a frame. The end of a clip is dissolved into
   its beginning to let it run round, and a clip begins and ends with the animal in it. Clips shorter
   than 2.4 seconds are played slower, down to 0.6 of their speed.
+- **What is made.** Ten frames were made into photographs, and round these the film is marked in red
+  wax pencil. «Проявить снимок» stops the clip at the very moment and the photograph comes up over
+  it under a red lamp; a line drawn across holds the one against the other. They are not
+  photographs: [MAI Image 2.7](https://microsoft.ai/models/mai-image-2-7/) by Microsoft was given the camera's frame and told to take
+  the same moment as a wildlife photographer would, adding nothing. It did add: skies where the frame was
+  burnt out, eyes where the lamp of the camera left a white spot, fur where there was a smear. What was
+  drawn is said under each, by comparing the two. Each was then shifted by a pixel or two to lie on its
+  frame (`film/prints.ts`, `assets/film/prints`).
 - **Where it was.** `film/places.ts` has the ten cameras to a hundred metres and no nearer: they
   still work, and four have gone missing. CT47 was moved on 16 August 2025; the film has its new place,
   the archive the old one.
@@ -186,7 +194,9 @@ does the same, coarser, for the twenty kilometres around it.
   (BirdLife International, 2021), [IUCN Red List](https://www.iucnredlist.org), and trends since
   1980 from [PECBMS](https://pecbms.info/trends-and-indicators/species-trends/)
 - Photographs in `assets/shots` and clips in `assets/film`: camera traps of Every1Counts, August
-  2025 to July 2026. The rights stay with their owners; the licence of the code does not cover them
+  2025 to July 2026. The rights stay with their owners; the licence of the code does not cover them.
+  The ten pictures in `assets/film/prints` are made from those clips by a neural network and are
+  nobody's record of anything
 
 Keep these credits wherever the piece is shown; they are in its «О работе» panel.
 The château is modelled from photographs and is a likeness, not a survey. It stands
@@ -281,6 +291,7 @@ picked by eye from the sonograms; names in `<work>/skip.json` are passed over.
 | Click a frame, `Enter`       | Go into it: it fills the window                                                                                               |
 | In a frame: move the pointer | Lean to the side and look past what stands in front; at night the pointer is a torch                                          |
 | In a frame: drag sideways    | Wind time forward and back; space stops it, `,` and `.` go by single pictures, `←` `→` or the wheel to the next clip          |
+| `P`, «Проявить снимок»       | The photograph made from this frame, if it has one; drag the line across, click or space for the whole of the camera's frame  |
 | `D`                          | Ledger: tables, filters by kind and hour, species search, «Только под охраной»                                                |
 | `S`                          | Sound                                                                                                                         |
 | Space                        | Autoplay on or off; it resumes after 14 s without input                                                                       |

@@ -26,6 +26,7 @@ import {
 } from 'three';
 import { CLIPS, SHEET } from '../film/clips';
 import { PACK } from '../film/pack';
+import { hasPrint } from '../film/prints';
 import { BEFORE, MANY, PICTURE, PITCH, RATIO, STEP } from '../film/paths';
 import { ANIMAL, SHOWN } from './animal';
 
@@ -126,6 +127,9 @@ const fragmentShader = /* glsl */ `
     float idx = floor(f + 0.5);
     float x = (f - idx) * PITCH;
     float n = texelFetch(uOrder, ivec2(int(mod(idx, uCount) + 0.5), 0), 0).r;
+    // Half as much again: somebody has picked this one.
+    bool picked = fract(n) > 0.25;
+    n = floor(n + 0.01);
     // Ten holes to a frame, along both rims.
     vec2 q = vec2((fract(f * 10.0) - 0.5) * PITCH / 10.0, abs(v) - 0.405);
     float hole = smoothstep(-aa, aa, box(q, vec2(0.026, 0.034), 0.012));
@@ -166,6 +170,17 @@ const fragmentShader = /* glsl */ `
       // Bars of light at the foot of it, as the makers of film print them.
       float bar = step(0.5, hash(floor(f * 150.0) + n * 3.0)) * step(abs(x / PITCH + 0.2), 0.05);
       c += vec3(0.95, 0.5, 0.13) * bar * 0.3 * (1.0 - smoothstep(0.004, 0.012, aa));
+    }
+    if (picked) {
+      // As one marks a contact sheet: round the frame in red, with a wax pencil, by hand.
+      vec2 w = vec2(x, v);
+      w += 0.012 * vec2(sin(v * 9.0 + n), sin(x * 7.0 + n * 1.7)) + 0.004 * vec2(sin(v * 31.0 + n * 3.0), sin(x * 27.0 + n * 2.0));
+      w = mat2(1.0, 0.018, -0.018, 1.0) * w;
+      float line = abs(box(w, HALF * vec2(0.985, 0.975), 0.16)) - 0.011 - 0.004 * sin((x - v) * 13.0 + n);
+      float wax = 1.0 - smoothstep(-aa, aa + 0.003, line);
+      // It catches on the grain of the film and skips where the hand was quick.
+      wax *= 0.72 + 0.28 * smoothstep(0.25, 0.6, hash(floor(x * 190.0) + floor(v * 190.0) * 57.0));
+      c = mix(c, vec3(0.62, 0.035, 0.018), wax * 0.9);
     }
     return vec4(c, hole);
   }
@@ -314,7 +329,8 @@ export function buildStrip(tile: [number, number], printTall: number) {
     /** What is on it, in order. */
     load(frames: number[]) {
       const data = order.image.data as Float32Array;
-      frames.forEach((n, i) => (data[i] = n));
+      // The ones a photograph was made from are marked.
+      frames.forEach((n, i) => (data[i] = n + (hasPrint(n) ? 0.5 : 0)));
       order.needsUpdate = true;
       uniforms.uCount.value = frames.length;
     },
