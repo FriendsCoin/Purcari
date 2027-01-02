@@ -596,6 +596,11 @@
     min-height: 0;
   }
 
+  .caption .film__title {
+    max-width: none;
+    font-size: 32px;
+  }
+
   .film .where {
     width: 58px;
   }
@@ -658,6 +663,7 @@
   :where(.frame--right) .frame__words {
     right: var(--right);
     left: auto;
+    width: max-content;
   }
 
   :where(.frame--right) .frame__how {

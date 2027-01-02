@@ -1,6 +1,7 @@
 import { ACTS } from '../acts';
 import { CLIPS, someone } from '../film/clips';
-import { follow, makeShot, widen } from '../film/follow';
+import { follow, keepsTo, makeShot, widen } from '../film/follow';
+import { pace } from '../film/store';
 import { PLACES, metresTo, wayTo, whereIs } from '../film/places';
 import { contour } from '../film/survey';
 import { KEYS, TRACKS } from '../film/tracks';
@@ -73,8 +74,25 @@ describe('the window kept on an animal', () => {
     expect(out).toEqual({ x: 0.4, y: 0.6, half: 0.4, foot: 0.95, any: true, ground: 0.5 });
     expect(widen(shot, 9, out)).toMatchObject({ x: 0.5, y: 0.5, half: 0.5 });
   });
+
+  it('leaves room for the words on the side where nobody is', () => {
+    const shot = { x: 0.6, y: 0.5, half: 0.2, foot: 0.7, any: true, ground: 0.5 };
+    const out = widen(shot, 1, makeShot(), 0.5, 0.25);
+    expect(out.x).toBeCloseTo(0.5);
+    expect(out.y).toBeCloseTo(0.55);
+    // The pheasant stands on the left all the time, the fox that turns round on the right.
+    expect(keepsTo(4)).toBe(-1);
+    expect(keepsTo(18)).toBe(1);
+  });
 });
 
 it('every scene is named where the film is thrown', () => {
   expect(ACTS.map(a => a.key)).toEqual(expect.arrayContaining(['land', 'stations', 'map', 'dial']));
+});
+
+it('those who cross in a second are played slower, and the others as they were', () => {
+  expect(pace(3)).toBe(1);
+  expect(pace(1.2)).toBeCloseTo(0.6);
+  expect(pace(1.8)).toBeCloseTo(0.75);
+  expect(pace(Number.NaN)).toBe(1);
 });

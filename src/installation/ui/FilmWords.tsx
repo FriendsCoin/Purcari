@@ -50,7 +50,7 @@ export function FilmWords({
           <p className="film__tell">{c.tell}</p>
           <p className="film__place">Снято здесь: {whereIs(c.camera, home)}.</p>
           <p className="film__stamp">
-            {stampOf(c)}, камера {c.camera}
+            {stampOf(c)}, камера&nbsp;{c.camera}
           </p>
         </div>
       </div>

@@ -247,7 +247,7 @@ export function FrameView({
           <p>
             Снято здесь: {whereIs(c.camera, archive.landscape?.chateau ?? null)}.
             <span className="frame__stamp">
-              {stampOf(c)}, камера {c.camera}
+              {stampOf(c)}, камера&nbsp;{c.camera}
             </span>
           </p>
         </div>

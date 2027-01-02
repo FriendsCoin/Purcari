@@ -144,7 +144,8 @@ frame.
   it by an outline that [EdgeTAM](https://github.com/facebookresearch/EdgeTAM) (Apache 2.0) followed
   from frame to frame, and that is packed there too: by it the animal is lighter and the ground
   darker than in the camera's picture, less so inside a frame. The end of a clip is dissolved into
-  its beginning to let it run round, and a clip begins and ends with the animal in it.
+  its beginning to let it run round, and a clip begins and ends with the animal in it. Clips shorter
+  than 2.4 seconds are played slower, down to 0.6 of their speed.
 - **Where it was.** `film/places.ts` has the ten cameras to a hundred metres and no nearer: they
   still work, and four have gone missing. CT47 was moved on 16 August 2025; the film has its new place,
   the archive the old one.
