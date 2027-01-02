@@ -216,7 +216,16 @@ export function Notes({ archive, onClose }: { archive: Archive; onClose: () => v
               >
                 Depth Anything V2
               </a>
-              , на камерах этого нет. Что делает каждая склейка, сказано в подписи сцены.
+              , на камерах этого нет. Зверя от фона отделила другая нейросеть,{' '}
+              <a
+                href="https://github.com/facebookresearch/EdgeTAM"
+                target="_blank"
+                rel="noreferrer"
+              >
+                EdgeTAM
+              </a>
+              : по её контуру он светлее, а земля за ним темнее, чем на снимке. Место каждой камеры
+              показано с точностью до ста метров: они ещё работают, а четыре уже пропали.
             </p>
           )}
           <p>

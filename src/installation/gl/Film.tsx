@@ -12,25 +12,32 @@ import {
   LinearMipmapLinearFilter,
   MathUtils,
   Matrix4,
+  PerspectiveCamera,
   Quaternion,
   Texture,
   Vector3,
   Vector4,
 } from 'three';
 import { framingOf, type Act } from '../acts';
+import type { Archive } from '../data';
 import { CLIPS } from '../film/clips';
 import { clipFile, sheetFiles } from '../film/files';
 import { BEFORE, MANY, PICTURE, PITCH, RATIO, STEP, lay, layFilm, wayOf } from '../film/paths';
+import { follow, makeShot, widen } from '../film/follow';
 import { LEADER, frameAt, nearestTurn, run, step, windOver } from '../film/reel';
 import type { FilmState, Hit } from '../film/state';
-import { ClipStore, load, makeSheet, roll, unload } from '../film/store';
+import { standsIn } from '../film/stand';
+import { ClipStore, load, makeSheet, roll, unload, type Player } from '../film/store';
 import type { Show } from '../study/show';
 import type { World } from '../world';
 import type { Flight } from './Director';
+import { buildCast } from './cast';
+import { buildFigure } from './figure';
 import { buildGate, portOf, seenOf } from './gate';
 import { ACROSS, CUP, buildStrip } from './strip';
 
 interface Props {
+  archive: Archive;
   act: Act;
   world: World;
   flight: React.MutableRefObject<Flight>;
@@ -38,6 +45,8 @@ interface Props {
   show: React.MutableRefObject<Show>;
   /** Clips in the order this scene has them in; with a species in the hand, its own alone. */
   frames: number[];
+  /** The clip it opens on. */
+  start: number;
   /** Small pictures, and fewer steps to work them out. */
   small: boolean;
   calm: boolean;
@@ -63,11 +72,30 @@ const NONE = new Quaternion();
 
 const smooth = (t: number) => MathUtils.smoothstep(t, 0, 1);
 
-export function Film({ act, world, flight, film, show, frames, small, calm, tilt }: Props) {
+/** How far a clip has to have moved for its beginning to be a jump from its end. */
+const JUMP = 0.05;
+/** Seconds the lamp takes to come back after that. */
+const BLINK = 0.14;
+
+export function Film({
+  archive,
+  act,
+  world,
+  flight,
+  film,
+  show,
+  frames,
+  start: opening,
+  small,
+  calm,
+  tilt,
+}: Props) {
   const { camera, gl, scene, size } = useThree();
   const tile = useMemo((): [number, number] => (small ? [160, 86] : [320, 172]), [small]);
   const strip = useMemo(() => buildStrip(tile, small ? 24 : 40), [tile, small]);
   const gate = useMemo(() => buildGate(!small, tile), [small, tile]);
+  const figure = useMemo(() => buildFigure(), []);
+  const cast = useMemo(() => buildCast(small ? 220 : 460), [small]);
   const store = useMemo(() => new ClipStore(clipFile, small ? 3 : 4), [small]);
   const sheet = useMemo(() => makeSheet(sheetFiles(small)), [small]);
 
@@ -114,7 +142,23 @@ export function Film({ act, world, flight, film, show, frames, small, calm, tilt
       /** Where the frame that was entered is on the strip. */
       corners: new Float32Array(8),
       seen: new Vector4(),
+      /** What was seen of the frame before. */
+      past: new Vector4(0.5, 0.5, 0.5, 0.5),
       entered: -1,
+      /** The windows that are kept on the animals: in the gate, under the hand, and entered. */
+      eyes: [0, 1, 2].map(() => ({
+        clip: -1,
+        share: 0,
+        lamp: 1,
+        now: makeShot(),
+        to: makeShot(),
+      })),
+      wide: makeShot(),
+      /** How far whoever is in the gate has come out of it, and been thrown on to the land. */
+      step: 0,
+      thrown: 0,
+      place: new Vector3(),
+      placed: '',
     }),
     []
   );
@@ -126,6 +170,20 @@ export function Film({ act, world, flight, film, show, frames, small, calm, tilt
       strip.dispose();
     };
   }, [scene, strip]);
+  useEffect(() => {
+    scene.add(figure.mesh);
+    return () => {
+      scene.remove(figure.mesh);
+      figure.dispose();
+    };
+  }, [scene, figure]);
+  useEffect(() => {
+    scene.add(cast.group);
+    return () => {
+      scene.remove(cast.group);
+      cast.dispose();
+    };
+  }, [scene, cast]);
   useEffect(() => () => gate.dispose(), [gate]);
   useEffect(() => () => store.dispose(), [store]);
   useEffect(
@@ -155,6 +213,41 @@ export function Film({ act, world, flight, film, show, frames, small, calm, tilt
       (read(k, n) * (1 - v) + read(k + 1, n) * v) * (1 - u) +
       (read(k + ACROSS, n) * (1 - v) + read(k + ACROSS + 1, n) * v) * u;
     return out.set(of(0), of(1), of(2));
+  }
+  /** And past its edges, as if it were wider than it is. */
+  function beyond(along: number, across: number, out: Vector3): Vector3 {
+    const on = MathUtils.clamp(across, -0.5, 0.5);
+    spot(along, on, out);
+    if (on === across) return out;
+    spot(along, -on, s.v);
+    return out.addScaledVector(s.v.subVectors(out, s.v), (across - on) / (2 * on));
+  }
+  /** Keeps a window on the animal of a clip as its time goes by. */
+  function watch(eye: (typeof s.eyes)[number], p: Player | undefined, clip: number, delta: number) {
+    const long = p?.ready ? p.video.duration : 0;
+    const time = long > 0 ? p!.video.currentTime : 0;
+    const share = long > 0 ? time / long : 0;
+    follow(clip, share, eye.to);
+    const fresh = eye.clip !== clip || share < eye.share - 0.4;
+    const k = fresh || calm ? 1 : 1 - Math.exp(-delta * 9);
+    eye.now.x += (eye.to.x - eye.now.x) * k;
+    eye.now.y += (eye.to.y - eye.now.y) * k;
+    eye.now.half += (eye.to.half - eye.now.half) * k;
+    eye.now.foot += (eye.to.foot - eye.now.foot) * k;
+    eye.now.any = eye.to.any;
+    eye.clip = clip;
+    eye.share = share;
+    // Where the end and the beginning are far apart the lamp goes out between them.
+    const [a, b] = [follow(clip, 0, s.wide), { x: 0, y: 0 }];
+    [b.x, b.y] = [a.x, a.y];
+    follow(clip, 1, s.wide);
+    const jumps = Math.hypot(s.wide.x - b.x, s.wide.y - b.y) > JUMP;
+    const near = Math.min(time, long - time);
+    eye.lamp =
+      jumps && long > 0 && !p!.video.paused
+        ? 0.06 + 0.94 * MathUtils.smoothstep(near, 0, BLINK)
+        : 1;
+    return eye;
   }
   /** The same on the page, −1…1; false where it is behind the eye. */
   function onPage(along: number, across: number, out: Vector3): boolean {
@@ -231,6 +324,10 @@ export function Film({ act, world, flight, film, show, frames, small, calm, tilt
     f.let = MathUtils.clamp(f.let + by, 0, 1);
     if (f.let <= 0) {
       strip.mesh.visible = false;
+      figure.mesh.visible = false;
+      cast.group.visible = false;
+      s.step = 0;
+      s.thrown = 0;
       s.act = null;
       s.coming = null;
       if (!sheet.video.paused) sheet.video.pause();
@@ -315,10 +412,12 @@ export function Film({ act, world, flight, film, show, frames, small, calm, tilt
       // Whoever comes to the gate of this one is news, even if it is the same.
       s.told = -2;
       const on = [...frames, LEADER];
+      const start = Math.max(0, frames.indexOf(f.want ?? opening));
+      f.want = null;
       if (first || f.let < 0.2) {
         f.frames = on;
-        reel.at = calm ? 0 : -7;
-        reel.goal = 0;
+        reel.at = calm ? start : start - 7;
+        reel.goal = start;
         reel.speed = 0;
         reel.over = null;
         strip.load(on);
@@ -328,10 +427,10 @@ export function Film({ act, world, flight, film, show, frames, small, calm, tilt
         const seconds = flight.current.t < 1 ? Math.max(1.4, flight.current.seconds * 0.8) : 1.7;
         if (calm) {
           f.frames = on;
-          reel.at = 0;
+          reel.at = start;
           strip.load(on);
           s.coming = null;
-        } else windOver(reel, 0, seconds, 1);
+        } else windOver(reel, start, seconds, 1);
       }
     }
     if (run(reel, delta) && s.coming) {
@@ -474,7 +573,12 @@ export function Film({ act, world, flight, film, show, frames, small, calm, tilt
       running.push(wanted);
       if (p.ready && s.live[i] === clip) s.fade[i] = Math.min(1, s.fade[i] + delta * 4);
       (i === 0 ? u.uLiveA : u.uLiveB).value = p.texture;
+      const { now: seen, lamp } = watch(s.eyes[i], p, wanted, delta);
+      (i === 0 ? u.uSeenA : u.uSeenB).value.set(seen.x, 1 - seen.y, seen.half, seen.half);
+      u.uAny.value.setComponent(i, seen.any ? 1 : 0);
+      u.uLamp.value.setComponent(i, lamp);
     });
+    stepOut(delta, flying);
     u.uLive.value.set(
       s.live[0] < 0 ? -9 : s.live[0],
       smooth(s.fade[0]),
@@ -511,6 +615,82 @@ export function Film({ act, world, flight, film, show, frames, small, calm, tilt
       s.told = shown;
       f.tell(shown);
     }
+  }
+  /** Whoever is in the gate comes out of it, and is thrown on to the place it was taken at. */
+  function stepOut(delta: number, flying: boolean) {
+    const f = film.current;
+    const u = strip.uniforms;
+    const [eye] = s.eyes;
+    const off = Math.round(f.reel.at) - f.reel.at;
+    const there =
+      eye.now.any &&
+      s.live[0] >= 0 &&
+      s.fade[0] > 0.9 &&
+      Math.abs(f.reel.speed) < 0.4 &&
+      !f.reel.over;
+    const steps = there && Math.abs(off) < 0.06 && !f.inside;
+    s.step = calm
+      ? Number(steps)
+      : MathUtils.clamp(s.step + (steps ? delta / 1.1 : -delta / 0.28), 0, 1);
+    const out = smooth(s.step);
+    u.uStep.value = out;
+    figure.mesh.visible = out > 0.001;
+    const gain = u.uGain.value;
+    if (figure.mesh.visible) {
+      const { width } = s.now;
+      figure.lay((x, y, to) => {
+        const by = 1 + 0.045 * out;
+        const along = off + x * by * HALF * 2;
+        const across = y * by * PICTURE;
+        beyond(along, across, to);
+        // Towards the eye, off the face of the film.
+        beyond(along + 0.05, across, s.a).sub(to);
+        beyond(along, across + 0.05, s.b).sub(to);
+        s.n.crossVectors(s.a, s.b).normalize();
+        to.addScaledVector(s.n, width * (0.012 + 0.075 * out));
+      });
+      figure.uniforms.uFilm.value = u.uLiveA.value;
+      figure.uniforms.uSeen.value.copy(u.uSeenA.value);
+      figure.uniforms.uStep.value = out * u.uLamp.value.x;
+      figure.uniforms.uGain.value = gain;
+    }
+
+    // The land is there only in some of the scenes.
+    const clip = s.live[0];
+    const c = cast.uniforms;
+    const key = `${act.key} ${clip}`;
+    const spotAt = clip >= 0 ? standsIn(archive, act.key, CLIPS[clip].camera) : null;
+    const throws = there && !flying && spotAt !== null && f.let > 0.9 && !f.inside;
+    if (key !== s.placed || !throws) s.thrown = Math.max(0, s.thrown - delta * 4);
+    if (s.thrown === 0 && throws && spotAt) {
+      s.placed = key;
+      s.place.set(...spotAt.at);
+      cast.lie(spotAt.at[0], spotAt.at[2], spotAt.pool, spotAt.height);
+    }
+    if (throws && key === s.placed) s.thrown = Math.min(1, s.thrown + delta / (calm ? 0.2 : 2.3));
+    cast.group.visible = s.thrown > 0.002;
+    if (!cast.group.visible) return;
+    c.uFilm.value = u.uLiveA.value;
+    c.uSeen.value.copy(u.uSeenA.value);
+    c.uFoot.value = 1 - eye.now.foot;
+    c.uOn.value = s.thrown;
+    c.uTime.value = calm ? 0 : world.time;
+    c.uGain.value = gain * 0.75 * u.uLamp.value.x;
+    [
+      [-HALF, -PICTURE / 2],
+      [HALF, -PICTURE / 2],
+      [-HALF, PICTURE / 2],
+      [HALF, PICTURE / 2],
+    ].forEach(([along, across], i) => spot(off + along, across, c.uGate.value[i]));
+    c.uPlace.value.copy(s.place);
+    // As high on the page wherever it stands, and turned to whoever looks.
+    const cam = camera as PerspectiveCamera;
+    const far = cam.position.distanceTo(s.place);
+    const tall = 2 * Math.tan((cam.fov * Math.PI) / 360) * far * (spotAt?.share ?? 0.18);
+    const whole = tall / (2 * eye.now.half);
+    s.a.set(cam.position.x - s.place.x, 0, cam.position.z - s.place.z).normalize();
+    c.uRight.value.set(s.a.z, 0, -s.a.x).multiplyScalar(whole * RATIO);
+    c.uUp.value.set(0, whole, 0);
   }
   useFrame((_, raw) => place(raw), -5);
 
@@ -561,12 +741,27 @@ export function Film({ act, world, flight, film, show, frames, small, calm, tilt
     const port = MathUtils.lerp(1, portOf(size.width, size.height), grown);
     const clip = CLIPS[inside.clip];
     const past = CLIPS[inside.was];
-    const see = (of: typeof clip, pan: number, out: Vector4) => {
-      seenOf(of.eye, size.width, size.height * port, pan, s.seen);
-      out.set(0.5, 0.5, 0.5, 0.5).lerp(s.seen, grown);
-    };
-    see(clip, inside.pan, u.uSeen.value);
-    see(past, 0, u.uSeenWas.value);
+    // It opens as it was in the gate, shows what there is round the animal, and comes up to
+    // it again, without letting it out of sight.
+    const eye = s.eyes[2];
+    const entering = eye.clip !== inside.clip;
+    if (!entering) s.past.copy(u.uSeen.value);
+    watch(eye, store.of(inside.clip), inside.clip, inside.still ? delta * 0.5 : delta);
+    const close = calm ? 0 : 1 - Math.exp(-inside.since * 0.22);
+    const by = MathUtils.lerp(1, MathUtils.lerp(2.1, 1.45, close), grown);
+    widen(eye.now, by, s.wide);
+    const wide = size.width / (size.height * port) >= RATIO ? 1 : 1.25;
+    seenOf(
+      { ...s.wide, half: s.wide.any ? Math.max(0.27, s.wide.half * wide) : 0.5 },
+      size.width,
+      size.height * port,
+      inside.pan,
+      s.seen
+    );
+    u.uSeen.value.set(eye.now.x, 1 - eye.now.y, eye.now.half, eye.now.half).lerp(s.seen, grown);
+    u.uSeenWas.value.copy(s.past);
+    u.uAny.value.set(eye.now.any ? 1 : 0, follow(inside.was, 0, s.wide).any ? 1 : 0);
+    u.uLamp.value = eye.lamp;
     const mine = store.of(inside.clip);
     const theirs = store.of(inside.was);
     if (mine) u.uNow.value = mine.texture;
@@ -581,12 +776,15 @@ export function Film({ act, world, flight, film, show, frames, small, calm, tilt
     const gy = inside.goal.y + tilt.y * 0.8 + idle * 0.2 * Math.sin(inside.since * 0.43 + 1);
     inside.look.x += (gx - inside.look.x) * k;
     inside.look.y += (gy - inside.look.y) * k;
-    u.uLook.value.set(inside.look.x * 0.022, inside.look.y * 0.018);
+    // The nearer it is looked at, the less it takes.
+    const lean = 0.35 + 1.3 * u.uSeen.value.z;
+    u.uLook.value.set(inside.look.x * 0.022 * lean, inside.look.y * 0.018 * lean);
     // The light of the torch, in shares of the picture.
     const seen = u.uSeen.value;
     const { torch } = inside;
-    const tx = (torch ? seen.x + torch.x * seen.z : clip.eye[0]) * 2 - 1;
-    const ty = (torch ? seen.y + torch.y * seen.w : 1 - clip.eye[1]) * 2 - 1;
+    const on = eye.now.any ? eye.now : { x: clip.eye[0], y: clip.eye[1] };
+    const tx = (torch ? seen.x + torch.x * seen.z : on.x) * 2 - 1;
+    const ty = (torch ? seen.y + torch.y * seen.w : 1 - on.y) * 2 - 1;
     // It swings there, as on an arm, and is there at once in a frame that has just been entered.
     const swing = s.entered < 0 ? 1 : 1 - Math.exp(-delta * 9);
     s.entered = inside.clip;

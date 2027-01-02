@@ -21,8 +21,9 @@ import './ui/archive.css';
 import './ui/film.css';
 import { ACTS, upright, type Act } from './acts';
 import { lanternsOf } from './aloft';
-import { CUTS, frameBy, framesOf, minuteAt, only } from './film/cuts';
+import { CUTS, startOf, frameBy, framesOf, minuteAt, only } from './film/cuts';
 import { HAS_FILM } from './film/files';
+import { standsIn } from './film/stand';
 import { CLIPS, someone } from './film/clips';
 import { LEADER, nearestTurn, step as stepReel } from './film/reel';
 import { makeFilm, makeInside } from './film/state';
@@ -47,7 +48,7 @@ import {
   type Berry,
 } from './layouts';
 import { PHRASE, SWELL_STEPS, swellOf } from './voices';
-import { bodiesFor, labelsFor } from './labels';
+import { bodiesFor, labelsFor, takenAt } from './labels';
 import { heldFigures, heldLine, traceOf, type Trace } from './held';
 import { LAKE_PHASE, moonStory, phaseAt, towards, type MoonStory } from './moon';
 import { ONSET_GAP, drop as setDown, grooveOf, heard, lifted, play } from './needle';
@@ -555,9 +556,14 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   }, [index, context, built]);
   // At the door there is nothing to press but the door.
   const labels = useMemo(
-    // And while the film goes through a scene, the frames on it are its points.
-    () => (started && !rolling ? labelsFor(archive, act.key, held, tall, page) : []),
-    [archive, act.key, started, rolling, held, tall, page]
+    // And while the film goes through a scene, its point is where the frame in the gate was taken.
+    () =>
+      !started
+        ? []
+        : rolling
+          ? takenAt(archive, act.key, inGate.clip)
+          : labelsFor(archive, act.key, held, tall, page),
+    [archive, act.key, started, rolling, held, tall, page, inGate.clip]
   );
   const story = useMemo(() => (open ? storyOf(archive, open) : null), [archive, open]);
   /** What the archive holds of the species in hand. */
@@ -577,8 +583,9 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     () => (inHand && filmed ? only(cut, inHand.sci) : cut.frames),
     [cut, inHand, filmed]
   );
-  // Until it has been wound over to this cut, the first of it is on its way to the gate.
-  const gateClip = inGate.of === frames ? inGate.clip : frames[0];
+  // Until it has been wound over to this cut, its opening frame is on its way to the gate.
+  const first = startOf(cut, frames);
+  const gateClip = inGate.of === frames ? inGate.clip : first;
   const gateSpecies = useMemo(() => {
     const { sci } = someone(CLIPS[gateClip].who);
     return sci ? archive.species.findIndex(s => s.sci === sci) : -1;
@@ -970,6 +977,20 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       tip.current(null);
     },
     [calm, leaveFrame, world]
+  );
+
+  /** Out of a frame, to the place in the valley where it was taken. */
+  const showPlace = useCallback(
+    (clip: number) => {
+      const { camera } = CLIPS[clip];
+      leaveFrame();
+      if (standsIn(archive, act.key, camera)) return;
+      // Views with nobody in them are on the map alone.
+      const to = CUTS.land.frames.includes(clip) ? 'land' : 'map';
+      reel.current.want = clip;
+      go(ACTS.findIndex(a => a.key === to));
+    },
+    [act.key, archive, go, leaveFrame]
   );
 
   const begin = useCallback(
@@ -1959,12 +1980,14 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           calm={calm}
         />
         <Film
+          archive={archive}
           act={act}
           world={world}
           flight={flight}
           film={reel}
           show={show}
           frames={frames}
+          start={first}
           small={quality.dpr === 2 || quality.samples === 0}
           calm={calm}
           tilt={tilt}
@@ -2214,6 +2237,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       )}
       {entered !== null && (
         <FrameView
+          archive={archive}
           clip={entered}
           place={frames.indexOf(entered)}
           of={frames.length}
@@ -2228,6 +2252,11 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           onSpecies={id => {
             toggleFilm(false);
             openAt(`species:${id}`);
+          }}
+          onPlace={() => {
+            guided.current = false;
+            touch();
+            showPlace(entered);
           }}
           onTouch={() => {
             guided.current = false;
@@ -2302,9 +2331,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         >
           {left.rolling ? (
             <FilmWords
+              archive={archive}
               cut={CUTS[left.act.key]}
               frames={CUTS[left.act.key].frames}
-              clip={inGate.clip < 0 ? CUTS[left.act.key].frames[0] : inGate.clip}
+              clip={inGate.clip < 0 ? CUTS[left.act.key].start : inGate.clip}
               leaving
             />
           ) : (
@@ -2327,6 +2357,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       >
         {rolling ? (
           <FilmWords
+            archive={archive}
             cut={cut}
             frames={frames}
             clip={gateClip}

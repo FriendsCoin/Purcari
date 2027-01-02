@@ -18,8 +18,9 @@ import {
 } from 'three';
 import { upright } from '../acts';
 import { SHEET } from '../film/clips';
-import { PACK } from '../film/files';
+import { PACK } from '../film/pack';
 import { RATIO } from '../film/paths';
+import { ANIMAL } from './animal';
 
 const GRID = 20;
 
@@ -34,7 +35,24 @@ const vertexShader = /* glsl */ `
     gl_Position = vec4(mix(low, high, uv.y), 0.0, 1.0);
   }`;
 
-const fragmentShader = (steps: number, shade: number) => /* glsl */ `
+/** Larger than it was taken, a picture read point by point shows its squares; this does not. */
+const BICUBIC = /* glsl */ `
+  vec3 sharp(sampler2D film, vec2 at){
+    vec2 size = vec2(textureSize(film, 0));
+    vec2 p = inPicture(at) * size;
+    vec2 i = floor(p - 0.5) + 0.5, f = p - i;
+    vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+    vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+    vec2 w12 = w1 + w2, a = (i - 1.0) / size, b = (i + w2 / w12) / size, c = (i + 2.0) / size;
+    float edge = 1.0 - TALL + 1.0 / size.y;
+    a.y = max(a.y, edge); b.y = max(b.y, edge);
+    vec3 s = textureLod(film, b, 0.0).rgb * w12.x * w12.y
+      + textureLod(film, vec2(b.x, a.y), 0.0).rgb * w12.x * w0.y + textureLod(film, vec2(b.x, c.y), 0.0).rgb * w12.x * w3.y
+      + textureLod(film, vec2(a.x, b.y), 0.0).rgb * w0.x * w12.y + textureLod(film, vec2(c.x, b.y), 0.0).rgb * w3.x * w12.y;
+    return clamp(s / (w12.x * w12.y + w12.x * (w0.y + w3.y) + (w0.x + w3.x) * w12.y), 0.0, 1.0);
+  }`;
+
+const fragmentShader = (steps: number, shade: number, fine: boolean) => /* glsl */ `
   precision highp float;
   uniform sampler2D uNow, uWas, uSheet;
   /** Which clips these are; whether they have come; how dark each was. */
@@ -42,8 +60,10 @@ const fragmentShader = (steps: number, shade: number) => /* glsl */ `
   uniform vec2 uHave, uNight;
   /** Middle and half the size of what is seen of the picture, for the one and the other. */
   uniform vec4 uSeen, uSeenWas;
+  /** Whether there is anybody in them. */
+  uniform vec2 uAny;
   uniform vec2 uLook, uTorch, uTile;
-  uniform float uGrown, uPull, uWay, uDolly, uPort, uLight;
+  uniform float uGrown, uPull, uWay, uDolly, uPort, uLight, uLamp;
   varying vec2 vPage;
 
   const float N = ${SHEET.toFixed(1)};
@@ -52,6 +72,8 @@ const fragmentShader = (steps: number, shade: number) => /* glsl */ `
 
   vec2 inPicture(vec2 p){ return vec2(clamp(p.x, 0.0015, 0.9985), 1.0 - clamp(1.0 - p.y, 0.002, 0.997) * TALL); }
   vec2 inDepth(vec2 p){ return vec2(clamp(p.x, 0.002, 0.995) * DEEP.y, 1.0 - DEEP.x - clamp(1.0 - p.y, 0.005, 0.995) * DEEP.z); }
+  ${ANIMAL}
+  ${fine ? BICUBIC : 'vec3 sharp(sampler2D film, vec2 at){ return textureLod(film, inPicture(at), 0.0).rgb; }'}
   vec3 small(vec2 p, float n, float lod){
     vec2 e = 0.5 * exp2(lod) / uTile;
     vec2 t = clamp(p, e, 1.0 - e);
@@ -144,7 +166,7 @@ const fragmentShader = (steps: number, shade: number) => /* glsl */ `
     if (now) {
       if (uHave.x > 0.5) {
         MEET(uNow, p, uSeen, uLook * deep, uDolly * deep, at, high)
-        c = textureLod(uNow, inPicture(at), 0.0).rgb;
+        c = grade(sharp(uNow, at), body(uNow, at), about(uNow, at, 5.0), uAny.x * mix(1.0, 0.65, uGrown));
         SLOPE(uNow, at, high, uNight.x, relief)
         c = lit(c, at, uNight.x, relief);
       } else {
@@ -154,7 +176,7 @@ const fragmentShader = (steps: number, shade: number) => /* glsl */ `
     } else {
       if (uHave.y > 0.5) {
         MEET(uWas, p, uSeenWas, uLook * deep, uDolly * deep, at, high)
-        c = textureLod(uWas, inPicture(at), 0.0).rgb;
+        c = grade(sharp(uWas, at), body(uWas, at), about(uWas, at, 5.0), uAny.y * mix(1.0, 0.65, uGrown));
         SLOPE(uWas, at, high, uNight.y, relief)
         c = lit(c, at, uNight.y, relief);
       } else {
@@ -162,7 +184,7 @@ const fragmentShader = (steps: number, shade: number) => /* glsl */ `
         c = lit(small(at, uClip.y, 0.0), at, uNight.y, vec4(0.0, 0.0, 1.0, 1.0));
       }
     }
-    c *= 1.0 - line;
+    c *= (1.0 - line) * uLamp;
     if (below > 0.0) {
       vec3 glow = small(vec2(0.5 + (page.x - 0.5) * 0.5, 0.06 + page.y * 0.2), uClip.x, 3.0);
       c = mix(c, glow * mix(0.34, 0.1, smoothstep(0.0, 0.3, (1.0 - uPort) - page.y)), below);
@@ -203,6 +225,7 @@ export function buildGate(fine: boolean, tile: [number, number]) {
     uNight: { value: new Vector2() },
     uSeen: { value: new Vector4(0.5, 0.5, 0.5, 0.5) },
     uSeenWas: { value: new Vector4(0.5, 0.5, 0.5, 0.5) },
+    uAny: { value: new Vector2() },
     uLook: { value: new Vector2() },
     uTorch: { value: new Vector2() },
     uTile: { value: new Vector2(...tile) },
@@ -211,6 +234,7 @@ export function buildGate(fine: boolean, tile: [number, number]) {
     uWay: { value: 1 },
     uDolly: { value: 0 },
     uPort: { value: 1 },
+    uLamp: { value: 1 },
     uLight: { value: 0 },
     uLow: { value: new Vector4(-1, -1, 1, -1) },
     uHigh: { value: new Vector4(-1, 1, 1, 1) },
@@ -218,7 +242,7 @@ export function buildGate(fine: boolean, tile: [number, number]) {
   const material = new ShaderMaterial({
     uniforms,
     vertexShader: vertexShader.replace('attribute vec2 uv;\n', ''),
-    fragmentShader: fine ? fragmentShader(26, 9) : fragmentShader(15, 5),
+    fragmentShader: fine ? fragmentShader(26, 9, true) : fragmentShader(15, 5, false),
     depthTest: false,
     depthWrite: false,
     toneMapped: false,
@@ -239,12 +263,13 @@ export function buildGate(fine: boolean, tile: [number, number]) {
 }
 
 /**
- * What is seen of a picture in a part of the page `w` by `h`: all of its height or all of its
- * width, and where it cannot all be had, the part with the animal in it. `pan` −1…1 goes from
- * one end of it to the other. Middle and half sizes, in shares of the picture, from below.
+ * What is seen of a picture in a part of the page `w` by `h`, kept on a point of it, `x` and
+ * `y` from its upper left corner. `half` is half of what is seen of its longer way there,
+ * and where a page is too narrow for that, the other way gives in. `pan` −1…1 goes from one
+ * end of the picture to the other. Middle and half sizes, in shares of it, from below.
  */
 export function seenOf(
-  eye: [number, number],
+  at: { x: number; y: number; half: number },
   w: number,
   h: number,
   pan: number,
@@ -253,12 +278,14 @@ export function seenOf(
 ): Vector4 {
   const shape = w / h / RATIO;
   // A little less than all of it, or the eye would look past its edge.
-  const [hx, hy] = (shape < 1 ? [0.5 * shape, 0.5] : [0.5, 0.5 / shape]).map(v => v / room);
-  const free = [0.5 / room - hx, 0.5 / room - hy];
+  const most = 0.5 / room;
+  const half = Math.min(most, at.half);
+  const [hx, hy] = shape < 1 ? [half * shape, half] : [half, half / shape];
+  const free = [most - hx, most - hy];
   const keep = (v: number, by: number) => Math.min(0.5 + by, Math.max(0.5 - by, v));
-  const from = keep(eye[0], free[0]);
+  const from = keep(at.x, free[0]);
   const x = pan < 0 ? from + pan * (from - (0.5 - free[0])) : from + pan * (0.5 + free[0] - from);
-  return out.set(x, keep(1 - eye[1], free[1]), hx, hy);
+  return out.set(x, keep(1 - at.y, free[1]), hx, hy);
 }
 
 /** Share of the window's height a picture has to itself on an upright screen. */

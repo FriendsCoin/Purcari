@@ -123,9 +123,15 @@ the result contradicts itself.
 A layer of its own, off until «Плёнка» in the header (or `F`, or `?film` in the address) is asked
 for; without it every scene is what it was. A strip of 35 mm film then hangs through all ten, each
 frame on it a clip of two or three seconds from the same camera traps, all of them moving at once.
-It is cut anew for every scene: by the calendar over the château, from far to near in the valley,
+It is cut anew for every scene: by the calendar over the château, from near to far in the valley,
 camera by camera over the map, the dark half of it in _Станции_, by the hour in _Сутки_, where it
 also turns the day, and so on; the caption says how.
+
+It is about the animals, and about this being where they live. Every picture is kept on whoever is
+in it, and in the gate the animal comes out of the frame. Where the scene has the valley in it, the
+frame is thrown on to the land, to the place where its camera stands; the caption draws that place on
+a surveyor's sheet and says how far it is from the door. «Показать место» leads there from inside a
+frame.
 
 - **What it is.** 81 clips, 18 August 2025 to 28 July 2026. They begin two days after the archive
   ends and count towards none of its figures. Hour, date and temperature are the camera's stamp,
@@ -134,15 +140,23 @@ also turns the day, and so on; the caption says how.
 - **What is added.** The pictures are flat. The depth one looks into by leaning to the side, and
   the torch that lights a night frame, rest on a depth map computed by
   [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small)
-  (Apache 2.0) and packed beside the picture in the same clip. The end of a clip is dissolved into
-  its beginning to let it run round.
+  (Apache 2.0) and packed beside the picture in the same clip. The animal is told from what is behind
+  it by an outline that [EdgeTAM](https://github.com/facebookresearch/EdgeTAM) (Apache 2.0) followed
+  from frame to frame, and that is packed there too: by it the animal is lighter and the ground
+  darker than in the camera's picture, less so inside a frame. The end of a clip is dissolved into
+  its beginning to let it run round, and a clip begins and ends with the animal in it.
+- **Where it was.** `film/places.ts` has the ten cameras to a hundred metres and no nearer: they
+  still work, and four have gone missing. CT47 was moved on 16 August 2025; the film has its new place,
+  the archive the old one.
 - **How it travels.** `assets/film/sheet*` holds all 81 small, as one moving sheet, loaded when the
   film is first asked for; a clip in full (`assets/film/clips`) comes when it nears the gate.
   `build:standalone` is one file and leaves the film out.
 
 `film/clips.ts` is the log of the clips, `film/cuts.ts` cuts them, `film/paths.ts` hangs the strip
 in each scene, `film/reel.ts` runs it, `gl/strip.ts` and `gl/Film.tsx` draw it, `gl/Pull.tsx` is the
-hand on it, `gl/gate.ts` and `ui/FrameView.tsx` the frame one has gone into.
+hand on it, `gl/gate.ts` and `ui/FrameView.tsx` the frame one has gone into. `film/tracks.ts` is the
+window kept on each animal, `gl/animal.ts` its light, `gl/figure.ts` the animal out of its frame and
+`gl/cast.ts` the one thrown on to the land; `film/survey.ts` and `ui/Where.tsx` draw the place.
 
 ### The place
 

@@ -55,6 +55,8 @@ export interface FilmState {
   tell: (clip: number) => void;
   /** A frame has gone by, this fast; the film is heard by it. */
   tick: (speed: number) => void;
+  /** The clip the next cut is to begin with, if it has it: somebody has asked for its place. */
+  want: number | null;
   /** Player of the entered clip, once there is one. */
   video: HTMLVideoElement | null;
 }
@@ -70,6 +72,7 @@ export const makeFilm = (frames: number[]): FilmState => ({
   hit: () => null,
   tell: () => undefined,
   tick: () => undefined,
+  want: null,
   video: null,
 });
 

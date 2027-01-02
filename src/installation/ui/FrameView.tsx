@@ -5,12 +5,14 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import type { Species } from '../data';
+import type { Archive, Species } from '../data';
 import { CLIPS, someone } from '../film/clips';
 import { stampOf } from '../film/cuts';
+import { whereIs } from '../film/places';
 import type { FilmState } from '../film/state';
 import { portOf } from '../gl/gate';
 import { flick } from './gesture';
+import { Where } from './Where';
 
 /** Strokes of a wheel closer together than this are one. */
 const WHEEL = 320;
@@ -19,6 +21,7 @@ const WHEEL = 320;
 let learnt = 0;
 
 export function FrameView({
+  archive,
   clip,
   place,
   of,
@@ -28,9 +31,11 @@ export function FrameView({
   covered,
   onStep,
   onSpecies,
+  onPlace,
   onTouch,
   onClose,
 }: {
+  archive: Archive;
   clip: number;
   /** Which it is in the cut, and of how many. */
   place: number;
@@ -43,6 +48,8 @@ export function FrameView({
   covered: boolean;
   onStep: (by: -1 | 1) => void;
   onSpecies: (id: number) => void;
+  /** Out of the picture, to the place in the valley where it was taken. */
+  onPlace: () => void;
   onTouch: () => void;
   onClose: () => void;
 }) {
@@ -229,15 +236,24 @@ export function FrameView({
         <h2>{who.ru}</h2>
         {who.sci && <p className="frame__sci">{who.sci}</p>}
         <p className="frame__tell">{c.tell}</p>
-        <p className="frame__stamp">
-          {stampOf(c)}, камера {c.camera}
-        </p>
+        <div className="frame__where">
+          <Where archive={archive} camera={c.camera} />
+          <p>
+            Снято здесь: {whereIs(c.camera, archive.landscape?.chateau ?? null)}.
+            <span className="frame__stamp">
+              {stampOf(c)}, камера {c.camera}
+            </span>
+          </p>
+        </div>
       </div>
 
       <div className="frame__bench">
         <p className="frame__do">
           <button type="button" aria-pressed={stopped} onClick={() => setStopped(v => !v)}>
             {stopped ? 'Пустить' : 'Остановить'}
+          </button>
+          <button type="button" onClick={onPlace}>
+            Показать место
           </button>
           {species && (
             <button type="button" onClick={() => onSpecies(species.id)}>

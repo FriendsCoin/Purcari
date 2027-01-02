@@ -31,6 +31,9 @@ import {
   tailAt,
 } from './layouts';
 import { lanternsOf } from './aloft';
+import { CLIPS } from './film/clips';
+import { PLACES as PLACES_OF_FILM } from './film/places';
+import { standsIn } from './film/stand';
 import { fireNear, firesOf, lifeOf, onAnimal } from './rareModel';
 import { traceOf } from './held';
 import { leftOf, redOf } from './red';
@@ -556,6 +559,24 @@ export function bodiesFor(a: Archive, act: ActKey): Body[] {
     ];
   }
   return [];
+}
+
+/** While the film goes through a scene with the valley in it: where its frame was taken. */
+export function takenAt(a: Archive, act: ActKey, clip: number): Label[] {
+  const camera = CLIPS[clip]?.camera;
+  const stand = camera ? standsIn(a, act, camera) : null;
+  if (!stand) return [];
+  const [x, y, z] = stand.at;
+  return [
+    {
+      id: 'taken',
+      at: [x, y + 0.15, z],
+      text: camera,
+      note: PLACES_OF_FILM[camera].name,
+      tone: 'place',
+      lifts: [-22, -52],
+    },
+  ];
 }
 
 /** The names of a scene; with a species in hand the stations say how much of it they have. */

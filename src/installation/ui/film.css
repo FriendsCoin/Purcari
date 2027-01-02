@@ -5,8 +5,27 @@
 
 /* ------------------------------------------------- beside the film */
 
+.caption .film__title {
+  color: var(--amber);
+}
+
+/* In what order the frames come: for whoever has read the rest. */
 .film__line {
-  max-width: 25em;
+  max-width: 31em;
+  margin-top: 18px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--soft);
+  text-wrap: pretty;
+}
+
+.film__line b {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.film__line i {
+  font-style: normal;
 }
 
 .film__let {
@@ -21,38 +40,120 @@
 }
 
 .film {
-  margin-top: 22px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  margin-top: 18px;
   /* One clip gives way to the next, and what stands under it does not move. */
-  min-height: 102px;
+  min-height: 150px;
   text-shadow:
     0 0 3px rgba(8, 9, 18, 0.7),
     0 0 14px rgba(8, 9, 18, 0.75);
 }
 
-.film__who {
-  font: 400 27px/1.1 var(--book);
-  color: var(--amber);
-}
-
-.film__who em {
-  margin-left: 0.4em;
-  font-size: 0.62em;
-  color: var(--soft);
+.film .where {
+  width: 102px;
 }
 
 .film__tell {
-  margin-top: 6px;
-  max-width: 25em;
-  font-size: 16px;
+  max-width: 21em;
+  font: 400 21px/1.28 var(--book);
+  text-wrap: pretty;
+}
+
+.film__place {
+  max-width: 24em;
+  margin-top: 9px;
+  font-size: 15px;
   line-height: 1.4;
+  color: var(--amber);
   text-wrap: pretty;
 }
 
 .film__stamp {
-  margin-top: 4px;
+  margin-top: 3px;
   font-size: 13px;
   color: var(--soft);
   font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------- where it was */
+
+/* The valley as a surveyor draws it: the lie of the land, the rows, the river, and the one
+   point all this is about. */
+.where {
+  flex: none;
+  overflow: visible;
+  fill: none;
+  stroke: rgba(241, 235, 223, 0.27);
+  stroke-width: 0.45;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.where .is-heavy {
+  stroke: rgba(241, 235, 223, 0.5);
+  stroke-width: 0.6;
+}
+
+.where__vines {
+  fill: rgba(200, 214, 110, 0.17);
+  stroke: none;
+}
+
+.where__river {
+  stroke: rgba(138, 178, 214, 0.9);
+  stroke-width: 1.7;
+}
+
+.where__other {
+  fill: rgba(241, 235, 223, 0.72);
+  stroke: none;
+}
+
+.where__home {
+  fill: var(--ink);
+  stroke: none;
+}
+
+.where__way {
+  stroke: var(--amber);
+  stroke-width: 0.9;
+  stroke-dasharray: 2.2 2;
+}
+
+.where__here {
+  fill: var(--amber);
+  stroke: none;
+}
+
+.where__ring {
+  stroke: var(--amber);
+  stroke-width: 0.8;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: where-ring 2.8s ease-out infinite;
+}
+
+@keyframes where-ring {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+
+  70%,
+  to {
+    opacity: 0;
+    transform: scale(4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .where__ring {
+    opacity: 0.6;
+    transform: scale(2);
+    animation: none;
+  }
 }
 
 .film__do {
@@ -163,8 +264,27 @@
   text-wrap: pretty;
 }
 
+.frame__where {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 16px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.frame__where .where {
+  width: 74px;
+}
+
+.frame__where p {
+  max-width: 21em;
+  text-wrap: pretty;
+}
+
 .frame__stamp {
-  margin-top: 6px;
+  display: block;
+  margin-top: 3px;
   font-size: 14px;
   color: var(--soft);
   font-variant-numeric: tabular-nums;
@@ -289,21 +409,33 @@
 
   /* The frame in the gate is what this screen has room for: of the cut, its name. */
   .film__line {
-    font-size: 15px;
-    line-height: 1.42;
+    margin-top: 10px;
+    font-size: 13px;
+  }
+
+  .film__line i {
+    display: none;
   }
 
   .film {
-    margin-top: 14px;
-    min-height: 92px;
+    gap: 16px;
+    margin-top: 10px;
+    min-height: 104px;
   }
 
-  .film__who {
-    font-size: 23px;
+  .film .where {
+    width: 70px;
   }
 
   .film__tell {
-    font-size: 15px;
+    font-size: 18px;
+    line-height: 1.24;
+  }
+
+  .film__place {
+    margin-top: 5px;
+    font-size: 14px;
+    line-height: 1.32;
   }
 
   .film__do {
@@ -348,6 +480,21 @@
   .frame__tell {
     margin-top: 8px;
     font-size: 19px;
+  }
+
+  .frame__where {
+    gap: 14px;
+    margin-top: 10px;
+    font-size: 14px;
+    line-height: 1.34;
+  }
+
+  .frame__where .where {
+    width: 52px;
+  }
+
+  .frame__stamp {
+    font-size: 13px;
   }
 
   .frame__bench {
@@ -400,13 +547,12 @@
     min-height: 0;
   }
 
-  .film__who {
-    font-size: 21px;
+  .film .where {
+    width: 58px;
   }
 
   .film__tell {
-    font-size: 14px;
-    line-height: 1.35;
+    font-size: 16px;
   }
 
   .film__do {
@@ -428,8 +574,13 @@
     font-size: 28px;
   }
 
-  .frame__sci {
+  .frame__sci,
+  .frame__where .where {
     display: none;
+  }
+
+  .frame__where {
+    margin-top: 4px;
   }
 
   .frame__tell {
