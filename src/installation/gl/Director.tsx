@@ -12,7 +12,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
-import { shotOf, type Act } from '../acts';
+import { framingOf, shotOf, type Act } from '../acts';
 import { MODEL } from '../layouts';
 import { DRY, daystop, hoursUntil, updateWorld, type World } from '../world';
 import {
@@ -150,13 +150,12 @@ export function Director({
   /** An act's resting pose with sway, visitor offset and parallax applied. */
   function rest(target: Act, out: Pose): Pose {
     const shot = shotOf(target, size.width, size.height);
-    const { eye, at, fov } = shot;
-    const portrait = MathUtils.clamp(1.25 - size.width / size.height, 0, 0.8);
+    const { at, away, fov, shift } = framingOf(target, size.width, size.height);
     out.look.set(at[0], at[1], at[2]);
-    s.v.set(eye[0] - at[0], eye[1] - at[1], eye[2] - at[2]);
+    s.v.set(away[0], away[1], away[2]);
     // It backs away a little as the record fills.
     const by = calm || target.key !== 'season' ? 0 : nearer.current;
-    const r = s.v.length() * (1 + portrait * 0.55) * (1 - by);
+    const r = s.v.length() * (1 - by);
     const h = handle.current;
     const sway = calm ? 0 : Math.sin(world.time * SWAY_RATE) * (shot.sway ?? target.sway);
     const yaw =
@@ -173,15 +172,9 @@ export function Director({
       at[1] + Math.sin(pitch) * r,
       at[2] + Math.cos(yaw) * Math.cos(pitch) * r
     );
-    out.fov = fov + portrait * 12;
-    // Beside the caption on a wide screen, above it on a tall one.
+    out.fov = fov;
+    out.shift.set(shift[0], shift[1]);
     const wide = MathUtils.clamp((size.width / size.height - 1) / 0.5, 0, 1);
-    out.shift.set(target.shift[0] * wide, MathUtils.lerp(0.17, target.shift[1], wide));
-    if (target.low) {
-      const lying = wide * MathUtils.clamp((520 - size.height) / 100, 0, 1);
-      out.shift.x += target.low[0] * lying;
-      out.shift.y += target.low[1] * lying;
-    }
     const { at: spot, weight } = focus.current;
     if (weight > 0.001) {
       // Upright the words are underneath, so it has to come up to the middle.

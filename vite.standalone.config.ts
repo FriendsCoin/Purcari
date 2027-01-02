@@ -16,15 +16,20 @@ export default defineConfig({
   // The page has everything in it from the start, so it carries only the full sizes.
   define: { 'import.meta.env.VITE_ONE_FILE': '"yes"' },
   resolve: {
-    alias: {
-      '@': path.resolve(__dirname, './src'),
-      '@components': path.resolve(__dirname, './src/components'),
-      '@utils': path.resolve(__dirname, './src/utils'),
-      '@types': path.resolve(__dirname, './src/types'),
-      '@hooks': path.resolve(__dirname, './src/hooks'),
-      '@services': path.resolve(__dirname, './src/services'),
-      '@assets': path.resolve(__dirname, './src/assets'),
-    },
+    alias: [
+      // Eighty clips would make one file of it that nobody could open: here it goes without the film.
+      {
+        find: /^(\.\/|\.\.\/film\/|\.\/film\/)files$/,
+        replacement: path.resolve(__dirname, './src/installation/film/files.none.ts'),
+      },
+      { find: '@', replacement: path.resolve(__dirname, './src') },
+      { find: '@components', replacement: path.resolve(__dirname, './src/components') },
+      { find: '@utils', replacement: path.resolve(__dirname, './src/utils') },
+      { find: '@types', replacement: path.resolve(__dirname, './src/types') },
+      { find: '@hooks', replacement: path.resolve(__dirname, './src/hooks') },
+      { find: '@services', replacement: path.resolve(__dirname, './src/services') },
+      { find: '@assets', replacement: path.resolve(__dirname, './src/assets') },
+    ],
   },
   build: {
     outDir: 'dist-standalone',

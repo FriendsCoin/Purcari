@@ -270,8 +270,9 @@ export function PostFX({
   const black = useRef(false);
 
   useFrame((_, delta) => {
-    const { on, dark, stage } = show.current;
-    if (!PINNED && governor.frame(delta, flight.current.t >= 1 && dark === 0)) fit();
+    const { on, dark, stage, cover } = show.current;
+    if (!PINNED && governor.frame(delta, flight.current.t >= 1 && dark === 0 && !cover)) fit();
+    if (cover >= 1) return;
     if (dark >= 1 && black.current) return;
     black.current = dark >= 1;
     const light = (1 - dark) ** 2;

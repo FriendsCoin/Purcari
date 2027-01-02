@@ -19,6 +19,8 @@ export interface Show {
   on: boolean;
   /** How dark it is between the two, 0–1. */
   dark: number;
+  /** 1 while a frame of film has the whole window, and nothing under it is to be seen. */
+  cover: number;
   /** Frame the page has asked for. */
   frame: Frame;
   /** Asked for once more, or by hand. */
@@ -42,6 +44,7 @@ export const makeShow = (): Show => ({
   stage: null,
   on: false,
   dark: 0,
+  cover: 0,
   frame: 0,
   again: 0,
   room: { left: 0, bottom: 0 },

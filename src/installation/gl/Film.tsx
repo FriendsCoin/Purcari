@@ -1,0 +1,611 @@
+/**
+ * The layer of film: a ribbon of a year from the camera traps, threaded through whatever
+ * scene is on. It lies where it was laid while the scene stands, goes along with the camera
+ * when that flies to another, and is wound over to that scene's cut on the way. A frame that
+ * is entered is drawn here too, over everything.
+ */
+
+import { useEffect, useMemo } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import {
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  MathUtils,
+  Matrix4,
+  Quaternion,
+  Texture,
+  Vector3,
+  Vector4,
+} from 'three';
+import { framingOf, type Act } from '../acts';
+import { CLIPS } from '../film/clips';
+import { clipFile, sheetFiles } from '../film/files';
+import { BEFORE, MANY, PICTURE, PITCH, RATIO, STEP, lay, layFilm, wayOf } from '../film/paths';
+import { LEADER, frameAt, nearestTurn, run, step, windOver } from '../film/reel';
+import type { FilmState, Hit } from '../film/state';
+import { ClipStore, load, makeSheet, roll, unload } from '../film/store';
+import type { Show } from '../study/show';
+import type { World } from '../world';
+import type { Flight } from './Director';
+import { buildGate, portOf, seenOf } from './gate';
+import { ACROSS, CUP, buildStrip } from './strip';
+
+interface Props {
+  act: Act;
+  world: World;
+  flight: React.MutableRefObject<Flight>;
+  film: React.MutableRefObject<FilmState>;
+  show: React.MutableRefObject<Show>;
+  /** Clips in the order this scene has them in; with a species in the hand, its own alone. */
+  frames: number[];
+  /** Small pictures, and fewer steps to work them out. */
+  small: boolean;
+  calm: boolean;
+  /** How the phone is tipped, -1…1. */
+  tilt: { x: number; y: number };
+}
+
+/** Seconds a frame stays in the gate when nobody pulls the film. */
+const STAYS = 6.5;
+/** Frames on either side of the gate that can be reached by hand. */
+const REACH = 9;
+const HALF = (PICTURE * RATIO) / PITCH / 2;
+/**
+ * The film is the nearest thing in the scene, and the camera never stands quite still: hung
+ * in one place for good it would drift out of the window. Most of the way it comes along.
+ */
+const ALONG = 0.86;
+/** Frames there are of the ribbon before the gate, and after it. */
+const REEL = [BEFORE * STEP, (MANY - 1 - BEFORE) * STEP];
+
+/** Turned no way at all. */
+const NONE = new Quaternion();
+
+const smooth = (t: number) => MathUtils.smoothstep(t, 0, 1);
+
+export function Film({ act, world, flight, film, show, frames, small, calm, tilt }: Props) {
+  const { camera, gl, scene, size } = useThree();
+  const tile = useMemo((): [number, number] => (small ? [160, 86] : [320, 172]), [small]);
+  const strip = useMemo(() => buildStrip(tile, small ? 24 : 40), [tile, small]);
+  const gate = useMemo(() => buildGate(!small, tile), [small, tile]);
+  const store = useMemo(() => new ClipStore(clipFile, small ? 3 : 4), [small]);
+  const sheet = useMemo(() => makeSheet(sheetFiles(small)), [small]);
+
+  const s = useMemo(
+    () => ({
+      act: null as Act | null,
+      /** The film as it lay in the scene before, and lies in this one; and as it is now. */
+      was: lay(),
+      next: lay(),
+      now: lay(),
+      shape: '',
+      /** 0 the way it lay, 1 the way it lies. */
+      laid: 1,
+      /** How far it goes along with the camera rather than stays in the scene. */
+      grip: 0,
+      /** Where it stood before the camera as that took off. */
+      pos: new Vector3(),
+      turn: new Quaternion(),
+      home: new Vector3(),
+      homeTurn: new Quaternion(),
+      at: new Vector3(),
+      atTurn: new Quaternion(),
+      matrix: new Matrix4(),
+      look: new Vector3(),
+      up: new Vector3(0, 1, 0),
+      v: new Vector3(),
+      w: new Vector3(),
+      a: new Vector3(),
+      b: new Vector3(),
+      n: new Vector3(),
+      /** Frames that are spliced on when it has been wound over. */
+      coming: null as number[] | null,
+      loaded: '',
+      ticked: 0,
+      told: -2,
+      still: null as Texture | null,
+      asked: false,
+      /** What is on it has come, or never will. */
+      ready: false,
+      fade: [0, 0] as [number, number],
+      live: [-9, -9] as [number, number],
+      lift: 0,
+      liftAt: 0,
+      /** Where the frame that was entered is on the strip. */
+      corners: new Float32Array(8),
+      seen: new Vector4(),
+      entered: -1,
+    }),
+    []
+  );
+
+  useEffect(() => {
+    scene.add(strip.mesh);
+    return () => {
+      scene.remove(strip.mesh);
+      strip.dispose();
+    };
+  }, [scene, strip]);
+  useEffect(() => () => gate.dispose(), [gate]);
+  useEffect(() => () => store.dispose(), [store]);
+  useEffect(
+    () => () => {
+      unload(sheet.video);
+      sheet.moving.dispose();
+      s.still?.dispose();
+      s.still = null;
+      // Another strip, when the picture is made lighter on the way, is to be dressed again.
+      s.asked = false;
+      s.ready = false;
+      s.loaded = '';
+    },
+    [sheet, s]
+  );
+
+  /** A point of the film: so many frames from the gate, −½…½ across it. */
+  function spot(along: number, across: number, out: Vector3): Vector3 {
+    const p = strip.at.array as Float32Array;
+    const i = MathUtils.clamp(along / STEP + BEFORE, 0, MANY - 1.001);
+    const j = MathUtils.clamp((across + 0.5) * (ACROSS - 1), 0, ACROSS - 1.001);
+    const [i0, j0] = [Math.floor(i), Math.floor(j)];
+    const [u, v] = [i - i0, j - j0];
+    const read = (k: number, n: number) => p[k * 3 + n];
+    const k = i0 * ACROSS + j0;
+    const of = (n: number) =>
+      (read(k, n) * (1 - v) + read(k + 1, n) * v) * (1 - u) +
+      (read(k + ACROSS, n) * (1 - v) + read(k + ACROSS + 1, n) * v) * u;
+    return out.set(of(0), of(1), of(2));
+  }
+  /** The same on the page, −1…1; false where it is behind the eye. */
+  function onPage(along: number, across: number, out: Vector3): boolean {
+    spot(along, across, out);
+    s.w.copy(out).applyMatrix4(camera.matrixWorldInverse);
+    const ahead = s.w.z < -0.3;
+    out.project(camera);
+    return ahead;
+  }
+
+  /** The frame under a point of the canvas: the nearest of those that are there. */
+  function hit(px: number, py: number): Hit | null {
+    const f = film.current;
+    if (!strip.mesh.visible || f.let < 0.6) return null;
+    const [x, y] = [(px / size.width) * 2 - 1, 1 - (py / size.height) * 2];
+    const mid = Math.round(f.reel.at);
+    let best: Hit | null = null;
+    let least = Infinity;
+    for (let k = -REACH; k <= REACH; k += 1) {
+      const frame = mid + k;
+      const along = frame - f.reel.at;
+      if (along < strip.uniforms.uEnds.value.x + 0.8 || along > strip.uniforms.uEnds.value.y - 0.4)
+        continue;
+      const quad: Array<[number, number]> = [];
+      let ahead = true;
+      for (const [u, v] of [
+        [-0.5, -0.5],
+        [0.5, -0.5],
+        [0.5, 0.5],
+        [-0.5, 0.5],
+      ]) {
+        ahead = onPage(along + u, v, s.a) && ahead;
+        quad.push([s.a.x, s.a.y]);
+      }
+      if (!ahead) continue;
+      const turns = quad.map(([ax, ay], i) => {
+        const [bx, by] = quad[(i + 1) % 4];
+        return Math.sign((bx - ax) * (y - ay) - (by - ay) * (x - ax));
+      });
+      if (Math.abs(turns.reduce((a, b) => a + b, 0)) < 4) continue;
+      const far = spot(along, 0, s.b).distanceTo(camera.position);
+      if (far >= least) continue;
+      least = far;
+      const dx = ((quad[1][0] + quad[2][0] - quad[0][0] - quad[3][0]) / 4) * size.width;
+      const dy = (-(quad[1][1] + quad[2][1] - quad[0][1] - quad[3][1]) / 4) * size.height;
+      const pitch = Math.max(8, Math.hypot(dx, dy));
+      best = {
+        frame,
+        clip: frameAt(frame, f.frames),
+        pitch,
+        along: [dx / pitch, dy / pitch],
+      };
+    }
+    return best;
+  }
+  film.current.hit = hit;
+
+  /** Where the film hangs when the camera stands where it was put. */
+  function home(of: Act, pos: Vector3, turn: Quaternion) {
+    const { at, away } = framingOf(of, size.width, size.height);
+    s.look.set(at[0], at[1], at[2]);
+    pos.set(at[0] + away[0], at[1] + away[1], at[2] + away[2]);
+    s.matrix.lookAt(pos, s.look, s.up);
+    turn.setFromRotationMatrix(s.matrix);
+  }
+
+  function place(raw: number) {
+    const delta = Math.min(raw, 0.1);
+    const f = film.current;
+    const { reel } = f;
+    const u = strip.uniforms;
+    // It is let in when there is something on it to see.
+    const by = f.on ? (s.ready ? delta / (calm ? 0.3 : 1.7) : 1e-6) : -delta / 0.7;
+    f.let = MathUtils.clamp(f.let + by, 0, 1);
+    if (f.let <= 0) {
+      strip.mesh.visible = false;
+      s.act = null;
+      s.coming = null;
+      if (!sheet.video.paused) sheet.video.pause();
+      store.only([]);
+      return;
+    }
+
+    // What lights it from behind: the still sheet first, and the moving one when it is there.
+    if (!s.asked) {
+      s.asked = true;
+      strip.dress();
+      // Unpacked before it is wanted: done while a frame is drawn, it would hold that up.
+      const picture = new Image();
+      const still = new Texture(picture);
+      picture.src = sheet.files.still;
+      picture
+        .decode()
+        .catch(() => undefined)
+        .then(() => {
+          if (picture.width) still.needsUpdate = true;
+          s.ready = true;
+        });
+      s.still = still;
+      gl.compile(gate.scene, gate.camera);
+      s.still.minFilter = LinearMipmapLinearFilter;
+      s.still.magFilter = LinearFilter;
+      u.uSheet.value = s.still;
+      gate.uniforms.uSheet.value = s.still;
+      if (!calm) {
+        sheet.moving.minFilter = LinearMipmapLinearFilter;
+        sheet.moving.generateMipmaps = true;
+        load(sheet.video, sheet.files.film);
+      }
+    }
+    if (!calm && !document.hidden) {
+      roll(sheet.video);
+      // Not before there is a picture of it, or there would be nothing on the film at all.
+      if (sheet.moving.version > 0 && u.uSheet.value !== sheet.moving) {
+        u.uSheet.value = sheet.moving;
+        gate.uniforms.uSheet.value = sheet.moving;
+      }
+    }
+
+    // The way it lies, in this scene and in a window of this shape.
+    const shape = `${act.key} ${size.width}x${size.height}`;
+    const flying = flight.current.t < 1;
+    if (s.act !== act || s.shape !== shape) {
+      const fresh = s.act === null;
+      const turnsPage = !fresh && s.act !== act;
+      const keep = s.was;
+      s.was = s.next;
+      s.next = layFilm(
+        wayOf(act.key, size.width, size.height),
+        framingOf(act, size.width, size.height),
+        size.width / size.height,
+        keep
+      );
+      if (turnsPage) {
+        // What is between the two lies is where it is now, or a quick hand would make it jump.
+        s.was.width = s.now.width;
+        s.was.spine.set(s.now.spine);
+        s.was.across.set(s.now.across);
+        s.was.before = s.now.before;
+        s.was.after = s.now.after;
+        s.laid = 0;
+        // Where it stood in the scene that is being left, as the camera saw it last.
+        s.pos
+          .copy(s.at)
+          .sub(camera.position)
+          .applyQuaternion(s.turn.copy(camera.quaternion).invert());
+        s.turn.multiply(s.atTurn);
+      } else s.laid = 1;
+      s.act = act;
+      s.shape = shape;
+    }
+
+    // And what is on it. Over to another cut it is wound, and for the first time just put in.
+    const order = frames.join();
+    if (s.loaded !== order) {
+      const first = s.loaded === '';
+      s.loaded = order;
+      // Whoever comes to the gate of this one is news, even if it is the same.
+      s.told = -2;
+      const on = [...frames, LEADER];
+      if (first || f.let < 0.2) {
+        f.frames = on;
+        reel.at = calm ? 0 : -7;
+        reel.goal = 0;
+        reel.speed = 0;
+        reel.over = null;
+        strip.load(on);
+        s.coming = null;
+      } else {
+        s.coming = on;
+        const seconds = flight.current.t < 1 ? Math.max(1.4, flight.current.seconds * 0.8) : 1.7;
+        if (calm) {
+          f.frames = on;
+          reel.at = 0;
+          strip.load(on);
+          s.coming = null;
+        } else windOver(reel, 0, seconds, 1);
+      }
+    }
+    if (run(reel, delta) && s.coming) {
+      f.frames = s.coming;
+      s.coming = null;
+      strip.load(f.frames);
+    }
+
+    // Left alone, one frame gives way to the next.
+    const { inside } = f;
+    const now = performance.now();
+    const rest = reel.goal === null && !reel.over && Math.abs(reel.speed) < 0.05 && !reel.held;
+    if (rest && !calm && !inside && f.over === null && now - f.touched > STAYS * 1000) {
+      step(reel, 1);
+      f.touched = now;
+    }
+    if (rest && !inside && frameAt(reel.at, f.frames) === LEADER) step(reel, 1);
+
+    // Morph from one lie to the other along with the flight.
+    if (s.laid < 1)
+      s.laid = flying ? Math.min(1, smooth(flight.current.t)) : Math.min(1, s.laid + delta / 1.2);
+    const { was, next, now: lies } = s;
+    const t = s.laid;
+    lies.width = MathUtils.lerp(was.width, next.width, t);
+    lies.before = Math.min(REEL[0], MathUtils.lerp(was.before, next.before, t));
+    lies.after = Math.min(REEL[1], MathUtils.lerp(was.after, next.after, t));
+    for (let i = 0; i < MANY * 3; i += 1) {
+      lies.spine[i] = was.spine[i] + (next.spine[i] - was.spine[i]) * t;
+      lies.across[i] = was.across[i] + (next.across[i] - was.across[i]) * t;
+    }
+
+    // It hangs in the scene, and in flight in front of the camera.
+    home(act, s.home, s.homeTurn);
+    if (flying) {
+      s.grip = 1;
+      const loose = smooth(Math.min(1, flight.current.t / 0.25));
+      s.at
+        .copy(s.pos)
+        .multiplyScalar(1 - loose)
+        .applyQuaternion(camera.quaternion)
+        .add(camera.position);
+      s.atTurn.copy(s.turn).slerp(NONE, loose).premultiply(camera.quaternion);
+    } else {
+      s.grip = Math.max(0, s.grip - delta / 2.2);
+      const g = MathUtils.lerp(ALONG, 1, smooth(s.grip));
+      s.at.lerpVectors(s.home, camera.position, g);
+      s.atTurn.copy(s.homeTurn).slerp(camera.quaternion, g);
+    }
+
+    // The one under the hand comes forward a little.
+    const over = f.over === null || inside ? null : f.over - reel.at;
+    if (over !== null)
+      s.liftAt = s.lift < 0.02 ? over : s.liftAt + (over - s.liftAt) * (1 - Math.exp(-delta * 14));
+    s.lift += ((over === null ? 0 : 1) - s.lift) * (1 - Math.exp(-delta * 9));
+
+    const at = strip.at.array as Float32Array;
+    const facing = strip.facing.array as Float32Array;
+    const { width } = lies;
+    const time = calm ? 0 : world.time;
+    for (let i = 0; i < MANY; i += 1) {
+      const along = (i - BEFORE) * STEP;
+      const k = i * 3;
+      const q = Math.min(MANY - 1, i + 1) * 3;
+      const o = Math.max(0, i - 1) * 3;
+      s.a.set(lies.across[k], lies.across[k + 1], lies.across[k + 2]).normalize();
+      s.b
+        .set(
+          lies.spine[q] - lies.spine[o],
+          lies.spine[q + 1] - lies.spine[o + 1],
+          lies.spine[q + 2] - lies.spine[o + 2]
+        )
+        .normalize();
+      s.n.crossVectors(s.b, s.a).normalize();
+      // Hung in the open it is never quite still, except where it is held.
+      const free = MathUtils.smoothstep(Math.abs(along), 0.6, 4);
+      const wave =
+        free *
+        (0.16 * Math.sin(along * 1.1 - time * 0.9) + 0.07 * Math.sin(along * 2.3 + time * 1.3));
+      const lift = s.lift * 0.16 * Math.exp(-((along - s.liftAt) ** 2) * 3.4);
+      const sway = free * 0.05 * Math.sin(along * 0.8 + time * 0.6);
+      for (let j = 0; j < ACROSS; j += 1) {
+        const v = j / (ACROSS - 1) - 0.5;
+        const out = wave + lift - CUP * (v * v * 4) * 0.5;
+        const m = (i * ACROSS + j) * 3;
+        s.v
+          .set(lies.spine[k], lies.spine[k + 1], lies.spine[k + 2])
+          .addScaledVector(s.a, (v + sway) * width)
+          .addScaledVector(s.n, out * width)
+          .applyQuaternion(s.atTurn)
+          .add(s.at);
+        at[m] = s.v.x;
+        at[m + 1] = s.v.y;
+        at[m + 2] = s.v.z;
+        // Bent across, so the light slides over it.
+        s.w
+          .copy(s.n)
+          .addScaledVector(s.a, CUP * 4 * v)
+          .addScaledVector(s.b, -free * 0.18 * Math.cos(along * 1.1 - time * 0.9))
+          .normalize()
+          .applyQuaternion(s.atTurn);
+        facing[m] = s.w.x;
+        facing[m + 1] = s.w.y;
+        facing[m + 2] = s.w.z;
+      }
+    }
+    strip.at.needsUpdate = true;
+    strip.facing.needsUpdate = true;
+    strip.sort(camera.position.x, camera.position.y, camera.position.z);
+    strip.mesh.visible = true;
+
+    // It is threaded from its far end, and let out past the eye.
+    const head = MathUtils.lerp(-lies.before, lies.after, f.on ? smooth(f.let) : 1);
+    const tail = f.on ? -lies.before : MathUtils.lerp(lies.after, -lies.before, smooth(f.let));
+    u.uEnds.value.set(tail, head);
+    u.uAt.value = reel.at;
+    // A shutter open for half of a twenty-fourth of a second.
+    u.uBlur.value = calm ? 0 : Math.min(1.6, Math.abs(reel.speed) / 48);
+    u.uSky.value.copy(world.sky.mid).lerp(world.sky.horizon, 0.5);
+    u.uFog.value.copy(world.fog);
+    u.uKey.value.copy(world.key);
+    u.uKeyLight.value.copy(world.sky.light).multiplyScalar(0.3 * world.sky.power);
+    u.uGain.value = 1.5 / Math.max(0.2, world.exposure);
+    u.uGateFar.value = wayOf(act.key, size.width, size.height).gate;
+    u.uOver.value = s.lift > 0.02 ? s.liftAt : -99;
+    u.uLit.value.set(0.52, 1, 0.9 * s.lift);
+
+    // At full size there are two: the one in the gate, and the one under the hand.
+    const calmly = Math.abs(reel.speed) < 2.2 && !reel.over && f.let > 0.8;
+    const inGate = calmly ? frameAt(reel.at, f.frames) : LEADER;
+    const inHand = calmly && f.over !== null && !inside ? frameAt(f.over, f.frames) : LEADER;
+    const running: number[] = [];
+    [inGate, inHand === inGate ? LEADER : inHand].forEach((clip, i) => {
+      if (s.live[i] !== clip) {
+        s.fade[i] = Math.max(0, s.fade[i] - delta * 8);
+        if (s.fade[i] === 0) s.live[i] = clip;
+      }
+      const wanted = s.live[i];
+      if (wanted < 0) return;
+      const p = store.ask(wanted);
+      running.push(wanted);
+      if (p.ready && s.live[i] === clip) s.fade[i] = Math.min(1, s.fade[i] + delta * 4);
+      (i === 0 ? u.uLiveA : u.uLiveB).value = p.texture;
+    });
+    u.uLive.value.set(
+      s.live[0] < 0 ? -9 : s.live[0],
+      smooth(s.fade[0]),
+      s.live[1] < 0 ? -9 : s.live[1],
+      smooth(s.fade[1])
+    );
+
+    if (inside) {
+      running.length = 0;
+      if (!inside.still) running.push(inside.clip);
+      const p = store.ask(inside.clip);
+      if (inside.pulled < 1) store.ask(inside.was);
+      // The next one may be wanted any moment, and its neighbour the other way after that.
+      else if (inside.since > 1.2) {
+        const here = nearestTurn(reel.at, f.frames.indexOf(inside.clip), f.frames.length);
+        for (const by of small ? [1] : [-1, 1]) {
+          const beside = frameAt(here + by, f.frames);
+          if (beside >= 0 && beside !== inside.was) store.ask(beside);
+        }
+        store.ask(inside.clip);
+      }
+      f.video = p.ready ? p.video : null;
+    } else f.video = null;
+    if (!document.hidden) store.only(calm ? [] : running);
+
+    // Every frame that goes by is heard, and the page is told who has come to the gate.
+    const passing = Math.round(reel.at);
+    if (passing !== s.ticked) {
+      s.ticked = passing;
+      if (f.let > 0.3) f.tick(reel.speed);
+    }
+    const shown = Math.abs(reel.speed) < 4 && !reel.over ? frameAt(reel.at, f.frames) : s.told;
+    if (shown !== s.told && shown >= 0) {
+      s.told = shown;
+      f.tell(shown);
+    }
+  }
+  useFrame((_, raw) => place(raw), -5);
+
+  useFrame((_, raw) => {
+    const delta = Math.min(raw, 0.1);
+    const f = film.current;
+    const { inside } = f;
+    show.current.cover = 0;
+    if (!inside) {
+      s.entered = -1;
+      return;
+    }
+    const u = gate.uniforms;
+    const quick = calm ? 8 : 1;
+    inside.grown = MathUtils.clamp(
+      inside.grown + (delta * quick * (inside.out ? -1 : 1)) / (inside.out ? 0.75 : 1.05),
+      0,
+      1
+    );
+    if (inside.out && inside.grown === 0) {
+      f.inside = null;
+      return;
+    }
+    inside.pulled = Math.min(1, inside.pulled + (delta * quick) / 0.72);
+    if (!inside.still) inside.since += delta;
+
+    // It grows out of its own place on the strip.
+    const here = nearestTurn(f.reel.at, f.frames.indexOf(inside.clip), f.frames.length) - f.reel.at;
+    const g = inside.grown;
+    const grown = g < 0.5 ? 16 * g ** 5 : 1 - (-2 * g + 2) ** 5 / 2;
+    const goals = [-1, -1, 1, -1, -1, 1, 1, 1];
+    const places: Array<[number, number]> = [
+      [-HALF, -PICTURE / 2],
+      [HALF, -PICTURE / 2],
+      [-HALF, PICTURE / 2],
+      [HALF, PICTURE / 2],
+    ];
+    places.forEach(([along, across], i) => {
+      if (grown >= 1 || !onPage(here + along, across, s.a)) s.a.set(0, 0, 0);
+      const k = i * 2;
+      s.corners[k] = MathUtils.lerp(s.a.x, goals[k], grown);
+      s.corners[k + 1] = MathUtils.lerp(s.a.y, goals[k + 1], grown);
+    });
+    const c = s.corners;
+    u.uLow.value.set(c[0], c[1], c[2], c[3]);
+    u.uHigh.value.set(c[4], c[5], c[6], c[7]);
+
+    const port = MathUtils.lerp(1, portOf(size.width, size.height), grown);
+    const clip = CLIPS[inside.clip];
+    const past = CLIPS[inside.was];
+    const see = (of: typeof clip, pan: number, out: Vector4) => {
+      seenOf(of.eye, size.width, size.height * port, pan, s.seen);
+      out.set(0.5, 0.5, 0.5, 0.5).lerp(s.seen, grown);
+    };
+    see(clip, inside.pan, u.uSeen.value);
+    see(past, 0, u.uSeenWas.value);
+    const mine = store.of(inside.clip);
+    const theirs = store.of(inside.was);
+    if (mine) u.uNow.value = mine.texture;
+    if (theirs) u.uWas.value = theirs.texture;
+    u.uHave.value.set(mine?.ready ? 1 : 0, theirs?.ready ? 1 : 0);
+    u.uClip.value.set(inside.clip, inside.was, 0, 0);
+    u.uNight.value.set(clip.dark ? 1 : 0, past.dark ? 1 : 0);
+    const k = 1 - Math.exp(-delta * 5);
+    // With no hand on it the eye still wanders, or nobody would know there is depth.
+    const idle = calm ? 0 : 1;
+    const gx = inside.goal.x + tilt.x * 1.3 + idle * 0.34 * Math.sin(inside.since * 0.62);
+    const gy = inside.goal.y + tilt.y * 0.8 + idle * 0.2 * Math.sin(inside.since * 0.43 + 1);
+    inside.look.x += (gx - inside.look.x) * k;
+    inside.look.y += (gy - inside.look.y) * k;
+    u.uLook.value.set(inside.look.x * 0.022, inside.look.y * 0.018);
+    // The light of the torch, in shares of the picture.
+    const seen = u.uSeen.value;
+    const { torch } = inside;
+    const tx = (torch ? seen.x + torch.x * seen.z : clip.eye[0]) * 2 - 1;
+    const ty = (torch ? seen.y + torch.y * seen.w : 1 - clip.eye[1]) * 2 - 1;
+    // It swings there, as on an arm, and is there at once in a frame that has just been entered.
+    const swing = s.entered < 0 ? 1 : 1 - Math.exp(-delta * 9);
+    s.entered = inside.clip;
+    const lamp = u.uTorch.value;
+    lamp.set(lamp.x + (tx - lamp.x) * swing, lamp.y + (ty - lamp.y) * swing);
+    u.uGrown.value = grown;
+    u.uWay.value = inside.way;
+    u.uPull.value = smooth(inside.pulled);
+    u.uPort.value = port;
+    u.uDolly.value = calm ? 0 : 0.1 * (1 - Math.exp(-inside.since * 0.5));
+    u.uLight.value = world.time;
+    const full = grown >= 1;
+    show.current.cover = full ? 1 : 0;
+    const clear = gl.autoClear;
+    gl.autoClear = full;
+    gl.setRenderTarget(null);
+    gl.render(gate.scene, gate.camera);
+    gl.autoClear = clear;
+  }, 2);
+
+  return null;
+}

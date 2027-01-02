@@ -9,7 +9,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Story } from '../stories';
 import type { Beat, Show } from '../study/show';
 import { toldOf } from '../study/roles';
-import type { Species } from '../data';
+import { plural, type Species } from '../data';
+import { framesOf } from '../film/cuts';
+import { HAS_FILM } from '../film/files';
 import { pictureOf } from '../shotFiles';
 import { shotOf, stampOf } from '../shots';
 import type { RedEntry } from '../red';
@@ -39,6 +41,7 @@ export function StudyWords({
   onTap,
   onNotes,
   onShots,
+  onFilm,
   onBook,
   onStep,
   onClose,
@@ -65,6 +68,8 @@ export function StudyWords({
   onNotes: () => void;
   /** On to all the photographs, from the one of this species. */
   onShots: () => void;
+  /** On to the film, with the clips of this species alone. */
+  onFilm: () => void;
   /** To that page. */
   onBook: () => void;
   onStep: (by: -1 | 1) => void;
@@ -81,6 +86,7 @@ export function StudyWords({
   const drag = useRef<{ x: number; y: number; at: number; sx: number; sy: number } | null>(null);
   const told = toldOf(species);
   const shot = shotOf(species.sci);
+  const clips = HAS_FILM ? framesOf(species.sci).length : 0;
   const last: Frame = shot ? 3 : 2;
   const { ready, line, over } = beat;
 
@@ -273,6 +279,11 @@ export function StudyWords({
           <button type="button" aria-pressed={held} onClick={onHold}>
             {held ? 'Отпустить вид' : 'Взять вид с собой'}
           </button>
+          {!!clips && (
+            <button type="button" onClick={onFilm}>
+              На плёнке: {plural(clips, 'клип', 'клипа', 'клипов')}
+            </button>
+          )}
           {entry && (
             <button type="button" onClick={onBook}>
               К Красной книге
