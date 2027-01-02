@@ -1,6 +1,6 @@
 import { ACTS, framingOf } from '../acts';
 import { CLIPS, SHEET, someone } from '../film/clips';
-import { CUTS, frameBy, framesOf, minuteAt, only, stampOf } from '../film/cuts';
+import { CUTS, frameBy, framesOf, minuteAt, only, stampOf, startOf } from '../film/cuts';
 import { BEFORE, MANY, PITCH, STEP, lay, layFilm, wayOf } from '../film/paths';
 import { frameAt, makeReel, nearestTurn, pull, run, step, windOver } from '../film/reel';
 
@@ -58,13 +58,27 @@ describe('the cuts', () => {
     const climbs = (v: number[]) =>
       v.forEach((x, i) => i && expect(x).toBeGreaterThanOrEqual(v[i - 1]));
     climbs(of('season').map(c => c.degrees!));
-    climbs(of('land').map(c => c.near));
+    climbs(of('land').map(c => -c.near));
     climbs(of('dial').map(c => Number(c.at.slice(11).replace(':', ''))));
     climbs(of('index').map(c => -c.near));
     expect(CUTS.season.line).toContain('от −14 до +31');
     expect(of('stations').every(c => c.dark)).toBe(true);
     expect(of('choir').every(c => someone(c.who).bird)).toBe(true);
     expect(new Set(of('index').map(c => c.who)).size).toBe(of('index').length);
+  });
+
+  it('open on somebody who can be seen well, whatever is left on them', () => {
+    for (const { key } of ACTS) {
+      const { start, frames } = CUTS[key];
+      expect(frames).toContain(start);
+      expect(someone(CLIPS[start].who).sci).toBeTruthy();
+      expect(CLIPS[start].near).toBeGreaterThan(0.1);
+      const foxes = only(CUTS[key], 'Vulpes vulpes');
+      expect(foxes).toContain(startOf(CUTS[key], foxes));
+    }
+    // Without its own it is the nearest of them.
+    const rest = CUTS.land.frames.slice(3);
+    expect(startOf({ ...CUTS.land, start: CUTS.land.frames[0] }, rest)).toBe(rest[0]);
   });
 
   it('keep those of one kind together', () => {

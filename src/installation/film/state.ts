@@ -25,6 +25,21 @@ export interface Inside {
   since: number;
   /** Stopped by the visitor. */
   still: boolean;
+  /** The photograph made from it is to be seen. */
+  print: boolean;
+  /** How far that has come up over the frame, 0–1; and the one of the clip before. */
+  dev: number;
+  devWas: number;
+  /**
+   * Where across the picture the frame of the camera ends and the photograph begins, 0–1:
+   * at 0 there is nothing but the photograph. Where that line is going; whether a hand has it.
+   */
+  line: number;
+  lineTo: number;
+  lineWas: number;
+  held: boolean;
+  /** Seconds since the photograph is there and the line goes over it by itself, or −1. */
+  shown: number;
 }
 
 export interface Hit {
@@ -55,6 +70,8 @@ export interface FilmState {
   tell: (clip: number) => void;
   /** A frame has gone by, this fast; the film is heard by it. */
   tick: (speed: number) => void;
+  /** The clip the next cut is to begin with, if it has it: somebody has asked for its place. */
+  want: number | null;
   /** Player of the entered clip, once there is one. */
   video: HTMLVideoElement | null;
 }
@@ -70,10 +87,11 @@ export const makeFilm = (frames: number[]): FilmState => ({
   hit: () => null,
   tell: () => undefined,
   tick: () => undefined,
+  want: null,
   video: null,
 });
 
-export const makeInside = (clip: number): Inside => ({
+export const makeInside = (clip: number, print = false): Inside => ({
   clip,
   was: clip,
   way: 1,
@@ -86,4 +104,12 @@ export const makeInside = (clip: number): Inside => ({
   pan: 0,
   since: 0,
   still: false,
+  print,
+  dev: 0,
+  devWas: 0,
+  line: 0,
+  lineTo: 0,
+  lineWas: 0,
+  held: false,
+  shown: print ? 0 : -1,
 });

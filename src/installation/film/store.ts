@@ -3,7 +3,7 @@
  * players, and whichever was asked for longest ago gives way to the next.
  */
 
-import { LinearMipmapLinearFilter, VideoTexture } from 'three';
+import { LinearFilter, LinearMipmapLinearFilter, Texture, VideoTexture } from 'three';
 
 export interface Player {
   /** The clip that is in it, or -1. */
@@ -33,6 +33,14 @@ const makeVideo = () => {
 export const roll = (v: HTMLVideoElement) => {
   if (v.paused) v.play().catch(() => undefined);
 };
+
+/** Seconds a clip should last before it begins again, and the slowest it is played for that. */
+const LASTS = 2.4;
+const SLOWEST = 0.6;
+
+/** Some animals cross in a second. Those are played slower, or there is no time to see them. */
+export const pace = (seconds: number) =>
+  seconds > 0 && Number.isFinite(seconds) ? Math.min(1, Math.max(SLOWEST, seconds / LASTS)) : 1;
 
 /** What a player was given last, so that what comes late for an earlier clip is let go. */
 const given = new WeakMap<HTMLVideoElement, { url: string; stop: AbortController }>();
@@ -108,6 +116,7 @@ export class ClipStore {
       p = { n: -1, video, texture, ready: false, asked: 0 };
       const mine = p;
       const here = () => {
+        video.playbackRate = pace(video.duration);
         texture.needsUpdate = true;
         mine.ready = true;
       };
@@ -138,6 +147,51 @@ export class ClipStore {
       p.texture.dispose();
     }
     this.players.length = 0;
+  }
+}
+
+/** The photographs made from the frames: the last few that were asked for. */
+export class PrintStore {
+  private readonly kept = new Map<number, { texture: Texture; ready: boolean }>();
+
+  constructor(
+    private readonly file: (n: number) => string,
+    private readonly most = 3
+  ) {}
+
+  /** Asks for one: it starts to come, and is given back whether it is here or not. */
+  ask(n: number): { texture: Texture; ready: boolean } {
+    let p = this.kept.get(n);
+    if (p) this.kept.delete(n);
+    else {
+      const image = new Image();
+      const texture = new Texture(image);
+      texture.minFilter = LinearMipmapLinearFilter;
+      texture.magFilter = LinearFilter;
+      const mine = { texture, ready: false };
+      p = mine;
+      image.src = this.file(n);
+      image
+        .decode()
+        .then(() => {
+          texture.needsUpdate = true;
+          mine.ready = true;
+        })
+        .catch(() => undefined);
+    }
+    // The one asked for last is the last to go.
+    this.kept.set(n, p);
+    if (this.kept.size > this.most) {
+      const [old, gone] = this.kept.entries().next().value!;
+      gone.texture.dispose();
+      this.kept.delete(old);
+    }
+    return p;
+  }
+
+  dispose(): void {
+    for (const { texture } of this.kept.values()) texture.dispose();
+    this.kept.clear();
   }
 }
 

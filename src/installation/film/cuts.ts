@@ -13,6 +13,8 @@ export interface Cut {
   line: string;
   /** Frames in their order, numbers in `CLIPS`. */
   frames: number[];
+  /** The one it opens on: whoever came near, wherever in the order that is. */
+  start: number;
 }
 
 const minute = (c: Clip) => Number(c.at.slice(11, 13)) * 60 + Number(c.at.slice(14));
@@ -49,10 +51,11 @@ const nearest = [...counted(c => c.who, animals).keys()].map(who =>
   animals.filter(c => c.who === who).reduce((a, b) => (b.near > a.near ? b : a))
 );
 
-const cut = (title: string, line: string, list: Clip[]): Cut => ({
+const cut = (title: string, line: string, list: Clip[], start = list[0].n): Cut => ({
   title,
   line,
   frames: list.map(c => c.n),
+  start,
 });
 
 /** By the key of the act. */
@@ -60,37 +63,43 @@ export const CUTS: Record<string, Cut> = {
   estate: cut(
     'Год на плёнке',
     `Архив лета кончается 16 августа 2025 года, а камеры работали дальше. Здесь ${plural(CLIPS.length, 'клип', 'клипа', 'клипов')} по порядку, до конца июля 2026-го.`,
-    CLIPS
+    CLIPS,
+    18
   ),
   land: cut(
-    'Всё ближе',
-    'Те же клипы, но по расстоянию: сначала точка у дальних рядов, в конце морда у самого объектива.',
-    [...animals].sort((a, b) => a.near - b.near)
+    'Нос к носу',
+    'Те же клипы, но по расстоянию: сначала морда у самого объектива, в конце точка у дальних рядов.',
+    [...animals].sort((a, b) => b.near - a.near || a.n - b.n)
   ),
   map: cut(
     'По камерам',
     `${plural(cameras, 'камера', 'камеры', 'камер')}, и у каждой своя тропа. Сначала те, что сняли больше.`,
-    grouped(c => c.camera, CLIPS)
+    grouped(c => c.camera, CLIPS),
+    60
   ),
   stations: cut(
     'Ночная смена',
     'Только то, что снято в темноте, с вечера до утра. Ночью камера светит инфракрасным, поэтому цвета нет.',
-    CLIPS.filter(c => c.dark).sort((a, b) => fromNoon(a) - fromNoon(b))
+    CLIPS.filter(c => c.dark).sort((a, b) => fromNoon(a) - fromNoon(b)),
+    49
   ),
   dial: cut(
     'Круглые сутки',
     'Весь год сложен в один день: от полуночи до полуночи, по часам камеры.',
-    [...CLIPS].sort((a, b) => minute(a) - minute(b))
+    [...CLIPS].sort((a, b) => minute(a) - minute(b)),
+    25
   ),
   season: cut(
     'От мороза к жаре',
     `По термометру на камере: от ${degrees(coldest)} до ${degrees(hottest)}\u00a0°C.`,
-    [...warm].sort((a, b) => a.degrees! - b.degrees! || a.n - b.n)
+    [...warm].sort((a, b) => a.degrees! - b.degrees! || a.n - b.n),
+    34
   ),
   tail: cut(
     'Часто и однажды',
     'Сначала те, кого на плёнке больше всего. В конце те, кто попался один раз.',
-    grouped(c => c.who, animals)
+    grouped(c => c.who, animals),
+    42
   ),
   red: cut(
     'Под охраной',
@@ -98,7 +107,8 @@ export const CUTS: Record<string, Cut> = {
     grouped(
       c => c.who,
       CLIPS.filter(c => GUARDED.has(c.who))
-    )
+    ),
+    45
   ),
   choir: cut(
     'Птицы на земле',
@@ -106,7 +116,8 @@ export const CUTS: Record<string, Cut> = {
     grouped(
       c => c.who,
       CLIPS.filter(c => someone(c.who).bird)
-    )
+    ),
+    47
   ),
   index: cut(
     'По одному кадру',
@@ -149,6 +160,12 @@ export const only = (cut: Cut, sci: string): number[] => {
   const here = cut.frames.filter(n => his.has(n));
   return here.length ? here : [...his];
 };
+
+/** The frame a film opens on, whatever has been left on it: the nearest, if not its own. */
+export const startOf = (cut: Cut, frames: number[]): number =>
+  frames.includes(cut.start)
+    ? cut.start
+    : frames.reduce((best, n) => (CLIPS[n].near > CLIPS[best].near ? n : best), frames[0]);
 
 const DAY = new Intl.DateTimeFormat('ru-RU', {
   day: 'numeric',
