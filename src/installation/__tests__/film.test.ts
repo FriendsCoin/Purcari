@@ -231,6 +231,17 @@ describe('the way of the film', () => {
       }
   });
 
+  it('keeps under the menu on a phone on its side', () => {
+    for (const act of ACTS) {
+      const way = wayOf(act.key, 844, 390);
+      const [x, y, far] = way.knots[way.at];
+      // The menu is at the top of the page, 68 pixels of it.
+      if (x > -0.2) expect(((1 - y - way.size / far) * 390) / 2).toBeGreaterThan(67.9);
+      expect(wayOf(act.key, 844, 390)).toBe(way);
+      expect(wayOf(act.key, 1600, 900).knots[way.at][0]).toBe(x);
+    }
+  });
+
   it('is as long everywhere as the frames on it', () => {
     for (const act of ACTS)
       for (const [w, h] of sizes) {

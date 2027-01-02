@@ -36,7 +36,7 @@ export const BEFORE = 126;
 export const STEP = 0.14;
 
 /** On a phone the picture is a narrow one: the gate in the middle, above the words. */
-const phone = (gate: number, y: number, far: Knot[], near: Knot[], size = 0.2): Way => ({
+const phone = (gate: number, y: number, far: Knot[], near: Knot[], size = 0.22): Way => ({
   gate,
   size,
   at: far.length,
@@ -48,7 +48,7 @@ export const WAYS: Record<ActKey, Ways> = {
   estate: {
     wide: {
       gate: 24,
-      size: 0.3,
+      size: 0.33,
       at: 3,
       knots: [
         [-1.5, 0.95, 3.9, 0.7],
@@ -76,7 +76,7 @@ export const WAYS: Record<ActKey, Ways> = {
   land: {
     wide: {
       gate: 13,
-      size: 0.33,
+      size: 0.36,
       at: 4,
       knots: [
         [-1.4, 0.2, 6.4, 0.5],
@@ -100,13 +100,13 @@ export const WAYS: Record<ActKey, Ways> = {
         [1.5, 0.5, 0.98, -0.12],
         [3, 0.66, 1.3, -0.45],
       ],
-      0.18
+      0.2
     ),
   },
   map: {
     wide: {
       gate: 60,
-      size: 0.28,
+      size: 0.31,
       at: 3,
       knots: [
         [-1.7, 0.95, 2.2, 0.4],
@@ -129,13 +129,13 @@ export const WAYS: Record<ActKey, Ways> = {
         [1.5, 0.02, 0.9, -0.1],
         [3, 0.2, 1.3, -0.4],
       ],
-      0.19
+      0.21
     ),
   },
   stations: {
     wide: {
       gate: 15,
-      size: 0.3,
+      size: 0.33,
       at: 3,
       knots: [
         [-1.5, 0.35, 4.4, 0.6],
@@ -157,14 +157,14 @@ export const WAYS: Record<ActKey, Ways> = {
         [1.5, 0.5, 0.9, -0.12],
         [3, 0.6, 1.4, -0.45],
       ],
-      0.19
+      0.21
     ),
   },
   // Once round the model, as the day goes.
   dial: {
     wide: {
       gate: 38,
-      size: 0.27,
+      size: 0.3,
       at: 4,
       knots: [
         [0.75, 0.62, 2.1, 0.5],
@@ -194,7 +194,7 @@ export const WAYS: Record<ActKey, Ways> = {
   season: {
     wide: {
       gate: 46,
-      size: 0.28,
+      size: 0.31,
       at: 4,
       knots: [
         [1.6, 0.8, 4, 0.6],
@@ -223,7 +223,7 @@ export const WAYS: Record<ActKey, Ways> = {
   tail: {
     wide: {
       gate: 17,
-      size: 0.28,
+      size: 0.31,
       at: 3,
       knots: [
         [-1.4, 0.62, 3.4, 0.5],
@@ -251,7 +251,7 @@ export const WAYS: Record<ActKey, Ways> = {
   red: {
     wide: {
       gate: 19,
-      size: 0.28,
+      size: 0.31,
       at: 3,
       knots: [
         [-1.5, 0.2, 2.6, 0.5],
@@ -281,7 +281,7 @@ export const WAYS: Record<ActKey, Ways> = {
   choir: {
     wide: {
       gate: 14,
-      size: 0.3,
+      size: 0.33,
       at: 3,
       knots: [
         [-1.3, 1.25, 4.4, 0.7],
@@ -309,7 +309,7 @@ export const WAYS: Record<ActKey, Ways> = {
   index: {
     wide: {
       gate: 30,
-      size: 0.27,
+      size: 0.3,
       at: 3,
       knots: [
         [1.5, 0.14, 4.2, 0.5],
@@ -449,5 +449,28 @@ export function layFilm(way: Way, framing: Framing, aspect: number, out: Laid): 
   return out;
 }
 
-export const wayOf = (key: ActKey, width: number, height: number): Way =>
-  WAYS[key][upright(width, height) ? 'tall' : 'wide'];
+/** How much of a low page, a phone on its side, is taken by the menu at the top, pixels. */
+const MENU = 68;
+const lowered = new Map<string, Way>();
+
+/** On a low page the film keeps under the menu, where its light would drown the words. */
+function under(way: Way, key: ActKey, height: number): Way {
+  const name = `${key} ${height}`;
+  const had = lowered.get(name);
+  if (had) return had;
+  const top = 1 - (2 * MENU) / height;
+  const made = {
+    ...way,
+    knots: way.knots.map(([x, y, far, turn]): Knot => {
+      const free = x > -0.2 && x < 1.3 ? top - way.size / far : Infinity;
+      return [x, Math.min(y, free), far, turn];
+    }),
+  };
+  lowered.set(name, made);
+  return made;
+}
+
+export const wayOf = (key: ActKey, width: number, height: number): Way => {
+  if (upright(width, height)) return WAYS[key].tall;
+  return height < 480 ? under(WAYS[key].wide, key, height) : WAYS[key].wide;
+};

@@ -1,6 +1,7 @@
 /** What the page, the hands and the picture tell each other about the film. */
 
 import { LEADER, makeReel, type Reel } from './reel';
+import type { Strip } from './table';
 
 /** A frame that has been entered. */
 export interface Inside {
@@ -51,6 +52,44 @@ export interface Hit {
   along: [number, number];
 }
 
+/** The end of it that hangs in at the side of the page while the rest is not there. */
+export interface TheEnd {
+  /** It is to be seen. */
+  on: boolean;
+  /** Width of the film, how much of it is out, and how far down it hangs, pixels. */
+  wide: number;
+  long: number;
+  y: number;
+  /** A hand is over it; or has hold of it, and has pulled so much more of it out. */
+  near: boolean;
+  held: boolean;
+  pull: number;
+  /** It has been pulled in: it goes on into the scene, and not back. */
+  taken: boolean;
+}
+
+/** What the hands and the page know of the light table. */
+export interface OnTable {
+  /** The visitor wants it. */
+  on: boolean;
+  /** 0 on the strip, 1 on the table. */
+  readonly open: number;
+  /** The piece under the hand, or −1. */
+  over: number;
+  /** Pixels it has been pulled up by, the most there are of that, and how fast it goes. */
+  scroll: number;
+  most: number;
+  speed: number;
+  held: boolean;
+  /** The piece at a point of the canvas, or −1. */
+  pick: (x: number, y: number) => number;
+  /** The next one from a piece, along the strips or a row up or down. */
+  step: (piece: number, across: number, down: number) => number;
+  /** The clip on a piece, or −1; and the strip it is the leader of, or −1. */
+  clipOf: (piece: number) => number;
+  stripOf: (piece: number) => number;
+}
+
 export interface FilmState {
   /** It is to be in the scene. */
   on: boolean;
@@ -72,6 +111,12 @@ export interface FilmState {
   tick: (speed: number) => void;
   /** The clip the next cut is to begin with, if it has it: somebody has asked for its place. */
   want: number | null;
+  end: TheEnd;
+  /** The light table, once there is one; and what is to lie on it. */
+  table: OnTable | null;
+  strips: Strip[];
+  /** The page is told what is under the hand there: a clip, or the leader of a strip. */
+  point: (clip: number, strip: number) => void;
   /** Player of the entered clip, once there is one. */
   video: HTMLVideoElement | null;
 }
@@ -88,6 +133,19 @@ export const makeFilm = (frames: number[]): FilmState => ({
   tell: () => undefined,
   tick: () => undefined,
   want: null,
+  end: {
+    on: false,
+    wide: 60,
+    long: 160,
+    y: 110,
+    near: false,
+    held: false,
+    pull: 0,
+    taken: false,
+  },
+  table: null,
+  strips: [],
+  point: () => undefined,
   video: null,
 });
 

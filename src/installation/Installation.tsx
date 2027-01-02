@@ -21,12 +21,13 @@ import './ui/archive.css';
 import './ui/film.css';
 import { ACTS, upright, type Act } from './acts';
 import { lanternsOf } from './aloft';
-import { CUTS, startOf, frameBy, framesOf, minuteAt, only } from './film/cuts';
+import { CUTS, startOf, frameBy, framesOf, minuteAt, only as hisAlone } from './film/cuts';
 import { HAS_FILM } from './film/files';
 import { standsIn } from './film/stand';
 import { CLIPS, someone } from './film/clips';
 import { hasPrint, nearestPrint, nextPrint, printsOf } from './film/prints';
 import { LEADER, nearestTurn, step as stepReel } from './film/reel';
+import { BY, GROUPED, rollName, rollOf, stripsBy, type By, type Left } from './film/table';
 import { makeFilm, makeInside } from './film/state';
 import { door } from './arrive';
 import { Soundscape } from './audio';
@@ -83,6 +84,8 @@ import { Notes } from './ui/Notes';
 import { Album } from './ui/Album';
 import { FilmWords } from './ui/FilmWords';
 import { FrameView } from './ui/FrameView';
+import { TableWords } from './ui/TableWords';
+import { Tail } from './ui/Tail';
 import { Leaf } from './ui/Leaf';
 import { makeLeaf } from './ui/leafNodes';
 import { StudyWords } from './ui/StudyWords';
@@ -105,6 +108,8 @@ const SHOWS = [7, 18];
 /** Quiet time before the show takes over again; longer with something open. */
 const IDLE = 14;
 const IDLE_READING = 75;
+/** On the light table one frame after another is taken under the loupe, seconds to each. */
+const LOOKS = 2.4;
 const SWEEP_SECONDS = 34;
 const SUMMER_SECONDS = 15;
 /** On arrival it is quicker: two thirds are there by the time the camera is. */
@@ -533,6 +538,15 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   const [entered, setEntered] = useState<number | null>(null);
   /** The photograph made from it is over it. */
   const [printed, setPrinted] = useState(false);
+  /** The light table, with the roll on it: how that is cut, and what of it is left there. */
+  const [table, setTable] = useState(false);
+  const [by, setBy] = useState<By>('month');
+  const [left_, setLeft_] = useState<Left>('all');
+  const [only, setOnly] = useState<string | null>(null);
+  const [pointed, setPointed] = useState({ clip: -1, strip: -1 });
+  const strips = useMemo(() => stripsBy(by, left_, only), [by, left_, only]);
+  /** What has been put into the scenes from there, and nothing else. */
+  const [roll, setRoll] = useState<{ name: string; clips: number[] } | null>(null);
   const act = ACTS[index];
   const lunar = useMemo(() => (moon === null ? null : moonStory(archive, moon)), [archive, moon]);
   // The words of the scene before stay on the page while they fade.
@@ -577,14 +591,15 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   /** The photographs of the camera traps, behind the eyes in the grass. */
   const album = story?.photos ? story : null;
   /** One or the other has the whole window, or a frame of the film has. */
-  const paged = !!(studied ?? album) || entered !== null;
+  const paged = !!(studied ?? album) || entered !== null || (table && rolling);
   /** What is on the film in this scene: its cut, or of that the species in hand alone. */
   const cut = CUTS[act.key];
   const inHand = held >= 0 ? archive.species[held] : null;
   const filmed = inHand !== null && framesOf(inHand.sci).length > 0;
   const frames = useMemo(
-    () => (inHand && filmed ? only(cut, inHand.sci) : cut.frames),
-    [cut, inHand, filmed]
+    () =>
+      inHand && filmed ? hisAlone(cut, inHand.sci) : roll ? rollOf(cut, roll.clips) : cut.frames,
+    [cut, inHand, filmed, roll]
   );
   // Until it has been wound over to this cut, its opening frame is on its way to the gate.
   const first = startOf(cut, frames);
@@ -595,6 +610,13 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   }, [archive, gateClip]);
   const reel = useRef(makeFilm(frames));
   reel.current.on = rolling;
+  reel.current.strips = strips;
+  if (reel.current.table) reel.current.table.on = table && rolling;
+  /** What comes after what for whoever goes from frame to frame: as they hang, or as they lie. */
+  const sequence = useMemo(
+    () => (table ? strips.flatMap(s => s.clips) : frames),
+    [table, strips, frames]
+  );
   pins.current.open = album ? null : (story?.key ?? null);
   const show = useRef(makeShow());
   const focus = useRef<Focus>({ at: new Vector3(), weight: 0 });
@@ -736,6 +758,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     paged,
     rolling,
     frames,
+    sequence,
+    table,
     gateClip,
     entered,
     page: entry.n,
@@ -755,6 +779,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     paged,
     rolling,
     frames,
+    sequence,
+    table,
     gateClip,
     entered,
     page: entry.n,
@@ -880,6 +906,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   useEffect(() => {
     const f = reel.current;
     f.tell = clip => setInGate({ clip, of: live.current.frames });
+    f.point = (clip, strip) => setPointed({ clip, strip });
     // Heard by the claws it runs over; wound over they come too fast to be told apart.
     f.tick = speed => {
       const now = performance.now();
@@ -895,7 +922,9 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     const f = reel.current;
     f.inside = makeInside(clip, print);
     f.over = null;
-    f.reel.goal = nearestTurn(f.reel.at, f.frames.indexOf(clip), f.frames.length);
+    // Off the table one may go into what is not on the film of this scene at all.
+    const on = f.frames.indexOf(clip);
+    if (on >= 0) f.reel.goal = nearestTurn(f.reel.at, on, f.frames.length);
     f.touched = performance.now();
     guided.current = false;
     tip.current(null);
@@ -923,7 +952,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   /** On by a frame, whether one is looked at from outside or from inside. */
   const stepFrame = useCallback((by: -1 | 1) => {
     const f = reel.current;
-    const { frames: all } = live.current;
+    const { sequence: all } = live.current;
     f.touched = performance.now();
     if (!f.inside || f.inside.out) {
       stepReel(f.reel, by);
@@ -952,7 +981,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       shown: -1,
     });
     f.reel.held = false;
-    f.reel.goal = nearestTurn(f.reel.at, f.frames.indexOf(next), f.frames.length);
+    const on = f.frames.indexOf(next);
+    if (on >= 0) f.reel.goal = nearestTurn(f.reel.at, on, f.frames.length);
     setEntered(next);
   }, []);
   const toggleFilm = useCallback(
@@ -966,9 +996,25 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       setZone(-1);
       moonLive.current = null;
       setMoon(null);
+      setTable(false);
       setFilm(v => on ?? !v);
     },
     [leaveFrame]
+  );
+  /** The whole roll on the light table, cut as the film of this scene is; or off it again. */
+  const layOut = useCallback(
+    (on: boolean, byHand = true) => {
+      if (byHand) touch();
+      setTable(on);
+      setPointed({ clip: -1, strip: -1 });
+      if (!on) return;
+      tip.current(null);
+      setBy(BY[ACTS[live.current.index].key]);
+      setLeft_('all');
+      setOnly(null);
+      scape.current?.shutter(0, 0.5);
+    },
+    [touch]
   );
   /** On to the film, with nobody on it but this species, or with everyone for −1. */
   const watch = useCallback(
@@ -979,10 +1025,35 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     [toggleFilm]
   );
 
+  /** A piece on the table: into its frame, or, by its leader, that strip alone and back. */
+  const takePiece = useCallback(
+    (clip: number, strip: number) => {
+      touch();
+      if (clip >= 0) enterFrame(clip);
+      else if (strips[strip]) setOnly(only === null ? strips[strip].key : null);
+    },
+    [enterFrame, only, strips, touch]
+  );
+  /** Off the table and into the scenes, with nothing on the film but what was left there. */
+  const thread = useCallback(() => {
+    const strip = only === null ? null : (strips[0] ?? null);
+    if (strip || left_ !== 'all') {
+      const sci = by === 'who' && left_ === 'all' ? someone(CLIPS[strip!.clips[0]].who).sci : null;
+      const id = sci ? archive.species.findIndex(s => s.sci === sci) : -1;
+      // A species is taken in the hand, and then all the scenes know of it, not the film alone.
+      setHeld(id);
+      setRoll(
+        id >= 0 ? null : { name: rollName(by, strip, left_), clips: strips.flatMap(s => s.clips) }
+      );
+    }
+    layOut(false);
+  }, [archive, by, layOut, left_, only, strips]);
+
   const go = useCallback(
     (next: number) => {
       const to = (next + ACTS.length) % ACTS.length;
       leaveFrame();
+      setTable(false);
       setIndex(from => {
         if (from === to) return from;
         const f = flight.current;
@@ -1313,6 +1384,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
   );
   const shut = useCallback(() => {
     setOpen(null);
+    // Out of a frame that was entered from the table one is at the table again.
+    if (live.current.entered === null) setTable(false);
     leaveFrame();
   }, [leaveFrame]);
   const isGuided = useCallback(() => guided.current, []);
@@ -1364,6 +1437,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     moonLive.current = null;
     setMoon(null);
     setFilters({ kind: -1, window: [0, 1440] });
+    setRoll(null);
+    setTable(false);
     liftNeedle();
     leaveFrame();
   }, [leaveFrame, liftNeedle]);
@@ -1378,7 +1453,20 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       if (!s.started) return;
       // The notes are read and scrolled: only what shuts them is not theirs.
       if (s.notes && !['escape', '?', '/', 's', 'ы'].includes(key)) return;
-      if (key === 'arrowright' || key === 'pagedown') go(s.index + 1);
+      // On the light table the arrows go from frame to frame.
+      const lies = s.rolling && s.table && s.entered === null ? reel.current.table : null;
+      if (lies && key.startsWith('arrow')) {
+        const over = lies.step(
+          lies.over,
+          Number(key === 'arrowright') - Number(key === 'arrowleft'),
+          Number(key === 'arrowdown') - Number(key === 'arrowup')
+        );
+        lies.over = over;
+        setPointed({ clip: lies.clipOf(over), strip: lies.stripOf(over) });
+        reel.current.tick(2);
+      } else if (lies && key === 'enter' && !onButton) {
+        takePiece(lies.clipOf(lies.over), lies.stripOf(lies.over));
+      } else if (key === 'arrowright' || key === 'pagedown') go(s.index + 1);
       else if (key === 'arrowleft' || key === 'pageup') go(s.index - 1);
       else if (/^\d$/.test(key)) go(key === '0' ? 9 : Number(key) - 1);
       else if (key === ' ' && !onButton) setAuto(a => !a);
@@ -1393,16 +1481,20 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       else if ((key === 'p' || key === 'з') && ACTS[s.index].key === 'season') playSummer();
       else if (['[', 'х', ']', 'ъ'].includes(key)) {
         const by = key === '[' || key === 'х' ? -1 : 1;
-        if (s.rolling) stepFrame(by);
+        if (s.rolling && (!s.table || s.entered !== null)) stepFrame(by);
         else if (ACTS[s.index].key === 'red' && s.held < 0) leafOver(by);
         else stepHeld(by);
       } else if (key === 'f' || key === 'а') toggleFilm();
-      else if (key === 'enter' && s.rolling && !onButton) enterFrame(s.gateClip);
+      else if ((key === 't' || key === 'е') && HAS_FILM) {
+        if (!s.rolling) toggleFilm(true);
+        if (s.entered === null) layOut(!(s.rolling && s.table));
+      } else if (key === 'enter' && s.rolling && !onButton && !s.table) enterFrame(s.gateClip);
       else if (key === '?' || key === '/') setNotes(v => !v);
       else if (key === 'escape') {
         if (s.notes) setNotes(false);
         else if (s.open !== null) setOpen(null);
         else if (s.ledger) setLedger(false);
+        else if (s.rolling && s.table) shut();
         else reset();
       } else return;
       e.preventDefault();
@@ -1441,6 +1533,9 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     reset,
     stepFrame,
     stepHeld,
+    layOut,
+    shut,
+    takePiece,
     toggleFilm,
     toggleSound,
     touch,
@@ -1580,7 +1675,9 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       }
       // Show.
       const busy =
-        s.ledger || s.notes || ((s.open !== null || s.entered !== null) && !guided.current);
+        s.ledger ||
+        s.notes ||
+        ((s.open !== null || s.entered !== null || (s.table && s.rolling)) && !guided.current);
       const quiet = (now - touched.current) / 1000;
       const running =
         s.started && s.auto && quiet > (busy ? IDLE_READING : IDLE) && !document.hidden;
@@ -1591,7 +1688,21 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       // With the film in it, it is a frame of that which opens, and is pulled on by another.
       if (running && arrived && s.rolling) {
         const due = dwell.current > SHOWS[0] && dwell.current < SHOWS[1];
-        if (due && s.entered === null && !guided.current) {
+        const { table: lies, tick: click } = reel.current;
+        if (due && key === 'estate' && !guided.current) {
+          // Where all of it begins all of it is shown, laid out on the table.
+          layOut(true, false);
+          guided.current = true;
+        } else if (due && s.table && guided.current && lies) {
+          const i = Math.floor((dwell.current - SHOWS[0] - LOOKS) / LOOKS);
+          const shots = printsOf(s.sequence);
+          const clip = i < 0 || !shots.length ? -1 : shots[(i * 3 + 1) % shots.length];
+          if (lies.open >= 1 && lies.over !== clip) {
+            lies.over = clip;
+            setPointed({ clip, strip: -1 });
+            click(2);
+          }
+        } else if (due && s.entered === null && !guided.current) {
           // The one with a photograph, if it has only just gone by or is about to come.
           const near = nearestPrint(s.gateClip, s.frames, 1);
           enterFrame(near < 0 ? s.gateClip : near);
@@ -1608,6 +1719,11 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       }
       if (s.entered !== null && guided.current && (dwell.current > SHOWS[1] || !running))
         leaveFrame();
+      if (s.table && guided.current) {
+        if (dwell.current > SHOWS[1]) layOut(false, false);
+        // Somebody has come: it is theirs now.
+        else if (!running) guided.current = false;
+      }
       // Left alone, a scene opens one of its points itself, for whoever is passing by.
       if (
         running &&
@@ -1633,6 +1749,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
       } else leafed.current = 0;
       if (dwell.current > ACT_SECONDS) {
         reset();
+        // One time round without the film, and the next one with it.
+        if (HAS_FILM && s.index === ACTS.length - 1) toggleFilm(!s.rolling);
         go(s.index + 1);
       }
       bar.current?.style.setProperty(
@@ -1778,6 +1896,8 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     const id = globalThis.setInterval(tick, 90);
     return () => globalThis.clearInterval(id);
   }, [
+    layOut,
+    toggleFilm,
     archive,
     byMinute,
     chant,
@@ -1889,6 +2009,10 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         takeMoon,
         reel,
         toggleFilm,
+        layOut,
+        setTableBy: setBy,
+        setTableOnly: setOnly,
+        setTableLeft: setLeft_,
         enterFrame,
         leaveFrame,
         stepFrame,
@@ -1905,6 +2029,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
     playSummer,
     setNeedle,
     takeMoon,
+    layOut,
     toggleFilm,
     enterFrame,
     leaveFrame,
@@ -2022,6 +2147,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
           small={quality.dpr === 2 || quality.samples === 0}
           calm={calm}
           tilt={tilt}
+          pointer={pointer}
         />
         {/* Before the hands on the scene: what has come down on the film is not theirs. */}
         <Pull
@@ -2032,6 +2158,7 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
             enterFrame(hit.clip);
           }}
           onTouch={touch}
+          onPiece={takePiece}
           onFlick={turnPage}
         />
         <Labels
@@ -2270,14 +2397,14 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
         <FrameView
           archive={archive}
           clip={entered}
-          place={frames.indexOf(entered)}
-          of={frames.length}
+          place={sequence.indexOf(entered)}
+          of={sequence.length}
           species={archive.species.find(s => s.sci === someone(CLIPS[entered].who).sci) ?? null}
           film={reel}
           calm={calm}
           covered={notes}
           print={printed}
-          prints={printsOf(frames)}
+          prints={printsOf(sequence)}
           onPrint={on => {
             guided.current = false;
             touch();
@@ -2301,6 +2428,40 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
             touch();
           }}
           onClose={leaveFrame}
+        />
+      )}
+      {HAS_FILM && started && (
+        <Tail
+          film={reel}
+          on={!film && !paged && !ledger}
+          first={index < 2}
+          onPull={() => toggleFilm(true)}
+        />
+      )}
+      {table && rolling && (
+        <TableWords
+          archive={archive}
+          strips={strips}
+          by={by}
+          left={left_}
+          only={only === null ? null : (strips[0] ?? null)}
+          pointed={pointed}
+          covered={entered !== null || notes}
+          onBy={next => {
+            touch();
+            setBy(next);
+            setOnly(null);
+          }}
+          onLeft={next => {
+            touch();
+            setLeft_(next);
+          }}
+          onOnly={next => {
+            touch();
+            setOnly(next);
+          }}
+          onThread={thread}
+          onClose={() => layOut(false)}
         />
       )}
       {/* The same points for the keyboard and for a reader of the page. */}
@@ -2399,9 +2560,22 @@ function Piece({ archive, onExit }: { archive: Archive; onExit?: () => void }) {
             cut={cut}
             frames={frames}
             clip={gateClip}
+            by={GROUPED.includes(act.key) ? BY[act.key] : null}
             held={inHand}
             missing={!filmed}
-            onLet={() => setHeld(-1)}
+            roll={!inHand && roll ? roll.name : null}
+            onLet={() => {
+              setHeld(-1);
+              setRoll(null);
+            }}
+            onSeek={to => {
+              touch();
+              const f = reel.current;
+              f.touched = performance.now();
+              f.reel.held = false;
+              if (!f.reel.over) f.reel.goal = nearestTurn(f.reel.at, to, f.frames.length);
+            }}
+            onTable={() => layOut(true)}
             onStep={by => {
               touch();
               stepFrame(by);

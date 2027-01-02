@@ -27,6 +27,7 @@ import { follow, keepsTo, makeShot, widen } from '../film/follow';
 import { PRINTS, hasPrint, nextPrint } from '../film/prints';
 import { LEADER, frameAt, nearestTurn, run, step, windOver } from '../film/reel';
 import type { FilmState, Hit } from '../film/state';
+import { roomOf, spread } from '../film/table';
 import { standsIn } from '../film/stand';
 import { ClipStore, PrintStore, load, makeSheet, roll, unload, type Player } from '../film/store';
 import type { Show } from '../study/show';
@@ -36,6 +37,8 @@ import { buildCast } from './cast';
 import { buildFigure } from './figure';
 import { buildGate, portOf, seenOf } from './gate';
 import { ACROSS, CUP, buildStrip } from './strip';
+import { buildTable } from './spread';
+import { buildTail } from './tail';
 
 interface Props {
   archive: Archive;
@@ -53,6 +56,8 @@ interface Props {
   calm: boolean;
   /** How the phone is tipped, -1…1. */
   tilt: { x: number; y: number };
+  /** Where the hand is, −1…1 from the middle. */
+  pointer: React.MutableRefObject<{ x: number; y: number }>;
 }
 
 /** Seconds a frame stays in the gate when nobody pulls the film. */
@@ -96,6 +101,7 @@ export function Film({
   small,
   calm,
   tilt,
+  pointer,
 }: Props) {
   const { camera, gl, scene, size } = useThree();
   const tile = useMemo((): [number, number] => (small ? [160, 86] : [320, 172]), [small]);
@@ -103,6 +109,17 @@ export function Film({
   const gate = useMemo(() => buildGate(!small, tile), [small, tile]);
   const figure = useMemo(() => buildFigure(), []);
   const cast = useMemo(() => buildCast(small ? 220 : 460), [small]);
+  const table = useMemo(() => buildTable(strip.uniforms, small), [strip, small]);
+  /** The end of it, at the side of the page while the rest is away. It has small pictures. */
+  const scrap = useMemo(() => new Texture(), []);
+  const tail = useMemo(() => buildTail(strip.uniforms, scrap), [strip, scrap]);
+  useEffect(
+    () => () => {
+      tail.dispose();
+      scrap.dispose();
+    },
+    [tail, scrap]
+  );
   const store = useMemo(() => new ClipStore(clipFile, small ? 3 : 4), [small]);
   const prints = useMemo(() => new PrintStore(printFile), []);
   const sheet = useMemo(() => makeSheet(sheetFiles(small)), [small]);
@@ -169,6 +186,15 @@ export function Film({
       thrown: 0,
       place: new Vector3(),
       placed: '',
+      /** What lies on the table, and in a page of which shape. */
+      spread: '',
+      strips: null as FilmState['strips'] | null,
+      /** The end at the side: whether its pictures are asked for, there, and it is to be drawn. */
+      scrap: false,
+      hung: false,
+      tail: false,
+      end: [] as number[],
+      ended: null as number[] | null,
     }),
     []
   );
@@ -194,6 +220,14 @@ export function Film({
       cast.dispose();
     };
   }, [scene, cast]);
+  useEffect(() => {
+    const f = film.current;
+    f.table = table;
+    return () => {
+      f.table = null;
+      table.dispose();
+    };
+  }, [film, table]);
   useEffect(() => () => gate.dispose(), [gate]);
   useEffect(() => () => store.dispose(), [store]);
   useEffect(() => () => prints.dispose(), [prints]);
@@ -385,6 +419,7 @@ export function Film({
     const f = film.current;
     const { reel } = f;
     const u = strip.uniforms;
+    hangTail(delta);
     // It is let in when there is something on it to see.
     const by = f.on ? (s.ready ? delta / (calm ? 0.3 : 1.7) : 1e-6) : -delta / 0.7;
     f.let = MathUtils.clamp(f.let + by, 0, 1);
@@ -398,6 +433,7 @@ export function Film({
       s.coming = null;
       if (!sheet.video.paused) sheet.video.pause();
       store.only([]);
+      table.on = false;
       return;
     }
 
@@ -418,6 +454,7 @@ export function Film({
         });
       s.still = still;
       gl.compile(gate.scene, gate.camera);
+      table.compile(gl, camera as PerspectiveCamera);
       s.still.minFilter = LinearMipmapLinearFilter;
       s.still.magFilter = LinearFilter;
       u.uSheet.value = s.still;
@@ -513,7 +550,7 @@ export function Film({
     const rest = reel.goal === null && !reel.over && Math.abs(reel.speed) < 0.05 && !reel.held;
     // Counted from when it came to rest, or on a long way it would be gone as soon as it is there.
     if (!rest || flying || inside) f.touched = Math.max(f.touched, now);
-    else if (!calm && f.over === null && now - f.touched > STAYS * 1000) {
+    else if (!calm && f.over === null && !table.on && now - f.touched > STAYS * 1000) {
       step(reel, 1);
       f.touched = now;
     }
@@ -551,7 +588,7 @@ export function Film({
     }
 
     // The one under the hand comes forward a little.
-    const over = f.over === null || inside ? null : f.over - reel.at;
+    const over = f.over === null || inside || table.on ? null : f.over - reel.at;
     if (over !== null)
       s.liftAt = s.lift < 0.02 ? over : s.liftAt + (over - s.liftAt) * (1 - Math.exp(-delta * 14));
     s.lift += ((over === null ? 0 : 1) - s.lift) * (1 - Math.exp(-delta * 9));
@@ -609,7 +646,7 @@ export function Film({
     strip.at.needsUpdate = true;
     strip.facing.needsUpdate = true;
     strip.sort(camera.position.x, camera.position.y, camera.position.z);
-    strip.mesh.visible = true;
+    layTable(delta);
 
     // It is threaded from its far end, and let out past the eye.
     const head = MathUtils.lerp(-lies.before, lies.after, f.on ? smooth(f.let) : 1);
@@ -625,12 +662,18 @@ export function Film({
     u.uGain.value = 1.5 / Math.max(0.2, world.exposure);
     u.uGateFar.value = wayOf(act.key, size.width, size.height).gate;
     u.uOver.value = s.lift > 0.02 ? s.liftAt : -99;
-    u.uLit.value.set(0.74, 1, 0.7 * s.lift);
+    u.uLit.value.set(1.02, 1.28, 0.34 * s.lift);
 
     // At full size there are two: the one in the gate, and the one under the hand.
     const calmly = Math.abs(reel.speed) < 2.2 && !reel.over && f.let > 0.8;
-    const inGate = calmly ? frameAt(reel.at, f.frames) : LEADER;
-    const inHand = calmly && f.over !== null && !inside ? frameAt(f.over, f.frames) : LEADER;
+    const inGate = calmly && table.open < 0.05 ? frameAt(reel.at, f.frames) : LEADER;
+    const inHand = table.on
+      ? inside
+        ? LEADER
+        : table.clipOf(table.over)
+      : calmly && f.over !== null && !inside
+        ? frameAt(f.over, f.frames)
+        : LEADER;
     const running: number[] = [];
     [inGate, inHand === inGate ? LEADER : inHand].forEach((clip, i) => {
       if (s.live[i] !== clip) {
@@ -664,9 +707,10 @@ export function Film({
       if (inside.pulled < 1) store.ask(inside.was);
       // The next one may be wanted any moment, and its neighbour the other way after that.
       else if (inside.since > 1.2) {
-        const here = nearestTurn(reel.at, f.frames.indexOf(inside.clip), f.frames.length);
+        const all = table.on ? f.strips.flatMap(one => one.clips) : f.frames;
+        const here = all.indexOf(inside.clip);
         for (const by of small ? [1] : [-1, 1]) {
-          const beside = frameAt(here + by, f.frames);
+          const beside = frameAt(here + by, all);
           if (beside >= 0 && beside !== inside.was) store.ask(beside);
         }
         store.ask(inside.clip);
@@ -686,6 +730,73 @@ export function Film({
       s.told = shown;
       f.tell(shown);
     }
+  }
+  /** The end of the film at the side of the page, and the small pictures it has on it. */
+  function hangTail(delta: number) {
+    const { end } = film.current;
+    if (end.on && !s.scrap) {
+      s.scrap = true;
+      const picture = new Image();
+      picture.src = sheetFiles(true).still;
+      picture
+        .decode()
+        .then(() => {
+          scrap.image = picture;
+          scrap.minFilter = LinearMipmapLinearFilter;
+          scrap.magFilter = LinearFilter;
+          scrap.needsUpdate = true;
+          strip.dress();
+          tail.compile(gl);
+          s.hung = true;
+        })
+        .catch(() => undefined);
+    }
+    s.tail = s.hung && tail.run(delta, end, size, s.end, calm);
+    if (end.on) {
+      end.taken = false;
+      // From the one the scene begins with, and the next ones after it.
+      if (s.ended !== frames) {
+        s.ended = frames;
+        const from = Math.max(0, frames.indexOf(opening));
+        s.end = frames.map((_, i) => frames[(from + i) % frames.length]).slice(0, 8);
+      }
+    }
+  }
+  /** The light table: what is to lie on it, and how far that has come. */
+  function layTable(delta: number) {
+    const f = film.current;
+    const shape = `${size.width}x${size.height}`;
+    if (table.on && (s.strips !== f.strips || s.spread !== shape)) {
+      s.strips = f.strips;
+      s.spread = shape;
+      const room = roomOf(size.width, size.height);
+      table.lay(f.strips, spread(f.strips, room.w, room.h, room.least), size);
+    }
+    const { reel } = f;
+    // Not before there is a picture of it: till then it stays where it is.
+    if (!s.ready && table.open <= 0) {
+      strip.mesh.visible = true;
+      return;
+    }
+    const shown = table.run(
+      delta,
+      camera as PerspectiveCamera,
+      size,
+      wayOf(act.key, size.width, size.height).gate,
+      { x: pointer.current.x + tilt.x * 1.5, y: pointer.current.y + tilt.y * 1.5 },
+      {
+        spot,
+        before: s.now.before,
+        after: s.now.after,
+        place: clip => {
+          const i = f.frames.indexOf(clip);
+          return i < 0 ? null : nearestTurn(reel.at, i, f.frames.length) - reel.at;
+        },
+      },
+      calm
+    );
+    strip.mesh.visible = !shown;
+    if (!shown) s.strips = null;
   }
   /** Whoever is in the gate comes out of it, and is thrown on to the place it was taken at. */
   function stepOut(delta: number, flying: boolean) {
@@ -776,6 +887,13 @@ export function Film({
     const f = film.current;
     const { inside } = f;
     show.current.cover = 0;
+    if (s.tail) tail.draw(gl);
+    // The table lies on the page, over all that is in the scene, and under a frame entered from it.
+    if (table.open > 0 && !(inside && inside.grown >= 1)) {
+      table.draw(gl, camera as PerspectiveCamera);
+      // Once it is there nothing is to be seen past it.
+      if (table.open >= 1) show.current.cover = 1;
+    }
     if (!inside) {
       s.entered = -1;
       return;
@@ -806,7 +924,8 @@ export function Film({
       [HALF, PICTURE / 2],
     ];
     places.forEach(([along, across], i) => {
-      if (grown >= 1 || !onPage(here + along, across, s.a)) s.a.set(0, 0, 0);
+      if (table.open > 0.5) table.corner(inside.clip, along, across, s.a).project(camera);
+      else if (grown >= 1 || !onPage(here + along, across, s.a)) s.a.set(0, 0, 0);
       const k = i * 2;
       s.corners[k] = MathUtils.lerp(s.a.x, goals[k], grown);
       s.corners[k + 1] = MathUtils.lerp(s.a.y, goals[k + 1], grown);

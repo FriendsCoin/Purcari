@@ -8,6 +8,8 @@ import { CLIPS, someone } from '../film/clips';
 import { stampOf, type Cut } from '../film/cuts';
 import { whereIs } from '../film/places';
 import { hasPrint, printsOf } from '../film/prints';
+import { type By } from '../film/table';
+import { Ruler } from './Ruler';
 import { Where } from './Where';
 
 export function FilmWords({
@@ -15,13 +17,17 @@ export function FilmWords({
   cut,
   frames,
   clip,
+  by = null,
   held = null,
   missing = false,
+  roll = null,
   leaving = false,
   onLet,
   onStep,
   onEnter,
   onPrint,
+  onSeek,
+  onTable,
 }: {
   archive: Archive;
   cut: Cut;
@@ -29,10 +35,14 @@ export function FilmWords({
   frames: number[];
   /** The one in the gate. */
   clip: number;
+  /** What it is cut by here. */
+  by?: By | null;
   /** The species in hand. */
   held?: Species | null;
   /** No camera has caught it on film. */
   missing?: boolean;
+  /** What has been put on it from the light table, in words. */
+  roll?: string | null;
   /** The scene is on its way out, and its words with it. */
   leaving?: boolean;
   onLet?: () => void;
@@ -40,6 +50,10 @@ export function FilmWords({
   onEnter?: () => void;
   /** To the photograph made from this frame, or from the nearest that has one. */
   onPrint?: () => void;
+  /** To a place on the film. */
+  onSeek?: (place: number) => void;
+  /** All of it is to be laid on the light table. */
+  onTable?: () => void;
 }) {
   const Title = leaving ? 'p' : 'h1';
   const c = CLIPS[clip];
@@ -64,35 +78,44 @@ export function FilmWords({
         </button>
         {printsOf(frames).length > 0 && (
           <button type="button" className="film__print" onClick={onPrint} disabled={leaving}>
-            {hasPrint(clip) ? 'Проявить снимок' : 'К снимкам'}
+            {hasPrint(clip) ? (
+              <>
+                Проявить<span>&nbsp;снимок</span>
+              </>
+            ) : (
+              'К снимкам'
+            )}
           </button>
         )}
-        <span className="caption__turn">
-          <button
-            type="button"
-            onClick={() => onStep?.(-1)}
-            disabled={leaving}
-            aria-label="Предыдущий кадр"
-            title="Предыдущий кадр  [ "
-          >
-            ‹
-          </button>
-          <small>
-            {frames.indexOf(clip) + 1} из {frames.length}
-          </small>
-          <button
-            type="button"
-            onClick={() => onStep?.(1)}
-            disabled={leaving}
-            aria-label="Следующий кадр"
-            title="Следующий кадр  ] "
-          >
-            ›
-          </button>
-        </span>
+        <button type="button" className="film__spread" onClick={onTable} disabled={leaving}>
+          Разложить всю
+        </button>
+      </div>
+      <div className="film__reel caption__turn">
+        <button
+          type="button"
+          onClick={() => onStep?.(-1)}
+          disabled={leaving}
+          aria-label="Предыдущий кадр"
+          title="Предыдущий кадр  [ "
+        >
+          ‹
+        </button>
+        <Ruler frames={frames} clip={clip} by={by} disabled={leaving} onSeek={onSeek} />
+        <button
+          type="button"
+          onClick={() => onStep?.(1)}
+          disabled={leaving}
+          aria-label="Следующий кадр"
+          title="Следующий кадр  ] "
+        >
+          ›
+        </button>
       </div>
       <p className="film__line">
-        {!held ? (
+        {roll ? (
+          `На плёнке только ${roll}.`
+        ) : !held ? (
           <>
             <b>{cut.title}.</b> <i>{cut.line}</i>
           </>
@@ -101,9 +124,9 @@ export function FilmWords({
         ) : (
           `${held.ru}: из всей плёнки только этот вид.`
         )}
-        {held && (
+        {(held || roll) && (
           <button type="button" className="film__let" onClick={onLet} disabled={leaving}>
-            Отпустить вид
+            {roll ? 'Вернуть всю' : 'Отпустить вид'}
           </button>
         )}
       </p>

@@ -38,7 +38,7 @@ export const CUP = 0.035;
 const DAY = (at: string) => `${at.slice(8, 10)}.${at.slice(5, 7)}.${at.slice(2, 4)}`;
 
 /** What is printed along the rim of every frame: the camera, the day, the hour and the degrees. */
-function print(tall: number): CanvasTexture {
+export function printRim(tall: number): CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = tall * 22;
   canvas.height = tall * CLIPS.length;
@@ -71,14 +71,15 @@ const vertexShader = /* glsl */ `
     gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
   }`;
 
-const fragmentShader = /* glsl */ `
-  precision highp float;
+/**
+ * What a piece of film lets through: `n` is the clip, `f` how far along it a point lies in
+ * frames, `x` and `v` where that is from the middle of the frame, in widths of the film.
+ * Whoever uses it says what a frame without a clip looks like, and in which light it is shown.
+ */
+export const FILM = /* glsl */ `
   uniform sampler2D uSheet, uLiveA, uLiveB, uPrint;
-  uniform highp sampler2D uOrder;
   uniform vec2 uTile;
   uniform vec4 uLive;
-  uniform vec3 uSky, uFog, uKey, uKeyLight, uLit;
-  uniform float uAt, uCount, uBlur, uGain, uHaze, uGateFar, uOver;
   /** The windows on the two pictures at full size: middle and half the size, from below. */
   uniform vec4 uSeenA, uSeenB;
   /** Whether there is anybody in them. */
@@ -87,9 +88,6 @@ const fragmentShader = /* glsl */ `
   uniform float uStep;
   /** The lamp blinks where a clip begins again. */
   uniform vec2 uLamp;
-  uniform vec2 uEnds;
-  varying vec2 vFilm;
-  varying vec3 vAt, vFacing;
 
   const float PITCH = ${PITCH.toFixed(5)};
   const vec2 HALF = vec2(${((PICTURE * RATIO) / 2).toFixed(5)}, ${(PICTURE / 2).toFixed(5)});
@@ -99,7 +97,6 @@ const fragmentShader = /* glsl */ `
     vec2 q = abs(p) - b + r;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
   }
-  ${SHOWN}
   float hash(float n){ return fract(sin(n * 91.345) * 47453.5453); }
 
   ${ANIMAL}
@@ -122,11 +119,8 @@ const fragmentShader = /* glsl */ `
     return grade(sum.rgb / sum.w, 0.0, 0.4, 1.0, uGround.x) * 0.8;
   }
 
-  /** One point of the film: light that comes through it, and whether there is film at all. */
-  vec4 film(float f, float v, float aa, float lod){
-    float idx = floor(f + 0.5);
-    float x = (f - idx) * PITCH;
-    float n = texelFetch(uOrder, ivec2(int(mod(idx, uCount) + 0.5), 0), 0).r;
+  /** Light that comes through a point of it, and whether there is film at all. */
+  vec4 piece(float n, float f, float x, float v, float aa, float lod){
     // Half as much again: somebody has picked this one.
     bool picked = fract(n) > 0.25;
     n = floor(n + 0.01);
@@ -137,11 +131,7 @@ const fragmentShader = /* glsl */ `
     float in_ = 1.0 - smoothstep(-aa, aa, box(vec2(x, v), HALF, 0.014));
     vec2 p = vec2(x / HALF.x, v / HALF.y) * 0.5 + 0.5;
     if (n < -0.5) {
-      // The end of the roll was lit up when it was put in.
-      float burn = smoothstep(0.1, 0.95, p.x + 0.16 * sin(p.y * 5.0 + 1.3) + 0.07 * sin(p.y * 13.0));
-      c = mix(vec3(0.02, 0.004, 0.002), vec3(0.95, 0.3, 0.05), burn) + vec3(1.0, 0.75, 0.4) * pow(burn, 5.0) * 0.8;
-      c *= mix(0.25, 1.0, in_);
-      return vec4(c * 0.5, hole);
+      return vec4(blankFrame(n, p, in_), hole);
     }
     if (in_ > 0.0) {
       vec2 e = 0.5 * exp2(lod) / uTile;
@@ -154,17 +144,23 @@ const fragmentShader = /* glsl */ `
         float gone = smoothstep(0.02, 0.35, about(uLiveA, uSeenA.xy + (p * 2.0 - 1.0) * uSeenA.zw, 2.0));
         if (gone > 0.0) s = mix(s, left(uSeenA, p, hash(gl_FragCoord.x + gl_FragCoord.y * 0.37)) * uLamp.x, gone * uStep * uLive.y);
       }
-      c = shown(s);
-      // The lamp behind it is brightest in the middle.
+      // At dusk these cameras see some of the dark as well, and it comes out purple.
+      s.b -= 0.8 * max(min(s.r, s.b) - s.g, 0.0);
+      // As small as this, what is light and what is dark have to be further apart.
+      c = lampOf(mix(s, s * s * (3.0 - 2.0 * s), 0.3) * 1.08);
+      // The lamp behind it is brightest in the middle, and it is a warm one.
       vec2 off = p - 0.5;
-      c *= 1.06 - 0.5 * dot(off, off);
+      c *= (1.12 - 0.5 * dot(off, off)) * vec3(1.04, 1.0, 0.95);
     }
-    c *= in_;
+    // Round the pictures it is brown, and the lamp comes through that too: most of it where
+    // the holes are.
+    vec3 bare = vec3(0.094, 0.033, 0.011) * (0.5 + 0.9 * smoothstep(0.34, 0.41, abs(v)) * (1.0 - smoothstep(0.43, 0.5, abs(v))));
+    c = mix(bare, c, in_);
     // The print along the rim: over the picture what the camera says, under it which frame it is.
     float rim = (abs(v) - 0.449) / 0.044;
     if (rim > 0.0 && rim < 1.0 && v > 0.0) {
       float ink = texture2D(uPrint, vec2(x / PITCH + 0.5, 1.0 - (n + 1.0 - rim) / (N * N))).a;
-      c += vec3(0.95, 0.5, 0.13) * ink * 0.5;
+      c = mix(c, vec3(1.0, 0.6, 0.19) * 0.62, ink);
     }
     if (v < 0.0 && abs(v) > 0.458 && abs(v) < 0.486) {
       // Bars of light at the foot of it, as the makers of film print them.
@@ -183,6 +179,28 @@ const fragmentShader = /* glsl */ `
       c = mix(c, vec3(0.62, 0.035, 0.018), wax * 0.9);
     }
     return vec4(c, hole);
+  }`;
+
+const fragmentShader = /* glsl */ `
+  precision highp float;
+  uniform highp sampler2D uOrder;
+  uniform vec3 uSky, uFog, uKey, uKeyLight, uLit;
+  uniform float uAt, uCount, uBlur, uGain, uHaze, uGateFar, uOver;
+  uniform vec2 uEnds;
+  varying vec2 vFilm;
+  varying vec3 vAt, vFacing;
+  ${SHOWN}
+  vec3 lampOf(vec3 s){ return shown(s); }
+  /** The end of the roll was lit up when it was put in. */
+  vec3 blankFrame(float n, vec2 p, float in_){
+    float burn = smoothstep(0.1, 0.95, p.x + 0.16 * sin(p.y * 5.0 + 1.3) + 0.07 * sin(p.y * 13.0));
+    vec3 c = mix(vec3(0.02, 0.004, 0.002), vec3(0.95, 0.3, 0.05), burn) + vec3(1.0, 0.75, 0.4) * pow(burn, 5.0) * 0.8;
+    return c * mix(0.25, 1.0, in_) * 0.5;
+  }
+  ${FILM}
+  vec4 film(float f, float v, float aa, float lod){
+    float idx = floor(f + 0.5);
+    return piece(texelFetch(uOrder, ivec2(int(mod(idx, uCount) + 0.5), 0), 0).r, f, (f - idx) * PITCH, v, aa, lod);
   }
 
   void main(){
@@ -212,7 +230,7 @@ const fragmentShader = /* glsl */ `
     float face = abs(side);
     // Behind the picture is the dull side: less light comes to that, and less colour.
     vec3 c = got.rgb * uGain;
-    if (side < 0.0) c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.05, 0.9, 0.75), 0.45) * 0.5;
+    if (side < 0.0) c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.05, 0.9, 0.75), 0.35) * 0.7;
     // The frame in the gate has the lamp; the rest wait their turn.
     c *= mix(uLit.x, uLit.y, exp(-s * s * 1.7)) * (1.0 + uLit.z * exp(-(s - uOver) * (s - uOver) * 5.0));
     // Whoever has stepped out of it throws a shadow on it, holes and all.
@@ -223,13 +241,13 @@ const fragmentShader = /* glsl */ `
       c *= 1.0 - mix(0.8, 0.45, uGround.x) * uStep * in_.x * in_.y * smoothstep(0.05, 0.9, about(uLiveA, q, 3.0));
     }
     // Seen along its surface hardly any of the light gets out.
-    c *= smoothstep(0.02, 0.5, face);
+    c *= smoothstep(0.02, 0.36, face);
 
     // The film itself: dark, a little brown, and shiny.
     vec3 base = vec3(0.016, 0.0115, 0.01);
     float fresnel = 0.035 + 0.55 * pow(max(1.0 - face, 0.0), 4.0);
     vec3 R = reflect(-V, N_);
-    vec3 shine = uSky * (0.55 + 0.45 * R.y) * fresnel;
+    vec3 shine = uSky * (0.4 + 0.3 * R.y) * fresnel;
     float spec = pow(max(dot(R, uKey), 0.0), 70.0) + 0.25 * pow(max(dot(R, uKey), 0.0), 9.0);
     shine += uKeyLight * spec * (0.16 + fresnel);
     c += base * (0.4 + uSky * 1.4) + shine;
@@ -290,12 +308,12 @@ export function buildStrip(tile: [number, number], printTall: number) {
     uStep: { value: 0 },
     uLamp: { value: new Vector2(1, 1) },
     /** How bright the frames are, the one in the gate, and the one under the hand on top of that. */
-    uLit: { value: new Vector3(0.5, 1, 0) },
+    uLit: { value: new Vector3(1, 1.25, 0) },
     uAt: { value: 0 },
     uCount: { value: 1 },
     uBlur: { value: 0 },
     uGain: { value: 1 },
-    uHaze: { value: 0.3 },
+    uHaze: { value: 0.18 },
     uGateFar: { value: 1 },
     uOver: { value: -99 },
     uEnds: { value: new Vector2(-1, 1) },
@@ -324,7 +342,7 @@ export function buildStrip(tile: [number, number], printTall: number) {
     facing,
     /** The print is drawn when it is first wanted: the letters have come by then. */
     dress() {
-      if (uniforms.uPrint.value === nothing) uniforms.uPrint.value = print(printTall);
+      if (uniforms.uPrint.value === nothing) uniforms.uPrint.value = printRim(printTall);
     },
     /** What is on it, in order. */
     load(frames: number[]) {

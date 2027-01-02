@@ -120,12 +120,24 @@ the result contradicts itself.
 
 ### The film
 
-A layer of its own, off until «Плёнка» in the header (or `F`, or `?film` in the address) is asked
-for; without it every scene is what it was. A strip of 35 mm film then hangs through all ten, each
+A layer of its own. Until it is asked for only the cut end of it hangs in at the side of the page,
+and by that it is pulled in; «Плёнка» in the header, `F` or `?film` in the address do the same.
+Without it every scene is what it was. A strip of 35 mm film then hangs through all ten, each
 frame on it a clip of two or three seconds from the same camera traps, all of them moving at once.
 It is cut anew for every scene: by the calendar over the château, from near to far in the valley,
 camera by camera over the map, the dark half of it in _Станции_, by the hour in _Сутки_, where it
-also turns the day, and so on; the caption says how.
+also turns the day, and so on; the caption says how. Under the caption the whole of that cut is
+drawn as a ruler, a mark for every frame, warm by day and blue by night, with a gap where one strip
+of it ends; taken hold of anywhere it runs the film there.
+
+«Разложить всю» (`T`) takes all 81 off the scene and lays them on a light table, moving as they
+were. There they are cut by month, species, camera or part of the day, each strip behind a leader
+with its name and count, and only those by day, by night or with a photograph can be left. The frame
+under the hand comes up as under a loupe; a click goes into it, and out of it one is at the table
+again. A click on a leader leaves that strip alone. What is left on the table can be let through
+the scenes instead of the whole roll («Пустить по сценам»); if it is a species the archive knows, the
+scenes themselves follow it as well. Running by itself, the piece goes round once without the film and once
+with it, and lays it out over the château.
 
 It is about the animals, and about this being where they live. Every picture is kept on whoever is
 in it, and in the gate the animal comes out of the frame. Where the scene has the valley in it, the
@@ -161,7 +173,9 @@ frame.
   film is first asked for; a clip in full (`assets/film/clips`) comes when it nears the gate.
   `build:standalone` is one file and leaves the film out.
 
-`film/clips.ts` is the log of the clips, `film/cuts.ts` cuts them, `film/paths.ts` hangs the strip
+The light table is `film/table.ts` (what lies where) and `gl/spread.ts`, its words
+`ui/TableWords.tsx`; the end at the side of the page `gl/tail.ts` and `ui/Tail.tsx`; the ruler
+`ui/Ruler.tsx`. `film/clips.ts` is the log of the clips, `film/cuts.ts` cuts them, `film/paths.ts` hangs the strip
 in each scene, `film/reel.ts` runs it, `gl/strip.ts` and `gl/Film.tsx` draw it, `gl/Pull.tsx` is the
 hand on it, `gl/gate.ts` and `ui/FrameView.tsx` the frame one has gone into. `film/tracks.ts` is the
 window kept on each animal, `gl/animal.ts` its light, `gl/figure.ts` the animal out of its frame and
@@ -286,7 +300,8 @@ picked by eye from the sonograms; names in `<work>/skip.json` are passed over.
 | Point at a berry             | Read that species at that station in «Мера» and find it in the other bunches; click to open it, click a bunch for the station |
 | Swipe up or down             | Next scene, the one before; on a touch screen                                                                                 |
 | Tip the phone                | Look round, and the bunches in «Мера» swing                                                                                   |
-| `F`, «Плёнка»                | The film on or off                                                                                                            |
+| `F`, «Плёнка»                | The film on or off; or pull it in by the end that hangs at the side of the page                                               |
+| `T`, «Разложить всю»         | All of the film on the light table: point at a frame, go into it, leave one strip, let that through the scenes                |
 | Drag the film, wheel over it | Pull it; `[` `]` and `‹` `›` go a frame on or back                                                                            |
 | Click a frame, `Enter`       | Go into it: it fills the window                                                                                               |
 | In a frame: move the pointer | Lean to the side and look past what stands in front; at night the pointer is a torch                                          |
