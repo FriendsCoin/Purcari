@@ -1152,7 +1152,10 @@
 
 /* A phone on its side. */
 @media (max-height: 500px) and (orientation: landscape) {
+  /* Wider than what is said of a scene: there is no height here for another line. */
   .film {
+    gap: 16px;
+    width: min(25rem, 47vw);
     margin-top: 8px;
     min-height: 0;
   }
