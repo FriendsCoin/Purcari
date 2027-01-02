@@ -6,7 +6,14 @@
 /* ------------------------------------------------- beside the film */
 
 .caption .film__title {
+  max-width: 7.4em;
+  font-size: clamp(40px, 4.9vw, 84px);
+  line-height: 0.96;
   color: var(--amber);
+  /* The film runs behind it, and the morning sky. */
+  text-shadow:
+    0 0 2px rgba(20, 12, 10, 0.35),
+    0 1px 22px rgba(20, 12, 10, 0.5);
 }
 
 /* In what order the frames come: for whoever has read the rest. */
@@ -40,6 +47,8 @@
 }
 
 .film {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 22px;
@@ -52,7 +61,21 @@
 }
 
 .film .where {
-  width: 102px;
+  width: 124px;
+}
+
+/* Shade for the words where the scene behind them is a busy one; it has no edge to be seen. */
+.film::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -46px -90px -40px -70px;
+  background: radial-gradient(
+    closest-side,
+    rgba(8, 9, 18, 0.5),
+    rgba(8, 9, 18, 0.3) 55%,
+    transparent
+  );
 }
 
 .film__tell {
@@ -83,17 +106,22 @@
    point all this is about. */
 .where {
   flex: none;
-  overflow: visible;
+  overflow: hidden;
   fill: none;
-  stroke: rgba(241, 235, 223, 0.27);
-  stroke-width: 0.45;
+  stroke: rgba(241, 235, 223, 0.36);
+  stroke-width: 0.5;
   stroke-linejoin: round;
   stroke-linecap: round;
+  /* A sheet without an edge. */
+  mask-image:
+    linear-gradient(to right, transparent, #000 12%, #000 88%, transparent),
+    linear-gradient(to bottom, transparent, #000 9%, #000 93%, transparent);
+  mask-composite: intersect;
 }
 
 .where .is-heavy {
-  stroke: rgba(241, 235, 223, 0.5);
-  stroke-width: 0.6;
+  stroke: rgba(241, 235, 223, 0.62);
+  stroke-width: 0.7;
 }
 
 .where__vines {
@@ -218,7 +246,7 @@
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(to top, rgba(8, 9, 18, 0.82), rgba(8, 9, 18, 0.42) 22%, transparent 46%),
+    linear-gradient(to top, rgba(8, 9, 18, 0.84), rgba(8, 9, 18, 0.46) 18%, transparent 38%),
     linear-gradient(to bottom, rgba(8, 9, 18, 0.62), rgba(8, 9, 18, 0.2) 9%, transparent 17%);
   animation: frame-dusk 1.1s 0.5s ease both;
 }
@@ -237,29 +265,43 @@
   pointer-events: none;
 }
 
+/* The words keep to the side where the animal is not. */
+:where(.frame--right) .frame__words {
+  right: var(--right);
+  left: auto;
+  width: max-content;
+  max-width: min(34rem, 60vw);
+}
+
+.frame__name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  align-items: baseline;
+}
+
 .frame__words > * {
   animation: rise 0.8s 0.5s var(--in) both;
 }
 
-.frame__words > :nth-child(n + 3) {
+.frame__words > :nth-child(n + 2) {
   animation-delay: 0.6s;
 }
 
 .frame__words h2 {
-  font: 400 clamp(38px, 4.6vw, 72px) / 0.98 var(--book);
+  font: 400 clamp(32px, 3.1vw, 54px) / 1 var(--book);
   letter-spacing: -0.012em;
   text-wrap: balance;
 }
 
 .frame__sci {
-  margin-top: 8px;
   font: italic 400 20px/1.2 var(--book);
   color: var(--soft);
 }
 
 .frame__tell {
-  margin-top: 14px;
-  font: 400 23px/1.3 var(--book);
+  margin-top: 6px;
+  font: 400 22px/1.3 var(--book);
   color: var(--amber);
   text-wrap: pretty;
 }
@@ -268,7 +310,7 @@
   display: flex;
   align-items: center;
   gap: 18px;
-  margin-top: 16px;
+  margin-top: 10px;
   font-size: 15px;
   line-height: 1.4;
 }
@@ -383,6 +425,12 @@
   animation: frame-how 9s 1.6s ease both;
 }
 
+:where(.frame--right) .frame__how {
+  right: auto;
+  left: var(--left);
+  text-align: left;
+}
+
 .frame__how .is-narrow {
   display: none;
 }
@@ -465,26 +513,27 @@
     top: calc(62dvh + 4px);
     right: var(--right);
     bottom: auto;
+    left: var(--left);
     width: auto;
+    max-width: none;
   }
 
   .frame__words h2 {
-    font-size: clamp(30px, 8.6vw, 38px);
+    font-size: clamp(28px, 8.1vw, 36px);
   }
 
   .frame__sci {
-    margin-top: 4px;
     font-size: 17px;
   }
 
   .frame__tell {
-    margin-top: 8px;
-    font-size: 19px;
+    margin-top: 5px;
+    font-size: 18px;
   }
 
   .frame__where {
     gap: 14px;
-    margin-top: 10px;
+    margin-top: 6px;
     font-size: 14px;
     line-height: 1.34;
   }
@@ -604,5 +653,16 @@
     left: auto;
     max-width: 15em;
     text-align: right;
+  }
+
+  :where(.frame--right) .frame__words {
+    right: var(--right);
+    left: auto;
+  }
+
+  :where(.frame--right) .frame__how {
+    right: auto;
+    left: var(--left);
+    text-align: left;
   }
 }

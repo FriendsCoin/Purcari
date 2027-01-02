@@ -27,7 +27,7 @@ import {
 import { CLIPS, SHEET } from '../film/clips';
 import { PACK } from '../film/pack';
 import { BEFORE, MANY, PICTURE, PITCH, RATIO, STEP } from '../film/paths';
-import { ANIMAL } from './animal';
+import { ANIMAL, SHOWN } from './animal';
 
 /** Vertices across it. */
 export const ACROSS = 5;
@@ -81,7 +81,7 @@ const fragmentShader = /* glsl */ `
   /** The windows on the two pictures at full size: middle and half the size, from below. */
   uniform vec4 uSeenA, uSeenB;
   /** Whether there is anybody in them. */
-  uniform vec2 uAny;
+  uniform vec2 uAny, uGround;
   /** How far the animal of the gate has stepped out of its frame. */
   uniform float uStep;
   /** The lamp blinks where a clip begins again. */
@@ -98,14 +98,27 @@ const fragmentShader = /* glsl */ `
     vec2 q = abs(p) - b + r;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
   }
-  vec3 linear(vec3 c){ return pow(c, vec3(2.2)); }
+  ${SHOWN}
   float hash(float n){ return fract(sin(n * 91.345) * 47453.5453); }
 
   ${ANIMAL}
-  vec3 whole(sampler2D live, vec4 seen, float any, vec2 p){
+  vec3 whole(sampler2D live, vec4 seen, float any, float ground, vec2 p){
     vec2 q = seen.xy + (p * 2.0 - 1.0) * seen.zw;
     vec3 c = texture2D(live, vec2(clamp(q.x, 0.003, 0.997), 1.0 - clamp(1.0 - q.y, 0.004, 0.996) * ${PACK.picture.toFixed(5)})).rgb;
-    return grade(c, body(live, q), about(live, q, 5.0), any);
+    return grade(c, body(live, q), about(live, q, 5.0), any, ground);
+  }
+  /** The place in the picture that the animal has left: dark, and filled from what is round it. */
+  vec3 left(vec4 seen, vec2 p, float turn){
+    vec2 q = seen.xy + (p * 2.0 - 1.0) * seen.zw;
+    vec4 sum = vec4(0.0);
+    for (int i = 0; i < 20; i++) {
+      float a = (float(i) + turn) * 2.39996, r = 0.16 + 0.05 * float(i);
+      vec2 o = clamp(q + vec2(cos(a), sin(a)) * r * seen.zw, 0.01, 0.99);
+      float free = 1.0 - smoothstep(0.02, 0.3, about(uLiveA, o, 2.0));
+      vec3 c = textureLod(uLiveA, vec2(o.x, 1.0 - (1.0 - o.y) * ${PACK.picture.toFixed(5)}), 3.0).rgb;
+      sum += vec4(c, 1.0) * (free / (r * r) + 1e-4);
+    }
+    return grade(sum.rgb / sum.w, 0.0, 0.4, 1.0, uGround.x) * 0.8;
   }
 
   /** One point of the film: light that comes through it, and whether there is film at all. */
@@ -131,9 +144,13 @@ const fragmentShader = /* glsl */ `
       vec2 t = clamp(p, e, 1.0 - e);
       float col = mod(n, N), row = floor(n / N);
       vec3 s = textureLod(uSheet, vec2((col + t.x) / N, 1.0 - (row + 1.0 - t.y) / N), lod).rgb;
-      if (abs(n - uLive.x) < 0.5) s = mix(s, whole(uLiveA, uSeenA, uAny.x, p) * uLamp.x, uLive.y);
-      else if (abs(n - uLive.z) < 0.5) s = mix(s, whole(uLiveB, uSeenB, uAny.y, p) * uLamp.y, uLive.w);
-      c = linear(s);
+      if (abs(n - uLive.x) < 0.5) s = mix(s, whole(uLiveA, uSeenA, uAny.x, uGround.x, p) * uLamp.x, uLive.y);
+      else if (abs(n - uLive.z) < 0.5) s = mix(s, whole(uLiveB, uSeenB, uAny.y, uGround.y, p) * uLamp.y, uLive.w);
+      if (uStep > 0.01 && abs(n - uLive.x) < 0.5) {
+        float gone = smoothstep(0.02, 0.35, about(uLiveA, uSeenA.xy + (p * 2.0 - 1.0) * uSeenA.zw, 2.0));
+        if (gone > 0.0) s = mix(s, left(uSeenA, p, hash(gl_FragCoord.x + gl_FragCoord.y * 0.37)) * uLamp.x, gone * uStep * uLive.y);
+      }
+      c = shown(s);
       // The lamp behind it is brightest in the middle.
       vec2 off = p - 0.5;
       c *= 1.06 - 0.5 * dot(off, off);
@@ -188,7 +205,7 @@ const fragmentShader = /* glsl */ `
       vec2 q = vec2(s * PITCH, v) / HALF * 0.5 + 0.5 - vec2(0.035, -0.06) * uStep;
       q = uSeenA.xy + (q * 2.0 - 1.0) * uSeenA.zw;
       vec2 in_ = step(vec2(0.0), q) * step(q, vec2(1.0));
-      c *= 1.0 - 0.75 * uStep * in_.x * in_.y * smoothstep(0.05, 0.9, about(uLiveA, q, 3.0));
+      c *= 1.0 - mix(0.8, 0.45, uGround.x) * uStep * in_.x * in_.y * smoothstep(0.05, 0.9, about(uLiveA, q, 3.0));
     }
     // Seen along its surface hardly any of the light gets out.
     c *= smoothstep(0.02, 0.5, face);
@@ -254,6 +271,7 @@ export function buildStrip(tile: [number, number], printTall: number) {
     uSeenA: { value: new Vector4(0.5, 0.5, 0.5, 0.5) },
     uSeenB: { value: new Vector4(0.5, 0.5, 0.5, 0.5) },
     uAny: { value: new Vector2() },
+    uGround: { value: new Vector2(0.5, 0.5) },
     uStep: { value: 0 },
     uLamp: { value: new Vector2(1, 1) },
     /** How bright the frames are, the one in the gate, and the one under the hand on top of that. */

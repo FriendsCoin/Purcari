@@ -34,6 +34,14 @@ export const roll = (v: HTMLVideoElement) => {
   if (v.paused) v.play().catch(() => undefined);
 };
 
+/** Seconds a clip should last before it begins again, and the slowest it is played for that. */
+const LASTS = 2.4;
+const SLOWEST = 0.6;
+
+/** Some animals cross in a second. Those are played slower, or there is no time to see them. */
+export const pace = (seconds: number) =>
+  seconds > 0 && Number.isFinite(seconds) ? Math.min(1, Math.max(SLOWEST, seconds / LASTS)) : 1;
+
 /** What a player was given last, so that what comes late for an earlier clip is let go. */
 const given = new WeakMap<HTMLVideoElement, { url: string; stop: AbortController }>();
 
@@ -108,6 +116,7 @@ export class ClipStore {
       p = { n: -1, video, texture, ready: false, asked: 0 };
       const mine = p;
       const here = () => {
+        video.playbackRate = pace(video.duration);
         texture.needsUpdate = true;
         mine.ready = true;
       };

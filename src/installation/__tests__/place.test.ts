@@ -68,9 +68,9 @@ describe('the window kept on an animal', () => {
   });
 
   it('opens as far as the picture goes', () => {
-    const shot = { x: 0.2, y: 0.9, half: 0.2, foot: 0.95, any: true };
+    const shot = { x: 0.2, y: 0.9, half: 0.2, foot: 0.95, any: true, ground: 0.5 };
     const out = widen(shot, 2, makeShot());
-    expect(out).toEqual({ x: 0.4, y: 0.6, half: 0.4, foot: 0.95, any: true });
+    expect(out).toEqual({ x: 0.4, y: 0.6, half: 0.4, foot: 0.95, any: true, ground: 0.5 });
     expect(widen(shot, 9, out)).toMatchObject({ x: 0.5, y: 0.5, half: 0.5 });
   });
 });

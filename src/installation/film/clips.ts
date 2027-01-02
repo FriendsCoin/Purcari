@@ -341,8 +341,8 @@ export const CLIPS: Clip[] = [
     dark: true,
     near: 0.33,
     eye: [0.2, 0.7],
-    best: 0.27,
-    seconds: 2.2,
+    best: 0.3,
+    seconds: 1.9,
     tell: 'Обернулся на ходу, глаза горят.',
   },
   {
@@ -381,7 +381,7 @@ export const CLIPS: Clip[] = [
     near: 0.45,
     eye: [0.38, 0.82],
     best: 0.29,
-    seconds: 2.2,
+    seconds: 2.1,
     tell: 'Проходит под самой камерой.',
   },
   {
@@ -581,8 +581,8 @@ export const CLIPS: Clip[] = [
     dark: true,
     near: 0.2,
     eye: [0.54, 0.58],
-    best: 0.05,
-    seconds: 3,
+    best: 0.09,
+    seconds: 1.6,
     tell: 'Уходит в темноту у самого виноградника.',
   },
   {
@@ -594,7 +594,7 @@ export const CLIPS: Clip[] = [
     near: 0.16,
     eye: [0.5, 0.74],
     best: 0,
-    seconds: 2,
+    seconds: 1.9,
     tell: 'Петух на мартовском инее.',
   },
   {
@@ -619,7 +619,7 @@ export const CLIPS: Clip[] = [
     near: 0.27,
     eye: [0.33, 0.56],
     best: 0.03,
-    seconds: 2.4,
+    seconds: 2.2,
     tell: 'Бежит своей тропой.',
   },
   {
@@ -693,7 +693,7 @@ export const CLIPS: Clip[] = [
     near: 0.72,
     eye: [0.34, 0.46],
     best: 0,
-    seconds: 2,
+    seconds: 1.5,
     tell: 'Самец постоял и ушёл в темноту.',
   },
   {
@@ -815,7 +815,7 @@ export const CLIPS: Clip[] = [
     near: 0.8,
     eye: [0.24, 0.7],
     best: 0,
-    seconds: 2.2,
+    seconds: 1.8,
     tell: 'Проходит мимо норы в обрыве.',
   },
   {
@@ -840,7 +840,7 @@ export const CLIPS: Clip[] = [
     near: 0.88,
     eye: [0.5, 0.68],
     best: 0,
-    seconds: 1.4,
+    seconds: 1.2,
     tell: 'Летняя шерсть клочьями, у самой камеры.',
   },
   {
@@ -852,7 +852,7 @@ export const CLIPS: Clip[] = [
     near: 0.46,
     eye: [0.88, 0.36],
     best: 0,
-    seconds: 1.7,
+    seconds: 1.2,
     tell: 'Уходит к рядам на рассвете.',
   },
   {
@@ -876,8 +876,8 @@ export const CLIPS: Clip[] = [
     dark: true,
     near: 0.2,
     eye: [0.4, 0.84],
-    best: 0.43,
-    seconds: 1.8,
+    best: 0.69,
+    seconds: 1.1,
     tell: 'Суёт голову в нору.',
   },
   {

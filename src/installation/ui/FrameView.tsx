@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Archive, Species } from '../data';
 import { CLIPS, someone } from '../film/clips';
 import { stampOf } from '../film/cuts';
+import { keepsTo } from '../film/follow';
 import { whereIs } from '../film/places';
 import type { FilmState } from '../film/state';
 import { portOf } from '../gl/gate';
@@ -161,7 +162,10 @@ export function FrameView({
   };
 
   return (
-    <section className="frame" aria-label={`Кадр: ${who.ru}`}>
+    <section
+      className={`frame${keepsTo(clip) < 0 ? ' frame--right' : ''}`}
+      aria-label={`Кадр: ${who.ru}`}
+    >
       <div
         className="frame__sight"
         role="presentation"
@@ -233,8 +237,10 @@ export function FrameView({
       <div className="frame__shade" />
 
       <div className="frame__words" key={clip}>
-        <h2>{who.ru}</h2>
-        {who.sci && <p className="frame__sci">{who.sci}</p>}
+        <div className="frame__name">
+          <h2>{who.ru}</h2>
+          {who.sci && <p className="frame__sci">{who.sci}</p>}
+        </div>
         <p className="frame__tell">{c.tell}</p>
         <div className="frame__where">
           <Where archive={archive} camera={c.camera} />

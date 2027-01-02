@@ -17,7 +17,7 @@ import {
   Vector4,
 } from 'three';
 import { PACK } from '../film/pack';
-import { ANIMAL } from './animal';
+import { ANIMAL, SHOWN } from './animal';
 
 /** Points along and across; and how far it may reach past the picture, in pictures. */
 const ALONG = 15;
@@ -39,6 +39,7 @@ const fragmentShader = /* glsl */ `
   uniform float uStep, uGain;
   varying vec2 vPage;
   ${ANIMAL}
+  ${SHOWN}
   void main(){
     // The page of it is larger than the picture on the film.
     vec2 c = (vPage - 0.5) * 2.0 * ${PAST.toFixed(3)};
@@ -52,11 +53,11 @@ const fragmentShader = /* glsl */ `
     float out_ = max(past.x, past.y);
     float soft = mix(1.0, rim.x * rim.y, out_);
     vec2 whole = vec2(clamp(p.x, 0.003, 0.997), 1.0 - clamp(1.0 - p.y, 0.004, 0.996) * ${PACK.picture.toFixed(5)});
-    vec3 s = grade(texture2D(uFilm, whole).rgb, 1.0, 1.0, 1.0);
+    vec3 s = grade(texture2D(uFilm, whole).rgb, 1.0, 1.0, 1.0, 0.5);
     // The cut is never quite on the line: what is left of the ground there is taken down.
     float edge = textureLod(uFilm, inBody(p), 2.0).r;
     s *= mix(0.72, 1.0, smoothstep(0.35, 0.95, edge));
-    gl_FragColor = vec4(pow(s, vec3(2.2)) * uGain, own * soft * uStep);
+    gl_FragColor = vec4(shown(s) * uGain, own * soft * uStep);
   }`;
 
 export type Figure = ReturnType<typeof buildFigure>;

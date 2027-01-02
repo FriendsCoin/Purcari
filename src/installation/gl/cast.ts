@@ -24,7 +24,7 @@ import {
   Vector4,
 } from 'three';
 import { PACK } from '../film/pack';
-import { ANIMAL } from './animal';
+import { ANIMAL, SHOWN } from './animal';
 
 /** Joints of a thread. */
 const JOINTS = 18;
@@ -83,29 +83,34 @@ const threadFragment = /* glsl */ `
   void main(){ gl_FragColor = vec4(vGlow.rgb * vGlow.a * uThread, 1.0); }`;
 
 const bodyVertex = /* glsl */ `
-  varying vec2 vPage;
+  varying vec2 vPage, vRim;
   ${COMMON}
   void main(){
+    vRim = uv * 2.0 - 1.0;
     vPage = uSeen.xy + (uv - 0.5) * 2.0 * ${WIDE.toFixed(2)} * uSeen.zw;
     gl_Position = projectionMatrix * viewMatrix * vec4(there(vPage), 1.0);
   }`;
 const bodyFragment = /* glsl */ `
   precision highp float;
   uniform float uGain, uSolid;
-  varying vec2 vPage;
+  varying vec2 vPage, vRim;
   ${COMMON}
+  ${SHOWN}
   void main(){
     vec2 p = vPage;
     if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) discard;
     float own = body(uFilm, p), halo = about(uFilm, p, 4.0);
     vec2 rim = smoothstep(vec2(0.0), vec2(0.06, 0.09), min(p, 1.0 - p));
+    rim *= 1.0 - smoothstep(vec2(0.72), vec2(0.98), abs(vRim));
+    // Who is cut off by the picture's lower edge rises out of the land itself.
+    rim.y = mix(rim.y, smoothstep(0.0, 0.3, (p.y - uFoot) / (uSeen.w * 2.0)) * rim.y, 1.0 - smoothstep(0.0, 0.03, uFoot));
     // It comes up from the ground, and goes the same way.
     float up = (p.y - uFoot) / (uSeen.w * 2.0);
     float come = smoothstep(up - 0.1, up + 0.25, (uOn - 0.72) / 0.28 * 1.5 - 0.1);
     float a = own * rim.x * rim.y * come;
-    vec3 s = pow(grade(look(p), 1.0, 1.0, 1.0), vec3(2.2));
+    vec3 s = shown(grade(look(p), 1.0, 1.0, 1.0, 0.5));
     float edge = own * (1.0 - smoothstep(0.55, 1.0, textureLod(uFilm, inBody(p), 2.0).r));
-    vec3 c = s * 1.25 + vec3(1.0, 0.72, 0.4) * edge * 0.28;
+    vec3 c = s * mix(1.25, 0.9, smoothstep(0.9, 1.0, uSolid)) + vec3(1.0, 0.72, 0.4) * edge * mix(0.28, 0.1, smoothstep(0.9, 1.0, uSolid));
     vec3 air = vec3(1.0, 0.78, 0.5) * halo * (1.0 - own) * 0.07 * rim.x * rim.y * come;
     if (a < 0.004 && halo < 0.01) discard;
     // Part of it is light, and lets through what is behind.

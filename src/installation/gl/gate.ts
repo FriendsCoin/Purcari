@@ -61,7 +61,7 @@ const fragmentShader = (steps: number, shade: number, fine: boolean) => /* glsl 
   /** Middle and half the size of what is seen of the picture, for the one and the other. */
   uniform vec4 uSeen, uSeenWas;
   /** Whether there is anybody in them. */
-  uniform vec2 uAny;
+  uniform vec2 uAny, uGround;
   uniform vec2 uLook, uTorch, uTile;
   uniform float uGrown, uPull, uWay, uDolly, uPort, uLight, uLamp;
   varying vec2 vPage;
@@ -166,7 +166,7 @@ const fragmentShader = (steps: number, shade: number, fine: boolean) => /* glsl 
     if (now) {
       if (uHave.x > 0.5) {
         MEET(uNow, p, uSeen, uLook * deep, uDolly * deep, at, high)
-        c = grade(sharp(uNow, at), body(uNow, at), about(uNow, at, 5.0), uAny.x * mix(1.0, 0.65, uGrown));
+        c = grade(sharp(uNow, at), body(uNow, at), about(uNow, at, 5.0), uAny.x * mix(1.0, 0.5, uGrown), uGround.x);
         SLOPE(uNow, at, high, uNight.x, relief)
         c = lit(c, at, uNight.x, relief);
       } else {
@@ -176,7 +176,7 @@ const fragmentShader = (steps: number, shade: number, fine: boolean) => /* glsl 
     } else {
       if (uHave.y > 0.5) {
         MEET(uWas, p, uSeenWas, uLook * deep, uDolly * deep, at, high)
-        c = grade(sharp(uWas, at), body(uWas, at), about(uWas, at, 5.0), uAny.y * mix(1.0, 0.65, uGrown));
+        c = grade(sharp(uWas, at), body(uWas, at), about(uWas, at, 5.0), uAny.y * mix(1.0, 0.5, uGrown), uGround.y);
         SLOPE(uWas, at, high, uNight.y, relief)
         c = lit(c, at, uNight.y, relief);
       } else {
@@ -226,6 +226,7 @@ export function buildGate(fine: boolean, tile: [number, number]) {
     uSeen: { value: new Vector4(0.5, 0.5, 0.5, 0.5) },
     uSeenWas: { value: new Vector4(0.5, 0.5, 0.5, 0.5) },
     uAny: { value: new Vector2() },
+    uGround: { value: new Vector2(0.5, 0.5) },
     uLook: { value: new Vector2() },
     uTorch: { value: new Vector2() },
     uTile: { value: new Vector2(...tile) },

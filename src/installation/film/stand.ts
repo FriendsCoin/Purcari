@@ -14,14 +14,16 @@ export interface Stand {
   share: number;
   /** How wide the light lies round it, scene units. */
   pool: number;
+  /** By day light alone is not seen: how much of what is behind it is covered. */
+  solid: number;
 }
 
-/** How high it stands and how wide it is lit, scene by scene. */
-const SIZES: Partial<Record<ActKey, [share: number, pool: number]>> = {
-  land: [0.2, 9],
-  stations: [0.2, 9],
-  map: [0.15, 20],
-  dial: [0.15, 5],
+/** How high it stands, how wide it is lit and how solid it is, scene by scene. */
+const SIZES: Partial<Record<ActKey, [share: number, pool: number, solid: number]>> = {
+  land: [0.15, 9, 1],
+  stations: [0.14, 8, 0.8],
+  map: [0.13, 16, 0.85],
+  dial: [0.13, 4.5, 0.85],
 };
 
 const known = new Map<string, Stand | null>();
@@ -45,7 +47,7 @@ export function standsIn(a: Archive, act: ActKey, camera: string): Stand | null 
             (p.groundAt(px / k + MODEL.x, pz / k + MODEL.z) - MODEL.level) * k
         : p.groundAt;
       const [sx, sz] = model ? [(x - MODEL.x) * k, (z - MODEL.z) * k] : [x, z];
-      out = { at: [sx, height(sx, sz), sz], height, share: size[0], pool: size[1] };
+      out = { at: [sx, height(sx, sz), sz], height, share: size[0], pool: size[1], solid: size[2] };
     }
   }
   known.set(key, out);
